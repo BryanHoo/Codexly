@@ -1,3 +1,4 @@
+import { projectOpenErrorHandler } from "@codexly/ui/core/project-source-error";
 import { useDesktopAppInfo } from "../../projects/app-update-query-options.js";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
@@ -25,7 +26,7 @@ import {
 import { useTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
 import { useInspectorTask } from "./use-inspector-task.js";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { actionErrorMessage, notifyActionError } from "../../notifications/action-notifications.js";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import { isGitUnavailableError } from "../../projects/project-git-error.js";
 import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";
@@ -88,7 +89,7 @@ export function useWorkbenchShellRuntime({
   paneOnly = false,
   paneActive = true,
 }: WorkbenchShellProps & SplitRuntimeOptions) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   const { capabilities, client, error, isPending, projects, projectTaskStates, tasks } =
     useProjectData();
   const project = projects.find((item) => item.id === projectId);
@@ -160,8 +161,9 @@ export function useWorkbenchShellRuntime({
   const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
   const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(client));
   const projectPathOpenMutation = useMutation({
-    // 外部应用已经提供明确的成功反馈，仅保留失败 toast。
-    meta: { actionNotification: { successMessage: false } },
+    // 由打开操作展示路径和恢复入口，避免全局通知重复报错。
+    meta: { actionNotification: false },
+    onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
     mutationFn: (input: ProjectPathOpenInput) =>
       client.openProject(projectId, selectedRootPath, createProjectOpenRequest(input, taskId)),
   });

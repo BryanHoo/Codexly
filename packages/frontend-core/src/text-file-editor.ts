@@ -1,3 +1,4 @@
+import { notificationGuidance } from "./action-feedback.js";
 import type {
   ProjectTextFile,
   SaveProjectTextFileRequest,
@@ -30,7 +31,8 @@ export const textFileEditorChinese: TextFileEditorLabels = {
   compare: "比较磁盘内容",
   saved: "文件已保存",
   loadError: "暂时无法编辑。你仍可查看和复制文件内容。",
-  fileNotFound: "当前工作区找不到此文件。请检查文件路径，或切换到包含该文件的工作区后重新打开。",
+  fileNotFound:
+    "找不到此文件。请检查文件路径，确认文件已保存到运行 Codexly 的电脑上，且未被移动或改名。",
   saveError: "保存失败，修改已保留。请重试保存或按 ⌘/Ctrl+S。",
   conflict: "磁盘已更新，草稿已保留。请比较内容后处理冲突。",
   inputLimit: "输入会超过 8 MiB，未应用，原文未变。请减少粘贴量后继续编辑。",
@@ -53,7 +55,7 @@ export const textFileEditorEnglish: TextFileEditorLabels = {
   saved: "saved",
   loadError: "Editing is temporarily unavailable. You can still view and copy the file contents.",
   fileNotFound:
-    "This file couldn't be found in the current workspace. Check the file path or switch to the workspace that contains it, then reopen the file.",
+    "File not found. Check the path and make sure the file was saved on the computer running Codexly and hasn't been moved or renamed.",
   saveError: "Saving failed. Your edits are retained. Use Save or press ⌘/Ctrl+S to retry.",
   conflict:
     "Another program changed this file. Your draft is retained. Compare with disk to choose a version, or return to editing to merge your changes.",
@@ -90,11 +92,19 @@ export const projectSourceEnglish = {
   loadingSource: "Loading source file",
 };
 
-export function isProjectFileNotFound(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "PROJECT_FILE_NOT_FOUND"
-  );
+export function projectFileReadError(
+  error: unknown,
+  labels: Pick<TextFileEditorLabels, "fileNotFound" | "language">,
+): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return;
+  // 确认不存在或被拒绝的文件不能通过下载恢复。其他错误仍允许重试或下载不支持预览的格式。
+  switch (error.code) {
+    case "PROJECT_FILE_NOT_FOUND":
+      return labels.fileNotFound;
+    case "PROJECT_PATH_OUTSIDE_WORKSPACE":
+    case "PROJECT_PATH_PROTECTED":
+    case "PROJECT_PATH_SYMLINK":
+    case "PROJECT_FILE_PERMISSION_DENIED":
+      return notificationGuidance(error.code, labels.language);
+  }
 }

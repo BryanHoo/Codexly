@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { getMarkdownImagePath } from "@codexly/frontend-core/markdown-image-source";
-import { isWindowsHostPath, joinHostPath } from "@codexly/frontend-core/host-path";
+import { hostFilePath } from "@codexly/frontend-core/host-path";
 
 // 同步 URL 不产生额外请求；原生图片通过延迟函数在挂载后读取，避免渲染阶段执行 IPC。
 export type ResolveMessageImage = (path: string) => string | (() => Promise<string>);
@@ -127,7 +127,5 @@ export const MessageFilePreviewContext = createContext<FilePreviewSource | null>
 export const MessageFileRootContext = createContext<string | undefined>(undefined);
 
 export function useMessageFileAbsolutePath(path: string): string | null {
-  const rootPath = useContext(MessageFileRootContext);
-  if (path.startsWith("/") || isWindowsHostPath(path)) return path;
-  return rootPath ? joinHostPath(rootPath, path) : null;
+  return hostFilePath(useContext(MessageFileRootContext), path);
 }

@@ -50,6 +50,10 @@ Desktop and local Web sessions can open ordinary files available to the host acc
 
 Use this only on a trusted network. The flag conflicts with `--workspace` and `CODEXLY_WORKSPACE`. Restart without it to revoke access. For login startup, use `codexly autostart enable --lan --allow-external-files --now` and register again without the flag to revoke access. Agent sandbox settings, project trees, Git operations, deletion, renaming, and remote application launches keep their existing scope.
 
+Chat links resolve `../` from the task's working directory. If a file is missing, use **Copy path** in the error message to check the location on the host computer, or right-click the link to open its containing folder. If the file exists only in the agent's remote environment, ask the agent to save it in the project and share a new link.
+
+Running `codexly` without flags still honors `CODEXLY_WORKSPACE` and `CODEXLY_ALLOWED_HOSTS`. Setting `--workspace` or `CODEXLY_WORKSPACE` limits file links to the current project or temporary working directory.
+
 ## Common options
 
 After global installation, use these with `codexly start`. For temporary use, prefix the command with `npx --package @bryanhu/codexly@latest`.

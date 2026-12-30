@@ -1,3 +1,4 @@
+import { projectOpenErrorHandler } from "@codexly/ui/core/project-source-error";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
@@ -13,6 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { actionErrorMessage } from "../../notifications/action-notifications.js";
 import { useAccess } from "../../access/access-context.js";
 import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
 import { useInspectorTask } from "./use-inspector-task.js";
@@ -71,7 +73,7 @@ export function useWorkbenchShellRuntime({
   paneOnly = false,
   paneActive = true,
 }: WorkbenchShellProps & SplitRuntimeOptions) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   const access = useAccess();
   const { capabilities, client, error, isPending, projects, projectTaskStates, tasks } =
     useProjectData();
@@ -178,8 +180,9 @@ export function useWorkbenchShellRuntime({
     projectOpenCapabilitiesQueryOptions(projectId, client),
   );
   const projectPathOpenMutation = useMutation({
-    // 外部应用已经提供明确的成功反馈，仅保留失败 toast。
-    meta: { actionNotification: { successMessage: false } },
+    // 由打开操作展示路径和恢复入口，避免全局通知重复报错。
+    meta: { actionNotification: false },
+    onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
     mutationFn: ({
       appId,
       // 已有聊天优先打开它的实际工作目录，新聊天回退到服务端独立目录。

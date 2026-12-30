@@ -1,5 +1,5 @@
 import {
-  isProjectFileNotFound,
+  projectFileReadError,
   projectSourceChinese,
   projectSourceEnglish,
   textFileEditorChinese,
@@ -25,6 +25,7 @@ import type { FilePreviewSource } from "./message-markdown-image.js";
 type PreviewLabels = typeof projectSourceChinese &
   Readonly<{
     fileNotFound: string;
+    language: "zh" | "en";
     retry: string;
   }>;
 
@@ -91,19 +92,17 @@ function FilePreviewBody({
       />
     );
   }
-  const missing = isProjectFileNotFound(query.error);
+  const readError = projectFileReadError(query.error, labels);
   const sourceError = query.isError ? (
     <ProjectSourceError
       compact
+      language={labels.language}
       message={
-        missing
-          ? labels.fileNotFound
-          : query.isFetchNextPageError
-            ? labels.loadMoreSourceError
-            : labels.loadSourceError
+        readError ??
+        (query.isFetchNextPageError ? labels.loadMoreSourceError : labels.loadSourceError)
       }
       retryLabel={labels.retry}
-      {...(missing
+      {...(readError
         ? {}
         : {
             onRetry: () => {
@@ -176,8 +175,9 @@ export default function FilePreviewPanel({
 }>) {
   const titleId = useId();
   const chinese = language !== "en";
-  const labels = {
+  const labels: PreviewLabels = {
     ...(chinese ? projectSourceChinese : projectSourceEnglish),
+    language: chinese ? "zh" : "en",
     fileNotFound: (chinese ? textFileEditorChinese : textFileEditorEnglish).fileNotFound,
     retry: chinese ? "重试" : "Retry",
   };

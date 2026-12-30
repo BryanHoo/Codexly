@@ -10,6 +10,12 @@ export function isStandaloneHostPath(path: string): boolean {
   return /^(?:\/|[a-z]:[\\/]|~[\\/])/iu.test(path);
 }
 
+/** 以任务目录定位文件引用。保留主目录缩写和父目录段，真实落点由宿主解析。 */
+export function hostFilePath(rootPath: string | undefined, path: string): string | null {
+  if (isStandaloneHostPath(path) || isWindowsHostPath(path)) return path;
+  return rootPath ? joinHostPath(rootPath, path) : null;
+}
+
 /** 用于资源身份和目录比较；POSIX 的反斜杠、大小写与 Unicode 形式必须保留。 */
 export function normalizeHostPath(path: string, windows: boolean): string {
   const normalized = windows ? formatDisplayPath(path).replaceAll("\\", "/") : path;

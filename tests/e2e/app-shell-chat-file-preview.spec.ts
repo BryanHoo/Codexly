@@ -86,7 +86,8 @@ test("uses the same missing-file guidance in preview and file panel @cross-brows
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: /architecture-design\.md/u }).hover();
   const preview = page.getByRole("region", { name, exact: true });
-  const message = "当前工作区找不到此文件。请检查文件路径，或切换到包含该文件的工作区后重新打开。";
+  const message =
+    "找不到此文件。请检查文件路径，确认文件已保存到运行 Codexly 的电脑上，且未被移动或改名。";
   await expect(preview.getByRole("alert")).toHaveText(message);
   await preview.getByRole("button", { name: "在文件面板打开" }).click();
   const panel = page

@@ -222,6 +222,10 @@ test("routes assistant links, images, and system files by Markdown file rules", 
     "src",
     "/v1/projects/codexly/files/image?path=%2Fworkspace%2FCodexly%2Fdesign%2Fresult.png&rootPath=%2Fworkspace%2FCodexly",
   );
+  await imagePanel.getByRole("button", { name: "复制路径" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("/workspace/Codexly/design/result.png");
 
   await page.getByRole("tab", { name: "聊天", exact: true }).click();
   await page.getByRole("button", { name: /architecture-design\.md\s+\(line 100\)/u }).click();
@@ -255,21 +259,33 @@ test("routes assistant links, images, and system files by Markdown file rules", 
 
   await page.getByRole("tab", { name: "聊天", exact: true }).click();
   const systemFile = page.getByRole("button", { exact: true, name: "后续工作交接.pptx" });
+  const path = "/home/taoye/100%完成/AI 领航/后续工作交接.pptx";
   // 先完成聊天滚动，再关闭滚动中可能重新打开的源文件预览。
   await systemFile.scrollIntoViewIfNeeded();
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-slot="hover-card-content"]')).toHaveCount(0);
+  await page.route("**/v1/projects/codexly/open?*", (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
+        message: "Path outside the allowed workspace",
+        retryable: false,
+      },
+    }),
+  );
   await Promise.all([
     page.waitForRequest((request) => {
       if (new URL(request.url()).pathname !== "/v1/projects/codexly/open") return false;
       const body = parseRequestRecord(request.postData());
-      return (
-        body["appId"] === "system-default" &&
-        body["path"] === "/home/taoye/100%完成/AI 领航/后续工作交接.pptx"
-      );
+      return body["appId"] === "system-default" && body["path"] === path;
     }),
     systemFile.click(),
   ]);
+  const failedOpen = page.locator("[data-toast]").filter({ hasText: "Web 端无权访问" });
+  await expect(failedOpen).toContainText(path);
+  await failedOpen.getByRole("button", { name: "复制路径" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path);
   await expect(page.getByRole("dialog", { name: "后续工作交接.pptx" })).toHaveCount(0);
   await expect(
     page.locator("[data-document-workspace]").getByRole("tab", { name: "architecture-design.md" }),

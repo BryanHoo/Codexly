@@ -22,6 +22,28 @@ describe.each([
     Project: DesktopProject,
   },
 ])("$name chat file preview", ({ Response, Provider, Project }) => {
+  it("点击项目外的文件链接时保留父目录、空格和行号，交由宿主授权", async () => {
+    const onOpen = vi.fn();
+    const resolveImage = vi.fn(() => "/preview.png");
+    await using screen = await render(
+      <TooltipProvider>
+        <Response mode="static" onOpenFileReference={onOpen} resolveImage={resolveImage}>
+          {"[报告](../Downloads/报告%20明细.md:12) [表格](../../out/100%25.xlsx) [文档](..\\out\\report.docx) [沙箱](sandbox:/mnt/data/a%20b.pdf) [远端](sandbox://server/a.pdf) ![图](../out/chart.png)"}
+        </Response>
+      </TooltipProvider>,
+    );
+    await screen.getByRole("button", { name: /报告/u }).click();
+    expect(onOpen).toHaveBeenLastCalledWith({ path: "../Downloads/报告 明细.md", lineNumber: 12 });
+    await screen.getByRole("button", { name: "表格" }).click();
+    expect(onOpen).toHaveBeenLastCalledWith({ path: "../../out/100%.xlsx", lineNumber: null });
+    await screen.getByRole("button", { name: "文档" }).click();
+    expect(onOpen).toHaveBeenLastCalledWith({ path: "..\\out\\report.docx", lineNumber: null });
+    await screen.getByRole("button", { name: "沙箱" }).click();
+    expect(onOpen).toHaveBeenLastCalledWith({ path: "/mnt/data/a b.pdf", lineNumber: null });
+    expect(screen.container.querySelectorAll("[data-file-reference]")).toHaveLength(4);
+    expect(resolveImage).toHaveBeenCalledWith("../out/chart.png");
+  });
+
   it("previews a shortened filename from a nested workspace directory", async () => {
     await page.viewport(1280, 900);
     const path = "src/assets/css/variables.less";
@@ -78,7 +100,7 @@ describe.each([
     await expect
       .element(preview.getByRole("alert"))
       .toHaveTextContent(
-        "当前工作区找不到此文件。请检查文件路径，或切换到包含该文件的工作区后重新打开。",
+        "找不到此文件。请检查文件路径，确认文件已保存到运行 Codexly 的电脑上，且未被移动或改名。",
       );
     expect(preview.element().getBoundingClientRect().height).toBeLessThan(200);
     await expect.element(preview.getByRole("button", { name: "重试" })).not.toBeInTheDocument();

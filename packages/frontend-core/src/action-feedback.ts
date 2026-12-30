@@ -357,7 +357,7 @@ function guidance(reason: string, zh: boolean): string | undefined {
   }
 }
 
-// 仅通用通知使用这些操作建议，行内提示、诊断记录仍保留各自的展示方式。
+// 文件预览仅复用明确的拒绝原因，其他行内提示和诊断记录仍保留各自的展示方式。
 function notificationReason(reason: string, zh: boolean): string | undefined {
   switch (reason) {
     case "Request is invalid":
@@ -366,8 +366,8 @@ function notificationReason(reason: string, zh: boolean): string | undefined {
         : "The service rejected this action without giving a reason. Check that your selection is still valid.";
     case "PROJECT_PATH_OUTSIDE_WORKSPACE":
       return zh
-        ? "Web 端无权访问此位置。请在运行 Codexly 的电脑上直接打开，或将文件复制到当前项目。"
-        : "This path is outside the folders the web app can access. Open it on the computer running Codexly or copy the file into this project.";
+        ? "Web 端无权访问此位置。模型的「完全访问」不会扩大 Web 权限。请在运行 Codexly 的电脑上打开，或将文件复制到当前项目。"
+        : "This path is outside the folders the web app can access. Full agent access does not change web permissions. Open it on the host computer or copy the file into this project.";
     case "PROJECT_PATH_PROTECTED":
       return zh
         ? "Web 端无法直接访问 .git 目录。请使用项目的 Git 面板查看仓库信息。"

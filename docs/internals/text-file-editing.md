@@ -10,11 +10,11 @@
 | Monaco                          | IDE 能力丰富，但官方明确不支持移动浏览器；不引入第二套编辑内核。     |
 | 自研 textarea / contenteditable | 需自行维护撤销、选择、查找与输入法，维护成本高。                     |
 
-支持已授权项目/worktree 内不超过 **8 MiB** 的 UTF-8 文本，包括 Markdown、TXT、常见代码、JSON、YAML、XML、SQL 与空文件；保留 LF/CRLF、UTF-8 BOM。混合换行、孤立 CR、无效 UTF-8、二进制、Office、PDF、图片等继续只读预览。符号链接、`.git` 和项目外路径不可写。没有项目根目录的外部引用保持只读。
+支持已授权的不超过 **8 MiB** 的 UTF-8 文本，包括 Markdown、TXT、常见代码、JSON、YAML、XML、SQL 与空文件。保存时保留 LF/CRLF 和 UTF-8 BOM。混合换行、孤立 CR、无效 UTF-8、二进制、Office、PDF、图片等继续只读预览。本机 Web 和桌面端支持编辑项目外普通文件，宿主校验真实落点并保护 `.git` 和应用内部数据。受限实例遵守[文件访问范围](../user/web.md#访问项目外文件)。
 
 JS/TS/JSX/TSX、JSON、Markdown、Python、Rust、HTML、CSS、YAML、SQL、XML 按需加载语法；其他文本仍可编辑。不提供 LSP、自动格式化、编码转换或富文本编辑。
 
-编辑器加载失败后，等只读预览取得正文再提示可查看和复制。预览确认文件缺失时，两端通过 `PROJECT_FILE_NOT_FOUND` 提示检查路径或切换工作区。无法读取的文件仍走通用失败提示或局域网下载入口。见[双端浏览器回归](../../desktop/src/features/workbench/components/project-source-errors.browser.test.tsx)。
+编辑器加载失败后，等只读预览取得正文再提示可查看和复制。悬浮预览和文件面板区分文件缺失、工作区访问限制和系统拒绝访问。文件面板提供路径复制，明确被拒绝的请求不再引导用户下载。见[双端浏览器回归](../../desktop/src/features/workbench/components/project-source-errors.browser.test.tsx)。
 
 ## 查找与编辑
 

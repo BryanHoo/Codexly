@@ -43,7 +43,7 @@ export function getMarkdownFileUriReference(href: string) {
 function toFileReference(href: string): string | null {
   let value: string;
   let fragment: string;
-  if (/^file:\/\/(?:localhost)?\/(?!\/)/iu.test(href)) {
+  if (/^(?:file:\/\/(?:localhost)?|sandbox:)\/(?!\/)/iu.test(href)) {
     const url = new URL(href);
     value = decodeURIComponent(url.pathname);
     if (url.hostname || localPath(value) === null) return null;
@@ -59,13 +59,26 @@ function toFileReference(href: string): string | null {
   return FILE_URI_PREFIX + line + "/" + encodeURIComponent(value);
 }
 
-/** 在 URL 清洗前保留本地 file URI 和文件路径的行号片段。 */
+/** 在 URL 清洗前保留宿主文件路径和行号，路径授权仍由宿主决定。 */
 export function markdownFileUriRemarkPlugin(inlineFiles = false) {
   return (tree: MarkdownNode, file: { value: unknown }) => {
     const source = String(file.value);
-    if (!/file:\/\/|#L\d/iu.test(source) && !(inlineFiles && source.includes("\x60"))) return;
+    if (
+      !/file:\/\/|sandbox:\/|#L\d|(?:\.|%2e){2}\//iu.test(source) &&
+      !(inlineFiles && source.includes("\x60"))
+    )
+      return;
     const visit = (node: MarkdownNode) => {
       const href = node.url;
+      if (
+        href &&
+        (node.type === "link" || node.type === "image") &&
+        /^\/__(?:codexly|codeagent)_relative__\//u.test(href)
+      ) {
+        // 浏览器会把占位目录后的 ../ 折叠成站点根路径。只转义分隔符，使两端原有的单次解码还原相对路径。
+        node.url = href.replace(/((?:\.|%2e){2})\//giu, "$1%2F");
+        return;
+      }
       if (node.type === "link" && href) {
         try {
           node.url = toFileReference(href) ?? href;

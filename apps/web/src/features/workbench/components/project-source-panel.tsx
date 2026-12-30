@@ -1,6 +1,6 @@
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
-import { isStandaloneHostPath, joinHostPath } from "@codexly/frontend-core/host-path";
+import { hostFilePath, isStandaloneHostPath } from "@codexly/frontend-core/host-path";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { useDocumentSaveGuard } from "@codexly/ui/core/document-navigation";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -11,12 +11,12 @@ import {
   type TextEditorNavigation,
 } from "@codexly/frontend-core/text-editor-navigation";
 import {
-  isProjectFileNotFound,
+  projectFileReadError,
   type TextFileEditorLabels,
 } from "@codexly/frontend-core/text-file-editor";
 import { useInlineTextFile } from "@codexly/ui/core/inline-text-file";
 import { notifyActionError } from "../../notifications/action-notifications.js";
-import { ProjectSourceError } from "@codexly/ui/core/project-source-error";
+import { CopyFilePathButton, ProjectSourceError } from "@codexly/ui/core/project-source-error";
 import { TextEditorNotice } from "@codexly/ui/core/text-editor-notice";
 import { toast } from "@codexly/ui/core/notifications";
 import { useQueryClient } from "@tanstack/react-query";
@@ -189,15 +189,12 @@ export function ProjectSourcePanel({
     [sourcePages],
   );
   const sourcePath = editor.path ?? sourceData?.path ?? reference.path;
-  const fileNotFound = isProjectFileNotFound(sourceQuery.error);
+  const readError = projectFileReadError(sourceQuery.error, editorLabels);
   const fileName = getFileName(sourcePath);
   const runAfterConfirm = editor.runAfterConfirm;
   const documentLinks = useMemo(
     () => ({
-      sourcePath:
-        rootPath !== undefined && !isStandaloneHostPath(sourcePath)
-          ? joinHostPath(rootPath, sourcePath)
-          : sourcePath,
+      sourcePath: hostFilePath(rootPath, sourcePath) ?? sourcePath,
       openFile: (target: { path: string; lineNumber: number | null }) => {
         // 统一复用文件类型分类与宿主打开接口；仅点击后执行，无预读或后台请求。
         if (classifyProjectFileReference(target.path) === "system") {
@@ -260,6 +257,11 @@ export function ProjectSourcePanel({
             ? "partial"
             : null;
   const headerProps = {
+    // 原生 PDF 和图片查看器没有可供应用解析的错误正文，始终保留路径入口。
+    actions:
+      previewKind === "source" ? null : (
+        <CopyFilePathButton path={documentLinks.sourcePath} language={editorLabels.language} />
+      ),
     lineNumber: reference.lineNumber,
     ...(onClose === undefined
       ? {}
@@ -373,7 +375,7 @@ export function ProjectSourcePanel({
         ) : !editor.ready && sourceData === undefined && sourceQuery.error !== null ? (
           <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
             <SourceHeader {...headerProps} />
-            {isLanAccess && !fileNotFound ? (
+            {isLanAccess && !readError ? (
               // 未知扩展名仍可尝试文本预览；实际不可预览时提供下载，不把格式限制当作错误。
               <div
                 className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 text-center text-body-small text-muted-foreground"
@@ -392,11 +394,11 @@ export function ProjectSourcePanel({
               </div>
             ) : (
               <ProjectSourceError
-                message={
-                  fileNotFound ? editorLabels.fileNotFound : t("projectDialog.loadSourceError")
-                }
+                message={readError ?? t("projectDialog.loadSourceError")}
+                language={editorLabels.language}
+                path={documentLinks.sourcePath}
                 retryLabel={t("actions.retry", { ns: "common" })}
-                {...(fileNotFound ? {} : { onRetry: () => void sourceQuery.refetch() })}
+                {...(readError ? {} : { onRetry: () => void sourceQuery.refetch() })}
               />
             )}
           </div>
