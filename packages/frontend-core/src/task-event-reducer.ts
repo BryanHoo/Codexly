@@ -409,8 +409,18 @@ export function createTaskEventReducer<
           ...(currentTurn === undefined
             ? {}
             : replaceTurnItems(state, event.turnId, items, changedItemStores)),
-          // 保留会话级即时通知及运行时警告，回收已经结束的回合提示。
-          notices: state.notices.filter((notice) => options.isPersistentNotice(notice)),
+          // CodeFree O 会把同一失败同时作为公告和请求错误返回。保留带补充说明的公告及其他会话警告。
+          notices: state.notices.filter((notice) => {
+            if (!options.isPersistentNotice(notice)) return false;
+            const { code, severity, message, description } = notice.payload;
+            if (!currentTurn || completedTurn.status !== "failed") return true;
+            return (
+              code !== "acp_notice" ||
+              severity !== "error" ||
+              !!description ||
+              message !== completedTurn.error
+            );
+          }),
           snapshotMetadata: {
             ...snapshotMetadata,
             status: completedTurn.status === "failed" ? "failed" : "idle",

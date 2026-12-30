@@ -155,12 +155,12 @@ export async function fixture(
       }),
     ),
   };
-  const getSnapshot = async () => ({
+  const getSnapshot = vi.fn<() => Promise<AcpSettingsSnapshot | null>>(async () => ({
     profile: await client.getAcpAgent("codex"),
     ...(connection || account?.kind === "account" || account?.kind === "api_key"
       ? { defaults: await client.getAcpDefaults() }
       : {}),
-  });
+  }));
   const fullClient = {
     ...client,
     getAcpSettingsSnapshot: getSnapshot,

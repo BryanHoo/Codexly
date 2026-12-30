@@ -196,6 +196,7 @@ pub(in crate::agents) type SharedUpdates = std::sync::Arc<std::sync::Mutex<Updat
 
 pub(crate) enum PromptEvent {
     Update(Value),
+    Failed(String),
     Child(std::sync::Arc<Value>, Value, bool),
     Flush,
     Interaction(
@@ -505,7 +506,14 @@ impl Live {
     // 入队后只等待独立回执，让同一连接仍可服务快照读取。
     pub(crate) fn prompt(&self, prompt: Prompt) -> impl Future<Output = Result<Value>> + use<> {
         let sent = self.enqueue(SessionCommand::Prompt(prompt));
-        async move { sent?.await.map_err(|_| FAILED)? }
+        async move {
+            // 连接进程提前退出时，回执通道会直接关闭，来不及交付具体的 ACP 错误。
+            let reply = sent.map_err(|_| "未能向智能体发送请求")?;
+            reply
+                .await
+                .map_err(|_| "与智能体的连接已中断")?
+                .map_err(|_| "未收到智能体的执行结果")
+        }
     }
 
     // 正常发送和回合内追加消息都可能发生在路由变更之后。无法确认身份时禁止向原连接发送新内容。

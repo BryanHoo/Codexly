@@ -10,7 +10,7 @@ import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 import {
   groupVisibleTimelineItems,
-  rootTimelineKeys,
+  rootTimelineItems,
   submissionPlacement,
   timelineProcessKeys,
 } from "@codexly/frontend-core/timeline-items";
@@ -85,11 +85,15 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   const [processExpanded, setProcessExpanded] = useState(false);
   const itemStoresByKey = store.getState().itemStoresByKey;
   const delegation = useStore(store, (state) => subagentIndex(state).turns.get(turnId));
-  const itemKeys = useMemo(
-    () => rootTimelineKeys(sourceItemKeys, itemStoresByKey, delegation),
-    [sourceItemKeys, itemStoresByKey, delegation],
+  const failedError = turn?.status === "failed" ? (turn.error ?? "") : null;
+  const { itemKeys, failure } = useMemo(
+    () => rootTimelineItems(sourceItemKeys, itemStoresByKey, delegation, failedError),
+    [sourceItemKeys, itemStoresByKey, delegation, failedError],
   );
   if (turn === undefined) return null;
+  const errorMessage = failure
+    ? i18n.t(`timeline.turnError.${failure.kind}`, { ns: "conversation" })
+    : turn.error;
   // 委派入口可能是启动回执，先排除它，再按子代理的实际完成状态决定是否折叠。
   const keys = delegation?.anchor ? itemKeys.filter((key) => key !== delegation.anchor) : itemKeys;
   const processIds = new Set(
@@ -214,15 +218,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
           ))}
         </Message>
       ) : null}
-      {turn.error === null ? null : (
-        <TaskTurnError
-          error={turn.error}
-          lastItem={
-            lastTurnItemKey === undefined ? undefined : itemStoresByKey.get(lastTurnItemKey)?.peek()
-          }
-          disconnectedLabel={i18n.t("timeline.disconnected", { ns: "conversation" })}
-        />
-      )}
+      {errorMessage ? <TaskTurnError message={errorMessage} detail={failure?.detail} /> : null}
     </section>
   );
 });

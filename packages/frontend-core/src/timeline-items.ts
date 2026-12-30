@@ -2,21 +2,47 @@ import type { SubagentContextEntry, SubagentTurn } from "./subagents.js";
 import type { AgentTurn } from "@codexly/protocol";
 import { isHiddenFromRootTimeline } from "./acp-subagent-presentation.js";
 import { hasPromptTurnFinished } from "./prompt-delivery.js";
+import { describeTurnFailure } from "./turn-error.js";
 
-type TimelineStores = ReadonlyMap<string, { peek(): { id: string; type: string; role?: string } }>;
+interface TimelineItem {
+  id: string;
+  type: string;
+  role?: string;
+  text?: string;
+  attachments?: readonly unknown[];
+  questions?: unknown;
+}
+type TimelineStores = ReadonlyMap<string, { peek(): TimelineItem }>;
 
 /** 提前排除子会话正文和重复的控制记录，主会话的复制、分支及文件统计共用相同边界。 */
-export function rootTimelineKeys(
+export function rootTimelineItems(
   keys: readonly string[] | undefined,
-  stores: TimelineStores,
+  stores: ReadonlyMap<string, { peek(): TimelineItem; read(): TimelineItem }>,
   delegation: SubagentTurn | undefined,
+  failedError: string | null,
 ) {
-  return (keys ?? []).filter((key) => {
+  const itemKeys = (keys ?? []).filter((key) => {
     if (key === delegation?.anchor) return true;
     if (delegation?.hidden.has(key)) return false;
     const item = stores.get(key)?.peek();
     return item === undefined || !isHiddenFromRootTimeline(item);
   });
+  if (failedError === null) return { itemKeys, failure: null };
+  // 仅失败时读取末条消息的流式增量。只从展示列表中移除重复错误，历史原文仍可搜索。
+  const index = itemKeys.findLastIndex((key) => key !== delegation?.anchor);
+  const key = itemKeys[index];
+  const last = key === undefined ? undefined : stores.get(key);
+  const item = last?.peek();
+  const text =
+    item?.type === "message" &&
+    item.role === "assistant" &&
+    !item.attachments?.length &&
+    !item.questions
+      ? last?.read().text
+      : undefined;
+  const failure = describeTurnFailure(failedError, text);
+  if (failure.fromMessage) itemKeys.splice(index, 1);
+  return { itemKeys, failure };
 }
 
 // 上级委派可能先返回结果，子级仍在运行或等待审批。只有整棵委派树成功才随回合折叠。

@@ -310,20 +310,21 @@ export async function retryMissingAcpPreview(
   return queue.tail;
 }
 
-/** 目录变化和设置开关走同一清理路径，重开时重新读取与宿主当前配置匹配的快照。 */
-export function clearAcpAgentCache(cache: QueryClient, engine: AgentEngine) {
-  const queue = queues.get(cache);
+/** 切换 API 时保留正在读取的设置快照和模型菜单的刷新入口，只撤下旧连接的数据。 */
+export function clearAcpConnectionCache(cache: QueryClient, engine: AgentEngine) {
   updateAcpPreviewOptions(cache, engine, []);
-  queue?.attempts.delete(engine);
   // 侧栏和历史同步会持续观察身份。必须显式通知它们清空旧值，不能只移除查询。
   cache.setQueryData(["acp-agent-profile", engine], null);
-  for (const queryKey of [
-    acpSettingsRefreshKey(engine),
-    acpSettingsSnapshotKey(engine),
-    ["acp-providers", engine],
-    ["acp-defaults", engine],
-  ])
-    cache.removeQueries({ queryKey, exact: true });
+  cache.removeQueries({ queryKey: ["acp-providers", engine], exact: true });
+  cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
+}
+
+/** 目录变化和设置开关走同一清理路径，重开时重新读取与宿主当前配置匹配的快照。 */
+export function clearAcpAgentCache(cache: QueryClient, engine: AgentEngine) {
+  clearAcpConnectionCache(cache, engine);
+  queues.get(cache)?.attempts.delete(engine);
+  cache.removeQueries({ queryKey: acpSettingsRefreshKey(engine), exact: true });
+  cache.removeQueries({ queryKey: acpSettingsSnapshotKey(engine), exact: true });
 }
 
 /** 保存设置或重新登录后只刷新受影响的 Agent。 */

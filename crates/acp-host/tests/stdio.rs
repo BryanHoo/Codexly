@@ -2596,7 +2596,7 @@ commands.on("line",line=>{
    if(mode==="resume-first"){notices(notify); children(params.sessionId);}
    const complete=()=>{
    if(mode!=="resume-cancelled")notify({sessionUpdate:"tool_call_update",toolCallId:"cmd",status:"completed",rawOutput:"重复日志"});
-   send(mode==="resume-prompt-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{stopReason:mode==="resume-cancelled"?"cancelled":"end_turn"}});
+   send(mode==="resume-prompt-error"?{id,error:{code:-32603,message:"Internal error",data:{details:"stream disconnected before completion: error sending request",debug:"private"}}}:{id,result:{stopReason:mode==="resume-cancelled"?"cancelled":"end_turn"}});
    };
    if(mode!=="resume-first")return complete();
    let waiting=3;
@@ -4444,6 +4444,59 @@ async fn snapshot_shared_refresh_keeps_other_reader_and_preserves_cache_on_failu
         json!({"id":4,"error":"ACP_HOST_REQUEST_FAILED"})
     );
     assert_eq!(std::fs::read(&file).unwrap(), original);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn snapshot_codex_reads_the_current_native_api_after_external_edits_without_launching() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let agents = root.path().join("宿主 data/agents");
+    register_peer(&agents, "codex", "settings", true);
+    let home = root.path().join(".codex");
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.toml");
+    let config = r#"profile = "work"
+[profiles.work]
+model_provider = "gateway"
+[model_providers.gateway]
+base_url = "https://old.example/v1"
+experimental_bearer_token = "private"
+"#;
+    std::fs::write(&path, config).unwrap();
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"codex"});
+    let read = "settings.snapshot.read";
+    let previous = peer
+        .agents(&db, "settings.snapshot.refresh", params.clone())
+        .await;
+    assert!(previous["result"]["defaults"].is_object(), "{previous}");
+    assert_eq!(peer.agents(&db, read, params.clone()).await, previous);
+    let methods = std::fs::read(agents.join("methods")).unwrap();
+
+    let edited = config.replace("old.example", "replacement.example");
+    std::fs::write(&path, &edited).unwrap();
+    let page = peer.agents(&db, read, params.clone()).await;
+    assert_eq!(
+        page["result"],
+        json!({"profile":{
+            "engine":"codex","protocolVersion":1,"authMethods":[],
+            "connection":{"source":"native","apiType":"openai","baseUrl":"https://replacement.example/v1","hasCredentials":true}
+        }})
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), edited);
+    for invalid in [
+        "",
+        "profile = [",
+        "openai_base_url='https://example.com/?key=private'",
+    ] {
+        std::fs::write(&path, invalid).unwrap();
+        assert_eq!(
+            peer.agents(&db, read, params.clone()).await.get("result"),
+            Some(&Value::Null)
+        );
+    }
+    assert_eq!(std::fs::read(agents.join("methods")).unwrap(), methods);
     peer.finish(true).await;
 }
 
@@ -9559,6 +9612,14 @@ async fn text_turn_streams_and_commits_before_completion() {
         assert_eq!(summary, "摘要");
         assert_eq!(completed["id"], running["id"]);
         assert_eq!(completed["status"], expected);
+        if mode == "resume-prompt-error" {
+            assert_eq!(
+                completed["error"],
+                "stream disconnected before completion: error sending request"
+            );
+        } else {
+            assert!(completed["error"].is_null());
+        }
         assert_eq!(items[6]["status"], unfinished);
         assert_eq!(
             db.call("task.read", json!({"id":"chat"})).await.unwrap()["status"],
@@ -13198,6 +13259,18 @@ async fn verify_shared_disconnect(mode: &str) {
             Some("turn.completed") => {
                 let turn = &event["payload"]["turn"];
                 assert_eq!(turn["status"], "failed");
+                assert!(
+                    matches!(
+                        turn["error"].as_str(),
+                        Some(
+                            "Connection terminated"
+                                | "Incoming transport closed"
+                                | "与智能体的连接已中断"
+                        )
+                    ),
+                    "断连时应说明原因: {}",
+                    turn["error"]
+                );
                 let id = event["taskId"].as_str().unwrap();
                 assert!(saved.insert(id.to_owned(), turn.clone()).is_none());
             }
@@ -14297,6 +14370,9 @@ async fn codex_failed_prompt_allows_followups_without_repeating_or_losing_the_fa
                 let turn = &frame["event"]["payload"]["turn"];
                 assert_eq!(turn["status"], status);
                 assert_eq!(turn["items"][1]["text"], text);
+                if text == "限流" {
+                    assert_eq!(turn["error"], "429 Too Many Requests");
+                }
                 saved.push(turn.clone());
                 break;
             }

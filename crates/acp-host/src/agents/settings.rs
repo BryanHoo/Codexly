@@ -1292,6 +1292,64 @@ async fn steer_antigravity<F>(
     }
 }
 
+fn prompt_error(error: &agent_client_protocol::Error) -> String {
+    fn bounded(text: &str) -> &str {
+        let text = text.trim();
+        &text[..text.floor_char_boundary(8192)]
+    }
+    // 只提取面向用户的错误文本。Codex 常把具体原因放在 details，整个 data 还可能含请求头和调试信息。
+    let data = error.data.as_ref().unwrap_or(&Value::Null);
+    let message = bounded(&error.message);
+    let generic = message.is_empty() || message.eq_ignore_ascii_case("Internal error");
+    let message = if generic {
+        match error.code {
+            agent_client_protocol::ErrorCode::AUTH_REQUIRED => "Authentication required",
+            agent_client_protocol::ErrorCode::QUOTA_EXCEEDED => "Quota exceeded",
+            _ => message,
+        }
+    } else {
+        message
+    };
+    let detail = [
+        &data["details"],
+        &data["message"],
+        &data["error"]["message"],
+        &data["error"],
+        if generic {
+            data.get("reason").unwrap_or(data)
+        } else {
+            data
+        },
+    ]
+    .into_iter()
+    .filter_map(Value::as_str)
+    .map(bounded)
+    .find(|s| !s.is_empty() && !s.eq_ignore_ascii_case("Internal error"));
+    let mut text = match detail {
+        Some(reason)
+            if message.eq_ignore_ascii_case("Internal error") || reason.contains(message) =>
+        {
+            reason.to_owned()
+        }
+        Some(reason) if !message.contains(reason) => format!("{message}\n{reason}"),
+        _ => message.to_owned(),
+    };
+    text.retain(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'));
+    // 错误随回合落盘，限制体积并遮盖错误行中常见的内联凭据。
+    static SECRET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r#"(?ix)
+            (\b(?:bearer\s+|(?:authorization|[a-z_-]*api[_-]?key|[a-z_-]*token|password|secret)
+                ["']?\s*[:=]\s*["']?(?:(?:bearer|basic)\s+)?))[^\s"',;&]+
+            | \bsk-[a-z0-9_-]{12,}
+            | https?://[^/\s@]+@
+        "#,
+        )
+        .unwrap()
+    });
+    bounded(&SECRET.replace_all(&text, "$1[redacted]")).to_owned()
+}
+
 // 创建后不能恢复的 Agent 与恢复连接共用同一命令循环，保留配置、审批和取消语义。
 pub(super) async fn serve(
     mut state: Session<'_>,
@@ -1436,6 +1494,10 @@ pub(super) async fn serve(
                         state.output=None;
                         state.auto_approve=false;
                         state.prompted=true;
+                    }
+                    // 会话命令只返回固定错误码。通过本轮独占的输出通道传递原因，不影响连接回收和其他会话。
+                    if let Some(Err(error)) = &result {
+                        let _ = prompt.output.send(PromptEvent::Failed(prompt_error(error))).await;
                     }
                     state.publish_state(&updates).await?;
                     match result {
@@ -1667,6 +1729,27 @@ pub(super) fn commit(
 #[cfg(test)]
 mod option_tests {
     use super::*;
+
+    #[test]
+    fn prompt_error_keeps_only_bounded_diagnostics() {
+        use agent_client_protocol::Error;
+        let error = Error::new(-32603, "服务拒绝请求").data(json!({
+            "error":{"message":"HTTP 401\nAuthorization: Bearer private\napi_key=private"},
+            "headers":{"cookie":"private"},
+            "stack":"private"
+        }));
+        assert_eq!(
+            prompt_error(&error),
+            "服务拒绝请求\nHTTP 401\nAuthorization: Bearer [redacted]\napi_key=[redacted]"
+        );
+        let large = Error::internal_error().data(json!({"message":"错".repeat(3000)}));
+        assert_eq!(prompt_error(&large), "错".repeat(8192 / 3));
+        assert_eq!(prompt_error(&Error::internal_error().data("超时")), "超时");
+        assert_eq!(
+            prompt_error(&Error::internal_error().data(json!({"reason":"模型不可用"}))),
+            "模型不可用"
+        );
+    }
 
     #[test]
     fn option_updates_skip_unknown_controls_and_keep_uncategorized_models() {

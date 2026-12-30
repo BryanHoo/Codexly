@@ -953,11 +953,13 @@ pub(in crate::task) async fn start<'a>(
         let response=view.live.as_ref()?.prompt(prompt);
         drop(guard.take());
         let mut valid=true;
+        let mut failure=None;
         // 提交后取消等待不等于撤回发送。消费完所有已接收通知才允许提交终态。
         let consume=async {
             while let Some(update)=rx.recv().await {
                 let mut expired=interaction::Expired::default();
                 match update {
+                    PromptEvent::Failed(message)=>failure=Some(message),
                     PromptEvent::Child(card,u,cancelled)=>{
                         if valid {valid=events.ingest(&control,&mut plans,&dir,Some(&card),u).await.is_some();}
                         if cancelled {
@@ -999,16 +1001,20 @@ pub(in crate::task) async fn start<'a>(
         expired.publish(host).await;
         let Projection{mut turn,mut items,..}=control.projection.take();
         turn["completedAt"]=json!(jiff::Timestamp::now().to_string());
-        if let Ok(reason)=response && valid {
-            let status=if reason=="end_turn"||reason=="refusal"{"completed"}else{"interrupted"};
-            if status=="completed" && let Some(job)=title {
-                let _=host.titles.try_send(job);
+        match response {
+            Ok(reason) if valid => {
+                let status=if reason=="end_turn"||reason=="refusal"{"completed"}else{"interrupted"};
+                if status=="completed" && let Some(job)=title {
+                    let _=host.titles.try_send(job);
+                }
+                turn["status"]=json!(status);
+                turn["stopReason"]=reason;
             }
-            turn["status"]=json!(status);
-            turn["stopReason"]=reason;
-        }else{
-            turn["status"]=json!("failed");
-            turn["error"]=json!("Agent 回合未能完整执行");
+            result => {
+                turn["status"]=json!("failed");
+                let fallback=result.err().unwrap_or("未能完整读取智能体的回复");
+                turn["error"]=Value::String(failure.unwrap_or_else(||fallback.to_owned()));
+            }
         }
         items.overflow.user_anchor=user_anchor;
         let slot=&mut guard.as_deref_mut()?.failed;

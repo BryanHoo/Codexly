@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   acpSettingsRefreshKey,
   acpSettingsSnapshotKey,
+  clearAcpConnectionCache,
   invalidateAcpPreviews,
   updateAcpPreviewOptions,
 } from "./acp-preview-cache.js";
@@ -78,7 +79,22 @@ export function AcpAuthSettings({
   const snapshot = useQuery({
     queryKey: snapshotKey,
     enabled: supportsSnapshots,
-    queryFn: ({ signal }) => client.getAcpSettingsSnapshot?.(engine, { signal }) ?? null,
+    queryFn: async ({ signal }) => {
+      const next = (await client.getAcpSettingsSnapshot?.(engine, { signal })) ?? null;
+      signal.throwIfAborted();
+      const previous = cache.getQueryData<AcpSettingsSnapshot | null>(snapshotKey);
+      // 外部换地址不会经过保存流程，旧账号和模型不能再供工作台使用。首次读取保留同次启动的预览。
+      if (
+        engine === "codex" &&
+        previous !== undefined &&
+        previous?.profile.connection?.baseUrl !== next?.profile.connection?.baseUrl
+      ) {
+        clearAcpConnectionCache(cache, engine);
+      }
+      return next;
+    },
+    // Codex 全局配置可在应用外修改。每次进入设置都让宿主复核本地文件，避免一直复用旧地址或空快照。
+    refetchOnMount: engine === "codex" ? "always" : true,
     staleTime: Infinity,
     retry: false,
   });
@@ -277,7 +293,11 @@ export function AcpAuthSettings({
         </Button>
       </div>
     );
-  if (!profileData || (!managed && providers.isPending && providers.fetchStatus !== "idle"))
+  if (
+    !profileData ||
+    (supportsSnapshots && snapshot.isFetching && !snapshot.isFetchedAfterMount) ||
+    (!managed && providers.isPending && providers.fetchStatus !== "idle")
+  )
     return (
       <LoadingSkeleton
         variant={supportsSnapshots ? "settings-fields" : "settings"}
@@ -289,6 +309,8 @@ export function AcpAuthSettings({
   const missingDefaults =
     connected && supportsSnapshots && live.isSuccess && live.data.missingDefaults;
   const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
+  // 仅从本机文件读取地址时还没有协商供应商能力，检测失败后不能开放无法保存的表单。
+  const canRepair = failed && profileData.providerConfiguration && profileData.connection?.baseUrl;
   return (
     <>
       <SettingsGroup
@@ -333,7 +355,7 @@ export function AcpAuthSettings({
               : undefined
           }
           language={language}
-          connected={connected && !(failed && profileData.connection?.baseUrl)}
+          connected={connected && !canRepair}
           submit={submit}
           logout={logout}
           refresh={() => refresh().catch(() => undefined)}

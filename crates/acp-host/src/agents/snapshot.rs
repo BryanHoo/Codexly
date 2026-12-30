@@ -372,10 +372,10 @@ impl Catalog {
     async fn read_snapshot(&self, engine: &str, kind: Kind) -> Result<Value> {
         let dir = self.dir.parent().ok_or(FAILED)?.join(kind.directory());
         let id = engine.to_owned();
-        let Ok((_, _, key)) = self.snapshot_source(engine, kind).await else {
+        let Ok((stored, _, key)) = self.snapshot_source(engine, kind).await else {
             return Ok(Value::Null);
         };
-        spawn_blocking(move || {
+        let mut page = spawn_blocking(move || {
             let mut page = kind.cached(&dir, &id, &key);
             // Codex 的启动预览可能被前台恢复抢占。仅复用同一绑定下已确认的全局选项，
             // 不从任务恢复权限或模式，也不把身份字段带入聊天菜单。
@@ -402,7 +402,18 @@ impl Catalog {
             page
         })
         .await
-        .map_err(|_| FAILED)
+        .map_err(|_| FAILED)?;
+        // 手改 config.toml 会让整份快照失效。只从当前配置提取脱敏路由，不启动 Agent，
+        // 不沿用旧账号、登录方式或模型选项，也不把未检测的结果写回缓存。
+        if kind == Kind::Settings && engine == "codex" && page.is_null() {
+            let record = release::active(stored, self.selected.get(engine).map(AsRef::as_ref));
+            let mut profile = json!({"engine":engine,"protocolVersion":1,"authMethods":[]});
+            native::project(engine, &record, &mut profile).await;
+            if profile.get("connection").is_some() {
+                page = json!({"profile":profile});
+            }
+        }
+        Ok(page)
     }
 
     // 同一引擎可同时启动多个任务。最后一个前台操作离开后，才允许重新启动独立探测。

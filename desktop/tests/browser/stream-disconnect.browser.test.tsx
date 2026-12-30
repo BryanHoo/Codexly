@@ -19,7 +19,7 @@ const props = { connected: true, onOpenFileDiff: () => undefined,
   onOpenSourceFile: () => undefined, onReviewFileChanges: () => undefined,
   onResolvePendingRequest: () => Promise.resolve() };
 
-test.each(["web", "desktop"])("%s 区分断流与普通内部错误", async (platform) => {
+test.each(["web", "desktop"])("%s 在失败提示中显示具体原因，保留正常回复且不重复显示断流消息", async (platform) => {
   await page.viewport(360, 900);
   await webI18n.changeLanguage("zh-CN");
   await i18n.changeLanguage("zh-CN");
@@ -30,9 +30,13 @@ test.each(["web", "desktop"])("%s 区分断流与普通内部错误", async (pla
       updatedAt: timestamp, status: "idle", pendingRequests: [],
       turnsNextCursor: null, contextUsage: null, goal: null, plan: null,
       settings: { approvalPolicy: "on-request", approvalsReviewer: "user", model: "model", reasoningEffort: "high", sandboxMode: "workspace-write" },
-      turns: ["普通消息", failure].map((text, index) => ({
-        id: String(index), status: "failed", startedAt: timestamp, completedAt: timestamp, error: "Internal error",
-        items: [{ id: "reply-" + String(index), type: "message", role: "assistant", text: text + "\n\n" }],
+      turns: [
+        { error: "Internal error", messages: ["普通消息"] },
+        { error: "429 Too Many Requests", messages: [] },
+        { error: "Agent 回合未能完整执行", messages: ["已完成检查", failure] },
+      ].map(({ error, messages }, index) => ({
+        id: String(index), status: "failed", startedAt: timestamp, completedAt: timestamp, error,
+        items: messages.map((text, n) => ({ id: `reply-${index}-${n}`, type: "message", role: "assistant", text: text + "\n\n" } as const)),
       } as const)),
     },
   } as const;
@@ -41,6 +45,13 @@ test.each(["web", "desktop"])("%s 区分断流与普通内部错误", async (pla
       ? <WebTimeline {...props} store={createWebStore(identity, response)} />
       : <DesktopTimeline {...props} store={createDesktopStore(identity, response)} />}
   </div></TooltipProvider>);
-  expect(screen.getByText("Internal error", { exact: true }).elements()).toHaveLength(1);
-  await expect.element(screen.getByText("模型连接中断，本轮已停止。")).toBeVisible();
+  await expect.element(screen.getByText("已完成检查")).toBeVisible();
+  const alerts = screen.getByRole("alert").elements();
+  expect(alerts.map((element) => element.textContent)).toEqual([
+    expect.stringContaining("智能体内部出错"),
+    expect.stringMatching(/请求过于频繁.*429 Too Many Requests/su),
+    expect.stringMatching(/模型连接中断.*检查网络.*stream disconnected before completion: error sending request/su),
+  ]);
+  expect(screen.getByText(failure, { exact: true }).elements()).toHaveLength(1);
+  expect(alerts.every((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });

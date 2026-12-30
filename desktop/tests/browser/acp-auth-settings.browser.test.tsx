@@ -5,6 +5,41 @@ import type { AcpSettingsSnapshot } from "@codexly/protocol";
 import { fixture } from "./acp-auth-settings-fixture.js";
 
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform} 重新打开 ACP 时显示外部修改的 Codex 地址，不自动检测或沿用旧模型`, async () => {
+    const refresh = vi.fn<() => Promise<AcpSettingsSnapshot | null>>();
+    const f = await fixture(platform, "zh-CN", "native", refresh);
+    try {
+      const url = f.screen.getByRole("textbox", { name: "API 地址" });
+      await expect.element(url).toHaveValue("https://global-custom.example/v1");
+      await warmAcpPreviews(f.query, ["codex"], async () => ({
+        configOptions: [], values: { model: "previous" },
+      }));
+      await f.screen.getByRole("button", { name: "常规", exact: true }).click();
+      f.client.getAcpSettingsSnapshot.mockResolvedValueOnce({
+        profile: {
+          engine: "codex", protocolVersion: 1, authMethods: [],
+          connection: {
+            source: "native", apiType: "openai", baseUrl: "https://replacement.example/v1",
+            hasCredentials: true,
+          },
+        },
+      });
+      await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
+      await expect.element(url).toHaveValue("https://replacement.example/v1");
+      await expect.element(page.getByRole("status", { name: "连接状态" })).toHaveTextContent("已配置");
+      await expect.element(page.getByRole("heading", { name: "会话默认配置" })).not.toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: "重新检测" })).toBeEnabled();
+      expect(refresh).not.toHaveBeenCalled();
+      expect(f.client.getAcpProviders).not.toHaveBeenCalled();
+      expect(readCachedAcpPreview(f.query, "codex")).toBeUndefined();
+      refresh.mockRejectedValueOnce(new Error("offline"));
+      await page.getByRole("button", { name: "重新检测" }).click();
+      await expect.element(page.getByText(/重新检测失败/u)).toBeVisible();
+      await expect.element(url).toBeDisabled();
+    } finally {
+      await f.close();
+    }
+  });
   it(`${platform} 模型列表暂不可用时单独显示连接状态，重新检测可恢复`, async () => {
     const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
     const refresh = vi.fn(() => first.promise);

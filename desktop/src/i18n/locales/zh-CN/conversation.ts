@@ -1,4 +1,5 @@
 import { chatSuggestions } from "@codexly/frontend-core/locales/zh-CN/chat-suggestions";
+import { turnError } from "@codexly/frontend-core/locales/zh-CN/turn-error";
 
 export const conversation = {
   liveReviewer: {
@@ -340,7 +341,7 @@ export const conversation = {
     loadOlderError: "无法加载更早记录，请重试",
     jumpToMessage: "跳转到用户消息 {{index}}",
     moreFiles: "再显示 {{count}} 个文件",
-    disconnected: "模型连接中断，本轮已停止。",
+    turnError,
     noHistory: "此任务暂无历史",
     output: "输出",
     outputOmitted: "命令输出已省略 {{bytes}} 个 UTF-8 字节和 {{lines}} 行，显示开头和结尾内容。",

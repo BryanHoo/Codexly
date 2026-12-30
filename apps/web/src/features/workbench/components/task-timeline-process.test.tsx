@@ -100,7 +100,7 @@ describe("task timeline process", () => {
     expect(markup).not.toContain('aria-label="Turn 1"');
   });
 
-  it("renders only the raw failed turn error after its partial assistant reply", () => {
+  it("在部分回复后先说明恢复方式，再显示智能体返回的原因", () => {
     const failedSnapshot: RuntimeTaskSnapshot = {
       ...snapshot,
       status: "failed",
@@ -124,9 +124,11 @@ describe("task timeline process", () => {
     const markup = renderToStaticMarkup(<TaskSnapshotTimeline snapshot={failedSnapshot} />);
 
     expect(markup).toContain('role="alert"');
+    expect(markup).toContain("服务暂时不可用，请稍后重试。");
     expect(markup).toContain("上游服务暂时不可用");
     expect(markup).not.toContain("Turn 执行失败");
-    expect(markup.indexOf("已经完成部分分析。")).toBeLessThan(markup.indexOf("上游服务暂时不可用"));
+    expect(markup.indexOf("已经完成部分分析。")).toBeLessThan(markup.indexOf("请稍后重试"));
+    expect(markup.indexOf("请稍后重试")).toBeLessThan(markup.indexOf("上游服务暂时不可用"));
   });
 
   it("renders skills carried by historical user messages", () => {

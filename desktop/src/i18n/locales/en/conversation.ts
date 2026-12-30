@@ -1,4 +1,5 @@
 import { chatSuggestions } from "@codexly/frontend-core/locales/en/chat-suggestions";
+import { turnError } from "@codexly/frontend-core/locales/en/turn-error";
 
 export const conversation = {
   liveReviewer: {
@@ -345,7 +346,7 @@ export const conversation = {
     loadOlderError: "Could not load earlier messages. Try again.",
     jumpToMessage: "Jump to user message {{index}}",
     moreFiles: "Show {{count}} more files",
-    disconnected: "The model connection dropped and this turn stopped.",
+    turnError,
     noHistory: "This task has no history",
     output: "Output",
     outputOmitted:
