@@ -2233,7 +2233,7 @@ commands.on("line",line=>{
  }else if(mode==="native" && method==="providers/set"){
    const {baseUrl,apiType,headers}=params;
    if(baseUrl==="https://first.example" && headers?.Authorization!=="Bearer private")process.exit(30);
-   if(baseUrl==="https://second.example" && headers?.Authorization)process.exit(31);
+   if(baseUrl==="https://second.example" && headers?.Authorization!=="Bearer replacement")process.exit(31);
    current={apiType,baseUrl};
    send({id,result:{}});
  }else if(mode==="native" && method==="providers/disable"){
@@ -4174,13 +4174,11 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
     let auth = path.with_file_name("auth.json");
     std::fs::write(&auth, "account").unwrap();
     let mut peer = Peer::new(root.path());
-    let mut c = json!({"providerId":key,"apiType":api,"baseUrl":"https://first.example","headers":{"Authorization":"Bearer private"}});
-    for url in [
-        "https://first.example",
-        "https://first.example",
-        "https://second.example",
+    for (url, token) in [
+        ("https://first.example", "private"),
+        ("https://second.example", "replacement"),
     ] {
-        c["baseUrl"] = json!(url);
+        let c = json!({"providerId":key,"apiType":api,"baseUrl":url,"headers":{"Authorization":format!("Bearer {token}")}});
         let response = peer
             .agents(&db, "providers.set", json!({"engine":engine,"config":c}))
             .await;
@@ -4188,10 +4186,11 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
             response["result"]["restartRequired"], false,
             "{engine} {response}"
         );
-        assert!(!response.to_string().contains("private"));
+        assert!(!response.to_string().contains(token));
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("keep") && text.contains(url));
         assert_eq!(text.contains("private"), url.contains("first"));
+        assert!(text.contains(&format!("experimental_bearer_token = \"{token}\"")));
         assert!(
             text.contains("# selected")
                 && text.contains("model_providers.mine")
@@ -4201,7 +4200,7 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
         let page = peer
             .agents(&db, "providers.list", json!({"engine":engine}))
             .await;
-        assert!(!page.to_string().contains("private"));
+        assert!(!page.to_string().contains(token));
         assert!(
             page["result"]["providers"]
                 .as_array()
@@ -4215,9 +4214,8 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
         assert!(profile["result"].get("providers").is_none(), "{engine}");
         assert_eq!(
             profile["result"]["connection"],
-            json!({"source":"native","apiType":api,"baseUrl":url,"hasCredentials":url.contains("first")})
+            json!({"source":"native","apiType":api,"baseUrl":url,"hasCredentials":true})
         );
-        c.as_object_mut().unwrap().remove("headers");
     }
     let result = peer
         .agents(
@@ -4243,7 +4241,7 @@ async fn native_provider_rejects_concurrent_changes_and_invalid_files() {
     let path = root.path().join(".codex/config.toml");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut peer = Peer::new(root.path());
-    let params = json!({"engine":"codex","config":{"providerId":"openai","apiType":"openai","baseUrl":"https://second.example"}});
+    let params = json!({"engine":"codex","config":{"providerId":"openai","apiType":"openai","baseUrl":"https://second.example","headers":{"Authorization":"Bearer replacement"}}});
     peer.send(json!({"id":8,"method":"providers.set","params":params}))
         .await;
     let read = peer.read().await;
@@ -4497,6 +4495,46 @@ experimental_bearer_token = "private"
         );
     }
     assert_eq!(std::fs::read(agents.join("methods")).unwrap(), methods);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_missing_gateway_key_hides_models_even_with_a_signed_in_account() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let agents = root.path().join("宿主 data/agents");
+    register_peer(&agents, "codex", "settings", true);
+    let home = root.path().join(".codex");
+    std::fs::create_dir_all(&home).unwrap();
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"codex"});
+    for credential in [
+        "",
+        "experimental_bearer_token='  '",
+        "http_headers={Authorization='Bearer '}",
+    ] {
+        std::fs::write(home.join("config.toml"), format!(
+            "model_provider='gateway'\n[model_providers.gateway]\nbase_url='https://gateway.example'\n{credential}"
+        )).unwrap();
+        for method in ["settings.snapshot.refresh", "settings.snapshot.read"] {
+            let page = peer.agents(&db, method, params.clone()).await;
+            let profile = &page["result"]["profile"];
+            assert_eq!(profile["connection"]["baseUrl"], "https://gateway.example");
+            assert_eq!(profile["connection"]["hasCredentials"], false, "{page}");
+            assert!(page["result"].get("defaults").is_none(), "{page}");
+        }
+        for method in ["settings.cache.read", "settings.cache.refresh"] {
+            assert_eq!(
+                peer.agents(&db, method, params.clone()).await.get("result"),
+                Some(&Value::Null)
+            );
+        }
+    }
+    assert!(
+        !std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .contains("session/new")
+    );
     peer.finish(true).await;
 }
 
@@ -14775,7 +14813,7 @@ experimental_bearer_token = "secret-old"
 }
 
 #[tokio::test]
-async fn codex_resave_keeps_environment_references_only_at_the_same_endpoint() {
+async fn codex_requires_an_explicit_key_before_replacing_native_credentials() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
@@ -14795,15 +14833,26 @@ env_key = "GATEWAY_KEY"
 env_http_headers = { X-Team = "TEAM_HEADER" }
 "#;
     let mut peer = Peer::new(root);
-    for (url, clear, keep) in [
-        ("https://current.example", false, true),
-        ("https://current.example", true, false),
-        ("https://second.example", false, false),
+    std::fs::write(&path, original).unwrap();
+    let page = peer
+        .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(page["result"]["connection"]["hasCredentials"], true);
+    assert!(!page.to_string().contains("test-secret"));
+    for (url, headers) in [
+        ("https://other.example", None),
+        ("https://current.example", None),
+        ("https://other.example", Some(json!({}))),
+        ("https://other.example", Some(json!({"X-Team":"test"}))),
+        (
+            "https://other.example",
+            Some(json!({"Authorization":"Bearer   "})),
+        ),
+        ("https://other.example", Some(json!({"X-API-Key":"  "}))),
     ] {
-        std::fs::write(&path, original).unwrap();
         let mut config = json!({"providerId":"openai","apiType":"openai","baseUrl":url});
-        if clear {
-            config["headers"] = json!({});
+        if let Some(headers) = headers {
+            config["headers"] = headers;
         }
         let reply = peer
             .agents(
@@ -14812,31 +14861,14 @@ env_http_headers = { X-Team = "TEAM_HEADER" }
                 json!({"engine":"codex","config":config}),
             )
             .await;
-        assert!(reply.get("result").is_some(), "{reply}");
-        let text = std::fs::read_to_string(&path).unwrap();
-        let doc = text.parse::<toml_edit::DocumentMut>().unwrap();
-        assert_eq!(doc["model_provider"].as_str(), Some("OpenAI"));
-        let provider = &doc["model_providers"]["OpenAI"];
-        assert_eq!(
-            provider.get("env_key").and_then(toml_edit::Item::as_str),
-            keep.then_some("GATEWAY_KEY")
-        );
-        assert_eq!(
-            provider
-                .get("env_http_headers")
-                .and_then(|h| h.get("X-Team"))
-                .and_then(toml_edit::Item::as_str),
-            keep.then_some("TEAM_HEADER")
-        );
-        let page = peer
-            .agents(&db, "agent.inspect", json!({"engine":"codex"}))
-            .await;
-        assert_eq!(
-            page["result"]["connection"]["hasCredentials"], keep,
-            "{page}"
-        );
-        assert!(!format!("{reply}{page}{text}").contains("test-secret"));
+        assert_eq!(reply["error"], "ACP_HOST_REQUEST_FAILED", "{reply}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     }
+    assert!(
+        !std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .contains("providers/set")
+    );
     peer.finish(true).await;
 }
 

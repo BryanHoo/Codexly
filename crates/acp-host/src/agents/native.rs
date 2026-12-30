@@ -83,7 +83,7 @@ fn bearer<'a>(key: &str, v: &'a str) -> Option<&'a str> {
     if !key.eq_ignore_ascii_case("authorization") || !v.get(..7)?.eq_ignore_ascii_case("bearer ") {
         return None;
     }
-    v.get(7..).filter(|s| !s.trim().is_empty())
+    v.get(7..).map(str::trim).filter(|s| !s.is_empty())
 }
 
 fn profile(doc: &DocumentMut) -> Option<&Item> {
@@ -109,7 +109,14 @@ fn credential_header(name: &str) -> bool {
     )
 }
 
-fn codex_route(doc: &DocumentMut, record: &Value) -> Value {
+fn api_key_header(name: &str, value: &str) -> bool {
+    if name.eq_ignore_ascii_case("authorization") {
+        return bearer(name, value).is_some();
+    }
+    credential_header(name) && !value.trim().is_empty()
+}
+
+fn codex_route(doc: &DocumentMut, record: &Value) -> Option<Value> {
     let effective = |key: &str| {
         profile(doc)
             .and_then(|p| p.get(key))
@@ -122,22 +129,21 @@ fn codex_route(doc: &DocumentMut, record: &Value) -> Value {
     let get = |key: &str| provider.and_then(|p| p.get(key));
     let url = get("base_url")
         .or_else(|| effective("openai_base_url"))
-        .and_then(Item::as_str);
-    let mut headers = json!({});
-    if let Some(table) = get("http_headers").and_then(Item::as_table_like) {
-        for (k, v) in table.iter() {
-            if let Some(s) = v.as_str() {
-                headers[k] = json!(s)
-            }
-        }
-    }
-    if let Some(token) = get("experimental_bearer_token").and_then(Item::as_str) {
-        headers["Authorization"] = json!(format!("Bearer {token}"));
-    }
-    // 身份页只公开凭据是否可用。环境变量的值不参与配置回写，也不进入 ACP 请求。
-    let env_auth = get("env_key")
         .and_then(Item::as_str)
-        .is_some_and(|key| configured_variable(record, key))
+        .filter(|s| endpoint(s))?;
+    // 旧配置可能只有地址或空令牌。只公开凭据是否存在，不把原始密钥带入快照或下一次保存。
+    let credentials = get("experimental_bearer_token")
+        .and_then(Item::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+        || get("http_headers")
+            .and_then(Item::as_table_like)
+            .is_some_and(|h| {
+                h.iter()
+                    .any(|(name, v)| v.as_str().is_some_and(|s| api_key_header(name, s)))
+            })
+        || get("env_key")
+            .and_then(Item::as_str)
+            .is_some_and(|key| configured_variable(record, key))
         || get("env_http_headers")
             .and_then(Item::as_table_like)
             .is_some_and(|h| {
@@ -147,10 +153,10 @@ fn codex_route(doc: &DocumentMut, record: &Value) -> Value {
                             .is_some_and(|key| configured_variable(record, key))
                 })
             });
-    json!({"apiType":"openai","baseUrl":url,"headers":headers,"envAuth":env_auth,"requiresAccount":get("requires_openai_auth").and_then(Item::as_bool)==Some(true)})
+    Some(json!({"source":"native","apiType":"openai","baseUrl":url,"hasCredentials":credentials}))
 }
 
-fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> {
+fn codex(text: &str, edit: &providers::Edit) -> Result<String> {
     use providers::Edit;
     let mut doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
     if doc.get("profile").is_some_and(|p| !p.is_str())
@@ -190,8 +196,7 @@ fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> 
         let mut route = Table::new();
         route["name"] = value("Codexly");
         if let Some(old) = providers.get(slot) {
-            // 保留原名称和连接选项。换地址或显式替换密钥时不继承认证信息，
-            // 也不从未选中的同名表里取凭据。
+            // 只保留名称和传输选项。认证信息必须来自本次提交，不能继承其他地址的环境变量。
             for (key, item) in old.as_table_like().ok_or(FAILED)?.iter() {
                 if matches!(
                     key,
@@ -202,10 +207,7 @@ fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> 
                         | "stream_max_retries"
                         | "stream_idle_timeout_ms"
                         | "websocket_connect_timeout_ms"
-                ) || (reuse_env
-                    && slot == active
-                    && matches!(key, "env_key" | "env_http_headers"))
-                {
+                ) {
                     route[key] = item.clone();
                 }
             }
@@ -280,11 +282,12 @@ fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> 
     Ok(rendered)
 }
 
-fn route(text: &str, record: &Value) -> Result<Value> {
-    Ok(codex_route(
-        &text.parse::<DocumentMut>().map_err(|_| FAILED)?,
-        record,
-    ))
+pub(super) async fn connection(record: &Value) -> Option<Value> {
+    let path = path(record).ok()?;
+    let Ok(Ok(Some(text))) = spawn_blocking(move || read(&path)).await else {
+        return None;
+    };
+    codex_route(&text.parse::<DocumentMut>().ok()?, record)
 }
 
 fn overrides(record: &Value) -> Result<serde_json::Map<String, Value>> {
@@ -506,7 +509,7 @@ pub(super) async fn reset(record: &Value) -> Result<Option<Update>> {
         {
             return Ok(None);
         }
-        codex(text, &providers::Edit::Clear, false)?
+        codex(text, &providers::Edit::Clear)?
     };
     if after.len() > LIMIT {
         return Err(FAILED);
@@ -521,47 +524,36 @@ pub(super) async fn reset(record: &Value) -> Result<Option<Update>> {
 pub(super) async fn prepare(
     engine: &str,
     record: &Value,
-    edit: &mut providers::Edit,
+    edit: &providers::Edit,
 ) -> Result<Option<Update>> {
     if engine != "codex" {
         return Ok(None);
     }
-    let valid_key = edit.key() == Some("openai");
-    let input = match edit {
-        providers::Edit::Set(c) => Some(c),
-        providers::Edit::Disable(_) => None,
-        _ => return Ok(None),
+    let Some(key) = edit.key() else {
+        return Ok(None);
     };
-    if !valid_key {
+    if key != "openai" {
         return Err(FAILED);
     }
-    let (path, before, _) = source(record).await?;
-    let text = before.as_deref().unwrap_or_default();
-    let mut reuse_env = false;
-    if let Some(c) = input {
+    if let providers::Edit::Set(c) = edit {
         if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?) || c["apiType"] != "openai" {
             return Err(FAILED);
         }
-        // 同协议同地址才复用文件内的请求头，绝不从进程环境、钥匙串或 auth.json 复制密钥。
-        if c.get("headers").is_none() {
-            let old = route(text, record)?;
-            c["headers"] = if old["baseUrl"] == c["baseUrl"] && old["apiType"] == c["apiType"] {
-                reuse_env = true;
-                old["headers"].clone()
-            } else {
-                json!({})
-            };
-        }
+        // 在停止现有会话、调用适配器和改写全局文件之前拒绝缺少密钥的请求。
+        let headers = c["headers"].as_object().ok_or(FAILED)?;
         let mut names = BTreeSet::new();
-        if c["headers"].as_object().is_none_or(|m| {
-            m.len() > 128
-                || m.keys()
-                    .any(|name| !names.insert(name.to_ascii_lowercase()))
-        }) {
+        if !headers
+            .iter()
+            .any(|(k, v)| v.as_str().is_some_and(|s| api_key_header(k, s)))
+            || headers
+                .keys()
+                .any(|name| !names.insert(name.to_ascii_lowercase()))
+        {
             return Err(FAILED);
         }
     }
-    let after = codex(text, edit, reuse_env)?;
+    let (path, before, _) = source(record).await?;
+    let after = codex(before.as_deref().unwrap_or_default(), edit)?;
     if after.len() > LIMIT {
         return Err(FAILED);
     }
@@ -579,16 +571,7 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
     {
         return;
     }
-    let Ok(path) = path(record) else {
-        return;
-    };
-    let Ok(Ok(text)) = spawn_blocking(move || read(&path)).await else {
-        return;
-    };
-    let Ok(route) = route(text.as_deref().unwrap_or_default(), record) else {
-        return;
-    };
-    let Some(url) = route["baseUrl"].as_str().filter(|s| endpoint(s)) else {
+    let Some(route) = connection(record).await else {
         return;
     };
     // 只有供应商列表包含 providers。可变索引会给身份页插入 null，导致客户端拒绝整份配置。
@@ -600,19 +583,11 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
                     .as_array()
                     .is_some_and(|a| a.contains(&route["apiType"]))
             {
-                item["current"] = json!({"baseUrl":url,"apiType":route["apiType"]});
+                item["current"] = json!({"baseUrl":route["baseUrl"],"apiType":route["apiType"]});
             }
         }
     } else {
-        let credentials = route["envAuth"] == true
-            || route["headers"]
-                .as_object()
-                .is_some_and(|h| h.keys().any(|k| credential_header(k)));
-        if route["requiresAccount"] == true && !credentials && page["authStatus"]["kind"] == "none"
-        {
-            return;
-        }
-        page["connection"] = json!({"source":"native","baseUrl":url,"apiType":route["apiType"],"hasCredentials":credentials});
+        page["connection"] = route;
     }
 }
 
@@ -717,7 +692,7 @@ env_http_headers={X-Team="TEAM_HEADER"}
 
     #[test]
     fn codex_first_custom_save_uses_openai_and_preserves_other_providers() {
-        let headers = json!({"X-Route":"qa"});
+        let headers = json!({"X-Route":"qa","X-API-Key":"test-key"});
         let config =
             providers::Edit::Set(json!({"baseUrl":"https://gateway.example","headers":headers}));
         for original in [
@@ -725,7 +700,7 @@ env_http_headers={X-Team="TEAM_HEADER"}
             "model_provider = 42",
             "model_provider='work'\n[model_providers]\nwork=42",
         ] {
-            assert!(codex(original, &config, false).is_err());
+            assert!(codex(original, &config).is_err());
         }
         for original in [
             "",
@@ -733,7 +708,7 @@ env_http_headers={X-Team="TEAM_HEADER"}
             "model_provider='openai'",
             "model_provider=''",
         ] {
-            let updated = codex(original, &config, false).unwrap();
+            let updated = codex(original, &config).unwrap();
             let doc = updated.parse::<DocumentMut>().unwrap();
             assert_eq!(doc["model_provider"].as_str(), Some("OpenAI"));
             assert_eq!(
@@ -744,7 +719,6 @@ env_http_headers={X-Team="TEAM_HEADER"}
         let updated = codex(
             "# preserved\r\nmodel_provider='openai' # active\r\n[model_providers.OpenAI]\r\nname='user'\r\nexperimental_bearer_token='stale'\r\n[model_providers.Codexly]\r\nname='other'\r\n",
             &config,
-            false,
         )
         .unwrap();
         assert!(updated.contains("# preserved\r\n") && updated.contains("# active\r\n"));
@@ -759,8 +733,14 @@ env_http_headers={X-Team="TEAM_HEADER"}
             Some("other")
         );
         assert!(!updated.contains("stale"));
-        let route = codex_route(&doc, &Value::Null);
-        assert_eq!(route["headers"], headers);
+        assert_eq!(
+            doc["model_providers"]["OpenAI"]["http_headers"]["X-Route"].as_str(),
+            Some("qa")
+        );
+        assert_eq!(
+            codex_route(&doc, &Value::Null).unwrap()["hasCredentials"],
+            true
+        );
     }
 
     #[test]
@@ -777,7 +757,7 @@ request_max_retries=3
 "#
             );
             let key = json!({"baseUrl":"https://current.example","headers":{"Authorization":"Bearer new-key"}});
-            let updated = codex(&original, &providers::Edit::Set(key), false).unwrap();
+            let updated = codex(&original, &providers::Edit::Set(key)).unwrap();
             let doc = updated.parse::<DocumentMut>().unwrap();
             assert_eq!(doc["model_provider"].as_str(), Some(id));
             let provider = &doc["model_providers"][id];
@@ -786,8 +766,8 @@ request_max_retries=3
                 Some("new-key")
             );
             assert!(provider.get("env_key").is_none());
-            let url = json!({"baseUrl":"https://next.example","headers":{}});
-            let updated = codex(&updated, &providers::Edit::Set(url), false).unwrap();
+            let url = json!({"baseUrl":"https://next.example","headers":{"Authorization":"Bearer next-key"}});
+            let updated = codex(&updated, &providers::Edit::Set(url)).unwrap();
             let doc = updated.parse::<DocumentMut>().unwrap();
             assert_eq!(doc["model_provider"].as_str(), Some(id));
             let provider = &doc["model_providers"][id];

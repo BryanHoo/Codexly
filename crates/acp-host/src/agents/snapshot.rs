@@ -403,15 +403,29 @@ impl Catalog {
         })
         .await
         .map_err(|_| FAILED)?;
-        // 手改 config.toml 会让整份快照失效。只从当前配置提取脱敏路由，不启动 Agent，
-        // 不沿用旧账号、登录方式或模型选项，也不把未检测的结果写回缓存。
-        if kind == Kind::Settings && engine == "codex" && page.is_null() {
-            let record = release::active(stored, self.selected.get(engine).map(AsRef::as_ref));
-            let mut profile = json!({"engine":engine,"protocolVersion":1,"authMethods":[]});
-            native::project(engine, &record, &mut profile).await;
-            if profile.get("connection").is_some() {
-                page = json!({"profile":profile});
-            }
+        // 旧宿主可能缓存了无密钥网关的模型。复核本机凭据，保留可修复的地址，
+        // 但不把这些选项交给设置页或新聊天。手改文件导致快照失效时不启动 Agent。
+        if engine != "codex" || (kind == Kind::Config && page.is_null()) {
+            return Ok(page);
+        }
+        let record = release::active(stored, self.selected.get(engine).map(AsRef::as_ref));
+        let Some(route) = native::connection(&record).await else {
+            return Ok(page);
+        };
+        if kind == Kind::Config {
+            return Ok(if route["hasCredentials"] == true {
+                page
+            } else {
+                Value::Null
+            });
+        }
+        if page["profile"]["connection"] != route {
+            return Ok(
+                json!({"profile":{"engine":engine,"protocolVersion":1,"authMethods":[],"connection":route}}),
+            );
+        }
+        if !connection::has_connection(&page["profile"]) {
+            page.as_object_mut().ok_or(FAILED)?.shift_remove("defaults");
         }
         Ok(page)
     }
@@ -540,6 +554,14 @@ impl Catalog {
         let record = self
             .launch_record(host, engine, &mut stored, cancel)
             .await?;
+        if kind == Kind::Config
+            && engine == "codex"
+            && native::connection(&record)
+                .await
+                .is_some_and(|route| route["hasCredentials"] != true)
+        {
+            return Ok(Value::Null);
+        }
         let probe = async {
             let (current, saved, key) = self.snapshot_source(engine, kind).await?;
             if stored != current {

@@ -187,6 +187,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("option", { name: "OpenAI Chat Completions", exact: true }).click();
     await expect(settings.getByRole("button", { name: "保存连接", exact: true })).toBeInViewport();
     await url.fill("https://replacement.example/v1");
+    await expect(settings.getByRole("button", { name: "保存连接", exact: true })).toBeDisabled();
     await settings.getByLabel("API Key", { exact: true }).fill("e2e-provider-key");
     expect(writes).toEqual([]);
     await settings.getByRole("button", { name: "保存连接", exact: true }).click();

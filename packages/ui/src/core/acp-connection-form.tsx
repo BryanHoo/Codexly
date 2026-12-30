@@ -52,13 +52,15 @@ const protocolName = (id: string) =>
     bedrock: "AWS Bedrock",
   })[id] ?? id;
 
-/** 表单只持有本轮输入的密钥；留空复用宿主已有凭据，成功、取消和卸载后不保留秘密。 */
+/** 表单只持有本轮输入的密钥，成功、取消和卸载后不保留秘密。 */
 export function AcpConnectionForm({
   profile,
   providers,
   loadProviders,
   language,
-  connected: activeConnection,
+  activeConnection,
+  dirty,
+  setDirty,
   submit,
   logout,
   refresh,
@@ -67,15 +69,18 @@ export function AcpConnectionForm({
   providers: readonly AcpProviderPage["providers"][number][];
   loadProviders?: (() => Promise<AcpProviderPage["providers"] | undefined>) | undefined;
   language: "zh-CN" | "en";
-  connected: boolean;
+  activeConnection: boolean;
+  dirty: boolean;
+  setDirty: (dirty: boolean) => void;
   submit: (draft: AcpConnectionDraft, signal: AbortSignal) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<unknown>;
 }>) {
   const chinese = language === "zh-CN";
   const [draft, setDraft] = useState(() => connectionDraft(profile, providers));
-  const [dirty, setDirty] = useState(false);
   const connected = activeConnection && !dirty;
+  const requiresKey = profile.engine === "codex" && draft.mode === "custom";
+  const missingKey = requiresKey && !draft.apiKey.trim();
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [failure, setFailure] = useState("");
   const active = useRef<{
@@ -110,7 +115,7 @@ export function AcpConnectionForm({
     if (
       active.current.pending ||
       leaving !== connected ||
-      (!leaving && !form.current?.reportValidity())
+      (!leaving && (missingKey || !form.current?.reportValidity()))
     )
       return;
     const controller = new AbortController();
@@ -161,7 +166,7 @@ export function AcpConnectionForm({
   // 快照不包含供应商协议列表。用户主动选择或编辑自定义 API 时才唤醒适配器。
   const editProvider = async () => {
     if (!loadProviders) {
-      change({ mode: "custom" });
+      change({ mode: "custom", apiKey: "" });
       return;
     }
     setLoadingProviders(true);
@@ -176,6 +181,21 @@ export function AcpConnectionForm({
     "settings-field-row grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,22rem)] sm:items-center sm:gap-6";
   const configured =
     profile.connection?.hasCredentials && profile.connection.baseUrl === draft.baseUrl.trim();
+  let keyPlaceholder = chinese
+    ? "输入密钥（无鉴权服务可留空）"
+    : "API key (optional for local services)";
+  if (requiresKey) {
+    keyPlaceholder =
+      connected && configured
+        ? chinese
+          ? "已配置"
+          : "Configured"
+        : chinese
+          ? "请输入 API Key（必填）"
+          : "Enter API key (required)";
+  } else if (configured) {
+    keyPlaceholder = chinese ? "已配置，留空保留" : "Configured; leave blank to keep";
+  }
   return (
     <form
       ref={form}
@@ -210,7 +230,7 @@ export function AcpConnectionForm({
             value={draft.mode}
             onValueChange={(value) => {
               if (value === "custom") void editProvider();
-              else if (value === "native") change({ mode: value });
+              else if (value === "native") change({ mode: value, apiKey: "" });
             }}
             options={[
               {
@@ -284,7 +304,8 @@ export function AcpConnectionForm({
                 autoComplete="url"
                 value={draft.baseUrl}
                 onChange={(event) => {
-                  change({ baseUrl: event.target.value });
+                  // 地址变化后不能把为上一个服务输入的密钥发送给新服务。
+                  change({ baseUrl: event.target.value, apiKey: "" });
                 }}
                 placeholder="https://api.example.com/v1"
               />
@@ -293,6 +314,7 @@ export function AcpConnectionForm({
               <span className="text-body-small font-medium">API Key</span>
               <Input
                 variant="compact"
+                required={requiresKey}
                 type="password"
                 maxLength={16384}
                 autoComplete="new-password"
@@ -300,15 +322,7 @@ export function AcpConnectionForm({
                 onChange={(event) => {
                   change({ apiKey: event.target.value });
                 }}
-                placeholder={
-                  configured
-                    ? chinese
-                      ? "已配置，留空保留"
-                      : "Configured; leave blank to keep"
-                    : chinese
-                      ? "输入密钥（无鉴权服务可留空）"
-                      : "API key (optional for local services)"
-                }
+                placeholder={keyPlaceholder}
               />
             </label>
           </>
@@ -449,7 +463,7 @@ export function AcpConnectionForm({
           <Button
             key="connect"
             type="submit"
-            disabled={busy || (draft.mode === "custom" && !draft.providerId)}
+            disabled={busy || missingKey || (draft.mode === "custom" && !draft.providerId)}
           >
             {busy
               ? chinese

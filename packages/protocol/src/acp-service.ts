@@ -175,7 +175,8 @@ export type AcpAgentProfile = Static<typeof AcpAgentProfileSchema>;
 /** 应用与宿主使用相同的连接凭据判定。仅建立 ACP 握手不代表已连接。 */
 export function hasAcpAgentConnection(profile?: AcpAgentProfile): boolean {
   if (profile?.providerRestoreFailed) return false;
-  if (profile?.connection) return true;
+  // Codex 切换到自定义 API 后，保留的账号登录不能替代该地址的密钥。
+  if (profile?.connection) return profile.engine !== "codex" || profile.connection.hasCredentials;
   return profile?.authStatus !== undefined && profile.authStatus.kind !== "none";
 }
 export const AcpSessionConfigSchema = Type.Array(AcpConfigOptionSchema);

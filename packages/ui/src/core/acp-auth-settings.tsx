@@ -72,6 +72,7 @@ export function AcpAuthSettings({
   const cache = useQueryClient();
   const attempt = useRef<{ input: string; key: string } | undefined>(undefined);
   const [activeAttempt, setActiveAttempt] = useState<string>();
+  const [dirty, setDirty] = useState(false);
   const supportsSnapshots =
     managed && !!client.getAcpSettingsSnapshot && !!client.refreshAcpSettingsSnapshot;
   const snapshotKey = acpSettingsSnapshotKey(engine);
@@ -83,11 +84,12 @@ export function AcpAuthSettings({
       const next = (await client.getAcpSettingsSnapshot?.(engine, { signal })) ?? null;
       signal.throwIfAborted();
       const previous = cache.getQueryData<AcpSettingsSnapshot | null>(snapshotKey);
-      // 外部换地址不会经过保存流程，旧账号和模型不能再供工作台使用。首次读取保留同次启动的预览。
+      // 外部换地址或清空密钥不会经过保存流程，同地址缺少凭据时也要撤下旧模型。
       if (
         engine === "codex" &&
-        previous !== undefined &&
-        previous?.profile.connection?.baseUrl !== next?.profile.connection?.baseUrl
+        (next?.profile.connection?.hasCredentials === false ||
+          (previous !== undefined &&
+            previous?.profile.connection?.baseUrl !== next?.profile.connection?.baseUrl))
       ) {
         clearAcpConnectionCache(cache, engine);
       }
@@ -110,20 +112,14 @@ export function AcpAuthSettings({
           if (signal.aborted || cache.getQueryData(snapshotKey) || !client.getAcpAgent) throw error;
           return null;
         });
-      const value =
+      const value: AcpSettingsSnapshot | undefined =
         refreshed ??
         (client.getAcpAgent
           ? { profile: await client.getAcpAgent(engine, { signal }) }
           : undefined);
       signal.throwIfAborted();
       if (!value || value.profile.engine !== engine) throw new Error("ACP settings unavailable");
-      // 同一次会话已返回选项时直接交给新聊天，未登录时不再额外请求模型。
-      if (!hasAcpAgentConnection(value.profile)) updateAcpPreviewOptions(cache, engine, []);
-      else if (refreshed?.defaults?.configOptions.length)
-        updateAcpPreviewOptions(cache, engine, refreshed.defaults.configOptions);
-      cache.setQueryData(snapshotKey, value);
-      cache.setQueryData(["acp-agent-profile", engine], value.profile);
-      return { missingDefaults: engine === "codex" && !refreshed?.defaults };
+      return value;
     },
     gcTime: 0,
     retry: false,
@@ -155,19 +151,37 @@ export function AcpAuthSettings({
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const refresh = async () => {
+  const refresh = async (draft?: AcpConnectionDraft) => {
     let updated: AcpAgentProfile | undefined;
+    let refreshed: AcpSettingsSnapshot | undefined;
     if (supportsSnapshots) {
       const next = await live.refetch({ cancelRefetch: false });
       if (next.isError) throw new Error("Unable to refresh connection");
-      updated = cache.getQueryData<AcpSettingsSnapshot>(snapshotKey)?.profile;
+      refreshed = next.data;
+      updated = refreshed?.profile;
     } else {
       const next = await profile.refetch({ cancelRefetch: false });
       if (next.isError) throw new Error("Unable to refresh connection");
       updated = next.data;
     }
-    if (hasAcpAgentConnection(updated) && !supportsSnapshots)
-      void invalidateAcpPreviews(cache, engine);
+    // 先确认检测结果属于刚提交的路由，再向设置页和新聊天发布模型，避免旧地址的结果回填缓存。
+    const connected = hasAcpAgentConnection(updated);
+    if (
+      connected &&
+      engine === "codex" &&
+      draft?.mode === "custom" &&
+      (updated?.connection?.baseUrl !== draft.baseUrl.trim() ||
+        updated.connection.apiType !== draft.apiType)
+    )
+      throw new Error("ACP provider mismatch");
+    if (refreshed) {
+      const options = refreshed.defaults?.configOptions;
+      if (!connected || (engine === "codex" && !options?.length))
+        updateAcpPreviewOptions(cache, engine, []);
+      else if (options?.length) updateAcpPreviewOptions(cache, engine, options);
+      cache.setQueryData(snapshotKey, connected ? refreshed : { profile: refreshed.profile });
+      cache.setQueryData(["acp-agent-profile", engine], refreshed.profile);
+    } else if (connected) void invalidateAcpPreviews(cache, engine);
     if (
       updated?.providerConfiguration &&
       client.getAcpProviders &&
@@ -202,7 +216,9 @@ export function AcpAuthSettings({
       const url = new URL(draft.baseUrl.trim());
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
         throw new Error("Invalid URL");
-      const headers = draft.apiKey ? { Authorization: `Bearer ${draft.apiKey}` } : undefined;
+      const apiKey = draft.apiKey.trim();
+      if (engine === "codex" && !apiKey) throw new Error("API key is required");
+      const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
       const page = await client.configureAcpProvider(
         engine,
         {
@@ -239,8 +255,13 @@ export function AcpAuthSettings({
       // 保留同一缓存条目，让正在观察身份的侧栏立即收到失效和后续的连接结果。
       cache.setQueryData(profileKey, null);
       cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
+      // 写入后重新检测可能失败。保留表单所需的身份，避免取消草稿时重新显示旧路由的默认选项。
+      if (engine === "codex")
+        cache.setQueryData<AcpSettingsSnapshot>(snapshotKey, (previous) =>
+          previous ? { profile: previous.profile } : undefined,
+        );
     }
-    const updated = await refresh();
+    const updated = await refresh(draft);
     if (!hasAcpAgentConnection(updated)) throw new Error("ACP connection not confirmed");
     attempt.current = undefined;
     void cache.invalidateQueries({ queryKey: ["acp-defaults", engine], exact: true });
@@ -306,8 +327,15 @@ export function AcpAuthSettings({
       />
     );
   const connected = hasAcpAgentConnection(profileData);
+  const missingKey = engine === "codex" && profileData.connection?.hasCredentials === false;
+  const editing = engine === "codex" && connected && dirty;
+  const showDefaults = connected && !editing;
   const missingDefaults =
-    connected && supportsSnapshots && live.isSuccess && live.data.missingDefaults;
+    showDefaults &&
+    supportsSnapshots &&
+    live.isSuccess &&
+    engine === "codex" &&
+    !snapshot.data?.defaults;
   const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
   // 仅从本机文件读取地址时还没有协商供应商能力，检测失败后不能开放无法保存的表单。
   const canRepair = failed && profileData.providerConfiguration && profileData.connection?.baseUrl;
@@ -318,7 +346,8 @@ export function AcpAuthSettings({
         headingAccessory={
           <ConnectionStatus
             profile={failed ? undefined : profileData}
-            connected={connected && !failed}
+            connected={connected && !failed && !editing}
+            editing={editing}
             cached={supportsSnapshots && !live.isFetchedAfterMount}
             chinese={chinese}
           />
@@ -350,12 +379,16 @@ export function AcpAuthSettings({
           profile={profileData}
           providers={providers.data?.providers ?? emptyProviders}
           loadProviders={
-            profileData.providerConfiguration && client.getAcpProviders && !providers.data
+            (profileData.providerConfiguration || missingKey) &&
+            client.getAcpProviders &&
+            !providers.data
               ? async () => (await providers.refetch({ cancelRefetch: false })).data?.providers
               : undefined
           }
           language={language}
-          connected={connected && !canRepair}
+          activeConnection={(connected || missingKey) && !canRepair}
+          dirty={dirty}
+          setDirty={setDirty}
           submit={submit}
           logout={logout}
           refresh={() => refresh().catch(() => undefined)}
@@ -377,7 +410,7 @@ export function AcpAuthSettings({
             ? "未能读取 Codex 会话默认配置，请稍后重新检测模型列表。"
             : "Could not load Codex session defaults. Check again later to reload the model list."}
         </p>
-      ) : connected && (!supportsSnapshots || snapshot.data?.defaults || live.isSuccess) ? (
+      ) : showDefaults && (!supportsSnapshots || snapshot.data?.defaults || live.isSuccess) ? (
         connectedContent?.(snapshot.data?.defaults)
       ) : null}
     </>
@@ -387,11 +420,13 @@ export function AcpAuthSettings({
 function ConnectionStatus({
   profile,
   connected,
+  editing,
   cached,
   chinese,
 }: Readonly<{
   profile: AcpAgentProfile | undefined;
   connected: boolean;
+  editing: boolean;
   cached: boolean;
   chinese: boolean;
 }>) {
@@ -399,6 +434,8 @@ function ConnectionStatus({
   const copy = chinese
     ? {
         connected: cached ? "已配置" : "已连接",
+        editing: "待保存",
+        missingKey: "缺少 API Key",
         signedOut: "未登录",
         customApi: "自定义 API",
         unknown: "状态未知",
@@ -406,18 +443,20 @@ function ConnectionStatus({
       }
     : {
         connected: cached ? "Configured" : "Connected",
+        editing: "Unsaved changes",
+        missingKey: "API key required",
         signedOut: "Not signed in",
         customApi: "Custom API",
         unknown: "Status unknown",
         failed: "Check failed",
       };
-  const label = connected
-    ? copy.connected
-    : !profile
-      ? copy.failed
-      : identity?.kind === "none"
-        ? copy.signedOut
-        : copy.unknown;
+  let label = copy.unknown;
+  if (!profile) label = copy.failed;
+  else if (editing) label = copy.editing;
+  else if (connected) label = copy.connected;
+  else if (profile.engine === "codex" && profile.connection?.hasCredentials === false)
+    label = copy.missingKey;
+  else if (identity?.kind === "none") label = copy.signedOut;
   // 标题以纯文字展示连接结论，已连接使用主题色；账号和 API 路由保留为补充提示。
   const details = [
     identity?.kind === "account" ? identity.label : undefined,

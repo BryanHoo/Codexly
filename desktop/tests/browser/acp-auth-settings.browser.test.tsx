@@ -5,6 +5,91 @@ import type { AcpSettingsSnapshot } from "@codexly/protocol";
 import { fixture } from "./acp-auth-settings-fixture.js";
 
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform} 修改 Codex 供应商必须重新填写密钥，编辑时隐藏旧选项，取消后恢复`, async () => {
+    const f = await fixture(platform);
+    try {
+      const reasoning = f.screen.getByRole("combobox", { name: "推理强度" });
+      const url = f.screen.getByRole("textbox", { name: "API 地址" });
+      const key = f.screen.getByLabelText("API Key", { exact: true });
+      const save = f.screen.getByRole("button", { name: "保存连接", exact: true });
+      await expect.element(reasoning).toBeVisible();
+      await f.screen.getByRole("button", { name: "修改供应商" }).click();
+      await expect.element(save).toBeDisabled();
+      await key.fill("previous-key");
+      await url.fill("https://new.example/v1");
+      await expect.element(key).toHaveValue("");
+      await expect.element(reasoning).not.toBeInTheDocument();
+      await key.fill("   ");
+      await expect.element(save).toBeDisabled();
+      await userEvent.keyboard("{Enter}");
+      expect(f.client.configureAcpProvider).not.toHaveBeenCalled();
+      await f.screen.getByRole("button", { name: "取消修改" }).click();
+      await expect.element(reasoning).toBeVisible();
+      await expect.element(url).toHaveValue("https://global-custom.example/v1");
+      await expect.element(key).toHaveValue("");
+    } finally {
+      await f.close();
+    }
+  });
+  it(`${platform} 同地址的 Codex 密钥丢失时清除旧预览，补填密钥后显示新选项`, async () => {
+    const f = await fixture(platform);
+    try {
+      const reasoning = f.screen.getByRole("combobox", { name: "推理强度" });
+      await expect.element(reasoning).toBeVisible();
+      const defaults = await f.client.getAcpDefaults();
+      await warmAcpPreviews(f.query, ["codex"], async () => ({
+        configOptions: defaults.configOptions, values: { reasoning_effort: "high" },
+      }));
+      await f.screen.getByRole("button", { name: "常规", exact: true }).click();
+      f.client.getAcpSettingsSnapshot.mockResolvedValueOnce({
+        profile: {
+          engine: "codex", protocolVersion: 1, authMethods: [], providerConfiguration: true,
+          authStatus: { kind: "account", label: "ChatGPT" },
+          connection: {
+            source: "native", apiType: "openai", baseUrl: "https://global-custom.example/v1",
+            hasCredentials: false,
+          },
+        },
+        defaults,
+      });
+      await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
+      await expect.element(f.screen.getByRole("status", { name: "连接状态" })).toHaveTextContent("缺少 API Key");
+      await expect.element(reasoning).not.toBeInTheDocument();
+      expect(readCachedAcpPreview(f.query, "codex")).toBeUndefined();
+      await f.screen.getByRole("button", { name: "修改供应商" }).click();
+      await f.screen.getByLabelText("API Key", { exact: true }).fill("  replacement-key  ");
+      await f.screen.getByRole("button", { name: "保存连接" }).click();
+      await expect.element(reasoning).toBeVisible();
+      expect(f.client.configureAcpProvider.mock.calls[0]?.[1].headers).toEqual({
+        Authorization: "Bearer replacement-key",
+      });
+    } finally {
+      await f.close();
+    }
+  });
+  it(`${platform} Codex 保存后检测只返回旧地址或失败，不能恢复旧默认选项`, async () => {
+    const refresh = vi.fn<() => Promise<AcpSettingsSnapshot | null>>();
+    const f = await fixture(platform, "zh-CN", "native", refresh);
+    try {
+      const defaults = await f.client.getAcpDefaults();
+      const profile = await f.client.getAcpAgent("codex");
+      refresh.mockResolvedValueOnce({ profile, defaults }).mockRejectedValueOnce(new Error("offline"));
+      await warmAcpPreviews(f.query, ["codex"], async () => null);
+      await f.screen.getByRole("button", { name: "修改供应商" }).click();
+      await f.screen.getByRole("textbox", { name: "API 地址" }).fill("https://new.example/v1");
+      await f.screen.getByLabelText("API Key", { exact: true }).fill("new-key");
+      await f.screen.getByRole("button", { name: "保存连接" }).click();
+      const retry = f.screen.getByRole("button", { name: "重试", exact: true });
+      await expect.element(retry).toBeVisible();
+      expect(readCachedAcpPreview(f.query, "codex")).toBeUndefined();
+      await retry.click();
+      await expect.element(f.screen.getByText(/重新检测失败/u)).toBeVisible();
+      await f.screen.getByRole("button", { name: "取消修改" }).click();
+      await expect.element(f.screen.getByRole("heading", { name: "会话默认配置" })).not.toBeInTheDocument();
+    } finally {
+      await f.close();
+    }
+  });
   it(`${platform} 重新打开 ACP 时显示外部修改的 Codex 地址，不自动检测或沿用旧模型`, async () => {
     const refresh = vi.fn<() => Promise<AcpSettingsSnapshot | null>>();
     const f = await fixture(platform, "zh-CN", "native", refresh);
@@ -78,6 +163,7 @@ for (const platform of ["web", "desktop"] as const) {
       const url = f.screen.getByRole("textbox", { name: "API 地址" });
       await expect.element(url).toBeEnabled();
       await url.fill("https://new.example/v1");
+      await f.screen.getByLabelText("API Key", { exact: true }).fill("new-key");
       f.client.configureAcpProvider.mockRejectedValueOnce(new Error("gateway unavailable"));
       await f.screen.getByRole("button", { name: "保存连接" }).click();
       await expect
@@ -247,6 +333,7 @@ for (const platform of ["web", "desktop"] as const) {
       await page.getByRole("option", { name: "自定义 API" }).click();
       const url = f.screen.getByRole("textbox", { name: "API 地址" });
       await url.fill("https://custom.example/v1");
+      await f.screen.getByLabelText("API Key", { exact: true }).fill("custom-form-key");
       await f.screen.getByRole("button", { name: "保存连接" }).click();
       await expect.element(f.screen.getByRole("button", { name: "重试", exact: true })).toBeVisible();
       await expect.element(url).toHaveValue("https://custom.example/v1");
@@ -459,7 +546,7 @@ for (const platform of ["web", "desktop"] as const) {
       await page.getByRole("option", { name: "自定义 API", exact: true }).click();
       await expect
         .element(f.screen.getByRole("button", { name: "保存连接", exact: true }))
-        .toBeEnabled();
+        .toBeDisabled();
     } finally {
       finish.resolve();
       await f.close();

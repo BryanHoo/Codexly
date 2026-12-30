@@ -782,11 +782,14 @@ pub(super) fn spawn(
 }
 
 pub(super) fn has_connection(profile: &Value) -> bool {
-    profile.get("connection").is_some()
-        || matches!(
-            profile["authStatus"]["kind"].as_str(),
-            Some("account" | "api_key" | "gateway" | "external")
-        )
+    // 自定义路由优先于 CLI 的登录身份，账号仍在线不能证明网关具备密钥。
+    if let Some(route) = profile.get("connection") {
+        return profile["engine"] != "codex" || route["hasCredentials"] == true;
+    }
+    matches!(
+        profile["authStatus"]["kind"].as_str(),
+        Some("account" | "api_key" | "gateway" | "external")
+    )
 }
 
 pub(super) async fn preview(
@@ -2093,8 +2096,8 @@ impl Catalog {
         let mut native_update = None;
         let action = match method {
             "providers.list" | "providers.set" | "providers.disable" => {
-                let mut parsed = providers::Edit::parse(engine, method, p, &saved)?;
-                native_update = native::prepare(engine, &record, &mut parsed).await?;
+                let parsed = providers::Edit::parse(engine, method, p, &saved)?;
+                native_update = native::prepare(engine, &record, &parsed).await?;
                 edit = Some(parsed);
                 Action::Providers(
                     edit.as_ref().ok_or(FAILED)?,
