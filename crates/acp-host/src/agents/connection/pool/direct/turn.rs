@@ -119,7 +119,13 @@ impl Stream {
     }
 }
 
-async fn failure(output: &mpsc::Sender<PromptEvent>, error: &Value) -> Result<Value> {
+enum Outcome {
+    Done,
+    Interrupted,
+    Implement,
+}
+
+async fn failure<T>(output: &mpsc::Sender<PromptEvent>, error: &Value) -> Result<T> {
     let message = error["message"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
@@ -176,10 +182,10 @@ impl Thread<'_> {
 
     async fn run_turn(
         &mut self,
-        prompt: Prompt,
+        mut prompt: Prompt,
         commands: &mut mpsc::Receiver<Request>,
     ) -> Result<Value> {
-        let command = match self.command(&prompt).await {
+        let mut command = match self.command(&prompt).await {
             Ok(commands::Command::Done) => return Ok(json!("end_turn")),
             Ok(commands::Command::Turn(id)) => Some(id),
             Ok(commands::Command::Prompt) => None,
@@ -191,23 +197,52 @@ impl Thread<'_> {
                 .await;
             }
         };
-        let thread = self.inbox.id.clone();
-        let client = &self.server.client;
-        let turn_id = if let Some(id) = command {
-            id
-        } else {
-            let mut params =
-                json!({"threadId":thread,"clientUserMessageId":Uuid::new_v4().to_string()});
-            params["input"] = Value::Array(input(prompt.blocks)?);
-            let start = timeout(Duration::from_secs(30), client.call("turn/start", params))
+        let mut client_id = Uuid::new_v4().to_string();
+        loop {
+            let turn = if let Some(id) = command.take() {
+                id
+            } else {
+                if prompt.interrupt.is_cancelled() {
+                    return Ok(json!("cancelled"));
+                }
+                let mut params = json!({"threadId":self.inbox.id,"clientUserMessageId":client_id});
+                params["input"] = Value::Array(input(std::mem::take(&mut prompt.blocks))?);
+                let start = timeout(
+                    Duration::from_secs(30),
+                    self.server.client.call("turn/start", params),
+                )
                 .await
                 .map_err(|_| FAILED)??;
-            if let Some(error) = start.get("error") {
-                return failure(&prompt.output, error).await;
+                if let Some(error) = start.get("error") {
+                    return failure(&prompt.output, error).await;
+                }
+                id(&start["result"]["turn"]["id"])?.to_owned()
+            };
+            match self.wait_turn(&turn, &prompt, commands).await? {
+                Outcome::Done => return Ok(json!("end_turn")),
+                Outcome::Interrupted => return Ok(json!("cancelled")),
+                Outcome::Implement => {
+                    // 模式变更只影响协作方式，沿用原会话权限。先等待服务端确认，停止后不得再发请求。
+                    self.configure(Some(json!({"collaboration_mode":"default"})), false)
+                        .await?;
+                    client_id = format!("{}{}", codex::items::IMPLEMENT_PREFIX, Uuid::new_v4());
+                    prompt
+                        .blocks
+                        .push(json!({"type":"text","text":codex::items::IMPLEMENT}));
+                }
             }
-            id(&start["result"]["turn"]["id"])?.to_owned()
-        };
-        let turn = turn_id.as_str();
+        }
+    }
+
+    async fn wait_turn(
+        &mut self,
+        turn: &str,
+        prompt: &Prompt,
+        commands: &mut mpsc::Receiver<Request>,
+    ) -> Result<Outcome> {
+        let thread = self.inbox.id.clone();
+        let client = &self.server.client;
+        let mut plan = None;
         let mut stream = Stream::default();
         let interrupt = async {
             prompt.interrupt.cancelled().await;
@@ -224,7 +259,7 @@ impl Thread<'_> {
         loop {
             let frame = tokio::select! {
                 biased;
-                ()=&mut interrupt=>{commands.close();return Ok(json!("cancelled"))},
+                ()=&mut interrupt=>{commands.close();return Ok(Outcome::Interrupted)},
                 Some(request)=commands.recv()=>{
                     let result=match request.command{
                         SessionCommand::ReadState=>self.snapshot(true),
@@ -279,10 +314,32 @@ impl Thread<'_> {
                         .map_err(|_| FAILED)?;
                 }
                 return match p["turn"]["status"].as_str() {
-                    Some("completed") if p["turn"]["error"].is_null() => Ok(json!("end_turn")),
-                    Some("interrupted") => Ok(json!("cancelled")),
+                    Some("completed") if p["turn"]["error"].is_null() => {
+                        if let Some(item) = plan
+                            && self.state.values()?["collaboration_mode"] == "plan"
+                        {
+                            let approved = self.approve_plan(item, prompt, commands).await?;
+                            if prompt.interrupt.is_cancelled() {
+                                return Ok(Outcome::Interrupted);
+                            }
+                            if approved {
+                                return Ok(Outcome::Implement);
+                            }
+                        }
+                        Ok(Outcome::Done)
+                    }
+                    Some("interrupted") => Ok(Outcome::Interrupted),
                     _ => failure(&prompt.output, &p["turn"]["error"]).await,
                 };
+            }
+            if method == "item/completed"
+                && p["turnId"] == turn
+                && p["item"]["type"] == "plan"
+                && p["item"]["text"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty())
+            {
+                plan = Some(p["item"].clone());
             }
             for update in stream.updates(method, p)? {
                 if update["sessionUpdate"] == "usage_update" {

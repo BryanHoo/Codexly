@@ -125,3 +125,70 @@ impl Inbox {
         Ok(true)
     }
 }
+
+struct PlanReply(oneshot::Sender<bool>);
+
+impl InteractionReply for PlanReply {
+    fn cancelled(&self) -> bool {
+        self.0.is_closed()
+    }
+
+    fn respond(self: Box<Self>, value: Value) -> Result<()> {
+        let choice = &value["outcome"];
+        self.0
+            .send(choice["outcome"] == "selected" && choice["optionId"] == "implement_plan")
+            .map_err(|_| FAILED)
+    }
+
+    fn invalid(self: Box<Self>) {}
+}
+
+impl Thread<'_> {
+    // plan 是一条已完成的消息，App Server 不会为它发出审批请求。复用两端原有计划卡片，
+    // 只有本次明确选择实施才能离开计划模式。等待时仍要处理子线程、关闭与停止操作。
+    pub(super) async fn approve_plan(
+        &mut self,
+        item: Value,
+        prompt: &Prompt,
+        commands: &mut mpsc::Receiver<Request>,
+    ) -> Result<bool> {
+        let request = json!({
+            "toolCall":{"toolCallId": format!("plan-review:{}",id(&item["id"])?),
+                "title":"Implement this plan?", "rawInput":{"plan":item["text"]}},
+            "options":[
+                {"optionId":"implement_plan","name":"Implement plan","kind":"allow_once"},
+                {"optionId":"revise_plan","name":"Revise plan","kind":"reject_once"}
+            ]
+        });
+        let (tx, mut rx) = oneshot::channel();
+        prompt
+            .output
+            .send(PromptEvent::Interaction(
+                request,
+                None,
+                Interaction::Tool(false),
+                Box::new(PlanReply(tx)),
+            ))
+            .await
+            .map_err(|_| FAILED)?;
+        loop {
+            tokio::select! {
+                biased;
+                _=prompt.interrupt.cancelled()=>return Ok(false),
+                result=&mut rx=>return result.map_err(|_|FAILED),
+                Some(request)=commands.recv()=>{
+                    let result=match request.command{
+                        SessionCommand::ReadState=>self.snapshot(true),
+                        SessionCommand::Steer(..)=>Ok(Value::Bool(false)),
+                        _=>Err(FAILED),
+                    };
+                    let _=request.reply.send(result);
+                }
+                frame=self.inbox.events.recv()=>{
+                    self.idle(&frame.ok_or(FAILED)?.message).await?;
+                    if self.autonomous.is_some() {return Ok(false)}
+                }
+            }
+        }
+    }
+}

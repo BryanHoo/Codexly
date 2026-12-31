@@ -1,6 +1,9 @@
 //! 实时与冷读共用任务事件投影。沿用现有历史字段，协议方法和原始响应不进入任务快照。
 use super::*;
 
+pub(in crate::agents) const IMPLEMENT_PREFIX: &str = "codexly:plan-implementation:";
+pub(in crate::agents) const IMPLEMENT: &str = "Implement the approved plan.";
+
 pub(in crate::agents) fn id(v: &Value) -> Result<&str> {
     v.as_str()
         .filter(|s| !s.trim().is_empty() && s.len() <= 1024)
@@ -124,6 +127,14 @@ pub(in crate::agents) fn project(item: &Value, done: bool) -> Result<Vec<Value>>
     let kind = item["type"].as_str().ok_or(FAILED)?;
     let body = match kind {
         "userMessage" if done => {
+            // 计划获准后由客户端续发的内部请求属于同一次操作。重放时也要保留原来的消息边界。
+            if item["clientId"].as_str().is_some_and(|id| {
+                id.starts_with(IMPLEMENT_PREFIX) || id.starts_with("codex-acp:plan-implementation:")
+            }) && item["content"].as_array().is_some_and(|a| {
+                a.len() == 1 && a[0]["type"] == "text" && a[0]["text"] == IMPLEMENT
+            }) {
+                return Ok(vec![]);
+            }
             return item["content"]
                 .as_array()
                 .ok_or(FAILED)?

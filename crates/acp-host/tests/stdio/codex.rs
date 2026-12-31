@@ -10,7 +10,7 @@ import {appendFileSync,existsSync,readFileSync} from 'node:fs';
 const [mode,log]=process.env.TEST_MODE?[process.env.TEST_MODE,process.env.TEST_LOG]:process.argv.slice(2);
 if(process.argv.at(-1)!=="app-server"||process.env.CODEXLY_LAN_PASSWORD)process.exit(88);
 const send=(msg)=>console.log(JSON.stringify(msg));
-let ready=false,n=0,current;
+let ready=false,n=0,current,collab;
 const lines=createInterface({input:process.stdin});
 if(mode==="resume-drain")lines.once("close",()=>{
    appendFileSync(log,"draining\n");
@@ -165,7 +165,7 @@ for await(const line of lines){
    if(params.config?.thread_unload_delay_secs!==0||params.runtimeWorkspaceRoots[0]!==params.cwd)process.exit(7);
    if(method==="thread/resume"&&params.threadId!=="root")process.exit(8);
    ok({thread:{id:"root",sessionId:"different",cwd:params.cwd},model:"alpha",sandbox:{type:"readOnly"},reasoningEffort:"low"});
- }else if(method==="thread/settings/update"&&mode==="live")ok({});
+ }else if(method==="thread/settings/update"&&mode==="live"){collab=params.collaborationMode?.mode;ok({})}
  else if((method==="thread/compact/start"||method==="review/start")&&mode==="live"){
    const threadId=params.threadId,turnId="command"+ ++n;
    const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
@@ -223,6 +223,14 @@ for await(const line of lines){
    event("item/agentMessage/delta",{itemId:"msg-"+text,delta:"收到"});
    event("item/completed",{item:{id:"msg-"+text,type:"agentMessage",text:"收到"+text}});
    event("thread/tokenUsage/updated",{tokenUsage:{last:{totalTokens:12,outputTokens:3},modelContextWindow:5000}});
+   if(text==="制定计划"){
+     event("item/plan/delta",{itemId:"proposal",delta:"更新"});
+     event("item/completed",{item:{type:"plan",id:"proposal",text:"更新文档"}});
+   }
+   if(text==="Implement the approved plan."){
+     if(collab!=="default")process.exit(82);
+     event("item/completed",{item:{type:"agentMessage",id:"done",text:"已执行"}});
+   }
    if(text==="子任务"){
      const started=(id,parentThreadId,spawn)=>send({method:"thread/started",params:{thread:{id,parentThreadId,source:{subAgent:{thread_spawn:{parent_thread_id:spawn}}},agentNickname:"审查员",status:{type:"active"}}}});
      started("stranger",threadId,"other");
@@ -288,7 +296,12 @@ for await(const line of lines){
    }
    const user={id:"u",type:"userMessage",content:[{type:"text",text:"首条消息"}]};
    const done={id:"legacy-reply",type:"agentMessage",text:"旧回答"};
-   ok({thread:{id:params.threadId,historyMode:mode==="replay-legacy"?"legacy":"paginated",turns:params.includeTurns?[{id:"t",items:[user,done]}]:[]}});
+   const approval={type:"userMessage",id:"internal",clientId:"codex-acp:plan-implementation:old",content:[{type:"text",text:"Implement the approved plan."}]};
+   ok({thread:{id:params.threadId,historyMode:mode==="replay-legacy"?"legacy":"paginated",turns:params.includeTurns?[
+     {id:"t",items:[user,done]},
+     {id:"next",items:[approval,{...done,id:"done",text:"执行结果"}]},
+     {id:"manual",items:[{...approval,clientId:null,id:"manual-text"},{...done,id:"manual-reply"}]}
+   ]:[]}});
  }
  else if(method==="thread/turns/list"&&mode.startsWith("replay")){
    if(params.sortDirection!=="asc"||params.itemsView!=="full")process.exit(7);
@@ -740,7 +753,14 @@ async fn native_replay_reads_both_formats_and_never_publishes_partial_pages() {
                 assert_eq!(turns[1]["status"], "interrupted");
                 assert!(!page.to_string().contains("\"private\""));
             }
-            _ => assert_eq!(turns[0]["items"][1]["text"], "旧回答", "{page}"),
+            _ => {
+                assert_eq!(turns[0]["items"][1]["text"], "旧回答", "{page}");
+                assert_eq!(turns[0]["items"][2]["text"], "执行结果", "{page}");
+                assert_eq!(
+                    turns[1]["items"][0]["text"], "Implement the approved plan.",
+                    "{page}"
+                );
+            }
         }
     }
     assert!(
@@ -1345,4 +1365,104 @@ async fn fork_and_rewind_only_move_verified_native_turn_boundaries() {
         );
         assert!(!log.contains("thread/resume"), "{log}");
     }
+}
+
+async fn interaction_event(peer: &mut Peer, db: &LocalCatalog) -> Value {
+    loop {
+        let mut f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+            continue;
+        }
+        let event = &mut f["event"];
+        match event["type"].as_str() {
+            Some("pending_request.created") => return event["payload"]["request"].take(),
+            Some("turn.completed") => return event["payload"]["turn"].take(),
+            _ => assert!(f.get("error").is_none(), "{f}"),
+        }
+    }
+}
+
+async fn resolve_native(
+    peer: &mut Peer,
+    db: &LocalCatalog,
+    root: &Path,
+    q: &Value,
+    answer: Value,
+) -> bool {
+    let result=queue_call(peer,db,root,"request.resolve",json!({"projectId":"temporary","turnId":q["turnId"],"itemId":q["itemId"],"type":q["type"],"requestId":q["requestId"],"resolution":answer})).await;
+    result["result"]["status"] == "resolved"
+}
+
+#[tokio::test]
+async fn plan_implementation_requires_explicit_approval_and_survives_only_one_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    register(&dir, "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"计划","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    native_prompt(&mut peer, &db, root, "q", "/plan").await;
+    for action in ["revise_plan", "stop", "implement_plan"] {
+        let sent=queue_call(&mut peer,&db,root,"prompt.start",json!({"input":{"text":"制定计划","skills":[],"images":[],"files":[],"textAttachments":[]}})).await;
+        let q = interaction_event(&mut peer, &db).await;
+        assert_eq!(q["type"], "tool_approval", "{q}");
+        assert_eq!(q["itemId"], "acp:tool:plan-review:proposal");
+        assert_eq!(q["input"]["plan"], "更新文档");
+        assert_eq!(q["turnId"], sent["result"]["id"]);
+        assert_eq!(q["acpOptions"][0]["optionId"], "implement_plan");
+        assert_eq!(q["acpOptions"][1]["optionId"], "revise_plan");
+        let accept = json!({"decision":"allow","optionId":"implement_plan"});
+        assert!(
+            !resolve_native(
+                &mut peer,
+                &db,
+                root,
+                &q,
+                json!({"decision":"allow","optionId":"revise_plan"})
+            )
+            .await
+        );
+        if action == "stop" {
+            let stop = queue_call(
+                &mut peer,
+                &db,
+                root,
+                "turn.interrupt",
+                json!({"turnId":q["turnId"]}),
+            )
+            .await;
+            assert!(stop.get("error").is_none(), "{stop}");
+        } else {
+            let choice = if action == "revise_plan" {
+                json!({"decision":"deny","optionId":action})
+            } else {
+                accept.clone()
+            };
+            assert!(resolve_native(&mut peer, &db, root, &q, choice).await);
+        }
+        let t = interaction_event(&mut peer, &db).await;
+        assert_eq!(
+            t["status"],
+            if action == "stop" {
+                "interrupted"
+            } else {
+                "completed"
+            },
+            "{t}"
+        );
+        assert_eq!(
+            t.to_string().contains("已执行"),
+            action == "implement_plan",
+            "{t}"
+        );
+        assert!(!resolve_native(&mut peer, &db, root, &q, accept).await);
+    }
+    // 已同意的实施回合必须在普通模式运行，后续消息不能自动执行计划。
+    let t = native_prompt(&mut peer, &db, root, "q", "制定计划").await;
+    assert!(!t.to_string().contains("已执行"));
+    let methods = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert_eq!(methods.matches("turn/start").count(), 5, "{methods}");
+    peer.finish(true).await;
 }
