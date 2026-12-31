@@ -1,3 +1,4 @@
+import {getCommitSuccessMessageKey,cacheCommittedGitStatus} from "@codexly/ui/core/project-git-commit";
 import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
@@ -34,13 +35,6 @@ type CommitChangesControllerProps = Readonly<{
   projectId: string;
   rootPath: string;
 }>;
-
-function getCommitSuccessMessageKey(result: CommitProjectChangesResponse): string | null {
-  if (result.pushStatus === "pushed") {
-    return "commit.commitAndPushSucceeded";
-  }
-  return result.pushStatus === "not_requested" ? "commit.commitSucceeded" : null;
-}
 
 export function CommitChangesController({
   client,
@@ -82,7 +76,6 @@ export function CommitChangesController({
     snapshot: string;
     scope: string;
   }>();
-  const [refreshingAfterCommit, setRefreshingAfterCommit] = useState(false);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const previewRequest = useRef(0);
   useEffect(() => () => { previewRequest.current++; }, [projectId, rootPath]);
@@ -91,7 +84,7 @@ export function CommitChangesController({
   const scope = JSON.stringify([projectId, rootPath, activeGitStatus.branch]);
   const result = resultState?.scope === scope ? resultState.result : null;
   // 同仓库任意窗口的 Git 写操作尚未完成时，暂停自动检查；原生提交收尾期间也保持暂停。
-  const writing = useIsMutating({ predicate: (mutation) => mutation.options.scope?.id === `project-git-mutation:${projectId}:${rootPath}` }) > 0 || refreshingAfterCommit;
+  const writing = useIsMutating({ predicate: (mutation) => mutation.options.scope?.id === `project-git-mutation:${projectId}:${rootPath}` }) > 0;
   const remoteOptions = projectGitRemoteQueryOptions(projectId, rootPath, activeGitStatus.branch, activeGitStatus.snapshot, client, writing);
   const remoteQuery = useQuery({ ...remoteOptions, enabled: activeGitStatus.repositoryMode === "root" && remoteOptions.enabled });
   const operateRemote = async (request: Omit<PushProjectCommitsRequest, "expectedSnapshot">, failureKind?: GitFailureKind) => {
@@ -144,39 +137,31 @@ export function CommitChangesController({
       onRemoteAction={operateRemote}
       remoteResult={remoteQuery.data}
       isInspectingRemote={remoteQuery.isPending}
-      isCommitting={commitMutation.isPending || refreshingAfterCommit}
+      isCommitting={commitMutation.isPending}
       isGenerating={generationEnabled && messageMutation.isPending}
       onCommit={async (request) => {
         setPushState(undefined);
-        setRefreshingAfterCommit(true);
-        try {
-          const submittedSnapshot = request.expectedSnapshot;
-          const response = await commitMutation.mutateAsync(request);
-          setResultState({ result: response, snapshot: submittedSnapshot, scope });
-          await queryClient.invalidateQueries({
-            queryKey: ["projects", projectId, rootPath, "git-status"],
-          });
-          // 提交成功信息绑定刷新后的权威快照；剩余文件可继续提交，干净工作区可继续推送。
-          const refreshedStatus = queryClient.getQueryData<ProjectGitStatus>(["projects", projectId, rootPath, "git-status"]);
-          if (refreshedStatus !== undefined) {
-            setResultState({ result: response, snapshot: refreshedStatus.snapshot, scope });
-          }
-          void queryClient.invalidateQueries({
-            queryKey: ["projects", projectId, rootPath, "git-history"],
-          });
-          // 提交与收尾分别反馈，不能让已完成的提交看起来需要重试。
-          if (response.indexSyncError !== null) {
-            notifyActionError(new Error(t("commit.indexSyncFailed", { sha: response.commitSha.slice(0, 7) })));
-          }
-          const successMessageKey = getCommitSuccessMessageKey(response);
-          if (successMessageKey !== null) {
-            if (response.indexSyncError === null) notifyActionSuccess(t(successMessageKey));
-            return;
-          }
-          // 提交已完成，远端状态组件根据推送结果发出通知并提供恢复入口。
-        } finally {
-          setRefreshingAfterCommit(false);
+        const response = await commitMutation.mutateAsync(request);
+        // 返回的状态已包含提交后的快照，结果应随新快照保留，直到下一次工作区变化。
+        setResultState({ result: response, snapshot: response.status.snapshot, scope });
+        cacheCommittedGitStatus(
+          queryClient,
+          projectId,
+          rootPath,
+          request.repository,
+          response.status,
+          response.history,
+        );
+        if (response.indexSyncError) {
+          notifyActionError(new Error(t("commit.indexSyncFailed", { sha: response.commitSha.slice(0, 7) })));
+          return;
         }
+        const successMessageKey = getCommitSuccessMessageKey(response);
+        if (successMessageKey !== null) {
+          notifyActionSuccess(t(successMessageKey));
+          return;
+        }
+        // 提交已完成，远端状态组件根据推送结果发出通知并提供恢复入口。
       }}
       onGenerateMessage={generationEnabled ? async (request, signal) => {
         const response = await messageMutation.mutateAsync({ ...request, signal });

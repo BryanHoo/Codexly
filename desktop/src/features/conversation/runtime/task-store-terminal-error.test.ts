@@ -1,11 +1,11 @@
 import type { AgentTaskSnapshotResponse, AgentTurn } from "@/protocol/index.js";
 import { expect, it } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
-it.each([null, "native failure"])("uses the native terminal error %s without frontend fallback", (error) => {
+it.each([null, "native failure"])("优先使用后台终态中的错误 %s，缺失时保留已确认的失败原因", (error) => {
   const turn: AgentTurn = {
-    id: "turn", status: "failed", error: "stale frontend failure",
+    id: "turn", status: "failed", error: "confirmed failure",
     startedAt: null, completedAt: null, items: [],
   };
   const response: AgentTaskSnapshotResponse = {
@@ -24,5 +24,5 @@ it.each([null, "native failure"])("uses the native terminal error %s without fro
     sessionId: "session", sequence: 1, timestamp: response.snapshot.updatedAt,
     type: "turn.completed", payload: { turn: { ...turn, error } },
   }]);
-  expect(store.getState().reconstructSnapshot()?.turns[0]?.error).toBe(error);
+  expect(store.getState().reconstructSnapshot()?.turns[0]?.error).toBe(error ?? turn.error);
 });

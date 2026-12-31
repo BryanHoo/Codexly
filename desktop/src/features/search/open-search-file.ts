@@ -1,3 +1,4 @@
+import { projectSourceQueryKey } from "@codexly/frontend-core/project-source-pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
 import type { SearchFile } from "./search-files.js";
@@ -20,14 +21,7 @@ export async function prepareSearchFile(
       // 预检只读取首个受限页面并复用预览缓存，二进制拒绝后直接交给系统应用。
       if (kind === "source") {
         await cache.fetchInfiniteQuery({
-          queryKey: [
-            "projects",
-            file.projectId,
-            null,
-            file.rootPath,
-            "source-file",
-            file.path,
-          ],
+          queryKey: projectSourceQueryKey(file.projectId,undefined,file.rootPath,file.path),
           initialPageParam: undefined as number | undefined,
           queryFn: ({ signal, pageParam }) =>
             client.readProjectSourceFile(

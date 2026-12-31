@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { describe, expect, it } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
 const timestamp = "2026-09-23T00:00:00Z";
 const response: AgentTaskSnapshotResponse = {
@@ -63,14 +63,14 @@ describe("runtime warning lifetime", () => {
     expect(store.getState().notices.map((notice) => notice.payload.code)).toEqual(["runtime_warning", "model_verification"]);
   });
 
-  it("keeps other warnings when the turn completes", () => {
+  it("完成回合后只保留跨回合运行时警告，审批由对应卡片展示", () => {
     const store = createTaskStore({ projectId: "project", taskId: "task" }, response);
     store.getState().applyEvents([warning(1, "runtime_warning"), warning(2, "model_verification"), warning(3, "guardian_warning")]);
     store.getState().applyEvents([{
       ...eventBase, sequence: 4, type: "turn.completed", turnId: "turn",
       payload: { turn: { ...response.snapshot.turns[0]!, status: "interrupted", completedAt: timestamp } },
     }]);
-    expect(store.getState().notices.map((notice) => notice.payload.code)).toEqual(["runtime_warning", "model_verification", "guardian_warning"]);
+    expect(store.getState().notices.map((notice) => notice.payload.code)).toEqual(["runtime_warning"]);
   });
 
   it("keeps previous warnings when a new turn starts", () => {

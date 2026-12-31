@@ -7,8 +7,7 @@ import { WorkbenchInspector as NativeInspector } from "../../src/features/workbe
 import "../../src/shared/styles/globals.css";
 
 it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会话状态更新", async (platform) => {
-  const { createTaskStore: createWebStore } = await import("@codexly/client/runtime/task-store");
-  const { createTaskStore: createNativeStore } = await import("../../src/features/conversation/runtime/task-store.js");
+  const {createTaskStore}=await import("@codexly/client/runtime/task-store");
   const { createResponse: webResponse } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
   const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
   const { i18n: nativeI18n } = await import("../../src/i18n/i18n.js");
@@ -22,12 +21,8 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
       { kind: "subagent" as const, id: "child", label: "检查变更", cancellable: false },
     ],
   };
-  const web = createWebStore({ projectId: "project-1", taskId: "task-1" });
-  const native = createNativeStore({ projectId: "project-1", taskId: "task-1" });
-  web.getState().hydrate(webResponse({ acpSession }));
-  native.getState().hydrate(webResponse({ acpSession }));
-  native.getState().setWriteAccess("writable");
-  const store = platform === "Web" ? web : native;
+  const store=createTaskStore({projectId:"project-1",taskId:"task-1"});
+  store.getState().hydrate(webResponse({acpSession}));
   const Inspector = platform === "Web" ? WebInspector : NativeInspector;
   const cancel = vi.fn(async () => ({}));
   const cache = new QueryClient();
@@ -42,21 +37,21 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
   await expect.element(screen.getByText("pnpm test", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("监视文件", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("检查变更", { exact: true })).toBeVisible();
-  if (platform === "Native") native.getState().setWriteAccess("external");
-  await expect.poll(() => document.querySelector('button[aria-label="停止 pnpm test"]') !== null)
-    .toBe(platform === "Web");
+  const setAccess=(writeAccess:"external"|"writable")=>{
+    const response=webResponse({acpSession});
+    store.getState().hydrate({...response,snapshot:{...response.snapshot,writeAccess}});
+  };
+  setAccess("external");
+  await expect.element(screen.getByRole("button",{name:"停止 pnpm test"})).not.toBeInTheDocument();
   await expect.element(screen.getByText("pnpm test", { exact: true })).toBeVisible();
-  if (platform === "Native") native.getState().setWriteAccess("writable");
+  setAccess("writable");
   const stopButton = screen.getByRole("button", { name: "停止 pnpm test" });
   await expect.element(stopButton).toBeVisible();
   expect(stopButton.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(32);
   expect(stopButton.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
   await stopButton.click();
   expect(cancel).toHaveBeenCalledWith({ kind: "terminal", id: "tests" });
-  const response = platform === "Web" ? webResponse({ acpSession: { ...acpSession, background: [] } }) :
-    webResponse({ acpSession: { ...acpSession, background: [] } });
-  if (platform === "Web") web.getState().hydrate(response as ReturnType<typeof webResponse>);
-  else native.getState().hydrate(response as ReturnType<typeof webResponse>);
+  store.getState().hydrate(webResponse({acpSession:{...acpSession,background:[]}}));
   await expect.element(screen.getByRole("region", { name: "后台任务" })).not.toBeInTheDocument();
   await screen.unmount();
   cache.clear();
@@ -66,7 +61,7 @@ it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
   "%s：%s 主题的 %spx 右栏仅补充具体的回合停止原因",
   async (platform, theme, width) => {
     const { createTaskStore: createWebStore } = await import("@codexly/client/runtime/task-store");
-    const { createTaskStore: createNativeStore } = await import("../../src/features/conversation/runtime/task-store.js");
+    const { createTaskStore: createNativeStore } = await import("@codexly/client/runtime/task-store");
     const { createResponse, createPendingRequest, eventEnvelope, timestamp } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
     const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
     const { i18n: nativeI18n } = await import("../../src/i18n/i18n.js");

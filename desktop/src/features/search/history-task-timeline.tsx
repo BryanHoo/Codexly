@@ -4,7 +4,7 @@ import "../../i18n/global-search.js";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { LoaderCircle, MapPin, RotateCcw } from "lucide-react";
-import { createTaskStore } from "../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { useProjectData } from "../projects/project-context.js";
 import type { ForkTaskAction } from "../workbench/components/task-timeline-contracts.js";
 import { TaskStoreTimeline } from "../workbench/components/task-timeline-store.js";

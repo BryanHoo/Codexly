@@ -14,7 +14,7 @@ import type {
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { useComposerDraftStore, type ComposerDraft } from "../composer-draft-context.js";
 import {
   createComposerDraftBinding,
@@ -135,7 +135,7 @@ export function useComposerSession({
   const [promptHistoryIndex, setPromptHistoryIndex] = useState<number | null>(null);
   const [composerModeState, setComposerModeState] =
     useState<Readonly<{ mode: ComposerMode; scope: string }>>();
-  const composerController = useWorkbenchComposerController(routeScope, onSubmissionStateChange, runtime?.store);
+  const composerController = useWorkbenchComposerController(routeScope, onSubmissionStateChange);
   const {
     isSubmitting: localSubmitting,
     mutationError,

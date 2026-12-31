@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
 import { type AgentAttachmentUploadResponse } from "@codexly/protocol";
 import type { NativeAttachmentDrop } from "@codexly/ui/agent/prompt-input";
-import { buildNativeAssetUrl } from "../native-asset-url.js";
+import { buildNativeProjectAttachmentUrl } from "../native-asset-url.js";
 
 type Listener = Parameters<NativeAttachmentDrop["subscribe"]>[0];
 const listeners = new Set<Listener>();
@@ -45,8 +45,10 @@ export function createNativeAttachmentDrop(
     subscribe,
     async importPath(path) {
       const { attachment } = await client.importHostAttachment(projectId, "auto", path);
-      const value = { ...attachment, ...(attachment.kind === "image" ? { detail: "auto" as const } : {}) };
-      return { ...value, attachment: value, source: "host", previewUrl: value.kind === "image" ? buildNativeAssetUrl(value.id) : "" };
+      return {
+        ...attachment, attachment, source: "host",
+        previewUrl: attachment.kind === "image" ? buildNativeProjectAttachmentUrl(projectId,attachment.id) : "",
+      };
     },
   };
 }

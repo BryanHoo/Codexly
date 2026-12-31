@@ -4,7 +4,7 @@ import { TEMPORARY_TASK_SCOPE_ID } from "@/protocol/index.js";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
-import { getTaskActivity } from "../../conversation/runtime/task-activity.js";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import {
   useCompletedTasks,

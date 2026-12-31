@@ -33,7 +33,7 @@ test("confirms a fixed range and deletes only older archived tasks through the n
       .fn<NativeArchivedTaskClient["deleteTask"]>()
       .mockImplementation(async (_project, id) => {
         deleted.add(id);
-        return { status: "deleted", taskId: id };
+        return { status: "deleted", taskId: id, tasks: {data: tasks.filter(task => !deleted.has(task.id)), nextCursor:null} };
       }),
     unarchiveTask: vi.fn<NativeArchivedTaskClient["unarchiveTask"]>(),
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { createProjectDraftStore } from "../project-draft-store.js";
 import { createProjectDraftComposerActions } from "./project-draft-composer-actions.js";
 

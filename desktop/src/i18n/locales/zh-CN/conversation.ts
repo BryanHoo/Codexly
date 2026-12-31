@@ -1,3 +1,4 @@
+import { questions } from "@codexly/frontend-core/locales/zh-CN/questions";
 import { chatSuggestions } from "@codexly/frontend-core/locales/zh-CN/chat-suggestions";
 import { turnError } from "@codexly/frontend-core/locales/zh-CN/turn-error";
 
@@ -6,17 +7,7 @@ export const conversation = {
     applied: "审核方已更新，将用于当前回合后续步骤；已有审批与沙箱权限不变",
     targetUnavailable: "目标回合已不可更新，设置已保存供后续回合使用",
   },
-  questionnaire: {
-    previous: "上一题",
-    next: "下一题",
-    progress: "第 {{current}} / {{total}} 题",
-  },
-  asyncQuestions: {
-    pending: "待回答问题", pendingCount: "待回答 · {{count}} 组",
-    previous: "上一组问题", next: "下一组问题", collapse: "收起问题", expand: "展开问题",
-    other: "其他回答", answer: "回答：{{question}}", send: "发送回答", sent: "已发送",
-    failed: "回答未发送，请重试", dismiss: "关闭问题",
-  },
+  ...questions,
   agentComponents: {
     chooseHostDirectory: "选择宿主文件夹",
     addDirectory: "添加文件夹",

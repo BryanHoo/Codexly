@@ -3,7 +3,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { WorkbenchInspector } from "./workbench-inspector.js";
 
 test("context lists runtime warnings and expands their details", async () => {

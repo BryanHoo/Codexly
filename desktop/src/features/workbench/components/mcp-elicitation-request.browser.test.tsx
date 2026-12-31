@@ -5,12 +5,10 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/official-plugins.css";
 import "../../../shared/styles/workbench.css";
 import { openExternalUrl } from "../../../platform/tauri/external-url.js";
 import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
 import { PendingRequestCard } from "./pending-request.js";
 
 vi.mock("../../../platform/tauri/external-url.js", () => ({
@@ -58,7 +56,7 @@ describe("MCP URL elicitation", () => {
     const onResolve = vi.fn().mockResolvedValue(undefined);
     await using screen = await render(
       <TestProviders>
-        <McpElicitationRequestCard
+        <PendingRequestCard
           interactive
           onResolve={onResolve}
           request={{ ...urlRequest, acp: true }}
@@ -77,7 +75,7 @@ describe("MCP URL elicitation", () => {
     await vi.waitFor(() => {
       expect(onResolve).toHaveBeenCalledOnce();
     });
-    expect(onResolve.mock.calls[0]?.[1]).toEqual({ action: "accept" });
+    expect(onResolve.mock.calls[0]?.[1]).toEqual({ action: "accept", content: {} });
   });
 
   it("does not resolve when opening the system browser fails", async () => {
@@ -86,7 +84,7 @@ describe("MCP URL elicitation", () => {
     const onResolve = vi.fn().mockResolvedValue(undefined);
     await using screen = await render(
       <TestProviders>
-        <McpElicitationRequestCard
+        <PendingRequestCard
           interactive
           onResolve={onResolve}
           request={urlRequest}
@@ -105,7 +103,7 @@ describe("MCP URL elicitation", () => {
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(
       <TestProviders>
-        <McpElicitationRequestCard
+        <PendingRequestCard
           interactive
           onResolve={vi.fn().mockResolvedValue(undefined)}
           request={{ ...urlRequest, url: "javascript:alert(document.domain)" }}
@@ -152,7 +150,7 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   ).mockRejectedValueOnce(new Error("cancel failed"));
   await using screen = await render(
     <TestProviders>
-      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+      <PendingRequestCard request={request} interactive onResolve={onResolve} />
     </TestProviders>,
   );
 
@@ -174,15 +172,15 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   expect(onResolve).toHaveBeenCalledOnce();
   rejectAnswer?.(new Error("answer failed"));
   await vi.waitFor(() => {
-    expect(onResolve).toHaveBeenLastCalledWith(request, { action: "cancel" }, expect.any(String));
+    expect(onResolve).toHaveBeenLastCalledWith(request, { action: "cancel", content: null }, expect.any(String));
   });
   await screen.unmount();
   resetAppStorageForTest();
   await initializePreferences();
   await using restored = await render(
     <TestProviders>
-      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
-      <McpElicitationRequestCard request={{ ...request, requestId: "new-question" }} interactive onResolve={onResolve} />
+      <PendingRequestCard request={request} interactive onResolve={onResolve} />
+      <PendingRequestCard request={{ ...request, requestId: "new-question" }} interactive onResolve={onResolve} />
     </TestProviders>,
   );
   await expect.element(restored.getByRole("region", { name: "待回答问题" })).toBeVisible();
@@ -221,7 +219,7 @@ it.each([true,false])("Codex 自由回答属于原题，保留原生选项（旧
   const onResolve = vi.fn().mockResolvedValue(undefined);
   await using screen = await render(
     <TestProviders>
-      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+      <PendingRequestCard request={request} interactive onResolve={onResolve} />
     </TestProviders>,
   );
 
@@ -261,7 +259,7 @@ it("在窄屏完整显示异步问答最后一题的输入框和焦点环", asyn
   } satisfies PendingRequest;
   await using screen = await render(
     <TestProviders>
-      <McpElicitationRequestCard request={request} interactive onResolve={vi.fn()} />
+      <PendingRequestCard request={request} interactive onResolve={vi.fn()} />
     </TestProviders>,
   );
 
@@ -315,7 +313,7 @@ it("CodeFree O 在通用待回答卡片中逐题显示选项，并保留自定�
   const onResolve = vi.fn().mockResolvedValue(undefined);
   await using screen = await render(
     <TestProviders>
-      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+      <PendingRequestCard request={request} interactive onResolve={onResolve} />
     </TestProviders>,
   );
 

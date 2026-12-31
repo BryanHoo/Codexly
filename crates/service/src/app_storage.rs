@@ -24,6 +24,20 @@ pub enum AppStorageError {
     Json(#[from] serde_json::Error),
 }
 
+// 本地 IPC 直接序列化请求体。先转成 JSON Value 会为每个图片字节构建独立对象。
+#[derive(Deserialize, Serialize)]
+pub struct PreferenceImport {
+    pub preferences: BTreeMap<String, String>,
+    pub backgrounds: Vec<CustomBackgroundInput>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundUpdate {
+    pub deleted_ids: Vec<String>,
+    pub images: Vec<CustomBackgroundInput>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomBackgroundInput {

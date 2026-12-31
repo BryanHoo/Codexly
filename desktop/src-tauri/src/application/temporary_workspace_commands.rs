@@ -2,30 +2,26 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
+use super::daemon::Daemon;
 use super::error::AppError;
-use crate::infrastructure::temporary_workspace_settings::{self, TemporaryWorkspaceSettings};
+use codexly_service::temporary_workspace_settings::TemporaryWorkspaceSettings;
 
 #[tauri::command]
 pub async fn get_temporary_workspace_settings(
     app: AppHandle,
 ) -> Result<TemporaryWorkspaceSettings, AppError> {
-    let app_data = crate::infrastructure::app_data::directory(&app)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    let root_path = temporary_workspace_settings::read_root(&app_data)
+    app.state::<Daemon>()
+        .get("/v1/system/temporary-workspace")
         .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    Ok(TemporaryWorkspaceSettings { root_path })
 }
 
 #[tauri::command]
 pub async fn choose_temporary_workspace_root(
     app: AppHandle,
 ) -> Result<Option<TemporaryWorkspaceSettings>, AppError> {
-    let app_data = crate::infrastructure::app_data::directory(&app)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    let root = temporary_workspace_settings::read_root(&app_data)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    let root = get_temporary_workspace_settings(app.clone())
+        .await?
+        .root_path;
     let (sender, receiver) = oneshot::channel();
     let mut dialog = app.dialog().file();
     if tokio::fs::metadata(&root)
@@ -50,8 +46,13 @@ pub async fn choose_temporary_workspace_root(
     let selected = selected
         .into_path()
         .map_err(|_| AppError::FilesystemRequestFailed)?;
-    let root_path = temporary_workspace_settings::save_root(&app_data, &selected)
+    app.state::<Daemon>()
+        .json(
+            "PUT",
+            "/v1/system/temporary-workspace",
+            TemporaryWorkspaceSettings {
+                root_path: selected,
+            },
+        )
         .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    Ok(root_path.map(|root_path| TemporaryWorkspaceSettings { root_path }))
 }

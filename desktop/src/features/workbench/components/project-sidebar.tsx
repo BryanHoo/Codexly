@@ -13,7 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { getPinnedTasks } from "../../projects/project-data.js";
 import {
@@ -29,7 +29,7 @@ import {
   taskPinMutationOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import { removeRetainedTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectReordering } from "../hooks/use-project-reordering.js";
 import { useTaskDeletion } from "../hooks/use-task-deletion.js";
 import {
@@ -307,7 +307,7 @@ export function ProjectSidebar({
         }
         removeRetainedTaskRuntime(task.projectId, task.id);
         // 归档后的 Runtime 清理由 Provider 判定安全性，失败不回滚已成功的归档。
-        void client.releaseTaskSubscription(task.projectId, task.id).catch(() => undefined);
+        void client.unsubscribeTask(task.projectId, task.id).catch(() => undefined);
       } catch {
         // 根级 MutationCache 已展示失败 toast。
       }

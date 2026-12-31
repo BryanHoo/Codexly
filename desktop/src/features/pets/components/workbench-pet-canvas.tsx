@@ -1,5 +1,6 @@
 import { observeResize } from "@codexly/ui/core/observe-resize";
-import { buildNativeAssetUrl } from "@/platform/native-asset-url.js";
+import {buildWorkbenchPetAssetUrl} from "@codexly/client";
+import { nativeResourceBase } from "@/platform/native-asset-url.js";
 import type { WorkbenchPetDescriptor } from "@/protocol/index.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -37,7 +38,7 @@ export function WorkbenchPetCanvas({
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [fallback, setFallback] = useState(false);
   const reducedMotion = useReducedMotion();
-  const assetUrl = buildNativeAssetUrl(pet.assetPath ?? pet.assetId);
+  const assetUrl = buildWorkbenchPetAssetUrl(pet.assetId,nativeResourceBase());
   const readyRef = useRef(false);
 
   useEffect(() => {

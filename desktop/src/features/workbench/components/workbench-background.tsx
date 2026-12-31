@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appPreferenceStorage } from "@/platform/tauri/app-storage.js";
-import { buildNativeAssetUrl } from "@/platform/native-asset-url.js";
-import { nativeClient } from "../../projects/project-queries.js";
+import { nativeResourceBase } from "@/platform/native-asset-url.js";
 
 import {
   readCustomBackgroundImageSource,
@@ -17,34 +16,10 @@ import {
   type PhysicalWallpaperSize,
 } from "./workbench-wallpaper-processing.js";
 
-export type WorkbenchBackgroundTone = "dark" | "light";
-
+import { bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
+import { getBackgroundToneFromPixels, getMillisecondsUntilNextLocalDay, getWorkbenchBackgroundBlurRadius, type WorkbenchBackgroundTone } from "@codexly/frontend-core/workbench-background";
+export { getBackgroundToneFromPixels, getMillisecondsUntilNextLocalDay, getWorkbenchBackgroundBlurRadius, type WorkbenchBackgroundTone } from "@codexly/frontend-core/workbench-background";
 const BACKGROUND_SAMPLE_SIZE = 32;
-const EQUAL_BLACK_WHITE_CONTRAST_LUMINANCE = Math.sqrt(1.05 * 0.05) - 0.05;
-
-function getLinearColorChannel(value: number): number {
-  const channel = value / 255;
-  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-}
-
-export function getBackgroundToneFromPixels(
-  pixels: Uint8ClampedArray,
-): WorkbenchBackgroundTone | null {
-  const luminances: number[] = [];
-  for (let offset = 0; offset + 3 < pixels.length; offset += 4) {
-    if (pixels[offset + 3] === 0) continue;
-    const red = getLinearColorChannel(pixels[offset] ?? 0);
-    const green = getLinearColorChannel(pixels[offset + 1] ?? 0);
-    const blue = getLinearColorChannel(pixels[offset + 2] ?? 0);
-    luminances.push(0.2126 * red + 0.7152 * green + 0.0722 * blue);
-  }
-  if (luminances.length === 0) return null;
-
-  // 中位数能抑制小面积高光与阴影，阈值取黑白前景对比度相等时的相对亮度。
-  luminances.sort((first, second) => first - second);
-  const medianLuminance = luminances[Math.floor(luminances.length / 2)] ?? 0;
-  return medianLuminance > EQUAL_BLACK_WHITE_CONTRAST_LUMINANCE ? "light" : "dark";
-}
 
 export function detectWorkbenchBackgroundTone(
   image: HTMLImageElement,
@@ -66,28 +41,7 @@ export function detectWorkbenchBackgroundTone(
   }
 }
 
-type WorkbenchBackgroundClient = Readonly<{
-  getWorkbenchBackground: (day?: string) => Promise<Readonly<{ assetPath: string }>>;
-}>;
 
-export async function loadBingWallpaperSource(
-  day: string | null,
-  client: WorkbenchBackgroundClient = nativeClient,
-  toAssetUrl: (path: string) => string = buildNativeAssetUrl,
-): Promise<string> {
-  const response = await client.getWorkbenchBackground(day ?? undefined);
-  return toAssetUrl(response.assetPath);
-}
-
-export function getMillisecondsUntilNextLocalDay(date: Date): number {
-  const nextDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
-  return Math.max(1_000, nextDay.getTime() - date.getTime() + 1_000);
-}
-
-export function getWorkbenchBackgroundBlurRadius(percentage: number): number {
-  // UI 使用统一的 0–95% 刻度，预处理半径限制在 20px，避免生成阶段开销过高。
-  return Math.round(((percentage / 95) * 20 + Number.EPSILON) * 100) / 100;
-}
 
 type WallpaperViewport = PhysicalWallpaperSize & Readonly<{ pixelRatio: number }>;
 
@@ -230,26 +184,16 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
       setBingImageUrl(null);
       return;
     }
-    let disposed = false;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       const now = new Date();
-      setBingImageUrl(null);
-      // 固定日期不参与每日刷新；自动模式由后端选取最新真实日期，避免本地时区错配。
-      void loadBingWallpaperSource(preference.selectedBingDay)
-        .then((source) => {
-          if (!disposed) setBingImageUrl(source);
-        })
-        .catch(() => {
-          if (!disposed) setBingImageUrl(null);
-        });
+      setBingImageUrl(bingWallpaperUrl(preference.selectedBingDay, false, nativeResourceBase(), now));
       if (preference.selectedBingDay === null) {
         timeoutId = setTimeout(refresh, getMillisecondsUntilNextLocalDay(now));
       }
     };
     refresh();
     return () => {
-      disposed = true;
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
   }, [preference.mode, preference.selectedBingDay]);

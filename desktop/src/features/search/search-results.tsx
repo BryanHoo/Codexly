@@ -1,5 +1,5 @@
 import { CornerDownLeft, File, History, MessageSquare } from "lucide-react";
-import type { SearchOccurrence } from "@/protocol/global-search.js";
+import type { SearchOccurrence } from "@codexly/protocol";
 import type { AgentTask } from "@/protocol/index.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import { SearchHighlight } from "./search-highlight.js";

@@ -1,7 +1,7 @@
 import type { AgentTaskSnapshot, AgentTurn } from "@/protocol/index.js";
 import { expect, it } from "vitest";
 
-import { createTaskItemKey, createTaskStore } from "./task-store.js";
+import { createTaskItemKey, createTaskStore } from "@codexly/client/runtime/task-store";
 
 it("延迟到达的 turn.started 不清空已经显示的提交消息", () => {
   const turn: AgentTurn = {

@@ -1,5 +1,5 @@
 import type { NativeClient } from "@/platform/native-client-contract.js";
-import type { WorkbenchPetCatalogResponse, WorkbenchPetDescriptor } from "@/protocol/index.js";
+import type { WorkbenchPetCatalogResponse } from "@/protocol/index.js";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { nativeClient } from "../projects/project-query-contracts.js";
@@ -16,16 +16,6 @@ export function petCatalogQueryOptions(client: PetCatalogClient = nativeClient) 
   });
 }
 
-export function mergeDownloadedPet(
-  catalog: WorkbenchPetCatalogResponse | undefined,
-  downloaded: WorkbenchPetDescriptor,
-): WorkbenchPetCatalogResponse {
-  const pets = catalog?.data ?? [];
-  const index = pets.findIndex((pet) => pet.id === downloaded.id);
-  if (index < 0) return { data: [...pets, downloaded] };
-  return { data: pets.map((pet, petIndex) => (petIndex === index ? downloaded : pet)) };
-}
-
 export function downloadWorkbenchPetMutationOptions(
   queryClient: QueryClient,
   client: PetCatalogClient = nativeClient,
@@ -38,11 +28,9 @@ export function downloadWorkbenchPetMutationOptions(
       return client.downloadWorkbenchPet(petId, { idempotencyKey });
     },
     mutationKey: ["workbench-pets", "download"] as const,
-    onSuccess: ({ data }) => {
-      // 下载完成后直接升级目标项，避免整份目录闪回 loading 状态。
-      queryClient.setQueryData<WorkbenchPetCatalogResponse>(petCatalogQueryKey, (catalog) =>
-        mergeDownloadedPet(catalog, data),
-      );
+    onSuccess: ({ pets }) => {
+      // 后端已重新发现完整目录，前端只替换服务端状态缓存。
+      queryClient.setQueryData<WorkbenchPetCatalogResponse>(petCatalogQueryKey, pets);
     },
     scope: { id: "workbench-pet-download" },
   });

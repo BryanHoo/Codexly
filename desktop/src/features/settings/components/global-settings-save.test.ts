@@ -17,8 +17,6 @@ const globalSettings: AgentGlobalSettings = {
   defaultOpenAppId: null,
   fastMode: false,
   followUpBehavior: "queue",
-  webSearch: "cached",
-  modelVerbosity: null,
   model: "gpt-5.6-sol",
   pet: { enabled: false, selectedPetId: null },
   reasoningEffort: "high",

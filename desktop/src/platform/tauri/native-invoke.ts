@@ -1,10 +1,37 @@
-import { ACP_PROJECT_CAPACITY, ACP_PROJECT_CAPACITY_MESSAGE } from "@codexly/protocol";
-import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
 import {
   invoke as tauriInvoke,
   type InvokeArgs,
   type InvokeOptions,
 } from "@tauri-apps/api/core";
+
+export class NativeCommandError extends Error {
+  public readonly code: string;
+  public readonly rpcCode: number | null;
+
+  public constructor(code: string, message: string, rpcCode: number | null = null) {
+    super(message);
+    this.name = "NativeCommandError";
+    this.code = code;
+    this.rpcCode = rpcCode;
+  }
+}
+
+export function normalizeNativeError(error: unknown): unknown {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    const rpcCode = "rpcCode" in error && typeof error.rpcCode === "number" ? error.rpcCode : null;
+    return new NativeCommandError(error.code, error.message, rpcCode);
+  }
+  // Tauri 参数校验等框架错误以字符串拒绝，统一包装后保留原始诊断信息。
+  if (typeof error === "string" && error.trim().length > 0) return new Error(error);
+  return error;
+}
 
 export type NativeInvoke = <T>(
   command: string,
@@ -27,17 +54,6 @@ export async function invoke<T>(command: string, args?: InvokeArgs, options?: In
     if (args === undefined) return await transport<T>(command);
     return await (options === undefined ? transport<T>(command, args) : transport<T>(command, args, options));
   } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === "ACP_REQUEST_FAILED" &&
-      "message" in error &&
-      error.message === ACP_PROJECT_CAPACITY
-    ) {
-      notifyAcpProjectCapacity();
-      throw { ...error, code: ACP_PROJECT_CAPACITY, message: ACP_PROJECT_CAPACITY_MESSAGE };
-    }
-    throw error;
+    throw normalizeNativeError(error);
   }
 }

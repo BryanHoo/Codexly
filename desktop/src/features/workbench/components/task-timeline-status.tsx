@@ -25,7 +25,7 @@ import { copyText } from "../../../platform/tauri/clipboard.js";
 import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   notifyActionError,
   notifyActionSuccess,
@@ -214,7 +214,7 @@ export function SubagentToolItem({
             {...context}
             item={
               nested.type === "reasoning"
-                ? { id: nested.id, type: "reasoning", text: nested.summary }
+                ? { id: nested.id, type: "reasoning", content:"", summary: nested.summary }
                 : nested
             }
             itemTiming={turn.itemTimings?.[nested.id]}

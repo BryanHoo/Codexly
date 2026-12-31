@@ -8,12 +8,12 @@ import {
 import { useStore } from "zustand";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { StoredTimelineItemContent } from "./task-timeline-store-items.js";
-import type { TaskStore, TaskItemStore } from "../../conversation/runtime/task-store.js";
-import type { ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
+import type { TaskStore, TaskItemStore } from "@codexly/client/runtime/task-store";
+import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import {
   useTaskRuntime,
   type TaskRuntimeView,
-} from "../../conversation/runtime/use-task-runtime.js";
+} from "@codexly/client/runtime/use-task-runtime";
 import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
 import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
@@ -188,7 +188,7 @@ function EmbeddedContent({
           <TimelineItemContent
             item={
               nested.type === "reasoning"
-                ? { id: nested.id, type: "reasoning", text: nested.summary }
+                ? { id: nested.id, type: "reasoning", content:"", summary: nested.summary }
                 : nested
             }
             itemTiming={turn.itemTimings?.[nested.id]}

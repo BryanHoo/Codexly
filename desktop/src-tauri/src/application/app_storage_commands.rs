@@ -1,20 +1,10 @@
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use super::daemon::Daemon;
 use tauri::{AppHandle, Manager, State, ipc::Response};
 
 use super::{app_storage_runtime::AppStorageRuntime, error::AppError};
 use crate::infrastructure::app_storage::{self, CustomBackgroundInput, CustomBackgroundMetadata};
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CustomBackgroundAsset {
-    asset_path: String,
-    created_at: u64,
-    id: String,
-    media_type: String,
-    name: String,
-}
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn initialize_app_storage(
@@ -22,18 +12,25 @@ pub async fn initialize_app_storage(
     legacy_preferences: Option<BTreeMap<String, String>>,
     legacy_backgrounds: Option<Vec<CustomBackgroundInput>>,
 ) -> Result<Option<BTreeMap<String, String>>, AppError> {
-    let root = app_data_dir(&app)?;
+    let daemon = app.state::<Daemon>();
     // 无参数只读取，缺失时不能创建空文件，否则首次迁移会被误判为已完成。
-    let stored = match (legacy_preferences, legacy_backgrounds) {
-        (None, None) => app_storage::read_existing_preferences(&root).await,
+    let stored: Option<BTreeMap<String, String>> = match (legacy_preferences, legacy_backgrounds) {
+        (None, None) => daemon.get("/v1/system/preferences").await?,
         (Some(preferences), Some(backgrounds)) => {
-            app_storage::initialize_storage(&root, preferences, backgrounds)
-                .await
-                .map(Some)
+            daemon
+                .json(
+                    "POST",
+                    "/v1/system/preferences",
+                    app_storage::PreferenceImport {
+                        preferences,
+                        backgrounds,
+                    },
+                )
+                .await?
         }
         _ => return Err(AppError::FilesystemRequestFailed),
     };
-    let Some(preferences) = stored.map_err(|_| AppError::FilesystemRequestFailed)? else {
+    let Some(preferences) = stored else {
         return Ok(None);
     };
     super::product_name::apply(
@@ -69,7 +66,9 @@ pub async fn update_app_preferences(
     } else {
         None
     };
-    runtime.enqueue(app_data_dir(&app)?, updates).await?;
+    runtime
+        .enqueue(app.state::<Daemon>().inner().clone(), updates)
+        .await?;
     if let Some(name) = product_name {
         super::product_name::apply(&app, name.as_deref(), false).await;
     }
@@ -85,22 +84,23 @@ pub async fn update_app_preferences(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn list_custom_backgrounds(
     app: AppHandle,
-) -> Result<Vec<CustomBackgroundAsset>, AppError> {
-    let app_data = app_data_dir(&app)?;
-    let images = app_storage::list_custom_backgrounds(&app_data)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    images
-        .into_iter()
-        .map(|image| authorize_custom_background_asset(&app, &app_data, image))
-        .collect()
+) -> Result<Vec<CustomBackgroundMetadata>, AppError> {
+    app.state::<Daemon>().get("/v1/system/backgrounds").await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn read_custom_background(app: AppHandle, id: String) -> Result<Response, AppError> {
-    let bytes = app_storage::read_custom_background(&app_data_dir(&app)?, &id)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(AppError::FilesystemRequestFailed);
+    }
+    let bytes = app
+        .state::<Daemon>()
+        .bytes(&format!("/v1/system/backgrounds/{id}"))
+        .await?;
     Ok(custom_background_response(bytes))
 }
 
@@ -110,33 +110,16 @@ pub async fn update_custom_backgrounds(
     deleted_ids: Vec<String>,
     images: Vec<CustomBackgroundInput>,
 ) -> Result<(), AppError> {
-    app_storage::update_custom_backgrounds(&app_data_dir(&app)?, &deleted_ids, images)
+    app.state::<Daemon>()
+        .json(
+            "POST",
+            "/v1/system/backgrounds",
+            app_storage::BackgroundUpdate {
+                deleted_ids,
+                images,
+            },
+        )
         .await
-        .map_err(|_| AppError::FilesystemRequestFailed)
-}
-
-fn app_data_dir(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
-    crate::infrastructure::app_data::directory(app).map_err(|_| AppError::FilesystemRequestFailed)
-}
-
-fn authorize_custom_background_asset(
-    app: &AppHandle,
-    app_data: &std::path::Path,
-    image: CustomBackgroundMetadata,
-) -> Result<CustomBackgroundAsset, AppError> {
-    let asset_path = app_storage::custom_background_asset_path(app_data, &image.id)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    // 仅动态授权索引内且标识符已校验的文件，避免扩大 asset protocol 的静态范围。
-    app.asset_protocol_scope()
-        .allow_file(&asset_path)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    Ok(CustomBackgroundAsset {
-        asset_path: asset_path.to_string_lossy().into_owned(),
-        created_at: image.created_at,
-        id: image.id,
-        media_type: image.media_type,
-        name: image.name,
-    })
 }
 
 fn custom_background_response(bytes: Vec<u8>) -> Response {

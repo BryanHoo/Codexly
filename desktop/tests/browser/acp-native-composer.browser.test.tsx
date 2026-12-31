@@ -11,7 +11,7 @@ import type {
 import { ComposerDraftProvider } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
 import { i18n } from "../../src/i18n/i18n.js";
-import { createTaskStore } from "../../src/features/conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
 import { selectTaskRuntimeMetadata } from "@codexly/frontend-core/task-view-selectors";
 import type { AcpSessionState } from "@codexly/protocol";
@@ -53,39 +53,37 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   const config = vi.fn();
   const submit = vi.fn((..._args: unknown[]) =>
     Promise.resolve({
-      id: "new-turn",
+      taskId:"task-1",checkpoint:{sessionId:"s",sequence:1},turn:{id: "new-turn",
       status: "running",
       items: [],
       startedAt: null,
       completedAt: null,
-      error: null,
+      error: null,},
     }),
   );
   const profile = vi.fn(),
     legacySettings = vi.fn();
   const cancel = vi.fn(async () => null),
     add = vi.fn(async () => ({
-      queuedSubmission: {
+      queue: { data: [{
         id: "q",
         status: "queued",
         text: "排队消息",
         skills: [],
         attachments: [],
         clientUserMessageId: "m",
-      },
+      }] },
     })),
     legacy = vi.fn();
   const client = {
-    interruptAcpTurn: cancel,
-    addAcpQueuedSubmission: add,
-    interruptTurn: legacy,
-    addQueuedSubmission: legacy,
+    interruptTurn: cancel,
+    addQueuedSubmission: add,
     steerTurn: legacy,
     submitPrompt: legacy,
     getAcpSessionState: vi.fn(),
     setAcpSessionConfig: config,
-    startConfiguredAcpPrompt: submit,
-    listAcpQueuedSubmissions: () => Promise.resolve({ data: [] }),
+    submitTask: submit,
+    listQueuedSubmissions: () => Promise.resolve({ data: [] }),
     getEngineProfile: profile,
     readProviderConnection: profile,
   };
@@ -202,20 +200,13 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await expect(ref.current?.submitCurrent()).resolves.toBe(false);
   await expect.element(editor).toHaveValue("未发送的草稿");
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
-  const firstKey = submit.mock.calls[0]?.at(3);
-  const nextKey = submit.mock.calls[1]?.at(3);
-  expect(nextKey).toEqual(expect.any(String));
-  expect(nextKey).not.toBe(firstKey);
-  expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]?.with(3, nextKey));
-  expect(submit).toHaveBeenCalledWith(
-    "project-1",
-    "task-1",
-    { type: "prompt", text: "未发送的草稿", attachments: [], skills: [] },
-    expect.any(String),
-    undefined, undefined, undefined, { "native-model": "two" },
-  );
+  const firstKey = submit.mock.calls[0]?.[2];
+  expect(submit.mock.calls[1]?.[2]).toEqual(firstKey);
+  expect(submit).toHaveBeenCalledWith("project-1",{
+    type:"acp-prompt",taskId:"task-1",input:{type:"prompt",text:"未发送的草稿",attachments:[],skills:[]},configOverrides:{"native-model":"two"}
+  },{idempotencyKey:expect.any(String)});
   await screen.getByRole("button", { name: "停止", exact: true }).click();
-  await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith("project-1", "task-1", "new-turn"));
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith("project-1", "task-1", "new-turn",{idempotencyKey:expect.any(String)}));
   await editor.fill("排队消息");
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
   expect(add).toHaveBeenCalledWith(

@@ -68,9 +68,6 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
   const cancelBackground = inspectorOpen && taskId
     ? client.cancelAcpBackground?.bind(client, projectId, taskId)
     : undefined;
-  const controlGoal = inspectorOpen && taskId && runtime?.metadata?.runtime === "acp"
-    ? client.controlAcpGoal?.bind(client, projectId, taskId)
-    : undefined;
   const panel = inspectorOpen ? (
           <WorkbenchInspector
             {...(cancelBackground ? { onCancelAcpBackground: cancelBackground } : {})}
@@ -100,13 +97,12 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
             onClearGoal={() =>
               taskId === undefined
                 ? Promise.resolve()
-                : (controlGoal ? controlGoal("clear") : client.clearTaskGoal(projectId, taskId)).then(() => undefined)
+                : client.clearTaskGoal(projectId, taskId).then(() => undefined)
             }
             onGoalStatusChange={(status) =>
               taskId === undefined
                 ? Promise.resolve()
-                : (controlGoal ? controlGoal(status === "paused" ? "pause" : "resume")
-                    : client.updateTaskGoal(projectId, taskId, { status })).then(() => undefined)
+                : client.updateTaskGoal(projectId, taskId, { status }).then(() => undefined)
             }
 
             onOpenFileDiff={openProjectFileDiff}

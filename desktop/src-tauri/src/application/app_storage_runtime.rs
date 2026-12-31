@@ -1,9 +1,29 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::path::PathBuf;
 
 use tokio::sync::{Mutex, mpsc, watch};
 
 use super::error::AppError;
-use crate::infrastructure::app_storage;
+pub(crate) trait PreferenceSink: Send + 'static {
+    fn save(
+        &self,
+        updates: &PreferenceUpdates,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
+}
+impl PreferenceSink for super::daemon::Daemon {
+    async fn save(&self, updates: &PreferenceUpdates) -> Result<(), AppError> {
+        self.save_preferences(updates).await
+    }
+}
+#[cfg(test)]
+impl PreferenceSink for PathBuf {
+    async fn save(&self, updates: &PreferenceUpdates) -> Result<(), AppError> {
+        codexly_service::app_storage::update_preferences(self, updates.clone())
+            .await
+            .map_err(|_| AppError::FilesystemRequestFailed)
+    }
+}
 
 #[cfg(test)]
 #[path = "app_storage_writer_tests.rs"]
@@ -66,7 +86,7 @@ impl PreferenceWriteBuffer {
 impl AppStorageRuntime {
     pub(crate) async fn enqueue(
         &self,
-        app_data: PathBuf,
+        sink: impl PreferenceSink,
         updates: PreferenceUpdates,
     ) -> Result<(), AppError> {
         let sender = {
@@ -75,7 +95,7 @@ impl AppStorageRuntime {
                 return Err(AppError::FilesystemRequestFailed);
             }
             if state.sender.is_none() {
-                state.sender = Some(spawn_preference_writer(app_data));
+                state.sender = Some(spawn_preference_writer(sink));
             }
             // writer 异常退出时拒绝新写入，不能重建并掩盖已接收数据的丢失。
             state
@@ -169,14 +189,14 @@ impl AppStorageRuntime {
     }
 }
 
-fn spawn_preference_writer(app_data: PathBuf) -> mpsc::Sender<PreferenceWriterMessage> {
+fn spawn_preference_writer(sink: impl PreferenceSink) -> mpsc::Sender<PreferenceWriterMessage> {
     let (sender, receiver) = mpsc::channel(PREFERENCE_QUEUE_CAPACITY);
-    tauri::async_runtime::spawn(run_preference_writer(app_data, receiver));
+    tauri::async_runtime::spawn(run_preference_writer(sink, receiver));
     sender
 }
 
 async fn run_preference_writer(
-    app_data: PathBuf,
+    sink: impl PreferenceSink,
     mut receiver: mpsc::Receiver<PreferenceWriterMessage>,
 ) {
     let mut buffer = PreferenceWriteBuffer::default();
@@ -196,7 +216,7 @@ async fn run_preference_writer(
         let mut failures = 0;
         while !buffer.is_empty() {
             let updates = buffer.take();
-            if let Err(error) = app_storage::update_preferences(&app_data, updates.clone()).await {
+            if let Err(error) = sink.save(&updates).await {
                 crate::infrastructure::diagnostics::record_error(
                     "app_preferences_persist_failed",
                     error,

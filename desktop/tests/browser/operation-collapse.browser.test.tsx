@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { render } from "./render-component.js";
 import { createTaskItemStore as webItem, type TaskStore } from "@codexly/client/runtime/task-store";
-import { createTaskItemStore as nativeItem } from "../../src/features/conversation/runtime/task-store.js";
+import { createTaskItemStore as nativeItem } from "@codexly/client/runtime/task-store";
 import { TimelineOperationGroupDisclosure as WebGroup } from "../../../apps/web/src/features/workbench/components/task-timeline-operation-groups.js";
 import { TimelineOperationGroupDisclosure as NativeGroup } from "../../src/features/workbench/components/task-timeline-operation-groups.js";
 import { resolveCompletedTurnProcessItemIds as webProcess } from "../../../apps/web/src/features/workbench/components/task-timeline-process.js";
@@ -28,7 +28,7 @@ for (const [platform, Group, createItem, process] of [
       await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
       // 只写入增量缓冲；不能依靠 item.completed 或另一组件先物化正文才触发折叠。
       const reply = stores.get("reply")!;
-      reply.appendDelta({ version: 2, type: "message.delta", itemId: "reply", taskId: "task", turnId: "turn", provider: "codex", sessionId: "session", sequence: 1, timestamp: "2026-11-20T00:00:00Z", receivedAtUnixMs: 1, payload: { delta: "检查完成" } });
+      reply.appendDelta({ version: 2, type: "message.delta", itemId: "reply", taskId: "task", turnId: "turn", provider: "codex", sessionId: "session", sequence: 1, timestamp: "2026-11-20T00:00:00Z", payload: { delta: "检查完成" } });
       reply.publish();
       await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
       await expect.poll(() => screen.getByText("原始工具过程").query()).toBeNull();

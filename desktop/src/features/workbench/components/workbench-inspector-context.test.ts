@@ -6,7 +6,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { WorkbenchInspector } from "./workbench-inspector.js";
 import { getTimelineNotices } from "./task-timeline-store.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { WarningNoticesSection } from "./workbench-inspector-warnings.js";
 
 describe("WorkbenchInspector temporary context", () => {

@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { buildNativeAssetUrl, listNativeCustomBackgrounds, readNativeCustomBackground } =
+const { listNativeCustomBackgrounds, readNativeCustomBackground } =
   vi.hoisted(() => ({
-    buildNativeAssetUrl: vi.fn((path: string) => `asset://localhost${path}`),
     listNativeCustomBackgrounds: vi.fn(),
     readNativeCustomBackground: vi.fn(),
   }));
@@ -13,7 +12,9 @@ vi.mock("../../platform/tauri/app-storage.js", () => ({
   readNativeCustomBackground,
   updateNativeCustomBackgrounds: vi.fn(),
 }));
-vi.mock("../../platform/native-asset-url.js", () => ({ buildNativeAssetUrl }));
+vi.mock("@tauri-apps/api/core", () => ({
+  convertFileSrc: (path: string, protocol: string) => protocol + "://localhost/" + path,
+}));
 
 import {
   readCustomBackgroundImages,
@@ -34,7 +35,6 @@ describe("custom background assets", () => {
   it("uses controlled asset URLs for stored image previews", async () => {
     listNativeCustomBackgrounds.mockResolvedValue([
       {
-        assetPath: "/app-data/backgrounds/custom/background-1",
         createdAt: 42,
         id: "background-1",
         mediaType: "image/png",
@@ -44,23 +44,19 @@ describe("custom background assets", () => {
 
     await expect(readCustomBackgroundImages()).resolves.toEqual([
       {
-        assetUrl: "asset://localhost/app-data/backgrounds/custom/background-1",
+        assetUrl: "task-attachment://localhost/v1/system/backgrounds/background-1",
         blob: null,
         createdAt: 42,
         id: "background-1",
         name: "first.png",
       },
     ]);
-    expect(buildNativeAssetUrl).toHaveBeenCalledWith(
-      "/app-data/backgrounds/custom/background-1",
-    );
     expect(readNativeCustomBackground).not.toHaveBeenCalled();
   });
 
   it("resolves the selected stored image without reading its bytes", async () => {
     listNativeCustomBackgrounds.mockResolvedValue([
       {
-        assetPath: "/app-data/backgrounds/custom/background-2",
         createdAt: 43,
         id: "background-2",
         mediaType: "image/webp",
@@ -69,7 +65,7 @@ describe("custom background assets", () => {
     ]);
 
     await expect(readCustomBackgroundImageSource("background-2")).resolves.toBe(
-      "asset://localhost/app-data/backgrounds/custom/background-2",
+      "task-attachment://localhost/v1/system/backgrounds/background-2",
     );
     expect(readNativeCustomBackground).not.toHaveBeenCalled();
   });

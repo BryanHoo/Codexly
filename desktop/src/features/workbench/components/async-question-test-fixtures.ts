@@ -1,6 +1,6 @@
 import type { AgentItem } from "@/protocol/index.js";
-import { createTaskItemKey, createTaskItemStore } from "../../conversation/runtime/task-store-core.js";
-import { createTaskStore } from "../../conversation/runtime/task-store-factory.js";
+import { createTaskItemKey, createTaskItemStore } from "@codexly/client/runtime/task-store-core";
+import { createTaskStore } from "@codexly/client/runtime/task-store-factory";
 
 export function questionItem(id: string, title = id): Extract<AgentItem, { type: "message" }> {
   return { id, type: "message", role: "assistant", text: title,

@@ -1,6 +1,6 @@
 import { ComposerAgentLoading, ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
 import { ComposerAttachments as SharedComposerAttachments } from "@codexly/ui/agent/composer-attachments";
-import { buildNativeAssetUrl } from "../../../platform/native-asset-url.js";
+import { buildNativeProjectAttachmentUrl } from "../../../platform/native-asset-url.js";
 import type { ReactNode } from "react";
 import { ComposerModelSelector } from "./composer-model-selector.js";
 import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
@@ -136,11 +136,11 @@ export function ComposerFastModeButton({
   );
 }
 
-export function ComposerAttachments() {
+export function ComposerAttachments({ projectId }: Readonly<{projectId:string}>) {
   const { t } = useTranslation(["workbench", "conversation", "common"]);
   return (
     <SharedComposerAttachments
-      getHostUrl={buildNativeAssetUrl}
+      getHostUrl={(id) => buildNativeProjectAttachmentUrl(projectId, id)}
       t={(key, values) => t(key, values ?? {})}
     />
   );

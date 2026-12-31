@@ -334,11 +334,7 @@ pub(super) async fn acknowledge_completed_desktop_pet_task(
     project_id: &str,
     task_id: &str,
 ) -> Result<(), AppError> {
-    let state = app.state::<AppState>();
-    if state.acknowledge_task_activity(project_id, task_id).await {
-        render_desktop_pet_task_activities(app, &state.task_activity_snapshot().await).await?;
-    }
-    Ok(())
+    super::daemon::acknowledge(app, project_id, task_id).await
 }
 
 pub(super) async fn acknowledge_completed_desktop_pet_route(app: &AppHandle, route: &str) {

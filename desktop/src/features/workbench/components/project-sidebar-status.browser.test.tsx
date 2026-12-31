@@ -11,7 +11,7 @@ import "../../../shared/styles/workbench.css";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { recordNativeTaskActivity, recordRunningTaskActivity } from "../../conversation/runtime/task-activity.js";
+import { recordNativeTaskActivity, recordRunningTaskActivity } from "@codexly/client/runtime/task-activity";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 
 vi.mock("../../projects/project-context.js", () => ({

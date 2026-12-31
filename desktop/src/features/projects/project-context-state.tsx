@@ -9,8 +9,8 @@ import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { combinePinnedTasks, sidebarFilteredTaskQueryOptions } from "@codexly/ui/core/sidebar-filtered-task-pages";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo } from "react";
-import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
-import type { TaskActivityMap } from "../conversation/runtime/task-activity.js";
+import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
+import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import {
   flattenProjectTaskPages,
   projectPinnedTasksQueryOptions,

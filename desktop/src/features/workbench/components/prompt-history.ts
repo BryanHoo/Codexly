@@ -1,6 +1,6 @@
 import type { AgentItem, AgentSkill, AgentTurn } from "@/protocol/index.js";
 
-import type { TaskStoreState } from "../../conversation/runtime/task-store.js";
+import type { TaskStoreState } from "@codexly/client/runtime/task-store";
 import {
   normalizePromptSkillContent,
   type PromptSkillContent,

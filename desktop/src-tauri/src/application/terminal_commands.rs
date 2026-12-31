@@ -1,10 +1,7 @@
 use super::{error::AppError, state::AppState};
-use crate::{
-    domain::project_terminal::{
-        CreateTerminalRequest, DecimalU64, TerminalControlEvent, TerminalError, TerminalMetadata,
-        TerminalScope, TerminalSnapshot, decode_scope_id,
-    },
-    infrastructure::workspace,
+use crate::domain::project_terminal::{
+    CreateTerminalRequest, DecimalU64, TerminalControlEvent, TerminalError, TerminalMetadata,
+    TerminalScope, TerminalSnapshot, decode_scope_id,
 };
 use tauri::{
     AppHandle, Manager, State, WebviewWindow,
@@ -96,49 +93,9 @@ pub async fn create_project_terminal(
         .map_err(|_| TerminalError::SpawnFailed)?
         .map_err(Into::into);
     }
-    if let Some(path) = input.root_path.as_deref() {
-        // 草稿尚无 taskId，直接沿项目/worktree 归属校验选择目录，不依赖执行引擎。
-        let (root, _) =
-            super::workspace_commands::project_root(&app, &input.project_id, path).await?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            reservation.spawn_root(&root, on_output)
-        })
-        .await
-        .map_err(|_| TerminalError::SpawnFailed)?
-        .map_err(Into::into);
-    }
-    if let Some(task_id) = input.root_id.strip_prefix("worktree:") {
-        // 与文件、Git 操作使用同一归属校验，客户端不能借终端访问任意目录。
-        let directory = crate::infrastructure::app_data::directory(&app)
-            .map_err(|_| TerminalError::ProjectNotFound)?;
-        let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(&directory)?;
-        let task = catalog.owned_task(&input.project_id, task_id).await?;
-        let path = task["cwd"].as_str().ok_or(TerminalError::RootInvalid)?;
-        let (root, _) =
-            super::workspace_commands::project_root(&app, &input.project_id, path).await?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            reservation.spawn_root(&root, on_output)
-        })
-        .await
-        .map_err(|_| TerminalError::SpawnFailed)?
-        .map_err(Into::into);
-    }
-    let directory = crate::infrastructure::app_data::directory(&app)
-        .map_err(|_| TerminalError::ProjectNotFound)?;
-    let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(&directory)?;
-    let project = crate::infrastructure::local_catalog::sidebar::map_project(
-        &catalog
-            .call("project.read", serde_json::json!({"id": input.project_id}))
-            .await?,
-    )?;
-    let root = project
-        .roots
-        .into_iter()
-        .find(|root| root.id == input.root_id)
-        .ok_or(TerminalError::RootInvalid)?;
-    let root = workspace::canonical_root(&root.path)
-        .await
-        .map_err(|_| TerminalError::RootInvalid)?;
+    let root:std::path::PathBuf=app.state::<super::daemon::Daemon>()
+        .json("POST","/v1/system/terminal-root",serde_json::json!({"projectId":input.project_id,"rootId":input.root_id,"rootPath":input.root_path}))
+        .await.map_err(|_|TerminalError::RootInvalid)?;
     tauri::async_runtime::spawn_blocking(move || reservation.spawn_root(&root, on_output))
         .await
         .map_err(|_| TerminalError::SpawnFailed)?

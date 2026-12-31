@@ -1,3 +1,4 @@
+import type { QuestionClient } from "@codexly/ui/core/use-async-questions";
 import type { NativeClient } from "@/platform/native-client-contract.js";
 import type { AgentTaskPage, AgentTaskSnapshot } from "@/protocol/index.js";
 import type { InfiniteData } from "@tanstack/react-query";
@@ -54,11 +55,11 @@ export type NativeProjectOpenClient = Pick<
 >;
 export type NativeRuntimeClient = Pick<
   NativeClient,
-  "readTask" | "releaseTaskSubscription" | "retainTaskSubscription" | "subscribeEvents"
+  "readTask" | "unsubscribeTask" | "subscribeEvents"
 >;
 export type NativeCapabilitiesClient = Pick<NativeClient, "getCapabilities">;
 export type NativeModelsClient = Pick<NativeClient, "listModels">;
-export type NativeAppUpdateClient = Pick<NativeClient, "getAppInfo" | "installAppUpdate">;
+export type NativeAppUpdateClient = Pick<NativeClient, "getDesktopAppInfo" | "installDesktopUpdate">;
 export type NativeDiagnosticsClient = Pick<NativeClient, "exportDiagnostics">;
 export type NativeSkillsClient = Pick<NativeClient, "listSkills">;
 export type NativeSettingsClient = Pick<
@@ -70,6 +71,7 @@ export type NativeSettingsClient = Pick<
   | "updateGlobalSettings"
   | "updateProjectDefaults"
   | "updateTaskSettings"
+  | "updateTaskSettingsAndDefaults"
 >;
 export type NativeMutationClient = Pick<
   NativeClient,
@@ -85,6 +87,7 @@ export type NativeMutationClient = Pick<
   | "forkTask"
   | "interruptTurn"
   | "importHostAttachment"
+  | "getProjectAttachmentUrl"
   | "getTaskAttachmentUrl"
   | "listHostFiles"
   | "listQueuedSubmissions"
@@ -93,19 +96,19 @@ export type NativeMutationClient = Pick<
   | "removeProject"
   | "renameProject"
   | "renameTask"
-  | "moveQueuedSubmission"
+  | "reorderQueuedSubmissions"
+  | "updateQueuedSubmission"
   | "reorderProjects"
-  | "submitReview"
   | "startQueuedSubmission"
   | "startTurn"
-  | "submitPrompt"
+  | "submitTask"
   | "steerTurn"
   | "uploadAttachment"
   | "unarchiveTask"
   | "updateTaskGoal"
 >;
 export type NativePendingRequestClient = Pick<NativeClient, "resolvePendingRequest">;
-export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackground" | "controlAcpGoal">> & Pick<NativeClient, "readNavigableTask" | "subscribeAcpPlans" | "readAcpPlanHistory" | "listAcpPlans" | "readAcpPlan" | "saveAcpPlan" | "runAcpPlan" | "deleteAcpPlan" | "stageAcpPlanAttachment"> & NativeReadClient &
+export type NativeWorkbenchClient = QuestionClient & Partial<Pick<NativeClient, "cancelAcpBackground">> & Pick<NativeClient, "getTaskActivities" | "acknowledgeTaskActivity" | "subscribeWorkbenchChanges" | "readNavigableTask" | "subscribeAcpPlans" | "readAcpPlanHistory" | "listAcpPlans" | "readAcpPlan" | "saveAcpPlan" | "runAcpPlan" | "deleteAcpPlan" | "stageAcpPlanAttachment"> & NativeReadClient &
   NativeScheduledTaskClient &
   NativeGitStatusClient &
   NativeGitHistoryClient &
@@ -134,7 +137,6 @@ export type NativeScheduledTaskClient = Pick<
 
 export { PROJECT_TASK_PAGE_SIZE, ARCHIVED_TASK_PAGE_SIZE, PROJECT_PINNED_TASKS_KEY, TASK_BOARD_COMPLETED_TASKS_QUERY_KEY, TASK_SNAPSHOT_GC_TIME_MS, taskQueueQueryKey } from "@codexly/frontend-core";
 
-// 左栏运行时直接调用 Rust/Tauri，保留现有视图 Client 契约以避免组件交互漂移。
 export const nativeClient = new TauriApplicationClient();
 
 export type ProjectTaskInfiniteData = InfiniteData<AgentTaskPage, string | undefined>;

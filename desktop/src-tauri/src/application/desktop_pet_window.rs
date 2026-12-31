@@ -1,18 +1,17 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_os = "macos"))]
+use tauri::Emitter;
 use tauri::{
-    AppHandle, LogicalSize, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
-#[cfg(not(target_os = "macos"))]
-// Windows 和 Linux 的窗口事件同时使用状态管理与窗口查询扩展方法。
-use tauri::{Emitter, Manager};
 
+use super::daemon::Daemon;
 #[cfg(not(target_os = "macos"))]
 use super::desktop_pet_commands::{DesktopPetPosition, DesktopPetRuntime};
 use super::error::AppError;
-use crate::infrastructure::app_storage;
 
 pub(super) const DESKTOP_PET_EVENT: &str = "desktop-pet://state";
 #[cfg(not(target_os = "macos"))]
@@ -313,12 +312,10 @@ pub(super) fn layout_desktop_pet_window(
         .map_err(|_| AppError::DesktopPetWindowFailed)
 }
 
-fn app_data_dir(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
-    crate::infrastructure::app_data::directory(app).map_err(|_| AppError::FilesystemRequestFailed)
-}
-
 async fn read_stored_position(app: &AppHandle) -> Result<Option<PhysicalPosition<i32>>, AppError> {
-    let preferences = app_storage::read_preferences(&app_data_dir(app)?)
+    let preferences = app
+        .state::<Daemon>()
+        .preferences()
         .await
         .map_err(|_| AppError::FilesystemRequestFailed)?;
     Ok(preferences
@@ -340,7 +337,8 @@ pub(super) async fn persist_position(
     .map_err(|_| AppError::FilesystemRequestFailed)?;
     let mut updates = BTreeMap::new();
     updates.insert(DESKTOP_PET_POSITION_KEY.to_string(), Some(value));
-    app_storage::update_preferences(&app_data_dir(app)?, updates)
+    app.state::<Daemon>()
+        .save_preferences(&updates)
         .await
         .map_err(|_| AppError::FilesystemRequestFailed)
 }

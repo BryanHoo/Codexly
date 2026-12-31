@@ -1,3 +1,4 @@
+import { questions } from "@codexly/frontend-core/locales/en/questions";
 import { chatSuggestions } from "@codexly/frontend-core/locales/en/chat-suggestions";
 import { turnError } from "@codexly/frontend-core/locales/en/turn-error";
 
@@ -6,17 +7,7 @@ export const conversation = {
     applied: "Reviewer updated for future steps in this turn; existing approvals and sandbox permissions are unchanged",
     targetUnavailable: "The target turn is no longer available; settings saved for future turns",
   },
-  questionnaire: {
-    previous: "Previous question",
-    next: "Next question",
-    progress: "Question {{current}} of {{total}}",
-  },
-  asyncQuestions: {
-    pending: "Pending questions", pendingCount: "Pending · {{count}} groups",
-    previous: "Previous questions", next: "Next questions", collapse: "Collapse questions", expand: "Expand questions",
-    other: "Other answer", answer: "Answer: {{question}}", send: "Send answers", sent: "Sent",
-    failed: "Answers were not sent. Please retry.", dismiss: "Dismiss questions",
-  },
+  ...questions,
   agentComponents: {
     chooseHostDirectory: "Choose a host folder",
     addDirectory: "Add folder",

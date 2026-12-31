@@ -2,14 +2,11 @@ import { classifyProjectFileReference } from "@codexly/frontend-core/project-fil
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { TauriWorkspaceClient } from "../../../platform/tauri/workspace-client.js";
+import { TauriApplicationClient } from "../../../platform/tauri/application-client.js";
 import type { ProjectFilePopupSearch } from "../project-file-popup.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
-// 独立窗口复用已启动的 Rust Runtime，只保留源码读取所需的最小 IPC 路径。
-const projectFileClient = new TauriWorkspaceClient({
-  ensureRuntime: () => Promise.resolve(),
-});
+const projectFileClient = new TauriApplicationClient();
 
 export function ProjectFilePopupPage({
   projectId,

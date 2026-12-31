@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { createProjectDraftStore } from "../project-draft-store.js";
 import { createComposerTurnOptions } from "./workbench-composer-contracts.js";

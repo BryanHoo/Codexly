@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 

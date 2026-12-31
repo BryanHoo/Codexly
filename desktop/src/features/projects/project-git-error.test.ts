@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NativeCommandError } from "../../platform/tauri/native-client.js";
+import { NativeCommandError } from "../../platform/tauri/native-invoke.js";
 import { isGitUnavailableError, shouldRetryGitQuery } from "./project-git-error.js";
 
 describe("Git dependency errors", () => {

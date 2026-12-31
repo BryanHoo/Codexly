@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import type { AgentTaskSnapshot } from "@/protocol/index.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { StoreTurnTimelineSection } from "./task-timeline-store.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 

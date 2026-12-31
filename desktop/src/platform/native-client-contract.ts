@@ -1,3 +1,3 @@
-import type { TauriSidebarClient } from "./tauri/sidebar-client.js";
+import type { TauriApplicationClient } from "./tauri/application-client.js";
 
-export type NativeClient = TauriSidebarClient;
+export type NativeClient = TauriApplicationClient;

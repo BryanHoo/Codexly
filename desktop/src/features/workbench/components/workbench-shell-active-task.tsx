@@ -1,8 +1,9 @@
+import { useTaskSettings } from "@codexly/client/runtime/use-task-settings";
 import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
-import { PendingRequestDock } from "./pending-request-dock.js";
+import { PendingRequestDock } from "./pending-request.js";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
 import type {
@@ -19,23 +20,18 @@ import type {
   ProjectGitStatus,
   ProjectRoot,
 } from "@/protocol/index.js";
-import { useMutation } from "@tanstack/react-query";
 import { memo, useEffect, useState, type RefObject } from "react";
-import { toast } from "@codexly/ui/core/notifications";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { NativeCommandError } from "../../../platform/tauri/native-client.js";
+import { NativeCommandError } from "../../../platform/tauri/native-invoke.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import {
   mergeSubmittedPromptIntoSnapshot,
   type RuntimeTaskSnapshot,
-} from "../../conversation/runtime/task-runtime.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+} from "@codexly/client/runtime/task-runtime";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
-import { taskSettingsMutationOptions } from "../../projects/project-queries.js";
-import { AsyncQuestionProvider } from "./async-question-session.js";
-import { AsyncQuestionDock } from "./async-question-dock.js";
 import type { PendingPrompt } from "./pending-prompt.js";
 import type { PendingRequestResolution } from "./pending-request.js";
 import { TaskTimeline } from "./task-timeline.js";
@@ -116,19 +112,11 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   const taskScope = `${projectId}:${taskId}`;
   const writeBlocked = runtime.writeAccess === "external";
   const runTaskAction = async <T,>(action: () => Promise<T>): Promise<T> => {
-    if (writeBlocked || runtime.store?.getState().writeAccess === "external") {
+    if (writeBlocked || runtime.store?.getState().snapshotMetadata?.writeAccess === "external") {
       throw new NativeCommandError("CODEX_THREAD_BUSY", i18n.t("composer.threadBusy", { ns: "workbench" }));
     }
-    try { return await action(); } catch (error) {
-      if (error instanceof NativeCommandError && error.code === "CODEX_THREAD_BUSY") {
-        runtime.store?.getState().setWriteAccess("external");
-      }
-      throw error;
-    }
+    return action();
   };
-  const answerQuestions = useStableCallback(
-    (text: string) => composerRef.current?.answerQuestions(text) ?? Promise.resolve(false),
-  );
   const [timelineScrollToBottomSignal, setTimelineScrollToBottomSignal] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<PendingPrompt>();
   const {
@@ -168,16 +156,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     // Snapshot 尚未包含本次提交时写入归一化 Store，由权威用户 Item 到达后原子接管。
     state.applySubmittedSnapshot({ checkpoint: state.checkpoint, snapshot: mergedSnapshot });
   }, [runtime, submittedPrompt]);
-  const settingsMutation = useMutation({
-    ...taskSettingsMutationOptions(projectId, taskId, client),
-    onMutate: () => ({ store: runtime.store }),
-    onSuccess(response, _input, context) {
-      context?.store?.getState().setTaskSettings(response.settings);
-      if (response.reviewerUpdate != null) {
-        toast.info(i18n.t(`liveReviewer.${response.reviewerUpdate}`, { ns: "conversation" }));
-      }
-    },
-  });
+  const settingsMutation = useTaskSettings(projectId,taskId,client,runtime.store);
   const resolvePendingRequest = (
     request: PendingRequest,
     resolution: PendingRequestResolution,
@@ -202,12 +181,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     <MessageFollowupProvider onSelect={writeBlocked ? null : selectFollowup}>
       {/* 连接期间仍可滚动和查看历史，写入权限由各操作入口单独检查。 */}
       <div className="flex min-h-0 flex-1 flex-col">
-      <AsyncQuestionProvider
-        enabled={!writeBlocked && runtime.connectionState === "connected"}
-        key={taskScope}
-        scope={JSON.stringify([projectId, taskId])}
-        submit={answerQuestions}
-      >
         <TaskTimeline
           pendingRequestsExternal
           {...(writeBlocked ? {} : { onBuildPlan: buildPlan })}
@@ -233,8 +206,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
         <PendingRequestDock key={`requests:${taskScope}`} store={runtime.store}
           connected={!writeBlocked && runtime.connectionState === "connected"}
           onResolve={resolvePendingRequest} />
-        <AsyncQuestionDock taskStore={runtime.store} />
-      </AsyncQuestionProvider>
       </div>
       <WorkbenchComposer
         composerRef={composerRef}
@@ -256,15 +227,9 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
         onProjectRootChange={onProjectRootChange}
         {...(workspace === undefined ? {} : { workspace })}
         onFastModeChange={(enabled, settings) => onProjectTaskDefaultsChange(settings, enabled)}
-        onSettingsChange={async (settings, field, fastMode) => {
-          // 点击时捕获精确回合；串行排队期间不得把旧操作重定向到新回合。
-          const turnId =
-            field === "approvalPolicy" || field === "approvalsReviewer"
-              ? runtime.activeTurnId
-              : undefined;
-          await settingsMutation.mutateAsync({ settings, turnId });
-          await onProjectTaskDefaultsChange(settings, fastMode);
-        }}
+          onSettingsChange={(settings, _field, fastMode) =>
+            settingsMutation.mutateAsync({ settings, fastMode }).then(() => undefined)
+          }
         onSubmissionStateChange={handleSubmissionStateChange}
         onTaskStarted={onTaskStarted}
         onTurnStarted={(turn, input, messageAttachments) => {

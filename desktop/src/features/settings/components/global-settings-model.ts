@@ -55,8 +55,6 @@ export function createFallbackSettings(models: readonly AgentModel[]): AgentGlob
     fastMode: false,
     modelContextWindow: null,
     followUpBehavior: "queue",
-    webSearch: "cached",
-    modelVerbosity: null,
     model: model?.id ?? "",
     pet: { enabled: false, selectedPetId: null },
     reasoningEffort: model?.defaultReasoningEffort ?? "",

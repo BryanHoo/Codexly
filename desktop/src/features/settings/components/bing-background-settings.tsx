@@ -2,7 +2,7 @@ import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Download, LoaderCircle, Maximize2, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import type { BingWallpaper } from "../../../protocol/workbench-background.js";
+import type { BingWallpaperInfo as BingWallpaper } from "@codexly/protocol";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { nativeClient } from "../../projects/project-queries.js";

@@ -19,11 +19,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   type RuntimeTaskSnapshot,
-} from "../../conversation/runtime/task-runtime.js";
-import { useTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+} from "@codexly/client/runtime/task-runtime";
+import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useInspectorTask } from "./use-inspector-task.js";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
 import { actionErrorMessage, notifyActionError } from "../../notifications/action-notifications.js";
@@ -159,7 +159,7 @@ export function useWorkbenchShellRuntime({
   const legacyConfiguration = applicationRuntime === "legacy";
   const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
   const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
-  const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(client));
+  const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(projectId, client));
   const projectPathOpenMutation = useMutation({
     // 由打开操作展示路径和恢复入口，避免全局通知重复报错。
     meta: { actionNotification: false },

@@ -2,8 +2,8 @@ import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
-import type { TaskStore } from "./task-store.js";
-import { TaskEventTarget } from "./project-runtime-recovery.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
+import { TaskEventTarget } from "@codexly/client/runtime/project-runtime-recovery";
 
 class FakeUpdateGate implements DetailViewUpdateGate {
   readonly #listeners = new Set<() => void>();

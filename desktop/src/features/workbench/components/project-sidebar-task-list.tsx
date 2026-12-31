@@ -19,7 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import { getTaskActivity, type TaskActivityMap } from "../../conversation/runtime/task-activity.js";
+import { getTaskActivity, type TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "../../projects/project-data.js";
 import { type ProjectTaskListState } from "../../projects/project-context.js";
 import type { useProjectReordering } from "../hooks/use-project-reordering.js";

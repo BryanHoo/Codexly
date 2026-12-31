@@ -1,12 +1,10 @@
 import type { AgentAttachment, AgentTask } from "@/protocol/index.js";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import type { PromptCommandAction } from "../components/prompt-command.js";
 import type { IdempotencyAttempt } from "../composer-state.js";
-import { NativeCommandError } from "../../../platform/tauri/native-client.js";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
 
 export function isComposerControllerScopeCurrent(
   activeScope: string,
@@ -18,7 +16,6 @@ export function isComposerControllerScopeCurrent(
 export function useWorkbenchComposerController(
   routeScope: string,
   onSubmissionStateChange?: (submitting: boolean) => void,
-  taskStore?: TaskStore,
 ) {
   const [isSubmitting, setIsSubmittingState] = useState(false);
   const [mutationError, setMutationErrorState] = useState<Error | null>(null);
@@ -36,7 +33,6 @@ export function useWorkbenchComposerController(
     return () => { routeScopeRef.current = ""; };
   }, [routeScope]);
 
-  const startTaskAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const startTurnAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const steerTurnAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const interruptAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
@@ -74,14 +70,10 @@ export function useWorkbenchComposerController(
 
   const setMutationError = useCallback((error: Error | null) => {
     setMutationErrorState(error);
-    if (error instanceof NativeCommandError && error.code === "CODEX_THREAD_BUSY") {
-      taskStore?.getState().setWriteAccess("external");
-      return;
-    }
     if (error !== null) {
       notifyActionError(error);
     }
-  }, [taskStore]);
+  }, []);
 
   const reset = useCallback(
     (clearTaskState: boolean) => {
@@ -91,7 +83,6 @@ export function useWorkbenchComposerController(
         setPendingTaskState(undefined);
         setSubmittedTurnState(undefined);
       }
-      startTaskAttempt.current = undefined;
       startTurnAttempt.current = undefined;
       steerTurnAttempt.current = undefined;
       interruptAttempt.current = undefined;
@@ -117,7 +108,6 @@ export function useWorkbenchComposerController(
     setMutationError,
     setPendingTaskState,
     setSubmittedTurnState,
-    startTaskAttempt,
     startTurnAttempt,
     steerTurnAttempt,
     submittedTurnState,

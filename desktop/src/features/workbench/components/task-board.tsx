@@ -1,7 +1,8 @@
 import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
 import "../../../i18n/task-session-id.js";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
-import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
+import { copyText } from "../../../platform/tauri/clipboard.js";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import {
   Activity,
@@ -186,7 +187,7 @@ function TaskCard({
                   className="task-board-card-id"
                   onClick={() =>
                     copyTaskSessionId(
-                      readTaskSessionId(projectId, id),
+                      nativeClient.readTaskSessionId(projectId, id),
                       {
                         unavailable: t("sidebar.taskSessionIdUnavailable"),
                         failed: t("sidebar.copyTaskSessionIdFailed"),

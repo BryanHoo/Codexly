@@ -214,79 +214,41 @@ PUT /v1/scheduled-tasks/:taskId
 
 ## 桌面命令与窗口权限
 
-从 [generate_handler!](../../desktop/src-tauri/src/lib.rs) 排除仅 `webview-tests` 启用的 `probe_terminal_protocol` 和 `inspect_project_terminal_test`，生产共 102 个应用命令。对照 [AppManifest](../../desktop/src-tauri/build.rs)、[手写诊断权限](../../desktop/src-tauri/permissions/diagnostics.toml)、[窗口命令集](../../desktop/src-tauri/permissions/window-command-sets.toml)和 [capabilities](../../desktop/src-tauri/capabilities)。下列集合有交集，按窗口分别做允许与拒绝测试。另测插件权限、`task-attachment` URI、原生事件、Channel、页面重载与退出。
+独立后台版本将原 102 个生产命令收敛为 41 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
 
-### `main` 窗口的 93 个命令
+[窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统偏好、原生通知与终端目录校验仅在私有连接上安装，WebView 的通用业务请求不能调用它们。
 
-```text
-ack_project_terminal  acknowledge_runtime_events  acknowledge_task_activity  acp_agent_request
-acp_plan_request  acp_task_request  add_project  application_preferences_request
-cache_project_image  cancel_native_request  choose_temporary_workspace_root
-close_project_terminal  commit_project_changes  configure_desktop_pet  connect_project_terminals
-connect_runtime  create_acp_task  create_project_branch  create_project_directory
-create_project_file  create_project_terminal  create_task_worktree  delete_archived_tasks  delete_project_file
-discard_project_changes  dismiss_task_notifications  download_workbench_background
-download_workbench_pet  enable_autostart  export_diagnostics  generate_commit_message
-get_app_info  get_project_git_commit_file_diff  get_project_git_commit_files
-get_project_git_history  get_project_git_status  get_project_open_capabilities
-get_project_pdf_file  get_runtime_performance_metrics  get_task_activities
-get_temporary_workspace_settings  get_tray_icon_visible  get_workbench_background
-import_host_attachment  initialize_app_storage  install_app_update  list_completed_tasks
-list_custom_backgrounds  list_host_files  list_project_directories  list_project_files
-list_project_worktrees  list_projects  list_tasks  list_workbench_backgrounds
-list_workbench_pets  open_external_url  open_project  open_project_file_window  open_task_attachment
-optimize_prompt  pin_task  preview_scheduled_task  push_project_commits  read_acp_agent
-read_custom_background  read_project_source_file  read_project_text_file
-read_project_text_file_revision  record_frontend_diagnostic  remove_project
-remove_project_terminal  rename_project  rename_project_file  rename_task  reorder_projects
-resize_project_terminal  resolve_pending_request  save_conversation_export
-save_project_text_file  search_project_files  search_task_occurrences  search_tasks
-set_automatic_app_update  set_tray_icon_visible  start_worktree_task  stop_project_file_search
-switch_project_branch  sync_saved_prompts  update_app_preferences  update_custom_backgrounds
-upload_attachment  write_project_terminal
-```
-
-### `project-file-*` 窗口的 11 个命令
+### `main` 窗口的 32 个命令
 
 ```text
-cache_project_image  get_project_pdf_file  initialize_app_storage  open_external_url  open_project
-read_project_source_file  read_project_text_file  read_project_text_file_revision
-record_frontend_diagnostic  save_project_text_file  update_app_preferences
+ack_project_terminal acknowledge_runtime_events cancel_native_request
+choose_temporary_workspace_root close_project_terminal configure_desktop_pet
+connect_project_terminals create_project_terminal daemon_request
+daemon_subscribe dismiss_task_notifications download_workbench_background
+enable_autostart export_diagnostics get_app_info
+get_temporary_workspace_settings get_tray_icon_visible initialize_app_storage
+install_app_update list_custom_backgrounds open_external_url
+open_project_file_window read_custom_background record_frontend_diagnostic
+remove_project_terminal resize_project_terminal save_conversation_export
+set_automatic_app_update set_tray_icon_visible update_app_preferences
+update_custom_backgrounds write_project_terminal
 ```
 
-### `desktop-pet` 窗口的 11 个命令
+### `project-file-*` 窗口的 6 个命令
 
 ```text
-get_desktop_pet_drag_strategy  get_desktop_pet_position  get_desktop_pet_state
-layout_desktop_pet  list_workbench_pets  move_desktop_pet  open_desktop_pet_task
-record_frontend_diagnostic  set_desktop_pet_drag_position  show_desktop_pet
-start_desktop_pet_native_drag
+cancel_native_request daemon_request initialize_app_storage
+open_external_url record_frontend_diagnostic update_app_preferences
 ```
 
-### 复用单命令的子操作
-
-[acp_agent_request](../../desktop/src-tauri/src/application/acp_commands.rs) 允许 22 种方法。
+### `desktop-pet` 窗口的 12 个命令
 
 ```text
-agent.authElicitation  agent.authenticate  agent.inspect  agent.logout  agent.quota
-agents.configure  agents.install  agents.list  agents.progress  agents.remove  catalog.import
-providers.disable  providers.list  providers.set  settings.cache.read  settings.cache.refresh
-settings.config.write  settings.preview  settings.read  settings.snapshot.read
-settings.snapshot.refresh  settings.write
+cancel_native_request daemon_request get_desktop_pet_drag_strategy
+get_desktop_pet_position get_desktop_pet_state layout_desktop_pet
+move_desktop_pet open_desktop_pet_task record_frontend_diagnostic
+set_desktop_pet_drag_position show_desktop_pet start_desktop_pet_native_drag
 ```
-
-[acp_task_request](../../desktop/src-tauri/src/application/acp_task_commands.rs) 有 31 种方法，含提前校验的 `prompt.stop`。`task.session_id.read` 由原生目录响应。
-
-```text
-attachment.export  command-output.read  prompt.start  prompt.stop  queue.add  queue.delete
-queue.list  queue.move  queue.reorder  queue.start  queue.update  request.resolve
-session.background.cancel  session.config.read  session.config.write  session.goal.control
-session.rewind  session.state.read  task.archive  task.delete  task.fork  task.pin  task.read
-task.release  task.rename  task.retain  task.session_id.read  task.unarchive  turn.interrupt
-turn.start  turn.steer
-```
-
-[acp_plan_request](../../desktop/src-tauri/src/application/acp_plan_delivery.rs) 接受 `list`、`read`、`history`、`run`、`save`、`delete`、`stage`。[application_preferences_request](../../desktop/src-tauri/src/application/application_preferences_commands.rs) 覆盖读、局部更新、指令目标和保存。其他带枚举的请求也要逐变体验收，包括 Git 远端检查、连接和推送。
 
 ## Codexly 私有宿主协议
 
@@ -323,7 +285,7 @@ Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bin
 
 ## 共享事件契约
 
-[AgentEventSchema](../../packages/protocol/src/agent-event.ts) 及其[公共事件](../../packages/protocol/src/event-common.ts)、[会话事件](../../packages/protocol/src/acp-session.ts) 共 30 个联合分支。测试按真实能力声明选择可触发事件，其余验证解码兼容。
+[AgentEventSchema](../../packages/protocol/src/agent-event.ts) 及其[公共事件](../../packages/protocol/src/event-common.ts)、[会话事件](../../packages/protocol/src/acp-session.ts) 共 31 个联合分支。测试按真实能力声明选择可触发事件，其余验证解码兼容。
 
 - `acp.background.updated`、`acp.session.updated`、`acp.write_access.updated`
 - `command.output_delta`
@@ -332,7 +294,7 @@ Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bin
 - `goal.cleared`、`goal.updated`
 - `item.completed`、`item.started`
 - `mcp_server.status_updated`
-- `message.delta`
+- `message.delta`、`message.skills_updated`
 - `pending_request.created`、`pending_request.expired`、`pending_request.resolved`
 - `plan.delta`、`plan.updated`
 - `project.git_metadata_changed`
@@ -359,7 +321,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 
 - **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 258 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
 - **桌面**。运行 `node --test desktop/scripts/tauri-acl.test.mjs desktop/scripts/git-remote-acl.test.mjs`。对照生产处理器和三个窗口的授权集合，静态核对 Agent、任务、计划和应用偏好的子操作。共享 Git 测试验证过期快照可检查，push、publish、branch、configure、integrate 和 fetch 均拒绝。
-- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 75 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
+- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 75 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 31 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
 - **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。旧宿主的复测记录以冻结提交为准，当前宿主的会话与回放回归见 [stdio 测试](../../crates/acp-host/tests/stdio.rs)。
 - **SDK 初验**。从本仓库根目录运行 `cargo run --locked --manifest-path "$SDK/Cargo.toml" --example yolo_one_shot_client --features process -- --command "node tests/fixtures/fake-acp-agent.mjs" baseline`，其中 SDK 指向独立的 agent-client-protocol 5.9.0 源码目录。该示例自动处理授权，仅对仓库模拟 Agent 运行。v1 初始化及新建会话成功，依次收到“流式”和“回复完成”，两段 messageId 均为 assistant，最终为 EndTurn。
 - **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
@@ -373,7 +335,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 - Web 平台包与桌面 sidecar 使用同一 Cargo 构建入口。macOS arm64 已比对二进制、安装本地 npm 归档并验证协议，移除旧 TS 宿主入口和 Bun 构建依赖。旧队列和附件的兼容测试改用[冻结文件](../../tests/fixtures/legacy-acp)。
 - Playwright 与 Web 开发回放通过[原生目录夹具](../../crates/service/examples/seed_workspace.rs)初始化隔离库。Chromium、Firefox、WebKit 在 390px 和 1280px 下均通过首发、刷新和继续发送的界面测试。该组用例使用模拟会话，宿主通信由另行运行的原生集成测试覆盖。
 
-- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 75 个方法、共享目录的 19 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
+- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 75 个方法、共享目录的 19 个允许操作和 31 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
 - 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
 - [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用无恢复能力的夹具验证首发、标题、任务管理与事件。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
 - 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。

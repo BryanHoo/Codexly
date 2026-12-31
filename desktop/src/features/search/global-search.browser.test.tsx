@@ -197,7 +197,7 @@ describe("global search dialog", () => {
 
   it("restores the same occurrence page without repeating its request", async () => {
     const client = createClient();
-    client.searchTaskOccurrences.mockImplementation(async (_taskId, _query, cursor) => ({
+    client.searchTaskOccurrences.mockImplementation(async (_projectId,_taskId, _query, cursor) => ({
       data: [{ ...occurrence, snippet: cursor ? "第二页搜索命中" : "第一页搜索命中" }],
       nextCursor: cursor ? null : "page-2",
     }));

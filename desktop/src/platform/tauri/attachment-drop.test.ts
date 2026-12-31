@@ -24,10 +24,10 @@ it("shares one native subscription, converts high DPI positions and releases the
   expect(unlisten).toHaveBeenCalledTimes(1);
 });
 it("imports local paths through the existing client without loading bytes", async () => {
-  const attachment = { id: "/cache/image.png", kind: "image" as const, name: "图.PNG", size: 3, mediaType: "image/png" };
+  const attachment = { id: "uploaded-id", kind: "image" as const, name: "图.PNG", size: 3, mediaType: "image/png" };
   const client = { importHostAttachment: vi.fn(async () => ({ attachment })) };
   const adapter = createNativeAttachmentDrop(client, "project");
-  await expect(adapter.importPath("C:\\图.PNG")).resolves.toMatchObject({ source: "host", previewUrl: "asset:/cache/image.png", attachment: { ...attachment, detail: "auto" } });
+  await expect(adapter.importPath("C:\\图.PNG")).resolves.toMatchObject({ source: "host", previewUrl: expect.stringContaining("/attachments/uploaded-id"), attachment });
   expect(client.importHostAttachment).toHaveBeenCalledWith("project", "auto", "C:\\图.PNG");
   const folder = { id: "/cache/ref", kind: "directory" as const, name: "资料.png", size: 10, mediaType: "inode/directory" };
   const folderClient = { importHostAttachment: vi.fn(async () => ({ attachment: folder })) };

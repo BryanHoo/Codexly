@@ -5,7 +5,7 @@ use axum::extract::{
     ws::{Message, WebSocketUpgrade},
 };
 use codexly_service::{
-    app_storage::{self as storage, AppStorageError, CustomBackgroundInput},
+    app_storage::{self as storage, AppStorageError, BackgroundUpdate, PreferenceImport},
     local_catalog::sidebar,
     temporary_workspace_settings::{self as temporary, TemporaryWorkspaceSettings},
 };
@@ -51,14 +51,9 @@ async fn preferences(State(s): State<App>) -> Result<Json<Option<Preferences>>, 
         .map(Json)
         .map_err(storage_error)
 }
-#[derive(Deserialize)]
-struct Import {
-    preferences: Preferences,
-    backgrounds: Vec<CustomBackgroundInput>,
-}
 async fn import(
     State(s): State<App>,
-    Json(input): Json<Import>,
+    Json(input): Json<PreferenceImport>,
 ) -> Result<Json<Preferences>, Response> {
     storage::initialize_storage(
         &s.config.application_directory,
@@ -84,13 +79,10 @@ async fn backgrounds(State(s): State<App>) -> Result<impl IntoResponse, Response
         .map(Json)
         .map_err(storage_error)
 }
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Images {
-    deleted_ids: Vec<String>,
-    images: Vec<CustomBackgroundInput>,
-}
-async fn update(State(s): State<App>, Json(input): Json<Images>) -> Result<Json<()>, Response> {
+async fn update(
+    State(s): State<App>,
+    Json(input): Json<BackgroundUpdate>,
+) -> Result<Json<()>, Response> {
     storage::update_custom_backgrounds(
         &s.config.application_directory,
         &input.deleted_ids,

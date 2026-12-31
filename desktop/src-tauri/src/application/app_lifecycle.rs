@@ -11,10 +11,8 @@ use tauri::{
 };
 
 use super::{
-    acp_commands::AcpDesktopRuntime, acp_plan_runtime::AcpPlanRuntime,
     app_storage_runtime::AppStorageRuntime,
-    desktop_pet_commands::acknowledge_completed_desktop_pet_route, error::AppError,
-    state::AppState,
+    desktop_pet_commands::acknowledge_completed_desktop_pet_route,
 };
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -197,37 +195,17 @@ pub(crate) fn handle_run_event(app: &AppHandle, event: RunEvent) {
     }
 }
 
-pub(super) async fn shutdown_for_exit(
-    storage: Option<&AppStorageRuntime>,
-    plans: &AcpPlanRuntime,
-    acp: &AcpDesktopRuntime,
-) -> Result<(), AppError> {
-    // 保存失败后仍可继续使用原调度器和 ACP；只有保存成功或明确放弃保存才进入不可逆清理。
-    if let Some(storage) = storage {
-        storage.shutdown().await?;
-    }
-    plans.close().await;
-    acp.close().await;
-    Ok(())
-}
-
 pub(super) fn request_storage_exit(app: &AppHandle, code: i32, save: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let storage = save.then(|| app.state::<AppStorageRuntime>());
-        if let Err(error) = shutdown_for_exit(
-            storage.as_deref(),
-            &app.state::<AcpPlanRuntime>(),
-            &app.state::<AppState>().acp,
-        )
-        .await
-        {
+        // 退出只冲洗本机界面偏好。宿主、排队消息和计划的生命周期由后台自行管理。
+        if save && let Err(error) = app.state::<AppStorageRuntime>().shutdown().await {
             crate::infrastructure::diagnostics::record_error("app_storage_shutdown_failed", error);
             // 保留退出门闩直到用户选择，避免重复退出请求叠加恢复弹窗。
             super::app_close::request_storage_exit_recovery(&app, code);
             return;
         }
-        // Windows 安装器可能直接结束进程，因此等终端、ACP 和存储清理完成后再交给安装器。
+        // Windows 安装器可能直接结束进程，因此等本地终端和界面偏好写入完成后再交给安装器。
         let restart = save && super::app_update_runtime::install_on_exit(&app, code).await;
         app.state::<MainWindowLifecycle>()
             .storage_exit_ready
@@ -269,15 +247,6 @@ pub(super) fn show_main_window(app: &AppHandle) {
 
 pub(crate) fn show_main_window_at_route(app: &AppHandle, route: String) {
     queue_main_window_restore(app, Some(route));
-}
-
-pub(super) fn visible_main_window_route(app: &AppHandle) -> Option<String> {
-    let window = app.get_webview_window(MAIN_WINDOW_LABEL)?;
-    // 隐藏或最小化窗口不算用户正在查看，后台完成仍应保留待查看气泡。
-    if !window.is_visible().ok()? || window.is_minimized().ok()? {
-        return None;
-    }
-    window.url().ok().map(|url| app_route_from_url(&url))
 }
 
 fn queue_main_window_restore(app: &AppHandle, route: Option<String>) {

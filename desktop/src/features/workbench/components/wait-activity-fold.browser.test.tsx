@@ -3,7 +3,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { createStore } from "zustand/vanilla";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { createTaskItemStore, type TaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskItemStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import { i18n as webI18n } from "../../../../../apps/web/src/i18n/i18n.js";
 import { createTaskItemStore as createWebTaskItemStore, type TaskStore as WebTaskStore } from "@codexly/client/runtime/task-store";

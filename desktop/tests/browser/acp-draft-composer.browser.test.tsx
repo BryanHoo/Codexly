@@ -92,16 +92,7 @@ it.each(["web", "native"] as const)(
     const submit = vi
       .fn()
       .mockReturnValueOnce(blockedLaunch.promise)
-      .mockResolvedValue(
-        platform === "web"
-          ? {
-              turn,
-              taskId: task.id,
-              createdTask: task,
-              checkpoint: { sessionId: "s", sequence: 0 },
-            }
-          : turn,
-      );
+      .mockResolvedValue({turn, taskId:task.id,createdTask:task,checkpoint:{sessionId:"s",sequence:0}});
     const handoff = {
       checkpoint: { sessionId: "s", sequence: 7 },
       snapshot: {
@@ -132,12 +123,10 @@ it.each(["web", "native"] as const)(
     const client = {
       previewAcpConfig: preview,
       submitTask: submit,
-      startConfiguredAcpPrompt: submit,
       stopAcpSubmission: stop,
       createAcpTask: created,
       readTask: read,
-      getAcpTask: read,
-      listAcpQueuedSubmissions: async () => ({ data: [] }),
+      listQueuedSubmissions: async () => ({ data: [] }),
       getEngineProfile: legacy,
       readProviderConnection: legacy,
       submitPrompt: legacy,
@@ -235,13 +224,13 @@ it.each(["web", "native"] as const)(
     const pending = ref.current?.submitCurrent();
     try {
       await expect.poll(() => submit.mock.calls.length).toBe(1);
-      expect(taskCreated.mock.calls).toEqual(platform === "native" ? [[task]] : []);
+      expect(taskCreated.mock.calls).toEqual([]);
       expect(started).not.toHaveBeenCalled();
       await screen.getByRole("button", { name: "停止", exact: true }).click();
       const call = submit.mock.calls[0];
       expect(stop).toHaveBeenCalledExactlyOnceWith(
         projectId,
-        platform === "web" ? call?.[2]?.idempotencyKey : call?.[3],
+        call?.[2]?.idempotencyKey,
       );
       await expect(pending).resolves.toBe(false);
       await expect.element(screen.getByRole("button", { name: "停止", exact: true })).not.toBeInTheDocument();
@@ -251,12 +240,12 @@ it.each(["web", "native"] as const)(
     }
     expect(submit).toHaveBeenCalledTimes(1);
     const coldSubmission = submit.mock.calls[0];
-    expect(platform === "web" ? coldSubmission?.[1]?.input : coldSubmission?.[2]).toMatchObject({
+    expect(coldSubmission?.[1]?.input).toMatchObject({
       text: "/goal first goal",
     });
     const coldConfig =
-      platform === "web" ? coldSubmission?.[1]?.initialConfig : coldSubmission?.[4];
-    expect(coldConfig).toBe(platform === "web" ? null : undefined);
+      coldSubmission?.[1]?.initialConfig;
+    expect(coldConfig).toBe(null);
     await expect.element(editor).toHaveValue("/goal first goal");
     pendingPreview.resolve({ configOptions: initial.configOptions, values: initial.values });
     await warming;
@@ -302,9 +291,9 @@ it.each(["web", "native"] as const)(
     await expect.element(editor).toHaveValue("");
     expect(read).toHaveBeenCalledOnce();
     const firstKey =
-      platform === "web" ? submit.mock.calls[0]?.[2]?.idempotencyKey : submit.mock.calls[0]?.[3];
+      submit.mock.calls[0]?.[2]?.idempotencyKey;
     const nextKey =
-      platform === "web" ? submit.mock.calls[1]?.[2]?.idempotencyKey : submit.mock.calls[1]?.[3];
+      submit.mock.calls[1]?.[2]?.idempotencyKey;
     expect(typeof firstKey).toBe("string");
     expect(typeof nextKey).toBe("string");
     expect(nextKey).not.toBe(firstKey);
@@ -314,9 +303,7 @@ it.each(["web", "native"] as const)(
       attachments: [],
       skills: [],
     };
-    const expected =
-      platform === "web"
-        ? [
+    const expected = [
             projectId,
             {
               type: "acp-prompt",
@@ -327,15 +314,9 @@ it.each(["web", "native"] as const)(
               input,
             },
             { idempotencyKey: nextKey },
-          ]
-        : [projectId, "task-new", input, nextKey, undefined, undefined, undefined, { raw: true }];
+    ];
     expect(submit.mock.calls[1]).toEqual(expected);
-    const creationArgs = [projectId, "codex", { idempotencyKey: firstKey, workspacePath: "/work" }];
-    expect(created.mock.calls).toEqual(
-      platform === "native"
-        ? [creationArgs, [projectId, "codex", { idempotencyKey: nextKey, workspacePath: "/work" }]]
-        : [],
-    );
+    expect(created).not.toHaveBeenCalled();
     expect(started.mock.calls[0]?.slice(0, 5)).toEqual([
       task,
       expect.objectContaining({ id: "turn-new" }),
@@ -352,21 +333,17 @@ it.each(["web", "native"] as const)(
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => started.mock.calls.length).toBe(2);
     const nextSubmission = submit.mock.calls[2];
-    expect(platform === "web" ? nextSubmission?.[1]?.input : nextSubmission?.[2])
+    expect(nextSubmission?.[1]?.input)
       .toMatchObject({ text: "/goal 检查 #目标" });
     const newRecoveryKey =
-      platform === "web" ? nextSubmission?.[1]?.recoveryKey : nextSubmission?.[5];
-    const newKey = platform === "web" ? nextSubmission?.[2]?.idempotencyKey : nextSubmission?.[3];
+      nextSubmission?.[1]?.recoveryKey;
+    const newKey = nextSubmission?.[2]?.idempotencyKey;
     expect(newRecoveryKey).toBeUndefined();
     expect(typeof newKey).toBe("string");
     expect(newKey).not.toBe(nextKey);
-    expect(created.mock.calls[2]).toEqual(
-      platform === "native"
-        ? [projectId, "codex", { idempotencyKey: newKey, workspacePath: "/work" }]
-        : undefined,
-    );
+    expect(created).not.toHaveBeenCalled();
     expect(started.mock.calls[1]?.[5]).toEqual(
-      platform === "web" ? { sessionId: "s", sequence: 0 } : handoff.checkpoint,
+      { sessionId: "s", sequence: 0 },
     );
     expect(started.mock.calls[1]?.[6]).toEqual(handoff);
     expect(read).toHaveBeenCalledTimes(2);

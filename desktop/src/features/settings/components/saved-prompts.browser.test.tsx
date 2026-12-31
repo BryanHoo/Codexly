@@ -92,9 +92,9 @@ it("桌面端删除项目失败时保留提示词，成功后持久化清理该�
   savedPromptsStore.save({ name: "项目", content: "正文", projectId: "a" });
   savedPromptsStore.save({ name: "项目二", content: "正文", projectId: "a" });
   const other = savedPromptsStore.save({ name: "其他项目", content: "正文", projectId: "b" });
-  const removeProject = vi.fn<(_: string) => Promise<{ projectId: string; status: "removed" }>>()
+  const removeProject = vi.fn<(_: string) => Promise<{ projectId: string; status: "removed"; projects: { data: never[]; nextCursor: null } }>>()
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce({ projectId: "a", status: "removed" });
+    .mockResolvedValueOnce({ projectId: "a", status: "removed", projects: {data: [], nextCursor:null} });
   const mutate = projectRemoveMutationOptions({ removeProject }).mutationFn!;
   await expect(mutate({ projectId: "a", permanent: true }, {} as never)).rejects.toThrow("offline");
   expect(savedPromptsStore.getSnapshot()).toHaveLength(4);

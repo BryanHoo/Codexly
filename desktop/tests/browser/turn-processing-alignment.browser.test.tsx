@@ -6,7 +6,7 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { TurnProcessingTime as WebTimer } from "../../../apps/web/src/features/workbench/components/task-timeline-status.js";
-import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
 import { TurnProcessingTime as DesktopTimer } from "../../src/features/workbench/components/task-timeline-status.js";
 import "../../src/shared/styles/globals.css";
@@ -160,7 +160,7 @@ it.each(["web", "desktop"])("%s 将晚到的 ACP 推理摘要折叠到已完成�
     id: "acp:message:assistant:reply", type: "message", role: "assistant", text: "修复已完成。",
   } as const;
   const reasoning = {
-    id: "acp:message:thought:late", type: "reasoning", content: "", summary: "检查重复的测试", text: "检查重复的测试",
+    id: "acp:message:thought:late", type: "reasoning", content: "", summary: "检查重复的测试",
   } as const;
   const turn = {
     id: "turn", status: "running" as const, startedAt: timestamp, completedAt: null, error: null,

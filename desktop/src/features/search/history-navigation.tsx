@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { createTaskItemKey } from "../conversation/runtime/task-store.js";
+import { createTaskItemKey } from "@codexly/client/runtime/task-store";
 
 export type HistoryAnchor = Readonly<{
   turnId: string;

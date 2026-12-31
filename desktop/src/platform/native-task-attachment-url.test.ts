@@ -12,15 +12,12 @@ describe("native task attachment URL", () => {
   ])("routes ACP attachment %s through the scoped download protocol", (attachmentId) => {
     const url = new URL(buildNativeTaskAttachmentUrl("项目 空格", "task-1", attachmentId));
     expect(url.protocol).toBe("task-attachment:");
-    expect(url.searchParams.get("projectId")).toBe("项目 空格");
-    expect(url.searchParams.get("taskId")).toBe("task-1");
-    expect(url.searchParams.get("attachmentId")).toBe(attachmentId);
-    expect(url.searchParams.get("acp")).toBe("1");
+    expect(url.pathname).toBe("/v1/projects/"+encodeURIComponent("项目 空格")+"/tasks/task-1/attachments/"+attachmentId);
+    expect(url.search).toBe("");
   });
-  it("preserves native Codex paths and optimistic blob previews", () => {
-    expect(buildNativeTaskAttachmentUrl("p", "t", "/tmp/image.png")).toBe(
-      "asset://localhost/%2Ftmp%2Fimage.png",
-    );
-    expect(buildNativeTaskAttachmentUrl("p", "t", "blob:preview")).toBe("blob:preview");
+  it("旧记录中的路径和伪造协议只能作为标识符，不能直接打开本地文件", () => {
+    for(const id of ["/tmp/image.png","blob:preview","file:///tmp/image.png"]) {
+      expect(buildNativeTaskAttachmentUrl("p","t",id)).toBe("task-attachment://localhost/v1/projects/p/tasks/t/attachments/"+encodeURIComponent(id));
+    }
   });
 });

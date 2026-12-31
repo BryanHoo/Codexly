@@ -9,7 +9,7 @@ export const appInfoQueryKey = ["app-info"] as const;
 
 export function appInfoQueryOptions(client: NativeAppUpdateClient = nativeClient) {
   return queryOptions({
-    queryFn: ({ signal }) => client.getAppInfo({ signal }),
+    queryFn: ({ signal }) => client.getDesktopAppInfo({ signal }),
     queryKey: appInfoQueryKey,
     staleTime: 5 * 60_000,
   });
@@ -45,7 +45,7 @@ export function useDesktopAppInfo(client: NativeAppUpdateClient) {
     error: result.error,
     isPending: result.isPending,
     checkForUpdates: async () => {
-      await client.getAppInfo({ refresh: true });
+      await client.getDesktopAppInfo({ refresh: true });
       await queryClient.invalidateQueries({ queryKey: appInfoQueryKey });
     },
   };
@@ -60,7 +60,7 @@ export function appUpdateMutationOptions(client: NativeAppUpdateClient = nativeC
     }: Readonly<{
       onProgress: (progress: AppUpdateInstallProgress) => void;
       version: string;
-    }>) => client.installAppUpdate(version, { onProgress }),
+    }>) => client.installDesktopUpdate(version, { onProgress }),
     mutationKey: ["app-update", "install"] as const,
     scope: { id: "app-update" },
   });

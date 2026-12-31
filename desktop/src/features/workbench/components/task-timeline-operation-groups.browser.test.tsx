@@ -7,7 +7,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import {
   createTaskItemStore,
   type TaskStore,
-} from "../../conversation/runtime/task-store.js";
+} from "@codexly/client/runtime/task-store";
 import { TimelineOperationGroupDisclosure } from "./task-timeline-operation-groups.js";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import "../../../shared/styles/globals.css";
@@ -187,7 +187,7 @@ describe("TimelineOperationGroupDisclosure", () => {
     // 后续回复流式到达后应仅剩一个操作摘要，不能把图片遗留在组外。
     const replyStore = itemStoresByKey.get("reply")!;
     replyStore.appendDelta({
-      itemId: "reply", payload: { delta: "检查完成。" }, provider: "codex", receivedAtUnixMs: 1,
+      itemId: "reply", payload: { delta: "检查完成。" }, provider: "codex",
       sequence: 1, sessionId: "session", taskId: "task", timestamp: "2026-10-28T00:00:00.000Z",
       turnId: "turn", type: "message.delta", version: 2,
     });
@@ -270,7 +270,7 @@ describe("TimelineOperationGroupDisclosure", () => {
       itemId: followingMessage.id,
       payload: { delta: "继续处理" },
       provider: "codex",
-      receivedAtUnixMs: 1,
+
       sequence: 1,
       sessionId: "session-1",
       taskId: "task-1",

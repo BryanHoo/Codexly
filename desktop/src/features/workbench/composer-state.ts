@@ -2,16 +2,12 @@ import type {
   AgentCapabilities,
   AgentGlobalSettings,
   AgentPromptInput,
-  AgentReviewTarget,
-  AgentTask,
   AgentTaskSettings,
   AgentTaskSnapshot,
-  AgentTurnOptions,
 } from "@/protocol/index.js";
-import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../i18n/i18n.js";
-import type { TaskRuntimeView } from "../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { NativeMutationClient } from "../projects/project-queries.js";
 import {
   applyApprovalMode as applySharedApprovalMode,
@@ -31,18 +27,7 @@ export function resolveComposerPlaceholder(taskId: string | undefined): string {
     : i18n.t("composer.followUpPlaceholder", { ns: "workbench" });
 }
 
-export type IdempotencyAttempt = Readonly<{
-  fingerprint: string;
-  key: string;
-}>;
-
-export function resolveIdempotencyAttempt(
-  previous: IdempotencyAttempt | undefined,
-  fingerprint: string,
-  createKey: () => string = createUuid,
-): IdempotencyAttempt {
-  return previous?.fingerprint === fingerprint ? previous : { fingerprint, key: createKey() };
-}
+export {resolveIdempotencyAttempt,type IdempotencyAttempt} from "@codexly/ui/core/idempotency-attempt";
 
 export function resolveReasoningEffort(
   model:
@@ -158,47 +143,7 @@ export function resolveActiveTurnId(
     : undefined;
 }
 
-type StartPromptTurnOptions = Readonly<{
-  idempotencyKeys: Readonly<{ startTask?: string; startTurn: string }>;
-  input: AgentPromptInput;
-  onTaskCreated?: (task: AgentTask) => void;
-  projectId: string;
-  taskId?: string;
-  workspacePath?: string;
-  turnOptions: AgentTurnOptions;
-}>;
-
-export async function startPromptTurn(
-  client: Pick<NativeMutationClient, "submitPrompt">,
-  options: StartPromptTurnOptions,
-) {
-  return client.submitPrompt(options);
-}
-
-type StartTaskReviewOptions = Readonly<{
-  idempotencyKey: string;
-  onTaskCreated?: (task: AgentTask) => void;
-  projectId: string;
-  target: AgentReviewTarget;
-  taskId?: string;
-}>;
-
-export async function startTaskReview(
-  client: Pick<NativeMutationClient, "submitReview">,
-  options: StartTaskReviewOptions,
-) {
-  return client.submitReview(options);
-}
-
-export function interruptPromptTurn(
-  client: Pick<NativeMutationClient, "interruptTurn">,
-  projectId: string,
-  taskId: string,
-  turnId: string,
-  idempotencyKey: string,
-) {
-  return client.interruptTurn(projectId, taskId, turnId, { idempotencyKey });
-}
+export { startPromptTurn, startTaskReview } from "@codexly/frontend-core/task-submission";
 
 export function steerPromptTurn(
   client: Pick<NativeMutationClient, "steerTurn">,
@@ -207,10 +152,6 @@ export function steerPromptTurn(
   turnId: string,
   input: AgentPromptInput,
   idempotencyKey: string,
-  queuedSubmissionId?: string,
-) {
-  return client.steerTurn(projectId, taskId, turnId, input, {
-    idempotencyKey,
-    ...(queuedSubmissionId === undefined ? {} : { queuedSubmissionId }),
-  });
+  ) {
+  return client.steerTurn(projectId, taskId, turnId, input, { idempotencyKey });
 }

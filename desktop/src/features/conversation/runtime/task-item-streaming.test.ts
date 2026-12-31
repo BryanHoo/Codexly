@@ -1,7 +1,7 @@
 import type { AgentEvent } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { createTaskItemStore } from "./task-store-core.js";
+import { createTaskItemStore } from "@codexly/client/runtime/task-store-core";
 
 function delta(text: string): Extract<AgentEvent, { type: "message.delta" }> {
   return {
@@ -12,12 +12,12 @@ function delta(text: string): Extract<AgentEvent, { type: "message.delta" }> {
 
 describe("streamed item reads", () => {
   it("streams only the reasoning summary into its item", () => {
-    const store = createTaskItemStore({ id: "reason", text: "", type: "reasoning" });
-    expect(store.appendDelta({ ...delta(""), itemId: "reason", type: "reasoning.delta", payload: { delta: "**检查**" } })).toBe(true);
-    expect(store.read()).toMatchObject({ text: "**检查**", type: "reasoning" });
-    expect(store.readText()?.chunks.slice(0, store.readText()?.chunkCount).join("")).toBe("**检查**");
-    store.replace({ id: "reason", text: "完整摘要", type: "reasoning" });
-    expect(store.read()).toMatchObject({ text: "完整摘要" });
+    const store = createTaskItemStore({ id: "reason", content: "", summary: "", type: "reasoning" });
+    expect(store.appendDelta({ ...delta(""), itemId: "reason", type: "reasoning.delta", payload: { field: "summary", delta: "**检查**" } })).toBe(true);
+    expect(store.read()).toMatchObject({ content: "", summary: "**检查**", type: "reasoning" });
+    expect(store.readReasoningSummary()).toBe("**检查**");
+    store.replace({ id: "reason", content: "", summary: "完整摘要", type: "reasoning" });
+    expect(store.read()).toMatchObject({ summary: "完整摘要" });
   });
   it("does not join historical chunks again after each read", () => {
     const store = createTaskItemStore({ id: "message", type: "message", role: "assistant", text: "" });

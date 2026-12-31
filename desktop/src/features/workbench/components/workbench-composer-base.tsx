@@ -6,13 +6,12 @@ import { createComposerDraftActions, createComposerOptimizationButton } from "./
 import type { AgentTaskSettings } from "@/protocol/index.js";
 import { useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
+import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { useProjectDrafts, useProjectDraftStore } from "../project-draft-context.js";
-import {
-  interruptPromptTurn,
-  resolveComposerSubmitAction,
-  resolveIdempotencyAttempt,
-} from "../composer-state.js";
+import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
+import { resolveComposerSubmitAction } from "../composer-state.js";
 import { ComposerAttachmentPicker } from "./composer-attachment-picker.js";
 import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
@@ -74,6 +73,7 @@ export function WorkbenchComposerBase({
 }: WorkbenchComposerProps) {
   const promptOptimizationEnabled = useGenerationEnabled(client, "promptOptimizationEnabled");
   const { t, i18n } = useTranslation(["workbench", "settings"]);
+  const { t:questionText }=useTranslation("conversation");
   const projectDraftStore = useProjectDraftStore();
   const projectDrafts = useProjectDrafts(projectId);
   const initialEditingProjectDraft =
@@ -170,9 +170,7 @@ export function WorkbenchComposerBase({
     fastModeSelection?.scope === composerScope ? fastModeSelection.enabled : fastModeDefault;
   const fastModeEnabled = fastModeAvailable && fastModeSelected;
   const {
-    actionLock: composerActionLock,
     attachmentUploadPromises,
-    interruptAttempt,
     isCurrentScope,
     uploadAttempts,
     uploadedAttachments,
@@ -205,8 +203,7 @@ export function WorkbenchComposerBase({
     turnControlsDisabled,
   });
   const composerQueue = useComposerQueue({
-    activeTurnId,
-    client: acp?.queueClient ?? client,
+    client,
     handleAttachmentsChange,
     projectId,
     replacePromptContent: session.replacePromptContent,
@@ -252,7 +249,7 @@ export function WorkbenchComposerBase({
     routeScope,
     selectedModel,
     selectedReasoningEffort,
-    editingQueuedSubmission: composerQueue.editingQueuedSubmission,
+    editingQueuedSubmission: composerQueue.editingId !== undefined,
     saveQueuedSubmission: composerQueue.saveQueuedSubmission,
     skillEditorRef,
     state,
@@ -265,7 +262,7 @@ export function WorkbenchComposerBase({
   // 捕获模式的外层保存按钮只订阅轻量布尔值，避免复制完整 Composer 草稿。
   useEffect(() => onInputStateChange?.(hasComposerInput), [hasComposerInput, onInputStateChange]);
   const projectDraftActions = createProjectDraftComposerActions({
-    actionLock: composerActionLock,
+    actionLock: session.composerController.actionLock,
     attachmentUploadPromises,
     attachments,
     clearComposerInput,
@@ -294,7 +291,6 @@ export function WorkbenchComposerBase({
   });
   useImperativeHandle(composerRef, () => ({ ...createComposerHandle({
     disabled: turnControlsDisabled,
-    activeTurnId,
     ...createComposerDraftActions(session, skills),
     buildPlanPrompt: t("composer.buildPlanPrompt"),
     clearMode: () => setComposerModeState(undefined),
@@ -336,28 +332,9 @@ export function WorkbenchComposerBase({
     ) {
       return;
     }
-    await composerActionLock.run(async () => {
-      const fingerprint = `${activeTaskId}:${activeTurnId}`;
-      setIsSubmitting(true);
-      setMutationError(null);
-      const attempt = resolveIdempotencyAttempt(interruptAttempt.current, fingerprint);
-      interruptAttempt.current = attempt;
-      try {
-        // `202` 仅确认请求已接收；后续显式重试继续复用同一幂等键。
-        if (acp) await acp.interrupt(activeTaskId, activeTurnId);
-        else await interruptPromptTurn(client, projectId, activeTaskId, activeTurnId, attempt.key);
-      } catch (error) {
-        if (isCurrentScope(requestScope)) {
-          setMutationError(error instanceof Error ? error : new Error("Turn interruption failed"));
-        }
-      } finally {
-        if (isCurrentScope(requestScope)) {
-          setIsSubmitting(false);
-        }
-      }
-    });
+    await interruptComposerTurn(client,projectId,requestScope,activeTaskId,activeTurnId,session.composerController);
   };
-  const submitAction = promptStop.pending ? "interrupt" : composerQueue.editingQueuedSubmission && hasComposerInput ? "queue" : resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
+  const submitAction = promptStop.pending ? "interrupt" : composerQueue.editingId !== undefined && hasComposerInput ? "queue" : resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
   const nativeDrop = useMemo(() => createNativeAttachmentDrop(client, projectId), [client, projectId]);
   const composerView = (
     <WorkbenchComposerView
@@ -365,6 +342,9 @@ export function WorkbenchComposerBase({
       nativeDrop={nativeDrop}
       promptOptimization={promptOptimizationEnabled ? createComposerOptimizationButton(session, client, projectId, skills, i18n.language) : undefined}
       engineControls={engineControls}
+      asyncQuestions={<AsyncQuestionComposer key={session.composerScope} session={session} client={client}
+        notifyActionError={notifyActionError} t={(key,values)=>questionText(key,values??{})} projectId={projectId} taskId={taskId} store={runtime?.store}
+        onDirectSubmission={onDirectSubmission} onTurnStarted={onTurnStarted} onSteerAccepted={composerQueue.onSteerAccepted}/>}
       activeCommandIndex={activeCommandIndex}
       activeCommandItemId={activeCommandItemId}
       activeSettings={activeSettings}
@@ -483,7 +463,7 @@ export function WorkbenchComposerBase({
       skillEditorRef={skillEditorRef}
       state={state} writeAccess={runtime?.writeAccess}
       steerQueuedPrompt={(queuedPrompt) => {
-        void composerQueue.sendQueuedPrompt(queuedPrompt, submitPrompt).catch(setMutationError);
+        void composerQueue.sendQueuedPrompt(queuedPrompt).catch(setMutationError);
       }}
       submitAction={submitAction}
       switchingBranch={branchMutation.switchingBranch}

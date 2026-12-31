@@ -8,9 +8,9 @@ import { useStore } from "zustand";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-selectors.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { ProjectDraftProvider } from "../project-draft-context.js";
@@ -34,7 +34,7 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
   await page.viewport(width, 720);
   await i18n.changeLanguage("zh-CN");
   const snapshot: AgentTaskSnapshot = {
-    id: "task", projectId: "temporary", title: "历史任务", pinned: false,
+    id: "task", projectId: "temporary", writeAccess, title: "历史任务", pinned: false,
     updatedAt: "2026-09-12T00:00:00Z", status: "idle", settings,
     goal: null, plan: null, contextUsage: null, pendingRequests: [], turnsNextCursor: null,
     turns: [...Array.from({ length: 19 }, (_, index): AgentTurn => ({
@@ -56,7 +56,6 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
     checkpoint: { sequence: 0, sessionId: "session" }, snapshot,
   });
   store.getState().setConnectionState("connected");
-  store.getState().setWriteAccess(writeAccess);
   const nextTurn: AgentTurn = {
     id: "next", status: "running", startedAt: new Date().toISOString(),
     completedAt: null, error: null, items: [],
@@ -67,14 +66,14 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
       checkpoint: { sequence: 0, sessionId: "session" } });
   }));
   const client = {
-    submitPrompt: startTurn, listQueuedSubmissions: async () => ({ data: [] }),
+    submitTask: startTurn, listQueuedSubmissions: async () => ({ data: [] }),
   } as unknown as NativeWorkbenchClient;
   const composerRef = createRef<WorkbenchComposerHandle>();
   function Harness() {
     const state = useStore(store);
     const runtime: TaskRuntimeView = {
       store, activeTurnId: state.turnIds.find((id) => state.turnsById[id]?.status === "running"),
-      connectionState: state.connectionState, writeAccess: state.writeAccess, error: null,
+      connectionState: state.connectionState, writeAccess: state.snapshotMetadata?.writeAccess, error: null,
       hasOlderHistory: false, isLoadingOlderHistory: false, isPending: false,
       itemStructureRevision: state.itemStructureRevision,
       loadOlderHistory: async () => {}, olderHistoryError: null,

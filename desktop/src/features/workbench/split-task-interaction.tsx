@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { TaskRuntimeView } from "../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 
 export const SplitTaskInteractionContext = createContext<ReadonlySet<string>>(new Set());
 const ReportTaskInteractionContext = createContext<

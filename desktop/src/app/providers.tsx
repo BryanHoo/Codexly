@@ -1,11 +1,11 @@
-import { initializeSavedPrompts } from "../platform/tauri/saved-prompts.js";
+import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
+import { nativeClient } from "../features/projects/project-query-contracts.js";
 import { installCatalogFocusRefresh, isCatalogListQuery } from "@codexly/frontend-core/catalog-focus-refresh";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { Toaster } from "@codexly/ui/core/toaster";
 
 import { ProjectProvider } from "../features/projects/project-context.js";
-import { TaskActivityRestore } from "../features/conversation/runtime/task-activity-restore.js";
 import { createActionMutationCache } from "../features/notifications/action-notifications.js";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
 import { ComposerDraftProvider } from "../features/workbench/composer-draft-context.js";
@@ -37,7 +37,7 @@ export function createAppQueryClient() {
 
 const queryClient = createAppQueryClient();
 // 主窗口 Provider 独占装配，避免辅助窗口加载提示词同步模块。
-initializeSavedPrompts();
+configureSavedPrompts((input)=>nativeClient.syncSavedPrompts(input));
 
 type AppProvidersProps = Readonly<{
   children: ReactNode;
@@ -68,7 +68,6 @@ function AppProviderContent({ children }: AppProvidersProps) {
     <>
       <EngineSetupGate>
           <ProjectProvider>
-            <TaskActivityRestore />
             <ProjectDraftProvider>
               <ComposerDraftProvider>{children}</ComposerDraftProvider>
             </ProjectDraftProvider>

@@ -384,7 +384,9 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
         Ok(Value::Bool(true)) => {
             host::release_project(&state, &id).await;
             state.streams.forget(&id).await;
-            let _ = state.native_events.send(json!({"removedProject":id}));
+            let _ = state
+                .native_events
+                .send(json!({"removedProject":id,"permanent":permanent}));
             state.activity_changed();
             match state.catalog.project_page().await {
                 Ok(page) => {

@@ -4,7 +4,6 @@ import { isRootGitProject } from "@codexly/frontend-core/project-git-availabilit
 import type { NativeClient } from "@/platform/native-client-contract.js";
 import type {
   AgentProjectDefaults,
-  AgentTaskSettings,
   CommitProjectChangesRequest,
   GenerateCommitMessageRequest,
   ProjectGitHistoryPage,
@@ -133,13 +132,14 @@ export function globalSettingsMutationOptions(client: NativeSettingsClient = nat
 }
 
 export function projectOpenCapabilitiesQueryOptions(
+  projectId: string,
   client: NativeProjectOpenClient = nativeClient,
   enabled = true,
 ) {
   return queryOptions({
     enabled,
-    queryFn: ({ signal }) => client.getProjectOpenCapabilities({ signal }),
-    queryKey: ["project-open-capabilities"] as const,
+    queryFn: ({ signal }) => client.getProjectOpenCapabilities(projectId, { signal }),
+    queryKey: ["projects", projectId, "open-capabilities"] as const,
     staleTime: 60_000,
   });
 }
@@ -178,20 +178,6 @@ export function projectDefaultsMutationOptions(
       client.updateProjectDefaults(projectId, settings),
     mutationKey: ["projects", projectId, "defaults", "update"] as const,
     scope: { id: `project-defaults:${projectId}` },
-  });
-}
-
-export function taskSettingsMutationOptions(
-  projectId: string,
-  taskId: string,
-  client: Pick<NativeClient, "updateTaskSettings"> = nativeClient,
-) {
-  return mutationOptions({
-    meta: { actionNotification: { successMessage: false } },
-    mutationFn: (input: Readonly<{ settings: AgentTaskSettings; turnId: string | undefined }>) =>
-      client.updateTaskSettings(projectId, taskId, input.settings, input.turnId),
-    mutationKey: ["projects", projectId, "tasks", taskId, "settings", "update"] as const,
-    scope: { id: `task-settings:${projectId}:${taskId}` },
   });
 }
 

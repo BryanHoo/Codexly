@@ -7,9 +7,7 @@ import {
   recordRunningTaskActivity,
   recordTaskActivitySnapshot,
   reduceTaskActivityEvent,
-  restoreNativeTaskActivity,
-  type TaskActivityMap,
-} from "./task-activity.js";
+} from "@codexly/client/runtime/task-activity";
 
 const key = "codexly\u0000task-a";
 const timestamp = "2026-07-27T00:00:00.000Z";
@@ -124,21 +122,12 @@ describe("task activity engine metadata", () => {
   );
 
   it("keeps native-only activity unknown until full metadata arrives", () => {
-    const activity = restoreNativeTaskActivity(new Map(), nativeSnapshot);
+    const activity = recordNativeTaskActivity(new Map(), nativeSnapshot);
     expect(activity.get(key)?.engine).toBeUndefined();
     expect(recordNativeTaskActivity(activity, nativeSnapshot)).toBe(activity);
     const updated = recordTaskActivitySnapshot(activity, { ...createSnapshot(), engine: "acp-fixture" });
     expect(updated).not.toBe(activity);
     expect(updated.get(key)).toEqual({ ...activity.get(key), engine: "acp-fixture" });
-    expect(restoreNativeTaskActivity(updated, { ...nativeSnapshot, status: "completed" })).toBe(updated);
-  });
-
-  it("preserves known engines and map identity during native restore", () => {
-    const activity: TaskActivityMap = recordTaskActivitySnapshot(new Map(), {
-      ...createSnapshot(),
-      engine: "acp-fixture",
-    });
-    expect(restoreNativeTaskActivity(activity, nativeSnapshot)).toBe(activity);
   });
 });
 

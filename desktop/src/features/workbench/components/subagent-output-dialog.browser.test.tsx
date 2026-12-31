@@ -3,8 +3,8 @@ import { useState } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
-import type { ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import type { SubagentSelection } from "./subagent.js";
 import { SubagentSection } from "./workbench-inspector-sections.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
@@ -12,7 +12,7 @@ import { SubagentOutputDialog } from "./subagent-output-dialog.js";
 import "../../../shared/styles/globals.css";
 
 const { runtimeMock } = vi.hoisted(() => ({ runtimeMock: vi.fn() }));
-vi.mock("../../conversation/runtime/use-task-runtime.js", () => ({ useTaskRuntime: runtimeMock }));
+vi.mock("@codexly/client/runtime/use-task-runtime", () => ({ useTaskRuntime: runtimeMock }));
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
   convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${path}`,
@@ -332,10 +332,8 @@ test.each(["独立", "内嵌", "codex", "acp-fixture"] as const)(
 async function expectStoredToolDetails(screen: Awaited<ReturnType<typeof render>>) {
   const originalFetch = globalThis.fetch;
   const request = vi.fn(async (url: URL) => {
-    expect(url.searchParams.get("taskId")).toBe("parent");
-    expect(url.searchParams.get("projectId")).toBe("project");
-    expect(url.searchParams.get("acp")).toBe("1");
-    return url.searchParams.get("attachmentId") === "history-read-input"
+    expect(url.pathname).toMatch(/^\/v1\/projects\/project\/tasks\/parent\/attachments\//u);
+    return url.pathname.endsWith("/history-read-input")
       ? new Response('{"offset":125}')
       : new Response("", { status: 404 });
   });

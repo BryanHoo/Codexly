@@ -1,4 +1,4 @@
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import type { ReactNode } from "react";
 import type {
@@ -33,11 +33,12 @@ export type WorkbenchComposerViewProps = Readonly<{
     NonNullable<WorkbenchComposerProps["acp"]>,
     "configOptions" | "controls" | "leadingControls" | "quotaControl" | "trailingControls" | "isBusy"
   >;
+  asyncQuestions?: ReactNode;
   nativeDrop?: import("@codexly/ui/agent/prompt-input").NativeAttachmentDrop;
   engineControls?: ReactNode;
   generationRuntime?: TaskRuntimeView | undefined;
   promptOptimization?: ReactNode;
-  writeAccess?: import("../../conversation/runtime/use-task-runtime.js").TaskRuntimeView["writeAccess"];
+  writeAccess?: import("@codexly/client/runtime/use-task-runtime").TaskRuntimeView["writeAccess"];
   activeCommandIndex: number;
   activeCommandItemId: string | undefined;
   activeSettings: AgentTaskSettings | undefined;

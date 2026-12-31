@@ -1,6 +1,6 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { buildNativeAssetUrl } from "@/platform/native-asset-url.js";
+import { buildNativeProjectAttachmentUrl } from "@/platform/native-asset-url.js";
 import { type HostFileKind, type HostFileListing } from "@/protocol/index.js";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { FilePlus2, ImagePlus, LoaderCircle, RotateCcw } from "lucide-react";
@@ -290,7 +290,7 @@ export function HostAttachmentPickerDialog({
       onAdd({
         attachment: importedAttachment,
         ...importedAttachment,
-        previewUrl: kind === "image" ? buildNativeAssetUrl(response.attachment.id) : "",
+        previewUrl: kind === "image" ? buildNativeProjectAttachmentUrl(projectId, response.attachment.id) : "",
         source: "host",
       });
       importAttemptRef.current = undefined;

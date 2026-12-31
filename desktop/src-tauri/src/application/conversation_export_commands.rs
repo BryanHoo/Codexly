@@ -1,5 +1,5 @@
 use super::error::AppError;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
@@ -41,29 +41,11 @@ pub async fn save_conversation_export(
     let path = selected
         .into_path()
         .map_err(|_| AppError::FilesystemRequestFailed)?;
-    codexly_service::conversation_export::export(
-        &project_id,
-        &task_id,
-        Some(path.clone()),
-        |cursor| {
-            // 每页经与工作台相同的任务归属和临时目录校验，不允许前端传入任意宿主路径。
-            let response = super::acp_task_commands::acp_task_request(
-                app.clone(),
-                project_id.clone(),
-                "task.read".into(),
-                serde_json::json!({"taskId":task_id,"cursor":cursor,"summary":false}),
-                None,
-            );
-            async move {
-                let mut result = response
-                    .await
-                    .map_err(|_| std::io::Error::other("Cannot read history"))?;
-                Ok(result["snapshot"].take())
-            }
-        },
-    )
-    .await
-    .map_err(|_| AppError::FilesystemRequestFailed)?;
+    let target = export_path(&project_id, &task_id)?;
+    app.state::<super::daemon::Daemon>()
+        .download(&target, &path)
+        .await
+        .map_err(|_| AppError::FilesystemRequestFailed)?;
     Ok(Some(
         path.file_name()
             .and_then(|name| name.to_str())
@@ -72,9 +54,44 @@ pub async fn save_conversation_export(
     ))
 }
 
+fn export_path(project: &str, task: &str) -> Result<String, AppError> {
+    if [project, task]
+        .iter()
+        .any(|v| matches!(*v, "" | "." | ".."))
+    {
+        return Err(AppError::FilesystemRequestFailed);
+    }
+    let mut uri =
+        tauri::Url::parse("http://localhost/v1").map_err(|_| AppError::FilesystemRequestFailed)?;
+    {
+        let mut parts = uri
+            .path_segments_mut()
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        if project == "temporary" {
+            parts.push(project);
+        } else {
+            parts.extend(["projects", project]);
+        }
+        parts.extend(["tasks", task]);
+    }
+    Ok(format!("{}?export=conversation", uri.path()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn export_uses_task_scoped_paths() {
+        assert_eq!(
+            export_path("temporary", "t").unwrap(),
+            "/v1/temporary/tasks/t?export=conversation"
+        );
+        assert_eq!(
+            export_path("p", "t/x").unwrap(),
+            "/v1/projects/p/tasks/t%2Fx?export=conversation"
+        );
+        assert!(export_path("..", "t").is_err());
+    }
 
     #[test]
     fn accepts_unicode_json_and_rejects_paths() {

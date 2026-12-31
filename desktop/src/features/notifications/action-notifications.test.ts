@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { i18n } from "../../i18n/i18n.js";
-import { NativeCommandError } from "../../platform/tauri/native-client.js";
+import { NativeCommandError } from "../../platform/tauri/native-invoke.js";
 import { actionErrorMessage } from "./action-notifications.js";
 
 describe("actionErrorMessage", () => {

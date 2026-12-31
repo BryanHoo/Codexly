@@ -6,7 +6,7 @@ import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { ProjectDraftProvider } from "../project-draft-context.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle, type WorkbenchComposerProps } from "./workbench-composer.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { i18n } from "../../../i18n/i18n.js";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
@@ -167,7 +167,6 @@ test.each([390, 1280, 1920])("locks the whole composer while preserving the draf
   editor.focus();
   expect(document.activeElement).not.toBe(editor);
   await expect(composerRef.current!.submitCurrent()).resolves.toBe(false);
-  await expect(composerRef.current!.answerQuestions("回答")).resolves.toBe(false);
   await expect(composerRef.current!.buildPlan()).resolves.toBe(false);
   expect(onCaptureSubmission).not.toHaveBeenCalled();
   expect(editor.value).toContain("保留未发送草稿");

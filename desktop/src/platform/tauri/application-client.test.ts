@@ -1,13 +1,82 @@
-import { expect, it, vi } from "vitest";
-vi.mock("@tauri-apps/api/core", async () => ({ ...await vi.importActual("@tauri-apps/api/core"), convertFileSrc: (path: string, protocol = "asset") => `${protocol}://localhost/${encodeURIComponent(path)}` }));
+import { afterEach, expect, it, vi } from "vitest";
 import { nativeClient } from "../../features/projects/project-query-contracts.js";
+import { daemonTransport } from "./daemon-transport.js";
 
-it("实际桌面应用默认公布 ACP 能力，关闭尚无通用协议支持的旧能力", async () => {
-  const capabilities = await nativeClient.getCapabilities();
-  expect(capabilities.runtime).toBe("acp");
-  expect(capabilities.tasks.start).toBe(true);
-  expect(capabilities.turns.interrupt).toBe(true);
-  expect(capabilities.turns.steer).toBe(false);
-  expect(capabilities.skills.use).toBe(false);
-  expect(nativeClient.getTaskAttachmentUrl("p", "t", "history-image")).toContain("acp=1");
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke,
+  Channel: class {},
+  convertFileSrc: (path: string, protocol: string) => protocol+"://localhost/"+encodeURIComponent(path),
+}));
+
+afterEach(() => { invoke.mockReset(); });
+
+function frame(status:number, payload:unknown) {
+  const body=new TextEncoder().encode(JSON.stringify(payload));
+  const bytes=new Uint8Array(2+body.length);
+  new DataView(bytes.buffer).setUint16(0,status);
+  bytes.set(body,2);
+  return bytes.buffer;
+}
+
+it("SDK 通过原始字节传递请求及幂等键，并保留后台冲突错误", async () => {
+  invoke.mockResolvedValueOnce(frame(409,{code:"IDEMPOTENCY_CONFLICT",message:"内容已变化",retryable:false}));
+  await expect(nativeClient.startTask("项目 / a",{idempotencyKey:"test-key"})).rejects.toMatchObject({
+    status:409, code:"IDEMPOTENCY_CONFLICT", message:"内容已变化", retryable:false
+  });
+  const [cmd,body,args]=invoke.mock.calls[0]!;
+  expect(cmd).toBe("daemon_request");
+  expect(new TextDecoder().decode(body)).toBe("{}");
+  expect(args.headers).toMatchObject({
+    "x-request-id":expect.any(String), "x-request-path":"/v1/projects/"+encodeURIComponent("项目 / a")+"/tasks",
+    "x-request-method":"POST", "x-request-content-type":expect.stringContaining("application/json"),
+    "x-request-idempotency-key":"test-key"
+  });
+  expect(nativeClient.getTaskAttachmentUrl("p","t","history-image")).toBe("task-attachment://localhost/v1/projects/p/tasks/t/attachments/history-image");
+});
+
+it("表单原样保留附件字节与分隔符", async () => {
+  const input = new Uint8Array([0,128,13,10,255]);
+  const attachment={id:"a", name:"test.bin", size:5, kind:"file", mediaType:"application/octet-stream"};
+  invoke.mockResolvedValueOnce(frame(201,{attachment}));
+  await expect(nativeClient.uploadAttachment("temporary",{name:attachment.name,content:new File([input],attachment.name),kind:"file"})).resolves.toEqual({attachment});
+  const [,body,{headers}]=invoke.mock.calls[0]!;
+  expect(headers["x-request-path"]).toBe("/v1/temporary/attachments/file");
+  const data=await new Response(body,{headers:{"content-type":headers["x-request-content-type"]}}).formData();
+  const uploaded=data.get("attachment");
+  if (!(uploaded instanceof File)) throw new Error("Expected upload");
+  expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(input);
+});
+
+it("无效目标和预先取消的请求不进入 IPC，读取中的取消只撤销对应请求",async()=>{
+  await expect(daemonTransport.fetch!("http://elsewhere/v1/health")).rejects.toThrow("Invalid daemon URL");
+  await expect(nativeClient.getHealth({signal:AbortSignal.abort()})).rejects.toMatchObject({name:"AbortError"});
+  expect(invoke).not.toHaveBeenCalled();
+  invoke.mockImplementationOnce(()=>new Promise(()=>{}));
+  const controller=new AbortController();
+  const pending=nativeClient.getHealth({signal:controller.signal});
+  await vi.waitFor(()=>expect(invoke).toHaveBeenCalledOnce());
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({name:"AbortError"});
+  expect(invoke).toHaveBeenCalledWith("cancel_native_request",{requestId:invoke.mock.calls[0]![2].headers["x-request-id"]});
+});
+
+it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",async()=>{
+  invoke.mockImplementationOnce(()=>new Promise(()=>{}));
+  const state = vi.fn();
+  const onResyncRequired=vi.fn();
+  const unsubscribe=nativeClient.subscribeEvents({
+    projectId:"p",sessionId:"s",afterSequence:7,onEvent:vi.fn(),onConnectionState:state,onResyncRequired
+  });
+  const [cmd, {path,requestId,onEvent}]=invoke.mock.calls[0]!;
+  expect(cmd).toBe("daemon_subscribe");
+  expect(path).toBe("/v1/projects/p/events?afterSequence=7");
+  onEvent.onmessage({streamId:2,deliveryId:0,data:null});
+  onEvent.onmessage({streamId:2,deliveryId:1,data:JSON.stringify({version:3,type:"connection.ready",sessionId:"s",latestSequence:7})});
+  expect(state).toHaveBeenCalledWith("connected");
+  await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith("acknowledge_runtime_events",{streamId:2,deliveryIds:[1]}));
+  unsubscribe();
+  expect(invoke).toHaveBeenCalledWith("cancel_native_request",{requestId});
+  onEvent.onmessage({streamId:2,deliveryId:2,data:"broken"});
+  expect(onResyncRequired).not.toHaveBeenCalled();
 });

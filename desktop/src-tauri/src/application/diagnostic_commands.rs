@@ -2,12 +2,12 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager as _, State};
+use tauri::{AppHandle, Manager as _};
 use tauri_plugin_dialog::DialogExt as _;
 use time::OffsetDateTime;
 use tokio::sync::oneshot;
 
-use super::{error::AppError, state::AppState};
+use super::{daemon::Daemon, error::AppError};
 use crate::infrastructure::diagnostics::{
     self, DiagnosticLevel, FrontendDiagnosticInput, write_diagnostic_archive,
 };
@@ -25,10 +25,7 @@ pub fn record_frontend_diagnostic(input: FrontendDiagnosticInput) {
 }
 
 #[tauri::command]
-pub async fn export_diagnostics(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<ExportDiagnosticsResponse, AppError> {
+pub async fn export_diagnostics(app: AppHandle) -> Result<ExportDiagnosticsResponse, AppError> {
     let file_name = format!(
         "codexly-diagnostics-{}.zip",
         OffsetDateTime::now_utc().unix_timestamp()
@@ -64,8 +61,11 @@ pub async fn export_diagnostics(
         .path()
         .app_log_dir()
         .map_err(|_| AppError::DiagnosticsExportFailed)?;
-    let mut metrics = serde_json::to_value(state.runtime_performance_metrics().await)
-        .map_err(|_| AppError::DiagnosticsExportFailed)?;
+    let mut metrics = app
+        .state::<Daemon>()
+        .get("/v1/metrics/events")
+        .await
+        .unwrap_or_else(|_| json!({"unavailable":true}));
     pseudonymize_metric_projects(&mut metrics);
     let manifest = json!({
         "appVersion": app.package_info().version.to_string(),

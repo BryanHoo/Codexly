@@ -10,7 +10,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]
-pub(super) struct RequestCancellationRegistry {
+pub(crate) struct RequestCancellationRegistry {
     next_sequence: AtomicU64,
     requests: Arc<Mutex<HashMap<String, RequestCancellation>>>,
 }
@@ -43,18 +43,17 @@ impl RequestCancellationRegistry {
         }
     }
 
-    /// 协作式取消不丢弃工作 Future；资源回收及已经开始的事务必须得到完成机会。
-    pub(super) async fn run_cooperative<T, F, Fut>(&self, request_id: Option<&str>, task: F) -> T
-    where
-        F: FnOnce(CancellationToken) -> Fut,
-        Fut: Future<Output = T>,
-    {
-        let registration = request_id.map(|id| self.register(id));
-        let token = registration
-            .as_ref()
-            .map(|r| r.token.clone())
-            .unwrap_or_default();
-        task(token).await
+    pub(crate) fn revoke(&self, label: &str) {
+        let prefix = format!("{label}:");
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        for (id, request) in requests.iter() {
+            if id.starts_with(&prefix) {
+                request.token.cancel();
+            }
+        }
     }
     pub(super) fn cancel(&self, request_id: &str) -> bool {
         let requests = self
@@ -71,7 +70,8 @@ impl RequestCancellationRegistry {
     fn register(&self, request_id: &str) -> RequestRegistration {
         let sequence = self.next_sequence.fetch_add(1, Ordering::Relaxed);
         let token = CancellationToken::new();
-        self.requests
+        if let Some(old) = self
+            .requests
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .insert(
@@ -80,7 +80,10 @@ impl RequestCancellationRegistry {
                     sequence,
                     token: token.clone(),
                 },
-            );
+            )
+        {
+            old.token.cancel();
+        }
         RequestRegistration {
             request_id: request_id.to_owned(),
             requests: Arc::clone(&self.requests),
@@ -112,30 +115,16 @@ mod tests {
 
     use super::RequestCancellationRegistry;
 
-    #[tokio::test]
-    async fn cooperative_cancel_should_wait_for_cleanup() {
-        let registry = Arc::new(RequestCancellationRegistry::default());
-        let worker = registry.clone();
-        let (entered, ready) = tokio::sync::oneshot::channel();
-        let (release, wait) = tokio::sync::oneshot::channel();
-        let task = tokio::spawn(async move {
-            worker
-                .run_cooperative(Some("cooperative"), |stop| async move {
-                    let _ = entered.send(());
-                    stop.cancelled().await;
-                    let _ = wait.await;
-                    42
-                })
-                .await
-        });
-        ready.await.unwrap();
-        assert!(registry.cancel("cooperative"));
-        tokio::task::yield_now().await;
-        assert!(!task.is_finished());
-        release.send(()).unwrap();
-        assert_eq!(task.await.unwrap(), 42);
-        assert!(!registry.cancel("cooperative"));
+    #[test]
+    fn reload_cancels_only_the_requesting_window() {
+        let registry = RequestCancellationRegistry::default();
+        let first = registry.register("main:1");
+        let second = registry.register("project-file-2:1");
+        registry.revoke("main");
+        assert!(first.token.is_cancelled());
+        assert!(!second.token.is_cancelled());
     }
+
     #[tokio::test]
     async fn cancellation_should_stop_and_remove_the_registered_request() {
         let registry = Arc::new(RequestCancellationRegistry::default());

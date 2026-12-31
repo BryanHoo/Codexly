@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createStore } from "zustand/vanilla";
 
-import { createTaskItemStore, type TaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskItemStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import { filterRenderableTimelineItemKeys, groupConsecutiveTimelineOperations } from "./task-timeline-operation-groups.js";
@@ -21,7 +21,7 @@ describe("empty reasoning summaries", () => {
       expect(renderToStaticMarkup(createElement(TimelineItemContent, {
         ...props,
         isLastTurnItem: true,
-        item: { id: "reasoning", text, type: "reasoning" },
+        item: { id: "reasoning", summary: text, content: "", type: "reasoning" },
         turnStatus,
       }))).toBe("");
     }
@@ -30,7 +30,7 @@ describe("empty reasoning summaries", () => {
   it("does not leave anchors or a collapsible group for empty summaries", () => {
     const itemStoresByKey = new Map(["", " \n "].map((text, index) => [
       `reasoning-${index}`,
-      createTaskItemStore({ id: `reasoning-${index}`, text, type: "reasoning" }),
+      createTaskItemStore({ id: `reasoning-${index}`, summary: text, content: "", type: "reasoning" }),
     ]));
     const store = createStore(() => ({ itemStoresByKey })) as unknown as TaskStore;
     expect(renderToStaticMarkup(createElement(StoredAssistantTimelineItems, {
@@ -43,7 +43,7 @@ describe("empty reasoning summaries", () => {
   });
 
   it("restores a summary after text arrives without reading unrelated output", () => {
-    const reasoning = createTaskItemStore({ id: "reasoning", text: " \n", type: "reasoning" });
+    const reasoning = createTaskItemStore({ id: "reasoning", content: "", summary: " \n", type: "reasoning" });
     const tool = createTaskItemStore({ id: "tool", name: "search", status: "completed", type: "tool" });
     const stores = new Map([["reasoning", reasoning], ["tool", tool]]);
     const keys = [...stores.keys()];
@@ -58,13 +58,13 @@ describe("empty reasoning summaries", () => {
     reasoning.appendDelta({
       version: 2, provider: "codex", taskId: "task", turnId: "turn", itemId: "reasoning",
       sequence: 1, sessionId: "session", timestamp: "2026-10-20T00:00:00Z",
-      type: "reasoning.delta", payload: { delta: "检查文件" },
+      type: "reasoning.delta", payload: { field: "summary", delta: "检查文件" },
     });
     reasoning.publish();
     expect(groups()).toEqual([{
       itemKeys: ["reasoning", "tool"], key: "reasoning", type: "operation_group",
     }]);
-    reasoning.replace({ id: "reasoning", text: "", type: "reasoning" });
+    reasoning.replace({ id: "reasoning", content: "", summary: "", type: "reasoning" });
     reasoning.publish();
     expect(groups()).toEqual(toolGroup);
   });

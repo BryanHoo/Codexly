@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { recordNativeTaskActivity } from "../conversation/runtime/task-activity.js";
+import { recordNativeTaskActivity } from "@codexly/client/runtime/task-activity";
 import { groupTaskBoardTasks } from "./task-board-state.js";
 
 describe("groupTaskBoardTasks", () => {

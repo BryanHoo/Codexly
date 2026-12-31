@@ -1,35 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  loadBingWallpaperSource,
-} from "./workbench-background.js";
+import { bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
 import {
   drawPreprocessedWallpaper,
   getPhysicalWallpaperSize,
   getWallpaperCoverRect,
 } from "./workbench-wallpaper-processing.js";
 
-describe("Workbench Bing background", () => {
-  it("loads the selected historical wallpaper through the native client", async () => {
-    const getWorkbenchBackground = vi.fn(async () => ({ assetPath: "/cache/bing.jpg" }));
-    const toAssetUrl = vi.fn((path: string) => `asset://localhost${path}`);
-
-    await expect(
-      loadBingWallpaperSource(
-        "2026-08-25",
-        { getWorkbenchBackground },
-        toAssetUrl,
-      ),
-    ).resolves.toBe("asset://localhost/cache/bing.jpg");
-    expect(getWorkbenchBackground).toHaveBeenCalledWith("2026-08-25");
-    expect(toAssetUrl).toHaveBeenCalledWith("/cache/bing.jpg");
-  });
-
-  it("lets the native catalog resolve today's image in automatic mode", async () => {
-    const getWorkbenchBackground = vi.fn(async () => ({ assetPath: "/cache/latest.jpg" }));
-    await loadBingWallpaperSource(null, { getWorkbenchBackground }, (path) => path);
-    expect(getWorkbenchBackground).toHaveBeenCalledWith(undefined);
-  });
+it("壁纸只通过受限资源入口按日期读取", () => {
+  expect(bingWallpaperUrl("2026-08-25", true, "task-attachment://localhost")).toBe("task-attachment://localhost/v1/workbench-background/bing/image?day=2026-08-25&thumbnail=true");
+  expect(bingWallpaperUrl(null,false,"task-attachment://localhost",new Date(2026,7,25))).toBe("task-attachment://localhost/v1/workbench-background/bing?day=2026-08-25");
 });
 
 describe("Workbench wallpaper preprocessing", () => {

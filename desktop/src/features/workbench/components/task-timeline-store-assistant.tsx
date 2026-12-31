@@ -5,7 +5,7 @@ import { conversationDisplayPreferences } from "../../settings/conversation-disp
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import { Message } from "../../../shared/components/agent/message.js";
-import type { NormalizedAgentTurn, TaskStore } from "../../conversation/runtime/task-store.js";
+import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
 import { ChangedFilesCard } from "./task-timeline-file-changes.js";

@@ -37,7 +37,6 @@ test("逐题导航保留答案，阻止无效步骤和重复提交，并聚焦�
 });
 
 import { PendingRequestCard } from "./pending-request.js";
-import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
 import type { PendingRequest } from "@/protocol/index.js";
 
 const identity = { createdAt: "2026-10-27T00:00:00Z", expiresAt: null, itemId: "input-1", projectId: "p", requestId: "request-1", status: "pending", taskId: "task", turnId: "turn" } as const;
@@ -75,7 +74,7 @@ test("MCP 分步表单保留数值边界和多选约束，取消按钮不触发�
     {id:"count",title:"副本数",description:null,type:"integer",required:true,minimum:1,maximum:3,defaultValue:null},
     {id:"checks",title:"选择检查项",description:null,type:"multi_select",required:true,minimum:2,maximum:2,defaultValue:[],options:[{label:"构建",value:"build"},{label:"测试",value:"test"}]},
   ]};
-  await using screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
+  await using screen = await render(<PendingRequestCard request={request} interactive onResolve={onResolve} />);
   await screen.getByRole("spinbutton", {name:"副本数"}).fill("5");
   await screen.getByRole("button", {name:/下一题|Next question/u}).click();
   await expect.element(screen.getByRole("spinbutton", {name:"副本数"})).toBeVisible();
@@ -90,7 +89,7 @@ test("MCP 分步表单保留数值边界和多选约束，取消按钮不触发�
   expect(onResolve.mock.calls[0]?.[1]).toEqual({action:"accept",content:{count:2,checks:["build","test"]}});
 });
 
-import { PendingRequestDock } from "./pending-request-dock.js";
+import { PendingRequestDock } from "./pending-request.js";
 import { questionTask } from "./async-question-test-fixtures.js";
 
 test("输入框上方的请求区保持审批顺序，断线时锁定回答", async () => {
@@ -113,7 +112,7 @@ test.each([true, false])("MCP 保留空字符串选项及无字段表单的确�
   const request: Extract<PendingRequest, {type:"mcp_elicitation";mode:"form"}> = {...identity,type:"mcp_elicitation",mode:"form",serverName:"deploy",message:"确认配置",fields:hasField ? [
     {id:"suffix",type:"select",title:"部署后缀",required:true,description:null,defaultValue:null,options:[{label:"不设置后缀",value:""},{label:"测试后缀",value:"test"}]},
   ]:[]};
-  await using screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
+  await using screen = await render(<PendingRequestCard request={request} interactive onResolve={onResolve} />);
   if (hasField) await screen.getByRole("combobox", {name:"部署后缀"}).selectOptions("0");
   await screen.getByRole("button", {name:/提交回答|Submit answers/u}).click();
   expect(onResolve.mock.calls[0]?.[1]).toEqual({action:"accept",content:hasField?{suffix:""}:{}});

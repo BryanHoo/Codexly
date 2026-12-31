@@ -1,9 +1,7 @@
-import { SubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
-import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
-import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
@@ -25,9 +23,9 @@ import { ConversationList } from "../../../shared/components/agent/conversation.
 import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
 import type {
   TaskStore,
-} from "../../conversation/runtime/task-store.js";
+} from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { PendingRequestCard, type PendingRequestResolution } from "./pending-request.js";
+import { StorePendingRequestList, type PendingRequestResolution } from "./pending-request.js";
 import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
 import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
 import {
@@ -182,44 +180,6 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     </section>
   );
 });
-
-export function StorePendingRequestList({
-  connected,
-  onResolvePendingRequest,
-  store,
-}: Readonly<{
-  connected: boolean;
-  onResolvePendingRequest: (
-    request: PendingRequest,
-    resolution: PendingRequestResolution,
-    idempotencyKey: string,
-  ) => Promise<void>;
-  store: TaskStore;
-}>) {
-  const hasDismissed = acpQuestionDismissals.useHasDismissed();
-  const pendingRequestIds = useStore(store, (state) => state.pendingRequestIds);
-  const pendingRequestsById = useStore(store, (state) => state.pendingRequestsById);
-  const latestTurnId = useStore(store, (state) => state.turnIds.at(-1));
-  const visiblePendingRequests = pendingRequestIds.flatMap((requestId) => {
-    const request = pendingRequestsById[requestId];
-    return request === undefined || hasDismissed(request) ||
-      (request.status === "resolved" && request.type !== "plugin_install_suggestion" &&
-        !isVisibleElicitationStatus(request, latestTurnId))
-      ? []
-      : [request];
-  });
-  const firstPendingIndex = visiblePendingRequests.findIndex(({ status }) => status === "pending");
-
-  return visiblePendingRequests.map((request, index) => (
-    <SubagentRequest key={request.requestId} request={request}>
-      <PendingRequestCard
-        interactive={connected && request.status === "pending" && index === firstPendingIndex}
-        onResolve={onResolvePendingRequest}
-        request={request}
-      />
-    </SubagentRequest>
-  ));
-}
 
 export function TaskStoreTimeline({
   searchTarget,

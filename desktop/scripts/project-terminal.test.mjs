@@ -21,10 +21,11 @@ await test("terminal commands are registered and granted only to the main comman
 
 await test("native lifecycle owns terminal cleanup before exit and settings cleanup", async () => {
   const lifecycle = await readFile(new URL("../src-tauri/src/application/app_lifecycle.rs", import.meta.url), "utf8");
-  const sidebar = await readFile(new URL("../src-tauri/src/application/sidebar_commands.rs", import.meta.url), "utf8");
+  const sidebar = await readFile(new URL("../src-tauri/src/application/daemon.rs", import.meta.url), "utf8");
   assert.ok(lifecycle.includes("app_close::request_close_confirmation"));
   assert.ok(lifecycle.includes("terminal_lifecycle::request_exit"));
-  const removal = sidebar.slice(sidebar.indexOf("pub async fn remove_project("), sidebar.indexOf("pub async fn reorder_projects("));
+  const removal = sidebar.slice(sidebar.indexOf('message["removedProject"]'));
+  assert.ok(removal.includes('message["permanent"]'));
   assert.ok(removal.indexOf("terminals.invalidate_project") > 0);
   assert.ok(removal.indexOf("terminals.invalidate_project") < removal.indexOf("remove_preferences("));
 });

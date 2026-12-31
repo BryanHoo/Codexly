@@ -1,6 +1,6 @@
-import { mapPromptAttachments, promptInputError } from "@codexly/frontend-core/composer-submission";
+import { mapPromptAttachments, promptInputError, toPromptSubmissionError } from "@codexly/frontend-core/composer-submission";
 import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
-import { beginTaskPrompt, createPromptUploader, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
+import { beginTaskPrompt, resolveAcpAttempt, resolvePromptAttempt, createPromptUploader, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
   AgentMessageAttachment,
@@ -12,8 +12,6 @@ import type {
 } from "@/protocol/index.js";
 import type { RefObject } from "react";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
-import { v4 as createUuid } from "uuid";
-import { toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
@@ -33,6 +31,7 @@ import {
 } from "./prompt-skill-editor.js";
 import {
   createComposerTurnOptions,
+  createHostedPromptAttachments,
   resolvePromptAttachment,
   type ComposerMode,
   type WorkbenchComposerProps,
@@ -124,7 +123,6 @@ export function createComposerSubmission({
     setMutationError,
     setPendingTaskState,
     setSubmittedTurnState,
-    startTaskAttempt,
     startTurnAttempt,
     steerTurnAttempt,
     uploadAttempts,
@@ -137,7 +135,6 @@ export function createComposerSubmission({
       clearInputOnSuccess?: boolean;
       forceAction?: "start" | "steer";
       composerMode?: ComposerMode | null;
-      queuedPromptId?: string;
       requestTimelineScroll?: boolean;
     }> = {},
   ): Promise<boolean> => {
@@ -209,10 +206,15 @@ export function createComposerSubmission({
       if (visible) setMutationError(error);
       else if (!captureMode) notifyActionError(error);
     };
-    const acpKey = acp && action === "start" && !captureMode ? createUuid() : undefined;
+    const acpAttempt = acp && action==="start" && !captureMode ? resolveAcpAttempt(startTurnAttempt,submission,{
+       projectId, taskId:activeTaskId,workspacePath,engine:acp.engine,config:acp.configOptions,
+       text,skills,files:message.files,
+    }):undefined;
+    const acpKey=acpAttempt?.key;
     const stop = acpKey === undefined ? undefined : beginAcpStop?.(acpKey);
     const finishStopped = () => {
       if (!stop?.signal.aborted) return false;
+      if(isCurrentScope(requestScope))startTurnAttempt.current=undefined;
       submission?.finish();
       if (isCurrentScope(requestScope)) onSubmissionFailed?.();
       if (clearedForStart) restoreComposerInput?.(
@@ -237,7 +239,7 @@ export function createComposerSubmission({
         messageAttachments = await (stop?.wait(uploads) ?? uploads);
       }
       input = {
-        attachments: [...messageAttachments],
+        attachments: messageAttachments.map(({id}) => ({id})),
         skills: skills.map((skill) => ({ id: skill.id, name: skill.name })),
         text,
         type: "prompt",
@@ -288,7 +290,7 @@ export function createComposerSubmission({
         return saved;
       } catch (error) {
         if (isCurrentScope(requestScope)) {
-          setMutationError(error instanceof Error ? error : new Error("Prompt queueing failed"));
+          setMutationError(toPromptSubmissionError(error,t));
         }
         return false;
       } finally {
@@ -301,32 +303,26 @@ export function createComposerSubmission({
       if (activeTaskId === undefined || activeTurnId === undefined) {
         return false;
       }
-      const retainSteerKey = !acp || options.queuedPromptId !== undefined;
       const steerAttempt = resolveIdempotencyAttempt(
-        retainSteerKey ? steerTurnAttempt.current : undefined,
-        retainSteerKey ? JSON.stringify({ input, taskId: activeTaskId, turnId: activeTurnId, queuedPromptId: options.queuedPromptId }) : "",
+        steerTurnAttempt.current,
+        JSON.stringify({projectId,input,taskId:activeTaskId,turnId:activeTurnId}),
       );
-      if (retainSteerKey) steerTurnAttempt.current = steerAttempt;
+      steerTurnAttempt.current = steerAttempt;
       try {
-        const response = await steerPromptTurn(
+        await steerPromptTurn(
           client,
           projectId,
           activeTaskId,
           activeTurnId,
           input,
           steerAttempt.key,
-          options.queuedPromptId,
         );
         const isCurrentScopeAfterSteer = isCurrentScope(requestScope);
         const isCurrentTargetAfterSteer = isCurrentSubmissionTarget(projectId, activeTaskId);
-        // 清理重放没有产生新输入，不能把旧消息再次挂到当前回合。
-        if (isCurrentScopeAfterSteer && response.cleanupOnly !== true) {
+        if (isCurrentScopeAfterSteer) {
           onSteerAccepted({
-            files: message.files,
-            ...(options.queuedPromptId === undefined ? {} : { id: options.queuedPromptId }),
-            messageId: options.queuedPromptId === undefined
-              ? acpSteeringMessageId(activeTurnId, "direct", steerAttempt.key)
-              : acpSteeringMessageId(activeTurnId, "queue", options.queuedPromptId),
+            files: createHostedPromptAttachments(projectId,activeTaskId,messageAttachments),
+            messageId: acpSteeringMessageId(activeTurnId, "direct", steerAttempt.key),
             skills,
             text,
             turnId: activeTurnId,
@@ -338,16 +334,14 @@ export function createComposerSubmission({
           clearComposerInput();
         }
         if (isCurrentScopeAfterSteer) {
-          if (retainSteerKey) steerTurnAttempt.current = undefined;
+          steerTurnAttempt.current = undefined;
           uploadedAttachments.current.clear();
           uploadAttempts.current.clear();
         }
         return true;
       } catch (error) {
         if (isCurrentScope(requestScope)) {
-          setMutationError(options.queuedPromptId === undefined
-            ? toPromptSubmissionError(error, t)
-            : error instanceof Error ? error : new Error("Prompt steering failed"));
+          setMutationError(toPromptSubmissionError(error, t));
         }
         return false;
       } finally {
@@ -356,30 +350,15 @@ export function createComposerSubmission({
         }
       }
     }
-    const fingerprint = acp ? "" : JSON.stringify({ taskId: activeTaskId, input, options: turnOptions });
-    // ACP 主动发送每次取新键，同一次发送的创建任务与首发共用该键。
-    const turnAttempt = acp ? { key: acpKey ?? createUuid(), fingerprint } : submission
-      ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
-      : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
-    if (!acp && !submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
-    const taskAttempt =
-      !acp && activeTaskId === undefined
-        ? resolveIdempotencyAttempt(startTaskAttempt.current, JSON.stringify([projectId, workspacePath]))
-        : undefined;
-    if (isCurrentScope(requestScope)) startTaskAttempt.current = taskAttempt;
+    const turnAttempt = acpAttempt ?? resolvePromptAttempt(startTurnAttempt.current, submission, JSON.stringify({ taskId: activeTaskId, input, options: turnOptions }));
+    if (!submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
     try {
       const result: Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp ? await (stop ? stop.wait(acp.submit(input, turnAttempt.key, stop)) : acp.submit(input, turnAttempt.key)) : turnOptions === undefined ? undefined : await startPromptTurn(client, {
-        idempotencyKeys: {
-          ...(taskAttempt === undefined ? {} : { startTask: taskAttempt.key }),
-          startTurn: turnAttempt.key,
-        },
+        idempotencyKey: turnAttempt.key,
         input,
         onTaskCreated(task) {
-          // Turn 启动失败时保留已创建 Task，重试不能重复创建。
           if (isCurrentScope(requestScope)) {
             setPendingTaskState({ scope: requestScope, task });
-            startTaskAttempt.current = undefined;
-            // 真实 taskId 可用后立即交给工作台缓存并选中，不等待 turn/start。
             onTaskCreated?.(task);
           }
         },
@@ -438,7 +417,6 @@ export function createComposerSubmission({
       clearInputOnSuccess?: boolean;
       forceAction?: "start" | "steer";
       composerMode?: ComposerMode | null;
-      queuedPromptId?: string;
       requestTimelineScroll?: boolean;
     }> = {},
   ): Promise<boolean> =>

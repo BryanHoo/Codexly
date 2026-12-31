@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import "../../../shared/styles/globals.css";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
@@ -24,7 +24,7 @@ it.each([false, true])("完成回合不累积空条目间距（由运行态完�
         id: "turn", status: live ? "running" : "completed", startedAt: "2026-10-28T00:00:00Z",
         completedAt: live ? null : "2026-10-28T00:01:00Z", error: null,
         items: [
-          { id: "reasoning", type: "reasoning", text: "检查并修改文件" },
+          { id: "reasoning", type: "reasoning", content: "", summary: "检查并修改文件" },
           ...Array.from({ length: 18 }, (_, index) => ({
             id: `change-${index}`, type: "file_change" as const, status: "completed" as const,
             changes: [{ path: `src/file-${index}.ts`, kind: "update" as const, diff: "", stats: { additions: 1, removals: 0 } }],

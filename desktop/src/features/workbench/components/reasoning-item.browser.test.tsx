@@ -14,7 +14,7 @@ describe("reasoning summary tool", () => {
       <div style={{ width: 440 }}>
         <TimelineItemContent
           isLastTurnItem={false}
-          item={{ id: "reason-1", text: summary, type: "reasoning" }}
+          item={{ id: "reason-1", content: "", summary: summary, type: "reasoning" }}
           textSource={buffer.getSnapshot()}
           onOpenFileDiff={() => {}}
           onOpenSourceFile={() => {}}

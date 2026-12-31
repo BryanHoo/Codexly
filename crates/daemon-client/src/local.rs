@@ -99,6 +99,40 @@ impl Client {
     }
 
     pub async fn request(&self, input: Request<Vec<u8>>) -> io::Result<Response<Bytes>> {
+        self.exchange(input, async |response| {
+            let (head, body) = response.into_parts();
+            let data = Limited::new(body, 128 * 1024 * 1024)
+                .collect()
+                .await
+                .map_err(io::Error::other)?;
+            Ok(Response::from_parts(head, data.to_bytes()))
+        })
+        .await
+    }
+
+    // 导出可能远大于单次 IPC 读取上限，直接流入保存窗口选择的临时文件。
+    pub async fn download(&self, path: &str, output: &mut tokio::fs::File) -> io::Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let request = Request::get(path).body(vec![]).map_err(io::Error::other)?;
+        self.exchange(request, async |response| {
+            if response.status() != http::StatusCode::OK {
+                return Err(io::Error::other("Download failed"));
+            }
+            let mut body = response.into_body();
+            while let Some(frame) = body.frame().await {
+                if let Ok(bytes) = frame.map_err(io::Error::other)?.into_data() {
+                    output.write_all(&bytes).await?;
+                }
+            }
+            output.flush().await
+        })
+        .await
+    }
+    async fn exchange<T>(
+        &self,
+        input: Request<Vec<u8>>,
+        handle: impl AsyncFnOnce(Response<hyper::body::Incoming>) -> io::Result<T>,
+    ) -> io::Result<T> {
         let (parts, body) = input.into_parts();
         check_path(&parts.uri)?;
         if !matches!(
@@ -131,12 +165,7 @@ impl Client {
             .map_err(io::Error::other)?;
         let exchange = async {
             let response = tx.send_request(request).await.map_err(io::Error::other)?;
-            let (head, body) = response.into_parts();
-            let data = Limited::new(body, 128 * 1024 * 1024)
-                .collect()
-                .await
-                .map_err(io::Error::other)?;
-            Ok(Response::from_parts(head, data.to_bytes()))
+            handle(response).await
         };
         // 不留下脱离调用生命周期的连接任务。界面取消读取后立即关闭套接字，
         // 已被后台接收的普通写入则由后台独立完成并记录回执。

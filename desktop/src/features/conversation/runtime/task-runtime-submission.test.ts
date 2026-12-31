@@ -1,7 +1,7 @@
 import type { AgentMessageAttachment, AgentTurn } from "@/protocol/index.js";
 import { expect, it } from "vitest";
 
-import { mergeSubmittedPromptIntoSnapshot, type RuntimeTaskSnapshot } from "./task-runtime.js";
+import { mergeSubmittedPromptIntoSnapshot, type RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 
 const turn: AgentTurn = {
   id: "turn", status: "running", startedAt: null, completedAt: null, error: null,

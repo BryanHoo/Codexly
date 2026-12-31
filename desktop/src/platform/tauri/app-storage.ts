@@ -28,8 +28,6 @@ export type NativeCustomBackground = Readonly<{
 }>;
 
 export type NativeCustomBackgroundMetadata = Omit<NativeCustomBackground, "bytes">;
-export type NativeCustomBackgroundAsset = NativeCustomBackgroundMetadata &
-  Readonly<{ assetPath: string }>;
 
 type InitializeAppStorageOptions = Readonly<{
   invoke?: AppStorageInvoke;
@@ -188,8 +186,8 @@ export async function initializeAppStorage(
   if (legacyPreferences !== undefined) clearLegacyStorage(legacyStorage, Object.keys(legacyPreferences));
 }
 
-export async function listNativeCustomBackgrounds(): Promise<readonly NativeCustomBackgroundAsset[]> {
-  return (await nativeInvoke("list_custom_backgrounds")) as NativeCustomBackgroundAsset[];
+export async function listNativeCustomBackgrounds(): Promise<readonly NativeCustomBackgroundMetadata[]> {
+  return (await nativeInvoke("list_custom_backgrounds")) as NativeCustomBackgroundMetadata[];
 }
 
 export async function readNativeCustomBackground(id: string, mediaType?: string): Promise<Blob> {

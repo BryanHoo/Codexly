@@ -4,7 +4,7 @@ import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
-import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
 import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";

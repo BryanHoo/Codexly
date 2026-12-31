@@ -37,6 +37,6 @@ test("反向目录访问只允许基线内的操作", () => {
 
 test("共享事件联合保留全部事件类型", () => {
   const types = AgentEventSchema.anyOf.map((event) => event.properties.type.const);
-  expect(types).toHaveLength(30);
-  expect(new Set(types)).toEqual(names("## 共享事件契约", 30));
+  expect(types).toHaveLength(31);
+  expect(new Set(types)).toEqual(names("## 共享事件契约", 31));
 });

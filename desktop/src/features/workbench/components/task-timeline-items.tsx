@@ -4,7 +4,8 @@ import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { buildNativeTaskAttachmentUrl } from "@/platform/native-asset-url.js";
+import { buildCommandOutputUrl } from "@codexly/client";
+import { buildNativeTaskAttachmentUrl,nativeResourceBase } from "@/platform/native-asset-url.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
@@ -47,13 +48,13 @@ import {
   ToolHeader,
   ToolInput,
 } from "../../../shared/components/agent/tool.js";
-import { RETAINED_COMMAND_OUTPUT_MARKER } from "../../conversation/runtime/task-store.js";
-import type { CommandOutputView } from "../../conversation/runtime/command-output-buffer.js";
+import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
+import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
 import { MessageImageAttachment } from "./message-image-attachment.js";
 import { SkillToken } from "./skill-token.js";
-import { AsyncQuestionHistory } from "./async-question-history.js";
+import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
 import { parseSubagentOperation } from "./subagent.js";
 import { reasoningTitle } from "./reasoning-title.js";
 import {
@@ -220,17 +221,17 @@ export function TimelineItemContent({
     case "approval_review":
       return <ApprovalReviewItem item={item} />;
     case "reasoning": {
-      if (!hasReasoningSummary(item.text)) return null;
+      if (!hasReasoningSummary(item.summary)) return null;
       const fallback = i18n.t("timeline.reasoning", { ns: "conversation" });
       return (
         <Tool data-reasoning-summary="" isStreaming={turnStatus === "running" && isLastTurnItem}>
           <ToolHeader
             state={turnStatus === "running" && isLastTurnItem ? "input-available" : "output-available"}
-            title={reasoningTitle(item.text, fallback)}
+            title={reasoningTitle(item.summary, fallback)}
           />
           <ToolContent>
             <LazyMessageResponse
-              {...getReasoningBodyProps(item.text, textSource)}
+              {...getReasoningBodyProps(item.summary, textSource)}
               mode={turnStatus === "running" && isLastTurnItem ? "streaming" : "static"}
               onOpenFileReference={onOpenSourceFile}
             />
@@ -326,8 +327,7 @@ export function TimelineItemContent({
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
               {...(outputId && {
-                readLiveOutput: (cursor: number, signal: AbortSignal) =>
-                  nativeClient.readAcpCommandOutput(projectId, taskId, outputId, cursor, signal),
+                liveOutputUrl: nativeResourceBase() + buildCommandOutputUrl(projectId, taskId, outputId),
               })}
               attachmentUrl={(attachment) => buildNativeTaskAttachmentUrl(projectId, taskId, attachment.id)}
               attachmentScope={{ projectId, taskId }}

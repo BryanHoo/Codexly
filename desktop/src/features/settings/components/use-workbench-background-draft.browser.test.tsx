@@ -5,7 +5,7 @@ import { DEFAULT_WORKBENCH_BACKGROUND } from "../workbench-background-preference
 
 const storage = vi.hoisted(() => ({ listNativeCustomBackgrounds: vi.fn(), updateNativeCustomBackgrounds: vi.fn(), getItem: vi.fn(), setItem: vi.fn() }));
 vi.mock("../../../platform/tauri/app-storage.js", () => ({ appPreferenceStorage: { getItem: storage.getItem, setItem: storage.setItem }, listNativeCustomBackgrounds: storage.listNativeCustomBackgrounds, updateNativeCustomBackgrounds: storage.updateNativeCustomBackgrounds }));
-vi.mock("../../../platform/native-asset-url.js", () => ({ buildNativeAssetUrl: (path: string) => path }));
+vi.mock("../../../platform/native-asset-url.js", () => ({ buildNativeBackgroundUrl: (path: string) => path }));
 
 function Harness() {
   const draft = useWorkbenchBackgroundDraft();
@@ -16,7 +16,7 @@ describe("wallpaper persistence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     storage.getItem.mockReturnValue(JSON.stringify({ ...DEFAULT_WORKBENCH_BACKGROUND, mode: "custom", selectedCustomImageId: "image-1", version: 3 }));
-    storage.listNativeCustomBackgrounds.mockResolvedValue([{ id: "image-1", name: "landscape.jpg", assetPath: "/image.jpg", createdAt: 0, mediaType: "image/jpeg" }]);
+    storage.listNativeCustomBackgrounds.mockResolvedValue([{ id: "image-1", name: "landscape.jpg", createdAt: 0, mediaType: "image/jpeg" }]);
     storage.updateNativeCustomBackgrounds.mockResolvedValue(undefined);
   });
 

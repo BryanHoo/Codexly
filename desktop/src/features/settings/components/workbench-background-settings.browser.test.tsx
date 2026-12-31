@@ -12,7 +12,9 @@ import "../../../shared/styles/globals.css";
 
 const native = vi.hoisted(() => ({ listWorkbenchBackgrounds: vi.fn(), getWorkbenchBackground: vi.fn(), downloadWorkbenchBackground: vi.fn() }));
 vi.mock("../../projects/project-queries.js", () => ({ nativeClient: native }));
-vi.mock("../../../platform/native-asset-url.js", () => ({ buildNativeAssetUrl: (path: string) => path }));
+vi.mock("./bing-wallpaper-queries.js", () => ({ bingImageQuery:(day:string|null|undefined,thumbnail:boolean)=>({
+ queryKey:["bing-wallpaper",day,thumbnail], enabled:day!==undefined,queryFn:async()=>(await native.getWorkbenchBackground(day,thumbnail)).assetPath,
+})}));
 
 const wallpapers = Array.from({ length: 9 }, (_, index) => ({ day: `2026-09-${String(9 - index).padStart(2, "0")}`, title: `山川与湖泊 ${index + 1}`, copyright: "Bing wallpaper" }));
 function imageFixture(): string {

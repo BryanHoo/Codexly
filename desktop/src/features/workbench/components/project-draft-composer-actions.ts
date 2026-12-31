@@ -5,7 +5,7 @@ import type {
   PromptInputAttachment,
   PromptInputMessage,
 } from "../../../shared/components/agent/prompt-input.js";
-import type { AsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import type { AsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import type { ProjectDraftStore } from "../project-draft-store.js";
 import { persistPromptAttachments } from "./workbench-composer-contracts.js";
@@ -89,6 +89,7 @@ export function createProjectDraftComposerActions({
   uploadedAttachments,
 }: ProjectDraftComposerActionsOptions) {
   const persist = (files: readonly PromptInputAttachment[]) => persistPromptAttachments(
+    projectId,
     files,
     createPromptUploader(
       { attachmentUploadPromises, uploadAttempts, uploadedAttachments },

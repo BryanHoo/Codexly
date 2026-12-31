@@ -23,7 +23,8 @@ import {
   useReportSplitTaskInteraction,
 } from "../split-task-interaction.js";
 import { toast } from "@codexly/ui/core/notifications";
-import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
+import { copyText } from "../../../platform/tauri/clipboard.js";
 
 vi.mock("../../../platform/tauri/clipboard.js", { spy: true });
 
@@ -117,7 +118,7 @@ describe("TaskActionMenu", () => {
   });
   it("copies the native session ID of the selected task", async () => {
     await i18n.changeLanguage("zh-CN");
-    const read = vi.mocked(readTaskSessionId).mockResolvedValue({
+    const read = vi.spyOn(nativeClient, "readTaskSessionId").mockResolvedValue({
       sessionId: "native-diagnostic-456",
     });
     const write = vi.mocked(copyText).mockResolvedValue();

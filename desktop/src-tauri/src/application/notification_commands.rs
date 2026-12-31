@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
 use super::{notification_delivery, tray_commands::tray_task_route};
-use crate::{domain::runtime::AgentEvent, infrastructure::app_storage};
+use crate::domain::runtime::AgentEvent;
 
 const LANGUAGE_STORAGE_KEY: &str = "codeagent.language-preference";
 const MAX_FAILED_TURN_KEYS: usize = 256;
@@ -124,10 +124,8 @@ pub(super) async fn observe_task_notification(
 }
 
 async fn read_preferences(app: &AppHandle) -> BTreeMap<String, String> {
-    let Ok(app_data) = crate::infrastructure::app_data::directory(app) else {
-        return BTreeMap::new();
-    };
-    app_storage::read_preferences(&app_data)
+    app.state::<super::daemon::Daemon>()
+        .preferences()
         .await
         .unwrap_or_default()
 }

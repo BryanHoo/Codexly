@@ -1,13 +1,14 @@
-import { useCatalogChanges } from "./use-catalog-changes.js";
+import { useProjectTaskActivitySync } from "@codexly/client/runtime/use-project-task-activity-sync";
 import { patchTaskTitleCaches } from "@codexly/ui/core/task-title-cache";
 import { invalidateSidebarTimelineRecent } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { TEMPORARY_TASK_SCOPE_ID, type Project, type ProjectPage } from "@/protocol/index.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { i18n } from "../../i18n/i18n.js";
-import { createAsyncActionLock } from "../../shared/utils/async-action-lock.js";
-import { createProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { notifyActionError, notifyActionSuccess } from "../notifications/action-notifications.js";
+import { applicationPerformanceMetrics, PERFORMANCE_MONITORING_ENABLED } from "../../shared/performance/performance-metrics.js";
 import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
 import {
   buildTaskScopeCollections,
@@ -40,12 +41,16 @@ import {
 import type { ProjectProviderProps } from "./project-provider-types.js";
 import { ProjectProviderView } from "./project-provider-view.js";
 const emptyProjects: readonly Project[] = [];
+function recordVisibleDelta(event:{sessionId:string; taskId:string;sequence:number}) {
+  applicationPerformanceMetrics.recordDeltaReceived(
+    [event.sessionId,event.taskId,event.sequence].join(":"), Date.now(),
+  );
+}
 export function ProjectProvider({
   children,
   client = nativeClient,
 }: ProjectProviderProps) {
   const queryClient = useQueryClient();
-  useCatalogChanges(queryClient, client === nativeClient);
   const [selectedRootIds, setSelectedRootIds] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
@@ -66,6 +71,8 @@ export function ProjectProvider({
   const projectRuntime = useMemo(() => {
     const taskMetadataSyncs = new Map<string, Promise<void>>();
     return createProjectRuntimeManager(client, {
+      onWarning: recordInternalWarning,
+      ...(PERFORMANCE_MONITORING_ENABLED ? {onVisibleDelta:recordVisibleDelta} : {}),
       ...createCachedProjectGitRuntimeHandlers(gitStatusCoordinator, queryClient, () => selectedRootIdsRef.current),
       onQueueChanged(projectId, taskId) {
         void invalidateTaskQueue(queryClient, projectId, taskId);
@@ -148,6 +155,7 @@ export function ProjectProvider({
       },
     });
   }, [client, gitStatusCoordinator, queryClient]);
+  useProjectTaskActivitySync(client, projectRuntime);
   const [isProjectAddPending, setIsProjectAddPending] = useState(false);
   const [projectTaskResults, setProjectTaskResults] = useState<
     ReadonlyMap<string, ProjectTaskQueryResult>

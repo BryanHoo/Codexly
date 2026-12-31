@@ -5,7 +5,7 @@ import { render } from "../../../tests/browser/render-component.js";
 import { i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import { HistoryTaskTimeline } from "./history-task-timeline.js";
-import { createTaskItemKey } from "../conversation/runtime/task-store.js";
+import { createTaskItemKey } from "@codexly/client/runtime/task-store";
 import "../../shared/styles/globals.css";
 import "../../shared/styles/workbench.css";
 const { readTask } = vi.hoisted(() => ({ readTask: vi.fn() }));

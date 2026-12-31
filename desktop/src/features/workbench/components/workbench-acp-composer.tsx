@@ -1,5 +1,5 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
-import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
+import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import { useMemo } from "react";
 import { useAcpSessionConfigOptions } from "@codexly/ui/core/use-acp-session";
@@ -8,7 +8,6 @@ import {
   AcpComposerLeading,
   AcpComposerReasoning,
 } from "@codexly/ui/core/acp-model-selector";
-import { createAcpComposerQueueClient } from "../../../platform/tauri/acp-composer-client.js";
 import { useAcpTaskContinuation } from "@codexly/ui/core/acp-task-continuation";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
@@ -27,7 +26,6 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     }),
     [props.client],
   );
-  const queueClient = useMemo(() => createAcpComposerQueueClient(props.client), [props.client]);
   const engine = props.runtime?.metadata?.engine ??
     "codex";
   const session = useAcpSession({
@@ -89,52 +87,32 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     ),
     controls: continuation.controls,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
-    queueClient,
     stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
     submit: async (input, key, stop) => {
       const target = continuation.target;
       if (target) {
-        const create = props.client.createAcpTask;
-        const send = props.client.startConfiguredAcpPrompt;
-        const read = props.client.getAcpTask;
-        if (!create || !send || !read) throw new Error("ACP 接续任务端口不可用");
-        const result = await continuation.submit(async (overrides) => {
-          const createdTask = await create.call(props.client, props.projectId, target, {
-            idempotencyKey: key,
-            continuationSourceTaskId: props.taskId,
-          });
-          stop?.signal.throwIfAborted();
-          const turn = await send.call(
-            props.client,
-            props.projectId,
-            createdTask.id,
-            input,
-            key,
-            undefined,
-            undefined,
-            props.taskId,
-            overrides,
-          );
-          return { createdTask, turn };
+        return startAcpTask(props.client, {
+          configure: continuation.submit,
+          engine: target,
+          projectId: props.projectId,
+          continuationSourceTaskId: props.taskId,
+          input,
+          idempotencyKey: key,
+          stop,
         });
-        const taskId = result.createdTask.id;
-        stop?.signal.throwIfAborted();
-        const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, taskId, () =>
-          read.call(props.client, props.projectId, taskId),
-        );
-        return acpSnapshot ? { ...result, checkpoint: acpSnapshot.checkpoint, acpSnapshot } : result;
       }
-      return session.runConfigured(async (overrides) => {
-        const send = props.client.startConfiguredAcpPrompt;
-        if (!send) throw new Error("ACP 发送端口不可用");
-        // 此分支只处理已有任务；原生回合响应沿用真实身份，不合成事件 checkpoint。
-        return { turn: await send.call(props.client, props.projectId, props.taskId, input, key, undefined, undefined, undefined, overrides) };
-      });
-    },
-    interrupt: async (taskId, turnId) => {
-      const cancel = props.client.interruptAcpTurn;
-      if (!cancel) throw new Error("ACP 取消端口不可用");
-      return cancel.call(props.client, props.projectId, taskId, turnId);
+      return session.runConfigured((overrides) =>
+        props.client.submitTask(
+          props.projectId,
+          {
+            type: "acp-prompt",
+            taskId: props.taskId,
+            input,
+            ...(overrides ? { configOverrides: overrides } : {}),
+          },
+          { idempotencyKey: key },
+        ),
+      );
     },
   };
   return (

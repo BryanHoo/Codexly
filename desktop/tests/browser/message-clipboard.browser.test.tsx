@@ -6,7 +6,7 @@ import { render } from "./render-component.js";
 import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import { conversation as desktopConversation } from "../../src/i18n/locales/zh-CN/conversation.js";
-import { buildAuthorizedTaskAttachmentUrl } from "../../src/platform/native-asset-url.js";
+import { buildNativeTaskAttachmentUrl } from "../../src/platform/native-asset-url.js";
 import {
   PromptInput,
   PromptInputSubmit,
@@ -156,7 +156,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
           <DesktopTimeline snapshot={source} />
         </div>
         <PromptInput
-          copiedAttachmentUrl={buildAuthorizedTaskAttachmentUrl}
+          copiedAttachmentUrl={buildNativeTaskAttachmentUrl}
           resetKey="target-task"
           onSubmit={submit}
         >
@@ -172,7 +172,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
     const send = screen.getByRole("button", { name: "发送到目标任务" });
     await expect.element(send).toBeDisabled();
     expect(fetchAttachment).toHaveBeenCalledWith(
-      "task-attachment://localhost/read?projectId=project&taskId=task&attachmentId=history-file&acp=1",
+      "task-attachment://localhost/v1/projects/project/tasks/task/attachments/history-file",
       { signal: expect.any(AbortSignal) },
     );
     response.resolve(new Response("hello", { headers: { "Content-Type": "text/plain" } }));

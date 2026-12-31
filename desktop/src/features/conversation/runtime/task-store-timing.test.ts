@@ -1,7 +1,7 @@
 import type { AgentItem, AgentTaskSnapshotResponse, AgentTurn } from "@/protocol/index.js";
 import { expect, it } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { recordToolItemTiming } from "./task-store-timing.js";
 
 it("records file editing time without timing reasoning that has no start event", () => {
@@ -22,7 +22,7 @@ it("records file editing time without timing reasoning that has no start event",
   });
   const afterReasoning = recordToolItemTiming(completed, {
     ...envelope, sequence: 3, itemId: "reasoning-1", type: "item.completed",
-    payload: { item: { id: "reasoning-1", text: "思考", type: "reasoning" } },
+    payload: { item: { id: "reasoning-1", content: "", summary: "思考", type: "reasoning" } },
   });
   expect(afterReasoning.itemTimings).toEqual({
     [file.id]: {

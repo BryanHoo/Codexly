@@ -9,7 +9,7 @@ import { i18n } from "../../src/i18n/i18n.js";
 import type { AppInfoResponse } from "../../src/protocol/index.js";
 import { render } from "./render-component.js";
 
-const native = vi.hoisted(() => ({ getAppInfo: vi.fn(), setAutomaticAppUpdate: vi.fn() }));
+const native = vi.hoisted(() => ({ getDesktopAppInfo: vi.fn(), setAutomaticAppUpdate: vi.fn() }));
 vi.mock("../../src/features/projects/project-query-contracts.js", () => ({ nativeClient: native }));
 
 const info: AppInfoResponse = {
@@ -36,7 +36,7 @@ function aboutView(
   onUpdate = vi.fn().mockResolvedValue(undefined),
   client = new QueryClient(),
 ) {
-  native.getAppInfo.mockResolvedValue(appInfo);
+  native.getDesktopAppInfo.mockResolvedValue(appInfo);
   function About() {
     const { data } = useQuery(appInfoQueryOptions());
     return (

@@ -9,13 +9,14 @@ import {
   projectLanguageByExtension,
   projectLanguageByFileName,
 } from "../../shared/components/agent/code-languages.js";
-import type { AgentFileChange } from "./file-change.js";
+import { getFileChangeStats,type AgentFileChange } from "./file-change.js";
 
 configureDiffLanguages(projectLanguageByExtension, projectLanguageByFileName);
 
 export default function PatchDiffViewer({ change, inline }: Readonly<{ change: AgentFileChange; inline?: boolean }>) {
   // 桌面端预加载当前语言，避免首次挂载时高亮结果无法重放。
   const { t, i18n } = useTranslation("workbench");
+  const stats = getFileChangeStats(change);
   const unavailableLabel = t("diff.previewUnavailable");
   return (
     <>
@@ -25,7 +26,7 @@ export default function PatchDiffViewer({ change, inline }: Readonly<{ change: A
       <SharedPatchDiffViewer
         unavailableLabel={unavailableLabel}
         emptyLabel={
-          change.stats.additions === 0 && change.stats.removals === 0
+          stats.additions === 0 && stats.removals === 0
             ? t("diff.noTextChanges")
             : unavailableLabel
         }

@@ -59,7 +59,6 @@ it.each([
       return turn;
     });
     const client = {
-      startConfiguredAcpPrompt: (_project: string, task: string, _input: unknown, key: string) => send(task, key),
       submitTask: async (_project: string, { taskId }: { taskId?: string }, { idempotencyKey }: { idempotencyKey: string }) => ({
         taskId: taskId ?? next.id,
         turn: await send(taskId ?? next.id, idempotencyKey),
@@ -67,12 +66,9 @@ it.each([
         ...(taskId === undefined ? { createdTask: next } : {}),
       }),
       uploadAttachment: upload,
-      createAcpTask: vi.fn(async () => next),
-      getAcpTask: async () => { throw new Error("交接快照暂不可用"); },
       readTask: async () => { throw new Error("交接快照暂不可用"); },
       getAcpSessionState: async () => ({ configOptions: [], availableCommands: [] }),
       setAcpSessionConfig: vi.fn(),
-      listAcpQueuedSubmissions: async () => ({ data: [] }),
       listQueuedSubmissions: async () => ({ data: [] }),
     };
     const props = {
@@ -157,8 +153,9 @@ it.each([
     expect(notification.elements()).toHaveLength(1);
     await expect(ref.current?.submitCurrent()).resolves.toBe(true);
     expect(send.mock.calls[2]?.[0]).toBe(send.mock.calls[0]?.[0]);
-    expect(send.mock.calls[2]?.[1]).not.toBe(send.mock.calls[0]?.[1]);
-    // 新的消息提交继续复用草稿已上传的附件。
+    // 断开时旧请求可能已到后台。切回后以原键重试同一正文和附件，避免再次执行。
+    expect(send.mock.calls[2]?.[1]).toBe(send.mock.calls[0]?.[1]);
+    expect(upload).toHaveBeenCalledTimes(newChat ? 0 : 3);
     expect(upload.mock.calls[2]?.[2].idempotencyKey).toBe(upload.mock.calls[0]?.[2].idempotencyKey);
     await expect.element(errorIcon).not.toBeInTheDocument();
     await screen.unmount();

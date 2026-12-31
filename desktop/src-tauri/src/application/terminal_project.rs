@@ -13,8 +13,7 @@ fn preference_key(project_id: &str) -> String {
 }
 
 pub(super) async fn remove_preferences(app: &AppHandle, project_id: &str) -> Result<(), AppError> {
-    let app_data = crate::infrastructure::app_data::directory(app)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    let app_data = app.state::<super::daemon::Daemon>().inner().clone();
     // 删除也通过同一 Rust actor 排序，不绕过已有存储写入队列。
     app.state::<AppStorageRuntime>()
         .enqueue(

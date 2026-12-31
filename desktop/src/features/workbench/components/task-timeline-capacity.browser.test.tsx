@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import budgets from "../../../../../tests/performance-budgets.json";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { createTaskStore as createWebTaskStore } from "@codexly/client/runtime/task-store";

@@ -1,6 +1,6 @@
 import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
-import { buildAuthorizedTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
+import { buildNativeTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { ComposerWriteAccessNotice } from "@codexly/ui/core/composer-interaction-boundary";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -184,7 +184,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
         collapseLabel={t("split.collapseComposer")}
         stopLabel={t("composer.stop")}
         onInterrupt={props.onInterrupt}
-        notice={generationStatus}
+        notice={<>{generationStatus}{props.asyncQuestions}</>}
         footer={(controls, collapsed) => (
           <WorkbenchComposerFooter
             props={props}
@@ -351,7 +351,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             attachments={props.attachments}
             aria-busy={props.state === "submitting" || props.state === "reconnecting"}
             className="relative w-full"
-            copiedAttachmentUrl={buildAuthorizedTaskAttachmentUrl}
+            copiedAttachmentUrl={buildNativeTaskAttachmentUrl}
             data-state={props.state}
             disabled={props.attachmentsDisabled}
             fileAccept={AGENT_FILE_ACCEPT}
@@ -378,7 +378,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             onSubmit={props.onSubmit}
             pastedTextFileName={PASTED_TEXT_ATTACHMENT_NAME}
           >
-            <ComposerAttachments />
+            <ComposerAttachments projectId={props.projectId} />
             <PromptInputBody>
               <PromptSkillEditor
                 aria-activedescendant={props.activeCommandItemId}

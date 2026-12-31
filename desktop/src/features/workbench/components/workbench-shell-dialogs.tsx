@@ -1,4 +1,4 @@
-import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { focusSubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { SubagentOutputDialog } from "./subagent-output-dialog.js";
 import { TaskRenameDialog } from "./task-rename-dialog.js";

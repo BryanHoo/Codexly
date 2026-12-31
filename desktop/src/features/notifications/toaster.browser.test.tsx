@@ -7,7 +7,7 @@ import { toast } from "@codexly/ui/core/notifications";
 import { SettingsSaveFeedbackProvider, SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
 import { useState } from "react";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { invoke } from "../../platform/tauri/native-invoke.js";
+import { TauriApplicationClient } from "../../platform/tauri/application-client.js";
 import "../../shared/styles/globals.css";
 
 afterEach(() => toast.dismiss());
@@ -38,11 +38,16 @@ it("模型加载失败时直接说明目录缺失，并保留重试入口", asyn
   expect(run).toHaveBeenCalledOnce();
 });
 
-it("桌面 IPC 的并发容量错误共用一条通用通知", async () => {
-  mockIPC(() => Promise.reject({ code: "ACP_REQUEST_FAILED", message: "ACP_PROJECT_CAPACITY" }));
+it("共享 SDK 的并发容量错误共用一条通用通知", async () => {
+  const bytes = new TextEncoder().encode(JSON.stringify({ code:"ACP_PROJECT_CAPACITY",message:"Project runtime full",retryable:true }));
+  const frame=new Uint8Array(bytes.length+2);
+  new DataView(frame.buffer).setUint16(0,503);
+  frame.set(bytes,2);
+  mockIPC(() => frame.buffer);
   try {
     await using _rendered1 = await render(<Toaster />);
-    const requests = [invoke("acp_task_request"), invoke("acp_task_request")];
+    const client = new TauriApplicationClient();
+    const requests = [client.readTask("p","a"),client.readTask("p","b")];
     const results = await Promise.allSettled(requests);
     expect(results).toMatchObject([
       { status: "rejected", reason: { code: "ACP_PROJECT_CAPACITY" } },

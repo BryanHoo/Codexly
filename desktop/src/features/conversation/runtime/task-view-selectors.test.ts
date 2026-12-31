@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { shallow } from "zustand/shallow";
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createInspectorTaskSelector, selectTaskRuntimeMetadata } from "./task-view-selectors.js";
 
 function fixture() {

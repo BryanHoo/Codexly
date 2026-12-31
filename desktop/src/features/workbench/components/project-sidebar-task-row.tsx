@@ -26,9 +26,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
-import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
+import { copyText } from "../../../platform/tauri/clipboard.js";
 import { formatTaskAge } from "../../projects/project-data.js";
-import type { TaskAttention } from "../../conversation/runtime/task-activity.js";
+import type { TaskAttention } from "@codexly/client/runtime/task-activity";
 import { useTaskInteractionBlocked } from "../task-interaction-context.js";
 
 type TaskLinkProps = Readonly<{
@@ -254,7 +255,7 @@ export function TaskActionMenu({
         disabled={isPending}
         onSelect={() =>
           copyTaskSessionId(
-            readTaskSessionId(task.projectId, task.id),
+            nativeClient.readTaskSessionId(task.projectId, task.id),
             {
               unavailable: t("sidebar.taskSessionIdUnavailable"),
               failed: t("sidebar.copyTaskSessionIdFailed"),

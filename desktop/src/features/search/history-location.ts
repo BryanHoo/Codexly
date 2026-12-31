@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SearchOccurrence } from "@/protocol/global-search.js";
+import type { SearchOccurrence } from "@codexly/protocol";
 
 export type HistoryLocation = SearchOccurrence &
   Readonly<{ projectId: string; taskId: string; query: string }>;

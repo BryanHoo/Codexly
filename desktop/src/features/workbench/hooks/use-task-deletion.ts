@@ -4,8 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 
-import type { AsyncActionLock } from "../../../shared/utils/async-action-lock.js";
-import { removeRetainedTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+import type { AsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectActions, useProjectData } from "../../projects/project-context.js";
 import {
   removeArchivedProjectTaskAndRefill,
@@ -59,7 +59,7 @@ export function useTaskDeletion({
             : navigate({ params: { projectId: task.projectId }, to: "/p/$projectId" }));
         }
 
-        void client.releaseTaskSubscription(task.projectId, task.id).catch(() => undefined);
+        void client.unsubscribeTask(task.projectId, task.id).catch(() => undefined);
       } catch {
         // 根级 MutationCache 已展示 Provider 原始错误，保留 Dialog 供用户重试。
       }

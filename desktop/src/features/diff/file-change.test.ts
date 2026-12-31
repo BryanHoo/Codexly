@@ -12,9 +12,10 @@ it("只读取原生统计，不扫描 Diff 正文", () => {
   expect(getFileChangeStats(change)).toEqual({ additions: 12, removals: 7 });
 });
 
-it("协议必须携带非负整数统计，不接受缺失字段或回退扫描", () => {
+it("新统计必须为非负整数，历史记录缺失时允许读取原补丁", () => {
   const change = { path: "sample.txt", kind: "update", diff: "" };
-  expect(Value.Check(AgentFileChangeSchema, change)).toBe(false);
+  expect(Value.Check(AgentFileChangeSchema, change)).toBe(true);
+  expect(getFileChangeStats({...change,kind:"update",diff:"@@ -1 +1 @@\n-old\n+new"})).toEqual({additions:1,removals:1});
   expect(Value.Check(AgentFileChangeSchema, { ...change, stats: { additions: 1, removals: 0 } })).toBe(true);
   for (const additions of [-1, 1.5]) {
     expect(Value.Check(AgentFileChangeSchema, { ...change, stats: { additions, removals: 0 } })).toBe(false);

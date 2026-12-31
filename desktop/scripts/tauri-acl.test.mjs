@@ -58,15 +58,15 @@ function literalCommands(node) {
 function frontendCommands() {
   // 使用语法树读取 IPC 字面量及条件分支，避免把注释和普通字符串误当成调用。
   const calls = [];
-  const wrappers = new Set(["invoke", "tauriInvoke", "nativeInvoke", "invokeNative", "invokeCommand", "call", "callRaw", "callCancellable", "command"]);
+  const wrappers = new Set(["invoke", "tauriInvoke", "nativeInvoke"]);
   for (const path of sourceFiles("src")) {
     const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true);
     const visit = (node) => {
       if (ts.isCallExpression(node)) {
         const name = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text
           : ts.isIdentifier(node.expression) ? node.expression.text : "";
-        const argument = node.arguments[name === "submitTask" ? 1 : 0];
-        if (argument && (wrappers.has(name) || name === "submitTask")) {
+        const argument = node.arguments[0];
+        if (argument && wrappers.has(name)) {
           calls.push(...literalCommands(argument).map((command) => ({ path, command })));
         }
       }
@@ -89,19 +89,15 @@ void test("every registered production command has an ACL definition and a windo
 
 void test("frontend IPC calls have registered handlers and at least one enabled window grant", () => {
   const granted = new Set(capabilities.flatMap((capability) => expand(capability.permissions)));
-  const retired = new Set(["global", "task"].flatMap((kind) =>
-    strings(read(`src/platform/tauri/${kind}-command-boundary.ts`).split("new Set([")[1].split("]);")[0]),
-  ));
   for (const { path, command } of frontendCommands()) {
-    if (retired.has(command) && !manifest.has(command)) continue;
     if (command.startsWith("plugin:")) continue;
     assert.ok(handlers.has(command), `${path}: ${command} has no native handler`);
     assert.ok(granted.has(command), `${path}: ${command} has no window grant`);
   }
 });
 
-void test("main-only directory creation, cancellation and Git writes stay isolated from auxiliary windows", () => {
-  const commands = ["cancel_native_request", "create_project_directory", "push_project_commits", "commit_project_changes"];
+void test("runtime subscriptions, PTY and system exports stay isolated from auxiliary windows", () => {
+  const commands = ["daemon_subscribe", "acknowledge_runtime_events", "create_project_terminal", "save_conversation_export","install_app_update"];
   for (const command of commands) assert.ok(allowedByWindow("main").has(command), `${command} denied in main`);
   for (const label of ["project-file-test", "desktop-pet"]) {
     for (const command of commands) assert.ok(!allowedByWindow(label).has(command), `${command} unexpectedly granted to ${label}`);
@@ -117,9 +113,9 @@ void test("independent file windows can persist Markdown preview preferences and
 
 void test("window entry points retain their required app and plugin permissions", () => {
   const required = {
-    main: ["configure_desktop_pet", "connect_runtime", "push_project_commits", "list_project_worktrees", "create_task_worktree", "start_worktree_task"],
-    "project-file-test": ["initialize_app_storage", "read_project_source_file", "read_project_text_file", "read_project_text_file_revision", "save_project_text_file", "cache_project_image", "get_project_pdf_file", "open_project", "record_frontend_diagnostic"],
-    "desktop-pet": ["get_desktop_pet_state", "get_desktop_pet_drag_strategy", "get_desktop_pet_position", "show_desktop_pet", "set_desktop_pet_drag_position", "start_desktop_pet_native_drag", "move_desktop_pet", "layout_desktop_pet", "open_desktop_pet_task", "list_workbench_pets", "record_frontend_diagnostic"],
+    main: ["configure_desktop_pet", "daemon_request", "daemon_subscribe","acknowledge_runtime_events","cancel_native_request","open_project_file_window"],
+    "project-file-test": ["initialize_app_storage","daemon_request","cancel_native_request","open_external_url"],
+    "desktop-pet": ["get_desktop_pet_state","get_desktop_pet_drag_strategy","get_desktop_pet_position","show_desktop_pet","set_desktop_pet_drag_position","start_desktop_pet_native_drag","move_desktop_pet","layout_desktop_pet","open_desktop_pet_task","daemon_request","cancel_native_request"],
   };
   for (const [label, commands] of Object.entries(required)) {
     for (const command of commands) assert.ok(allowedByWindow(label).has(command), `${label}: ${command} denied`);
@@ -158,32 +154,11 @@ void test("terminal test commands are granted only by the dedicated WebView test
   }
 });
 
-void test("ACP profile command is registered and granted only to the main window", () => {
-  assert.ok(handlers.has("read_acp_agent"));
-  assert.ok(manifest.has("read_acp_agent"));
-  assert.ok(allowedByWindow("main").has("read_acp_agent"));
-  assert.ok(!allowedByWindow("file-test").has("read_acp_agent"));
-});
-
-void test("ACP settings command remains confined to the main window", () => {
-  assert.ok(handlers.has("acp_agent_request"));
-  assert.ok(manifest.has("acp_agent_request"));
-  assert.ok(allowedByWindow("main").has("acp_agent_request"));
-  assert.ok(!allowedByWindow("file-test").has("acp_agent_request"));
-});
-
-void test("ACP task requests remain confined to the main window", () => {
-  assert.ok(handlers.has("acp_task_request"));
-  assert.ok(manifest.has("acp_task_request"));
-  assert.ok(allowedByWindow("main").has("acp_task_request"));
-  assert.ok(!allowedByWindow("file-test").has("acp_task_request"));
-});
-
-void test("ACP task creation stays confined to the main window", () => {
-  assert.ok(handlers.has("create_acp_task"));
-  assert.ok(manifest.has("create_acp_task"));
-  assert.ok(allowedByWindow("main").has("create_acp_task"));
-  assert.ok(!allowedByWindow("file-test").has("create_acp_task"));
+void test("旧原生业务入口没有旁路权限", () => {
+  for(const command of ["read_acp_agent","acp_agent_request","acp_task_request","create_acp_task","acp_plan_request","push_project_commits","connect_runtime"]){
+    assert.ok(!handlers.has(command));
+    assert.ok(!manifest.has(command));
+  }
 });
 
 const inventory = read("../docs/internals/rust-backend-inventory.md");
@@ -201,29 +176,6 @@ void test("生产命令和每个窗口的授权与 Rust 迁移基线一致", () 
     assert.deepEqual(allowedByWindow(label.replace("*", "test")), commands, label);
     for (const command of commands) expected.add(command);
   }
-  assert.equal(expected.size, 102);
+  assert.equal(expected.size, 41);
   assert.deepEqual(production, expected);
-});
-
-void test("桌面 ACP 子操作白名单与迁移基线一致", () => {
-  // 只读取入口校验，避免把内部转发和测试中的拒绝样本算作对外授权。
-  const application = (file) => read(`src-tauri/src/application/${file}.rs`);
-  for (const [file, command] of [["acp_commands", "acp_agent_request"], ["acp_task_commands", "acp_task_request"]]) {
-    const source = application(file);
-    const methods = strings(source.match(/!matches!\(\s*method,([^)]*)\)/u)?.[1] ?? "");
-    if (command === "acp_task_request") {
-      // prompt.stop 仅凭幂等键取消，先于 taskId 校验返回。
-      const early = source.split("fn validate_request")[1].split("!matches!")[0];
-      for (const [, method] of early.matchAll(/method == "([^"]+)"/gu)) methods.push(method);
-    }
-    assert.deepEqual(new Set(methods), baseline("[" + command + "]"), command);
-  }
-  const byName = (a, b) => a.localeCompare(b);
-  const variants = (source) => [...source.split("enum Request {")[1].split("\n}")[0]
-    .matchAll(/^    (\w+) \{/gmu)].map(([, name]) => name.toLowerCase());
-  assert.deepEqual(variants(application("acp_plan_delivery")).sort(byName), ["delete", "history", "list", "read", "run", "save", "stage"]);
-  const preferences = application("application_preferences_commands");
-  const instructions = [...preferences.split('match request["type"]')[1].split("_ => None")[0]
-    .matchAll(/Some\("([a-zA-Z]+)"\)/gu)].map(([, name]) => name);
-  assert.deepEqual([...variants(preferences), ...instructions].sort(byName), ["instructionsTargets", "patch", "read", "saveInstructions"]);
 });

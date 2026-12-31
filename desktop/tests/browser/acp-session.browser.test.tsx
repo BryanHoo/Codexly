@@ -6,10 +6,7 @@ import { useAcpSession, type AcpSessionClient } from "@codexly/ui/core/use-acp-s
 import type { AcpSessionSource } from "@codexly/frontend-core/acp-session-binding";
 import type { AcpSessionState } from "@codexly/protocol";
 import { CodexlyClient } from "../../../packages/client/src/http-client.js";
-import { TauriSidebarClient } from "../../src/platform/tauri/sidebar-client.js";
-import type { InvokeImplementation } from "../../src/platform/tauri/native-client.js";
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
-import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
+import {createTaskStore as createStore} from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,
@@ -88,11 +85,8 @@ function Harness({
   );
 }
 
-for (const [platform, createStore] of [
-  ["web", createWebStore],
-  ["desktop", createDesktopStore],
-] as const) {
-  it(`${platform}：ACP 模型响应完整替换配置且保留草稿，布尔 false 正确呈现`, async () => {
+{
+  it("ACP 模型响应完整替换配置且保留草稿，布尔 false 正确呈现", async () => {
     const store = createStore({ projectId: "project-1", taskId: "task-1" });
     store.getState().hydrate(createResponse({ acpSession: initial }));
     let resolve!: (value: AcpSessionState["configOptions"]) => void;
@@ -164,27 +158,14 @@ it("切换任务中止旧请求，迟到响应和卸载后写入不能污染新�
   expect(signals.every((signal) => signal.aborted)).toBe(true);
 });
 
-for (const platform of ["web", "desktop"] as const) {
-  it(`${platform}：共享配置 Hook 经真实客户端完成读取与布尔写入`, async () => {
+  it("共享配置 Hook 经真实客户端完成读取与布尔写入", async () => {
     const changed: AcpSessionState["configOptions"] = [
       { id: "thinking-id", name: "Agent 思考", type: "boolean", currentValue: true },
     ];
     const fetch = vi.fn<typeof globalThis.fetch>((_url, options) =>
       Promise.resolve(new Response(JSON.stringify(options?.method === "PUT" ? changed : initial))),
     );
-    const invoke = vi.fn((command: string, args?: Record<string, unknown>) => {
-      if (command !== "acp_task_request") throw new Error("配置不得调用旧引擎命令");
-      return Promise.resolve(args?.["method"] === "session.config.write" ? changed : initial);
-    });
-    const ensureRuntime = vi.fn();
-    const client =
-      platform === "web"
-        ? new CodexlyClient({ baseUrl: "https://acp.test", fetch })
-        : new TauriSidebarClient({
-            invoke: invoke as InvokeImplementation,
-            ensureRuntime,
-            connectEvents: () => Promise.resolve(),
-          });
+    const client=new CodexlyClient({ baseUrl: "https://acp.test", fetch });
     await using screen = await render(<Harness client={client} />);
     const checkbox = screen.getByRole("checkbox", { name: "Agent 思考" });
     await expect.element(checkbox).not.toBeChecked();
@@ -201,15 +182,6 @@ for (const platform of ["web", "desktop"] as const) {
         body: '{"configId":"thinking-id","value":true}',
       });
     };
-    const verifyDesktop = () => {
-      expect(invoke).toHaveBeenLastCalledWith("acp_task_request", {
-        projectId: "project-1",
-        method: "session.config.write",
-        params: { taskId: "task-1", configId: "thinking-id", value: true },
-      });
-      expect(ensureRuntime).not.toHaveBeenCalled();
-    };
-    (platform === "web" ? verifyWeb : verifyDesktop)();
+    verifyWeb();
     await screen.unmount();
   });
-}

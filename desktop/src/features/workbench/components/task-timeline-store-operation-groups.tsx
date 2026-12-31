@@ -10,7 +10,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { hasReasoningSummary } from "@codexly/frontend-core/reasoning-summary";
 
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
-import type { NormalizedAgentTurn, TaskStore } from "../../conversation/runtime/task-store.js";
+import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";
 import {
@@ -71,7 +71,7 @@ export function StoredAssistantTimelineItems({
   const getReasoningVisibilitySnapshot = useCallback(
     () => reasoningItemStores.map((itemStore) => {
       const item = itemStore.read();
-      return item.type === "reasoning" && hasReasoningSummary(item.text) ? "1" : "0";
+      return item.type === "reasoning" && hasReasoningSummary(item.summary) ? "1" : "0";
     }).join(","),
     [reasoningItemStores],
   );

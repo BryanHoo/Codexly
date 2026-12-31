@@ -1,8 +1,8 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "../../../protocol/index.js";
 import { expect, test, vi } from "vitest";
 import type { NativeRuntimeClient } from "../../projects/project-queries.js";
-import { createProjectRuntimeManager } from "./project-runtime.js";
-import { getTaskActivity } from "./task-activity.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
 
 test("publishes a generated title received through activity sync after switching tasks", () => {
   const readTask = vi.fn();

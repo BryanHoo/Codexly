@@ -6,11 +6,11 @@ import type { NativeWorkbenchClient } from "../projects/project-query-contracts.
 /** Observer 留在搜索会话内，弹窗 DOM 卸载后仍保留当前匹配页与缓存。 */
 export function useSearchOccurrences(client: NativeWorkbenchClient, task: AgentTask | null, query: string, open: boolean) {
   const [pagination, setPagination] = useState<{ key: string; cursors: (string | undefined)[] }>({ key: "", cursors: [undefined] });
-  const key = JSON.stringify([task?.id, query]);
+  const key = JSON.stringify([task?.projectId,task?.id, query]);
   const cursors = pagination.key === key ? pagination.cursors : [undefined];
   const results = useQuery({
-    queryKey: ["global-search", "occurrences", task?.id, query, cursors.at(-1)],
-    queryFn: ({ signal }) => client.searchTaskOccurrences(task!.id, query, cursors.at(-1), { signal }),
+    queryKey: ["global-search", "occurrences", task?.projectId,task?.id, query, cursors.at(-1)],
+    queryFn: ({ signal }) => client.searchTaskOccurrences(task!.projectId, task!.id, query, cursors.at(-1), { signal }),
     enabled: open && task !== null && query.length > 0,
     gcTime: 30_000,
     staleTime: Infinity,

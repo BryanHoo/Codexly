@@ -11,7 +11,7 @@ import type {
   NormalizedAgentTurn,
   TaskItemStore,
   TaskStore,
-} from "../../conversation/runtime/task-store.js";
+} from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 
 import { TimelineItemContent } from "./task-timeline-items.js";

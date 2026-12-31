@@ -1,7 +1,11 @@
-import { findUnsupportedInputModality, toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
+vi.mock("../../../platform/native-asset-url.js", () => ({
+  buildNativeProjectAttachmentUrl: vi.fn(),
+  buildNativeTaskAttachmentUrl: (project:string,task:string,id:string)=>`task-attachment://localhost/v1/projects/${project}/tasks/${task}/attachments/${id}`,
+}));
+import { findUnsupportedInputModality, toPromptSubmissionError } from "@codexly/frontend-core/composer-submission";
 import { describe, expect, it, vi } from "vitest";
 
-import { NativeCommandError } from "../../../platform/tauri/native-client.js";
+import { NativeCommandError } from "../../../platform/tauri/native-invoke.js";
 import {
   createComposerSubmission,
 } from "./workbench-composer-submission.js";
@@ -139,9 +143,9 @@ describe("createComposerSubmission", () => {
       { idempotencyKey: expect.any(String) },
     );
     expect(capture).toHaveBeenCalledExactlyOnceWith(
-      { attachments: [{ ...attachment, detail: "auto" }], skills: [], text, type: "prompt" },
+      { attachments: [{id:attachment.id}], skills: [], text, type: "prompt" },
       expect.objectContaining({ model: customModel.id }),
-      [{ ...attachment, detail: "auto" }],
+      [attachment],
     );
     expect(setMutationError).toHaveBeenCalledExactlyOnceWith(null);
   });
@@ -165,7 +169,7 @@ describe("createComposerSubmission", () => {
       canSubmit: true,
       clearComposerInput,
       restoreComposerInput,
-      client: { submitPrompt } as never,
+      client: { submitTask: submitPrompt } as never,
       composerMode: undefined,
       controller: {
         actionLock: { run: async (action: () => Promise<unknown>) => action() },
@@ -265,11 +269,10 @@ describe("createComposerSubmission", () => {
     expect(setMutationError).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it.each([false, true])("clears an image-only steer without duplicating its projection (cleanupOnly: %s)", async (cleanupOnly) => {
+  it("恢复图片追加预览时使用任务附件路由并清空编辑框", async () => {
     const clearComposerInput = vi.fn();
     const onSteerAccepted = vi.fn();
     const steerTurn = vi.fn(async () => ({
-      ...(cleanupOnly ? { cleanupOnly: true } : {}),
       status: "accepted" as const,
       taskId: "task-a",
       turnId: "turn-a",
@@ -296,7 +299,7 @@ describe("createComposerSubmission", () => {
         actionLock: { run: async (action: () => Promise<unknown>) => action() },
         attachmentUploadPromises: { current: new Map() },
         interruptAttempt: { current: undefined },
-        isCurrentScope: () => cleanupOnly,
+        isCurrentScope: () => true,
         setIsSubmitting: vi.fn(),
         setMutationError: vi.fn(),
         setPendingTaskState: vi.fn(),
@@ -348,6 +351,6 @@ describe("createComposerSubmission", () => {
 
     expect(steerTurn).toHaveBeenCalledOnce();
     expect(clearComposerInput).toHaveBeenCalledOnce();
-    expect(onSteerAccepted).not.toHaveBeenCalled();
+    expect(onSteerAccepted).toHaveBeenCalledWith(expect.objectContaining({ files:[expect.objectContaining({ previewUrl:expect.stringContaining("/v1/projects/project-a/tasks/task-a/attachments/asset-a") })] }));
   });
 });

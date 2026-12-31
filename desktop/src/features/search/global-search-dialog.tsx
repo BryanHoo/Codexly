@@ -14,7 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, CircleX, LoaderCircle, Search, SearchX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentTask, Project } from "@/protocol/index.js";
-import type { SearchOccurrence } from "@/protocol/global-search.js";
+import type { SearchOccurrence } from "@codexly/protocol";
 import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";

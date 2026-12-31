@@ -3,14 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
-import { TaskEventTarget } from "../../conversation/runtime/project-runtime-recovery.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import { TaskEventTarget } from "@codexly/client/runtime/project-runtime-recovery";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
-import { createProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import type { NativeRuntimeClient } from "../../projects/project-queries.js";
 import type { SubscribeAgentEventsOptions } from "../../../platform/native-client-types.js";
 import type { AgentTaskSnapshotResponse } from "../../../protocol/index.js";
@@ -75,10 +75,11 @@ it("大日志从当前任务授权的系统入口打开", async () => {
 });
 
 it("展开日志后以首尾预览替换旧窗口，并从新游标继续接收末尾错误", async () => {
-  using read = vi.spyOn(nativeClient, "readAcpCommandOutput").mockImplementation(async (_p, _t, _id, cursor) => {
-    if (cursor === 0) return { cursor: 3, text: "旧窗口", done: false };
-    if (cursor === 3) return { cursor: 500000, text: "开头…末尾", reset: true, done: false };
-    if (cursor === 500000) return { cursor: 500002, text: "错误", done: true };
+  using read = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const cursor = new URL(input instanceof Request ? input.url : String(input)).searchParams.get("cursor");
+    if (cursor === "0") return Response.json({ cursor: 3, text: "旧窗口", done: false });
+    if (cursor === "3") return Response.json({ cursor: 500000, text: "开头…末尾", reset: true, done: false });
+    if (cursor === "500000") return Response.json({ cursor: 500002, text: "错误", done: true });
     throw new Error("Unexpected cursor");
   });
   await using screen = await render(
@@ -138,8 +139,7 @@ it("分屏保持挂载时，新消息首字仍触发快照同步且迟到快照�
   let emit: SubscribeAgentEventsOptions["onEvent"] = () => { throw new Error("尚未连接事件流"); };
   const client: NativeRuntimeClient = {
     readTask: vi.fn(() => pending),
-    retainTaskSubscription: vi.fn(async () => undefined),
-    releaseTaskSubscription: vi.fn(async () => undefined),
+    unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId, status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       emit = options.onEvent;
       options.onConnectionState?.("connected");

@@ -1,28 +1,20 @@
 import { expect, it, vi } from "vitest";
 
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,
   runningItemKey,
 } from "../../../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
 import {
-  createTaskStore as createDesktopStore,
+  createTaskStore as createStore,
   MAX_TASK_COMMAND_OUTPUT_BYTES,
   RETAINED_COMMAND_OUTPUT_MARKER,
-} from "./task-store.js";
+} from "@codexly/client/runtime/task-store";
 
-type Snapshot = NonNullable<
-  Parameters<typeof createWebStore>[1] & Parameters<typeof createDesktopStore>[1]
->;
-
-it.each([
-  ["Web", createWebStore],
-  ["桌面", createDesktopStore],
-] as const)("%s 反复超限和重建预算时只淘汰真实命令输出", (_, createStore) => {
+it("反复超限和重建预算时只淘汰真实命令输出", () => {
   const store = createStore(
     { projectId: "project-1", taskId: "task-1" },
-    createResponse() as Snapshot,
+    createResponse(),
   );
   let sequence = 10;
   const output = "x".repeat(999_999) + "\n";
@@ -49,7 +41,7 @@ it.each([
   append(9);
   expect(first.read()).toMatchObject({ outputOmitted: omitted });
   append(0, "");
-  store.getState().prependHistory(createResponse({ turns: [] }) as Snapshot);
+  store.getState().prependHistory(createResponse({ turns: [] }));
   append(10);
   expect(first.read()).toMatchObject({ outputOmitted: omitted });
   expect(notify).not.toHaveBeenCalled();

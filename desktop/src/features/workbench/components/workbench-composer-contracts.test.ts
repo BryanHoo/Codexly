@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../platform/native-asset-url.js", () => ({
-  buildNativeAssetUrl: (path: string) => `asset:${path}`,
+  buildNativeProjectAttachmentUrl: (project:string, id: string) => `asset:${project}/${encodeURIComponent(id)}`,
+  buildNativeTaskAttachmentUrl:vi.fn(),
 }));
 
 import {
@@ -72,6 +73,7 @@ describe("resolvePromptAttachment", () => {
     });
 
     const persisted = await persistPromptAttachments(
+      "test-project",
       [
         {
           detail: "auto",
@@ -92,7 +94,7 @@ describe("resolvePromptAttachment", () => {
       expect.objectContaining({
         attachment: expect.objectContaining({ id: "/cache/photo.png" }),
         id: "/cache/photo.png",
-        previewUrl: expect.stringContaining("/cache/photo.png"),
+        previewUrl:"asset:test-project/%2Fcache%2Fphoto.png",
         source: "host",
       }),
     ]);

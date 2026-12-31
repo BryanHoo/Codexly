@@ -18,7 +18,7 @@ import { Tabs } from "radix-ui";
 
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   Tooltip,
@@ -30,7 +30,7 @@ import {
   SubagentSection,
 } from "./workbench-inspector-sections.js";
 import { PlanSection } from "./workbench-inspector-plan.js";
-import { deriveInspectorGitChangeState } from "./workbench-inspector-git-status.js";
+import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
 import { GoalSection } from "./workbench-inspector-goal.js";
 import {

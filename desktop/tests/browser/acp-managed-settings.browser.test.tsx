@@ -19,10 +19,6 @@ beforeEach(async () => {
   await webLanguage("zh-CN");
   await nativeLanguage("zh-CN");
   state.calls.mockClear();
-  vi.spyOn(nativeClient, "getMemorySettings").mockImplementation(() => {
-    state.calls("getMemorySettings");
-    return Promise.reject(new Error("ACP 设置不读取旧记忆接口"));
-  });
 });
 afterEach(() => vi.restoreAllMocks());
 

@@ -3,25 +3,24 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { expect, test, vi } from "vitest";
 
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
+import { createTaskStore as createStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,
 } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
 import { useComposerQueue as useWebQueue } from "../../../apps/web/src/features/workbench/hooks/use-composer-queue.js";
-import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
 import { useComposerQueue as useDesktopQueue } from "../../src/features/workbench/hooks/use-composer-queue.js";
 import { render } from "./render-component.js";
 
 type QueueOptions = Parameters<typeof useWebQueue>[0] & Parameters<typeof useDesktopQueue>[0];
-type Snapshot = Parameters<typeof createWebStore>[1] & Parameters<typeof createDesktopStore>[1];
+
 
 test.each([
-  ["Web", useWebQueue, createWebStore],
-  ["桌面", useDesktopQueue, createDesktopStore],
-] as const)("%s 正文增量不重渲染输入区，用户消息和回合失败仍清理等待项", async (_, useQueue, createStore) => {
+  ["Web", useWebQueue],
+  ["桌面", useDesktopQueue],
+] as const)("%s 正文增量不重渲染输入区，用户消息和回合失败仍清理等待项", async (_, useQueue) => {
   const identity = { projectId: "project-1", taskId: "task-1" };
-  const store = createStore(identity, createResponse() as Snapshot);
+  const store = createStore(identity, createResponse());
   const queryClient = new QueryClient();
   queryClient.setQueryData(taskQueueQueryKey(identity.projectId, identity.taskId), []);
   const turnId = "turn-running";
@@ -30,7 +29,7 @@ test.each([
     const queue = useQueue({
       ...identity,
       activeTurnId: turnId,
-      client: {} as QueueOptions["client"],
+      client: {getProjectAttachmentUrl: vi.fn()} as unknown as QueueOptions["client"],
       handleAttachmentsChange: vi.fn(),
       replacePromptContent: vi.fn(),
       routeScope: "project-1:task-1",

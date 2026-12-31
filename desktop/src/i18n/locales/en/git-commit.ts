@@ -13,7 +13,6 @@ export const gitCommit = {
     commitAndPushSucceeded: "Committed and pushed successfully",
     commitCompletePushFailed: "Commit completed, but push failed",
     commitMessage: "Commit message",
-    indexSyncFailed: "Commit {{sha}} completed, but staging synchronization failed. Release the Git lock and inspect staging; do not repeat the commit.",
     commitSucceeded: "Committed successfully",
     changes: "Changes",
     generateMessage: "Generate message content",

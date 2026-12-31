@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import type { ProjectGitStatus } from "@/protocol/index.js";
 import { loadProjectGitFileDiff } from "./project-git-file-diff.js";
-import { deriveInspectorGitChangeState } from "./components/workbench-inspector-git-status.js";
+import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 
 it("项目审阅保留两侧补丁和合计统计，提交预览仍只读已暂存内容", async () => {
   const file = { path: "sample.ts", kind: "update" as const, diff: "", stats: { additions: 1, removals: 1 } };

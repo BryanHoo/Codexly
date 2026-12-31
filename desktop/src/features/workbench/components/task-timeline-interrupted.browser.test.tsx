@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 
 test.each(["interrupted", "failed"] as const)("folds %s output on submission and allows reopening", async (status) => {

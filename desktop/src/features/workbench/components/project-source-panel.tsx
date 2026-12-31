@@ -68,28 +68,8 @@ type ProjectSourcePanelProps = Readonly<{
   taskId?: string | undefined;
 }>;
 
-const SOURCE_LOAD_MORE_THRESHOLD_PX = 400;
-
-type SourceScrollMetrics = Readonly<{
-  clientHeight: number;
-  scrollHeight: number;
-  scrollTop: number;
-}>;
-
-export function shouldLoadNextSourcePage(metrics: SourceScrollMetrics): boolean {
-  return (
-    metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight <= SOURCE_LOAD_MORE_THRESHOLD_PX
-  );
-}
-
-export function getNextSourceCursor(
-  lastPage: ProjectSourceFile,
-  lastPageParam: number | undefined,
-): number | undefined {
-  return lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-    ? undefined
-    : lastPage.nextCursor;
-}
+import { projectSourceQueryKey,getNextSourceCursor, shouldLoadNextSourcePage } from "@codexly/frontend-core/project-source-pages";
+export { getNextSourceCursor, shouldLoadNextSourcePage };
 
 export function ProjectSourcePanel({
   client,
@@ -109,17 +89,17 @@ export function ProjectSourcePanel({
     readMarkdownPreviewPreference(getMarkdownPreviewPreferenceStorage()),
   );
   const editorLabels = useMemo(() => t("textEditor", { returnObjects: true }) as TextFileEditorLabels, [t]);
-  const editorEnabled = previewKind === "source" && (rootPath !== undefined || isStandaloneHostPath(reference.path));
+  const editorEnabled = previewKind === "source" && (taskId !== undefined || rootPath !== undefined || isStandaloneHostPath(reference.path));
   const editor = useInlineTextFile({
     enabled: editorEnabled,
     labels: editorLabels,
-    fileKey: JSON.stringify([projectId, rootPath, reference.path]),
+    fileKey: JSON.stringify([projectId, taskId,rootPath, reference.path]),
     scope: client,
     lineNumber: reference.lineNumber,
     registerCloseGuard: registerTextEditorCloseGuard,
-    read: (signal) => client.readProjectTextFile(projectId, rootPath, reference.path, { signal }),
-    checkRevision: (signal) => client.readProjectTextFileRevision(projectId, rootPath, reference.path, { signal }),
-    save: (input) => client.saveProjectTextFile(projectId, rootPath, input),
+    read: (signal) => client.readProjectTextFile(projectId, rootPath, reference.path, { signal, taskId }),
+    checkRevision: (signal) => client.readProjectTextFileRevision(projectId, rootPath, reference.path, { signal, taskId }),
+    save: (input) => client.saveProjectTextFile(projectId, rootPath, input, {taskId}),
     notify: (result) => {
       // 加载问题由只读预览结果统一提示，避免尚未读取内容就承诺可查看。
       if (result === "load-error" || result === "capacity") return;
@@ -166,14 +146,7 @@ export function ProjectSourcePanel({
         signal,
         ...(taskId === undefined ? {} : { taskId }),
       }),
-    queryKey: [
-      "projects",
-      projectId,
-      taskId ?? null,
-      rootPath ?? null,
-      "source-file",
-      reference.path,
-    ] as const,
+    queryKey: projectSourceQueryKey(projectId,taskId,rootPath,reference.path),
     staleTime: 30_000,
   });
   const pdfQuery = useQuery({
@@ -228,13 +201,13 @@ export function ProjectSourcePanel({
     openFile: (target: { path: string; lineNumber: number | null }) => {
       // 统一复用文件类型分类与宿主打开接口；仅点击后执行，无预读或后台请求。
       if (classifyProjectFileReference(target.path) === "system") {
-        void client.openProject(projectId, rootPath, { appId: "system-default", path: target.path })
+        void client.openProject(projectId, rootPath, { appId: "system-default", path: target.path, ...(taskId === undefined ? {} : {taskId}) })
           .catch(notifyActionError);
       } else if (onOpenProjectFile) {
         runAfterConfirm(() => { onOpenProjectFile(target.path); });
       }
     },
-  }), [sourcePath, rootPath, client, projectId, onOpenProjectFile, runAfterConfirm]);
+  }), [sourcePath, rootPath, taskId,client, projectId, onOpenProjectFile, runAfterConfirm]);
 
   const imageUrl = imageQuery.data ?? "";
   const sourceLanguage = getCodeLanguage(sourcePath);

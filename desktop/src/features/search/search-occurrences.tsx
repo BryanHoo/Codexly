@@ -10,7 +10,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import type { AgentTask } from "@/protocol/index.js";
-import type { SearchOccurrence } from "@/protocol/global-search.js";
+import type { SearchOccurrence } from "@codexly/protocol";
 import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";
 import { SearchHighlight } from "./search-highlight.js";

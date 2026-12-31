@@ -132,7 +132,10 @@ describe("CI 质量门禁", () => {
     }
     expect(tauri).not.toContain("get_configured_engines");
     expect(tauri).not.toContain("save_global_instructions");
-    expect(tauri).toContain('"acp_agent_request"');
+    expect(tauri).not.toContain('"acp_agent_request"');
+    expect(tauri).not.toContain('"acp_task_request"');
+    expect(tauri).toContain('"daemon_request"');
+    expect(tauri).toContain('"daemon_subscribe"');
   });
 
   it("分离增量构建与 Release clean build", () => {

@@ -1,6 +1,6 @@
 import { subscribeTaskNotificationsRead, type ReadTask } from "@codexly/frontend-core/task-notification-read";
 import { expect, test, vi } from "vitest";
-import { createProjectRuntimeManager } from "./project-runtime.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import type { NativeRuntimeClient } from "../../projects/project-queries.js";
 
 test("查看任务只回收对应系统通知，分屏隐藏后新活动不确认", () => {
@@ -51,11 +51,11 @@ test("可见任务收到新的终态活动时确认原生活动，隐藏任务�
   const runtime = createProjectRuntimeManager({} as NativeRuntimeClient);
   const acknowledge = vi.fn();
   runtime.onTaskActivityViewed = acknowledge;
-  const task = { projectId: "p", taskId: "t", taskName: "任务", status: "completed" as const, requiresApproval: false };
+  const task = { version: 21, projectId: "p", taskId: "t", taskName: "任务", status: "completed" as const, requiresApproval: false };
   try {
     const close = runtime.observeVisibleTask("p", "t");
     runtime.reconcileTaskActivities([task], runtime.getTaskActivity());
-    expect(acknowledge).toHaveBeenCalledWith("p", "t");
+    expect(acknowledge).toHaveBeenCalledWith("p", "t",21);
     close();
     acknowledge.mockClear();
     runtime.reconcileTaskActivities([{ ...task, status: "failed" }], runtime.getTaskActivity());

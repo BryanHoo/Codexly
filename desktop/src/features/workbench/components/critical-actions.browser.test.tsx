@@ -6,7 +6,6 @@ import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { PendingRequestCard } from "./pending-request.js";
-import { PermissionApprovalRequestCard } from "./permission-approval-request.js";
 
 const permissionRequest = {
   createdAt: "2026-08-30T01:00:00.000Z",
@@ -97,7 +96,7 @@ describe("关键操作组件", () => {
     const onResolve = vi.fn().mockResolvedValue(undefined);
     await using screen = await render(
       <TestProviders>
-        <PermissionApprovalRequestCard
+        <PendingRequestCard
           interactive
           onResolve={onResolve}
           request={permissionRequest}

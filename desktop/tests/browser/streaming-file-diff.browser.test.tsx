@@ -10,7 +10,7 @@ import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display
 import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { conversationDisplayPreferences as webPreferences } from "../../../apps/web/src/features/settings/conversation-display-preferences.js";
-import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
 import { conversationDisplayPreferences as desktopPreferences } from "../../src/features/settings/conversation-display-preferences.js";
 import { i18n } from "../../src/i18n/i18n.js";

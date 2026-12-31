@@ -1,16 +1,16 @@
-import { mapPromptAttachments } from "@codexly/frontend-core/composer-submission";
+import type { QuestionClient } from "@codexly/ui/core/use-async-questions";
+import { createPromptAttachmentHelpers } from "@codexly/ui/core/task-prompt-submission";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
 import type { AcpConfigOption } from "@codexly/protocol";
-import type {
-  AcpComposerClient,
-  AcpComposerQueueClient,
-} from "../../../platform/tauri/acp-composer-client.js";
+import type { AcpSessionClient } from "@codexly/ui/core/use-acp-session";
+import type { AcpDraftClient } from "@codexly/ui/core/use-acp-draft";
+import type { CodexlyClient } from "@codexly/client";
+import type { SubmitTaskResponse } from "@codexly/protocol";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import type {
-  AgentAttachment,
   AgentCapabilities,
   AgentGlobalSettings,
   AgentMessageAttachment,
@@ -30,12 +30,8 @@ import type {
 import type { Ref, ReactNode } from "react";
 import type { AcpAvailableCommand, AgentCommand, AgentEngine } from "@codexly/protocol";
 
-import { buildNativeAssetUrl } from "../../../platform/native-asset-url.js";
-import type {
-  BrowserPromptInputAttachment,
-  PromptInputAttachment,
-} from "../../../shared/components/agent/prompt-input.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import { buildNativeProjectAttachmentUrl,buildNativeTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { ComposerDraft } from "../composer-draft-context.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import type { PendingPrompt } from "./pending-prompt.js";
@@ -67,7 +63,6 @@ export type WorkbenchComposerHandle = Readonly<{
   buildPlan: () => Promise<boolean>;
   insertFollowup: (prompt: string) => void;
   editMessage: (message: EditableUserMessage) => void;
-  answerQuestions: (text: string) => Promise<boolean>;
   referenceProjectPath: (file: ProjectFileSearchEntry) => void;
   submitCurrent: () => Promise<boolean>;
   hasDraftChanges?: () => boolean;
@@ -86,25 +81,18 @@ export type WorkbenchComposerProps = Readonly<{
     capture?: (input: AgentPromptInput, attachments: readonly AgentMessageAttachment[]) => Promise<void>;
     captureConfigChanged?: boolean;
     confirmContinuation?: () => Promise<boolean>;
-    queueClient: AcpComposerQueueClient;
     stop?: ((key: string) => Promise<unknown>) | undefined;
     submit: (
       input: AgentPromptInput,
       key: string,
       stop?: AcpPromptStopAttempt,
-    ) => Promise<{
-      turn: AgentTurn;
-      createdTask?: AgentTask;
-      checkpoint?: EventCheckpoint;
-      acpSnapshot?: AgentTaskSnapshotResponse;
-    }>;
-    interrupt: (taskId: string, turnId: string) => Promise<unknown>;
+    ) => Promise<SubmitTaskResponse & { acpSnapshot?: AgentTaskSnapshotResponse }>;
   }>;
   engineControls?: ReactNode;
   engineCommands?: readonly AgentCommand[];
   composerRef?: Ref<WorkbenchComposerHandle>;
   capabilities: AgentCapabilities | undefined;
-  client: import("@codexly/ui/core/acp-fast-mode-gate").AcpProfileClient & import("@codexly/ui/core/agent-quota-control").QuotaClient & {
+  client: QuestionClient & import("@codexly/ui/core/acp-fast-mode-gate").AcpProfileClient & import("@codexly/ui/core/agent-quota-control").QuotaClient & {
     getApplicationPreferences?: (options?: { signal?: AbortSignal }) => Promise<
       ApplicationPreferences
     >;
@@ -113,7 +101,7 @@ export type WorkbenchComposerProps = Readonly<{
       text: string,
       options?: Readonly<{ signal?: AbortSignal }>,
     ) => Promise<{ text: string }>;
-  } & Partial<AcpComposerClient> &
+  } & Partial<AcpSessionClient & AcpDraftClient & Pick<CodexlyClient, "stopAcpSubmission" | "readTask">> &
     NativeMutationClient &
     Pick<NativeGitMutationClient, "createProjectBranch" | "switchProjectBranch"> &
     NativeProjectFileSearchClient &
@@ -180,30 +168,7 @@ export type WorkbenchComposerProps = Readonly<{
   taskId?: string;
 }>;
 
-export async function resolvePromptAttachment(
-  attachment: PromptInputAttachment,
-  uploadBrowserAttachment: (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>,
-): Promise<AgentAttachment> {
-  const resolved =
-    attachment.source === "host"
-      ? attachment.attachment
-      : await uploadBrowserAttachment(attachment);
-  return attachment.kind === "image"
-    ? { ...resolved, detail: attachment.detail ?? "auto" }
-    : resolved;
-}
-
-export async function persistPromptAttachments(
-  attachments: readonly PromptInputAttachment[],
-  uploadBrowserAttachment: (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>,
-): Promise<readonly PromptInputAttachment[]> {
-  return mapPromptAttachments(attachments, async (attachment): Promise<PromptInputAttachment> => {
-    const resolved = await resolvePromptAttachment(attachment, uploadBrowserAttachment);
-    return {
-      attachment: resolved,
-      ...resolved,
-      previewUrl: resolved.kind === "image" ? buildNativeAssetUrl(resolved.id) : "",
-      source: "host",
-    };
-  });
-}
+export {resolvePromptAttachment} from "@codexly/ui/core/task-prompt-submission";
+export const {persistPromptAttachments,createHostedPromptAttachments} = createPromptAttachmentHelpers(
+buildNativeProjectAttachmentUrl,buildNativeTaskAttachmentUrl,
+);

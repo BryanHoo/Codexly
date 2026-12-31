@@ -11,7 +11,7 @@ import {
   TaskTrigger,
   type TaskStatus,
 } from "../../../shared/components/agent/task.js";
-import { PENDING_COMMAND_LABEL } from "../../conversation/runtime/task-store.js";
+import { PENDING_COMMAND_LABEL } from "@codexly/client/runtime/task-store";
 
 export function getCommandLabel(command: string): string {
   return command === PENDING_COMMAND_LABEL

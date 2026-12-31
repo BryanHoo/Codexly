@@ -8,10 +8,8 @@ import type {
   DesktopPetTaskOpen,
 } from "../../protocol/desktop-pet.js";
 import type { WorkbenchPetDescriptor } from "../../protocol/index.js";
-import {
-  mapNativePet,
-  type NativePetCatalogResponse,
-} from "./workbench-pet-catalog.js";
+import { CodexlyClient } from "@codexly/client";
+import { daemonTransport } from "./daemon-transport.js";
 
 const DESKTOP_PET_STATE_EVENT = "desktop-pet://state";
 const DESKTOP_PET_MOVED_EVENT = "desktop-pet://moved";
@@ -41,9 +39,8 @@ export async function listenDesktopPetMoved(
 }
 
 export async function loadDesktopPet(petId: string): Promise<WorkbenchPetDescriptor | null> {
-  const response = await invoke<NativePetCatalogResponse>("list_workbench_pets");
-  const record = response.data.find((pet) => pet.id === petId && pet.availability === "ready");
-  return record === undefined ? null : mapNativePet(record);
+  const response = await new CodexlyClient(daemonTransport).listWorkbenchPets();
+  return response.data.find((pet) => pet.id === petId && pet.availability === "ready") ?? null;
 }
 
 export async function showDesktopPet(): Promise<void> {

@@ -3,14 +3,10 @@ import { useLayoutEffect } from "react";
 import { expect, test, vi } from "vitest";
 
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
-import { useTaskRuntime as useWebRuntime } from "@codexly/client/runtime/use-task-runtime";
-import { useTaskRuntime as useDesktopRuntime } from "../../src/features/conversation/runtime/use-task-runtime.js";
+import { useTaskRuntime as useRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { render } from "./render-component.js";
 
-test.each([
-  ["Web", useWebRuntime],
-  ["桌面", useDesktopRuntime],
-] as const)("%s 切换任务首帧隔离旧快照和历史分页，未选任务时不等待", async (_, useRuntime) => {
+test("切换任务首帧隔离旧快照和历史分页，未选任务时不等待", async () => {
   const queryClient = new QueryClient();
   const first = createResponse({ turnsNextCursor: "older" });
   const failure = new Error("快照读取失败");
@@ -24,11 +20,11 @@ test.each([
       },
     },
     resumeTaskStore: () => undefined,
-    attachTaskStore(response: typeof first, store: NonNullable<ReturnType<typeof useWebRuntime>["store"]>) {
+    attachTaskStore(response: typeof first, store: NonNullable<ReturnType<typeof useRuntime>["store"]>) {
       store.getState().hydrate(response);
       return () => {};
     },
-  } as unknown as Parameters<typeof useWebRuntime>[2] & Parameters<typeof useDesktopRuntime>[2];
+  } as unknown as Parameters<typeof useRuntime>[2];
   const frames: ReturnType<typeof useRuntime>[] = [];
   function Probe({ taskId }: { taskId: string | undefined }) {
     const runtime = useRuntime("project-1", taskId, projectRuntime);

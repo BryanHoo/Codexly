@@ -71,6 +71,7 @@ it("提交期间提前到达的元数据不触发远端检查，结束后直接�
     writing = false;
     finish({
       branch: "main", commitSha: "b".repeat(40), message: "fix(git): 验证提交后刷新",
+      status: after, history: { branch:"main", commits:[], nextCursor:null, repositories:[], repository:null, repositoryMode:"root" },
       pushError: null, pushStatus: "not_requested", indexSyncError: null,
     });
     await expect.element(screen.getByText("待推送 1 个提交", { exact: true })).toBeVisible();

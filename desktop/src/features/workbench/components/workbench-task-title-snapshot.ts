@@ -1,4 +1,4 @@
-import type { TaskStoreState } from "../../conversation/runtime/task-store.js";
+import type { TaskStoreState } from "@codexly/client/runtime/task-store";
 import type { TaskTitleSnapshot } from "../../projects/project-queries.js";
 
 export function selectTaskTitleSnapshot(

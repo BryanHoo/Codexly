@@ -1,4 +1,4 @@
-import type { TaskNotice, TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskNotice, TaskStore } from "@codexly/client/runtime/task-store";
 import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useStore } from "zustand";
 

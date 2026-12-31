@@ -11,9 +11,9 @@ import {
   ConversationContent,
 } from "../../../shared/components/agent/conversation.js";
 import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { PendingRequestResolution } from "./pending-request.js";
 import type { ForkTaskAction } from "./task-timeline-contracts.js";

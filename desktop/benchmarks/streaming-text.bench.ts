@@ -1,5 +1,5 @@
 import { bench, describe } from "vitest";
-import { createTaskItemStore } from "../src/features/conversation/runtime/task-store-core.js";
+import { createTaskItemStore } from "@codexly/client/runtime/task-store-core";
 import { IncrementalMessageResponseProcessor } from "../src/shared/components/agent/message-response-processing.js";
 import { createIncrementalMarkdownBlockParser } from "../src/shared/components/agent/incremental-markdown-blocks.js";
 

@@ -4,7 +4,7 @@ import {
   updateNativeCustomBackgrounds,
   type NativeCustomBackground,
 } from "../../platform/tauri/app-storage.js";
-import { buildNativeAssetUrl } from "../../platform/native-asset-url.js";
+import { buildNativeBackgroundUrl } from "../../platform/native-asset-url.js";
 
 export type WorkbenchBackgroundMode = "bing" | "custom" | "none";
 
@@ -143,7 +143,7 @@ export function removeCustomBackgroundFromDraft(
 export async function readCustomBackgroundImages(): Promise<readonly CustomBackgroundImage[]> {
   const metadata = await listNativeCustomBackgrounds();
   return metadata.map((image) => ({
-    assetUrl: buildNativeAssetUrl(image.assetPath),
+    assetUrl: buildNativeBackgroundUrl(image.id),
     blob: null,
     createdAt: image.createdAt,
     id: image.id,
@@ -153,7 +153,7 @@ export async function readCustomBackgroundImages(): Promise<readonly CustomBackg
 
 export async function readCustomBackgroundImageSource(id: string): Promise<string | null> {
   const image = (await listNativeCustomBackgrounds()).find((candidate) => candidate.id === id);
-  return image === undefined ? null : buildNativeAssetUrl(image.assetPath);
+  return image === undefined ? null : buildNativeBackgroundUrl(image.id);
 }
 
 export async function applyCustomBackgroundMutation(mutation: CustomBackgroundMutation): Promise<void> {

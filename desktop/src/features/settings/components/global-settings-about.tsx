@@ -18,7 +18,7 @@ import { LazyMessageResponse } from "../../../shared/components/agent/lazy-messa
 import { Button } from "../../../shared/components/core/button.js";
 import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   notifyActionError,
   notifyActionSuccess,

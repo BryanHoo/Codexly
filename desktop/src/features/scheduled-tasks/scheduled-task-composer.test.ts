@@ -88,7 +88,7 @@ describe("scheduled task composer capture", () => {
       }),
     ).resolves.toBe(true);
     expect(capture).toHaveBeenCalledWith(
-      { attachments: [attachment], skills: [], text: "Review", type: "prompt" },
+      { attachments: [{id:attachment.id}], skills: [], text: "Review", type: "prompt" },
       expect.objectContaining({
         approvalPolicy: "never",
         collaborationMode: "plan",

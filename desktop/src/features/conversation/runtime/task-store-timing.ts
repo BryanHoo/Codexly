@@ -1,6 +1,6 @@
 import type { AgentEvent } from "@/protocol/index.js";
 import { recordToolItemTiming as recordTiming } from "@codexly/frontend-core/task-event-timing";
-import type { NormalizedAgentTurn } from "./task-store-core.js";
+import type { NormalizedAgentTurn } from "@codexly/client/runtime/task-store-core";
 
 export { mergeTurnItemTimings } from "@codexly/frontend-core/task-snapshot";
 export { retainTurnItemTimings } from "@codexly/frontend-core/task-event-timing";

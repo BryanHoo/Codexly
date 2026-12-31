@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { describe, expect, it } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
 const baseSnapshot: AgentTaskSnapshotResponse = {
   checkpoint: { sequence: 0, sessionId: "session-1" },

@@ -11,7 +11,8 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectDraftRecord } from "../project-draft-store.js";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
-import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
+import { copyText } from "../../../platform/tauri/clipboard.js";
 
 vi.mock("../../../platform/tauri/clipboard.js", { spy: true });
 
@@ -198,7 +199,7 @@ describe("TaskBoard", () => {
   it("用等高单行卡片展示真实任务元数据", async () => {
     await i18n.changeLanguage("zh-CN");
     const onOpenTask = vi.fn();
-    const read = vi.mocked(readTaskSessionId).mockResolvedValue({
+    const read = vi.spyOn(nativeClient, "readTaskSessionId").mockResolvedValue({
       sessionId: "native-running-task",
     });
     const write = vi.mocked(copyText).mockResolvedValue();

@@ -8,7 +8,7 @@ import type {
   EventCheckpoint,
 } from "@/protocol/index.js";
 
-import { mergeSubmittedPromptIntoSnapshot } from "../../conversation/runtime/task-runtime.js";
+import { mergeSubmittedPromptIntoSnapshot } from "@codexly/client/runtime/task-runtime";
 
 export function taskLaunchQueryKey(projectId: string, taskId: string) {
   return ["projects", projectId, "tasks", taskId, "launch"] as const;

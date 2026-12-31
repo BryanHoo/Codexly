@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
-import { createProjectRuntimeManager, type ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
+import { createProjectRuntimeManager, type ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import type { NativeRuntimeClient } from "../../projects/project-queries.js";
 
 function Pane({ runtime, taskId }: { runtime: ProjectRuntimeManager; taskId: string }) {

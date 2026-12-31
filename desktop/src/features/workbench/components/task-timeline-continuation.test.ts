@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentTaskSnapshot, AgentTurn } from "@/protocol/index.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { describe, expect, it, vi } from "vitest";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 const snapshot: AgentTaskSnapshot = {
   id: "task", projectId: "project", engine: "acp-fixture", title: "fixture 续跑", pinned: false,
