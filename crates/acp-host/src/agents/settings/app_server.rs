@@ -322,3 +322,103 @@ pub(in crate::agents) async fn run(
     }
     Ok(page)
 }
+
+// 只有 App Server 确认设置后才将变更暴露给任务。受管策略拒绝时保留上一个已确认的快照。
+impl Session<'_> {
+    pub(in crate::agents) fn values(&self) -> Result<Value> {
+        let mut values = json!({});
+        for option in &self.options {
+            values[option["id"].as_str().ok_or(FAILED)?] = option["currentValue"].clone();
+        }
+        Ok(values)
+    }
+
+    pub(in crate::agents) async fn adopt(&mut self, response: &Value) -> Result<()> {
+        let Endpoint::Codex(models) = &self.endpoint else {
+            return Err(FAILED);
+        };
+        if let Some(model) = text(&response["model"]) {
+            let option = self
+                .options
+                .iter_mut()
+                .find(|o| is_model(o))
+                .ok_or(FAILED)?;
+            if !accepts(option, &response["model"]) {
+                option["options"]
+                    .as_array_mut()
+                    .ok_or(FAILED)?
+                    .insert(0, json!({"value":model,"name":model}));
+            }
+            option["currentValue"] = json!(model);
+            models.dependent(
+                &mut self.options,
+                &response["reasoningEffort"],
+                &response["serviceTier"],
+            )?;
+        }
+        let reviewer = response["approvalsReviewer"] == "auto_review";
+        let preset = match text(&response["activePermissionProfile"]["id"])
+            .or_else(|| text(&response["sandbox"]["type"]))
+        {
+            Some("readOnly" | ":read-only") => "read-only".to_owned(),
+            Some("workspaceWrite" | ":workspace") if reviewer => "agent".to_owned(),
+            Some("workspaceWrite" | ":workspace") => "workspace-write".to_owned(),
+            Some("dangerFullAccess" | ":danger-full-access") => "agent-full-access".to_owned(),
+            Some(custom)
+                if !custom.starts_with(':')
+                    && !response["activePermissionProfile"]["id"].is_null() =>
+            {
+                format!("permission-profile:{custom}")
+            }
+            _ => return Err(FAILED),
+        };
+        self.apply(&json!({"mode":preset}), None).await
+    }
+
+    pub(in crate::agents) async fn sync(
+        &self,
+        client: &Client,
+        thread: &str,
+        mode: bool,
+    ) -> Result<()> {
+        let values = self.values()?;
+        let mut params =
+            json!({"threadId":thread,"model":values["model"],"effort":values["reasoning_effort"]});
+        if let Some(collaboration) = values.get("collaboration_mode") {
+            params["collaborationMode"] = json!({"mode":collaboration,"settings":{
+                "model":values["model"],"reasoning_effort":values["reasoning_effort"],"developer_instructions":null
+            }});
+        }
+        params["serviceTier"] = values
+            .get("fast-mode")
+            .filter(|v| *v != "off")
+            .cloned()
+            .unwrap_or_default();
+        if mode {
+            permissions(&mut params, &values["mode"])?
+        }
+        client.request("thread/settings/update", params).await?;
+        Ok(())
+    }
+}
+
+pub(in crate::agents) fn permissions(params: &mut Value, mode: &Value) -> Result<()> {
+    let (profile, review, approval) = match mode.as_str().ok_or(FAILED)? {
+        "read-only" => (":read-only", "user", "on-request"),
+        "workspace-write" => (":workspace", "user", "on-request"),
+        "agent" => (":workspace", "auto_review", "on-request"),
+        "agent-full-access" => (":danger-full-access", "user", "never"),
+        custom => {
+            let id = custom
+                .strip_prefix("permission-profile:")
+                .filter(|s| !s.is_empty() && !s.starts_with(':'))
+                .ok_or(FAILED)?;
+            params["permissions"] = json!(id);
+            return Ok(());
+        }
+    };
+    params["permissions"] = json!(profile);
+    params["approvalsReviewer"] = json!(review);
+    params["approvalPolicy"] = json!(approval);
+    Ok(())
+}

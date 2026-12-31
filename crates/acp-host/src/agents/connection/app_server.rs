@@ -10,6 +10,12 @@ pub(super) async fn exchange(
     action: Action<'_>,
     saved: &Value,
 ) -> Result<Value> {
+    if matches!(
+        action,
+        Action::Pool(..) | Action::Create(_) | Action::Resume(..)
+    ) {
+        return pool::direct::run(child, record, action, saved).await;
+    }
     // 登录回执可以早于 start 响应，先启动接收再发送请求，严格按 loginId 筛选。
     let generating = matches!(&action,Action::Settings(req) if req.generation.is_some());
     let limit = if matches!(action, Action::Load(..)) {

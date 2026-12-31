@@ -992,12 +992,19 @@ async fn probe_session(
     process.home = home;
     let child = process.child()?;
     if app_server {
+        let group = match &action {
+            Action::Pool(process, _) => Some(process.group.clone()),
+            _ => None,
+        };
         let exchange = app_server::exchange(child, record, action, saved);
         let result = if let Some(cancel) = cancel {
             tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED),result=exchange=>result}
         } else {
             exchange.await
         };
+        if let Some(group) = group {
+            group.begin_shutdown();
+        }
         process.shutdown().await;
         return result;
     }

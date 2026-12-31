@@ -30,7 +30,7 @@ pub(super) struct Client {
     input: Mutex<ChildStdin>,
     pending: Pending,
     next: AtomicU64,
-    stopped: CancellationToken,
+    pub(super) stopped: CancellationToken,
 }
 
 impl Drop for Client {
@@ -113,7 +113,7 @@ impl Client {
         Ok(client)
     }
 
-    async fn write(&self, frame: Value) -> Result<()> {
+    pub(super) async fn write(&self, frame: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&frame).map_err(|_| FAILED)?;
         bytes.push(b'\n');
         let mut input = self.input.lock().await;

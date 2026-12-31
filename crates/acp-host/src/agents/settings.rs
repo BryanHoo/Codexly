@@ -443,7 +443,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    async fn change(&mut self, change: &Value) -> Result<()> {
+    pub(super) async fn change(&mut self, change: &Value) -> Result<()> {
         self.apply(&change_values(change)?, None).await
     }
 
@@ -525,7 +525,11 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    async fn apply(&mut self, values: &Value, mut invalid: Option<&mut Vec<String>>) -> Result<()> {
+    pub(super) async fn apply(
+        &mut self,
+        values: &Value,
+        mut invalid: Option<&mut Vec<String>>,
+    ) -> Result<()> {
         if self.refresh_model && invalid.is_none() {
             self.refresh(values).await?;
         }
@@ -625,7 +629,7 @@ impl<'a> Session<'a> {
         Ok((defaults, migration))
     }
 
-    async fn restore_options(
+    pub(super) async fn restore_options(
         &mut self,
         frozen: Option<&Value>,
         overrides: [Option<&Value>; 2],
@@ -1102,7 +1106,7 @@ pub(super) struct Resume<'a> {
 pub(super) const MISSING: &str = "ACP_SESSION_MISSING";
 
 // 旧适配器只在首行返回诊断。完整匹配两种已知格式，禁止从普通错误的附加说明提取路由。
-fn legacy_provider(detail: &str) -> Option<&str> {
+pub(super) fn legacy_provider(detail: &str) -> Option<&str> {
     let line = detail.lines().next()?;
     let line = line
         .strip_prefix("failed to load configuration: ")
@@ -1345,7 +1349,7 @@ fn prompt_error(error: &agent_client_protocol::Error) -> String {
     .filter_map(Value::as_str)
     .map(bounded)
     .find(|s| !s.is_empty() && !s.eq_ignore_ascii_case("Internal error"));
-    let mut text = match detail {
+    let text = match detail {
         Some(reason)
             if message.eq_ignore_ascii_case("Internal error") || reason.contains(message) =>
         {
@@ -1354,6 +1358,10 @@ fn prompt_error(error: &agent_client_protocol::Error) -> String {
         Some(reason) if !message.contains(reason) => format!("{message}\n{reason}"),
         _ => message.to_owned(),
     };
+    redact(text)
+}
+
+pub(super) fn redact(mut text: String) -> String {
     text.retain(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'));
     // 错误随回合落盘，限制体积并遮盖错误行中常见的内联凭据。
     static SECRET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -1367,7 +1375,9 @@ fn prompt_error(error: &agent_client_protocol::Error) -> String {
         )
         .unwrap()
     });
-    bounded(&SECRET.replace_all(&text, "$1[redacted]")).to_owned()
+    let redacted = SECRET.replace_all(&text, "$1[redacted]");
+    let trimmed = redacted.trim();
+    trimmed[..trimmed.floor_char_boundary(8192)].to_owned()
 }
 
 // 只在 ACP 出口转换 SDK 类型。取走字符串所有权，避免重新编码图片和附件。

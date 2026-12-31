@@ -9,7 +9,7 @@ import {createInterface} from 'node:readline';
 import {appendFileSync} from 'node:fs';
 const {TEST_MODE:mode,TEST_LOG:log}=process.env;
 const send=(msg)=>console.log(JSON.stringify(msg));
-let ready=false;
+let ready=false,n=0,current;
 for await(const line of createInterface({input:process.stdin})){
  const {id,method,params}=JSON.parse(line);
  appendFileSync(log,method+"\n");
@@ -20,6 +20,40 @@ for await(const line of createInterface({input:process.stdin})){
    ok({userAgent:"codexly/0.180.0 (fixture)"});
  }else if(method==="initialized")ready=true;
  else if(!ready)process.exit(2);
+ else if((method==="thread/start"||method==="thread/resume")&&mode==="live"){
+   if(params.config?.thread_unload_delay_secs!==0||params.runtimeWorkspaceRoots[0]!==params.cwd)process.exit(7);
+   if(method==="thread/resume"&&params.threadId!=="root")process.exit(8);
+   ok({thread:{id:"root",sessionId:"different",cwd:params.cwd},model:"alpha",sandbox:{type:"readOnly"},reasoningEffort:"low"});
+ }else if(method==="thread/settings/update"&&mode==="live")ok({});
+ else if(method==="thread/unsubscribe"){
+   ok({status:"unsubscribed"});
+   send({method:"thread/closed",params:{threadId:params.threadId}});
+ }
+ else if(method==="turn/start"&&mode==="live"){
+   if(params.threadId!=="root"||!params.clientUserMessageId)process.exit(9);
+   const text=params.input[0].text,turnId="turn"+ ++n,threadId=params.threadId;
+   current={turnId,threadId};
+   const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
+   event("turn/started",{turn:{id:turnId,status:"inProgress"}});
+   ok({turn:{id:turnId,status:"inProgress"}});
+   event("item/completed",{item:{id:"user-"+text,type:"userMessage",content:params.input}});
+   event("item/agentMessage/delta",{threadId:"other",itemId:"private",delta:"private"});
+   event("item/agentMessage/delta",{itemId:"msg-"+text,delta:"收到"});
+   event("item/completed",{item:{id:"msg-"+text,type:"agentMessage",text:"收到"+text}});
+   event("thread/tokenUsage/updated",{tokenUsage:{last:{totalTokens:12,outputTokens:3},modelContextWindow:5000}});
+   if(text==="等待")continue;
+   event("turn/completed",{turn:{id:"other",status:"failed"}});
+   event("turn/completed",{turn:{id:turnId,status:"completed",error:null}});
+ }
+ else if(method==="turn/interrupt"&&mode==="live"){
+   if(params.turnId!==current.turnId)process.exit(10);
+   ok({});
+   send({method:"turn/completed",params:{threadId:current.threadId,turn:{id:current.turnId,status:"interrupted"}}});
+ }
+ else if(method==="turn/steer"&&mode==="live"){
+   if(params.expectedTurnId!==current.turnId)process.exit(11);
+   ok({turnId:current.turnId});
+ }
  else if(method==="thread/start" && mode.startsWith("generate")){
    if(!params.ephemeral||params.model!=="beta"||params.sandbox!=="read-only"||params.approvalPolicy!=="never")process.exit(5);
    ok({thread:{id:"temp",ephemeral:mode!=="generate-persistent"},sandbox:{type:mode==="generate-unsafe"?"dangerFullAccess":"readOnly"}});
@@ -347,5 +381,125 @@ async fn native_replay_reads_both_formats_and_never_publishes_partial_pages() {
             .unwrap()
             .contains("thread/resume")
     );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn live_threads_send_once_deduplicate_deltas_and_resume_by_thread_id() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let db = LocalCatalog::at(path).unwrap();
+    let dir = path.join("宿主 data/agents");
+    register(&dir, "live");
+    db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":path,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(path);
+    for text in ["第一条", "第二条", "重开"] {
+        if text == "重开" {
+            peer.finish(true).await;
+            peer = Peer::new(path);
+        }
+        let mut req = start(path, 1, "temporary");
+        req["method"] = json!("prompt.start");
+        req["params"] = json!({"taskId":"chat","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+        peer.send(req).await;
+        let mut streamed = String::new();
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+                continue;
+            }
+            assert!(frame.get("error").is_none(), "{text} {frame}");
+            let event = &frame["event"];
+            if event["type"] == "message.delta" {
+                streamed.push_str(event["payload"]["delta"].as_str().unwrap())
+            }
+            if event["type"] == "turn.completed" {
+                let turn = &event["payload"]["turn"];
+                assert_eq!(turn["status"], "completed", "{turn}");
+                assert_eq!(turn["items"][1]["text"], format!("收到{text}"));
+                assert_eq!(streamed, format!("收到{text}"));
+                break;
+            }
+        }
+    }
+    let page = read_history(
+        &mut peer,
+        &db,
+        path,
+        "temporary",
+        json!({"taskId":"chat","localOnly":true}),
+    )
+    .await;
+    assert_eq!(
+        page["result"]["turns"].as_array().unwrap().len(),
+        3,
+        "{page}"
+    );
+    assert_eq!(
+        db.call("task.read", json!({"id":"chat"})).await.unwrap()["sessionId"],
+        "root"
+    );
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert_eq!(log.matches("thread/start").count(), 1, "{log}");
+    assert_eq!(log.matches("thread/resume").count(), 1, "{log}");
+    assert_eq!(log.matches("turn/start").count(), 3);
+}
+
+#[tokio::test]
+async fn native_steering_and_interrupt_only_target_the_active_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    register(&dir, "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"控制","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let input =
+        |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
+    let sent = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "prompt.start",
+        json!({"input":input("等待")}),
+    )
+    .await;
+    let turn = sent["result"]["id"].as_str().unwrap();
+    let steer = |id: &str| json!({"turnId":id,"input":input("补充"),"idempotencyKey":"唯一"});
+    let bad = queue_call(&mut peer, &db, root, "turn.steer", steer("stale")).await;
+    assert!(bad.get("error").is_some(), "{bad}");
+    let steered = queue_call(&mut peer, &db, root, "turn.steer", steer(turn)).await;
+    assert!(steered.get("error").is_none(), "{steered}");
+    let stop = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "turn.interrupt",
+        json!({"turnId":turn}),
+    )
+    .await;
+    assert!(stop.get("error").is_none(), "{stop}");
+    loop {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+        } else if f["event"]["type"] == "turn.completed" {
+            let saved = &f["event"]["payload"]["turn"];
+            assert_eq!(saved["status"], "interrupted", "{saved}");
+            assert!(
+                saved["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v["text"] == "补充")
+            );
+            break;
+        }
+    }
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert_eq!(log.matches("turn/steer").count(), 1);
+    assert_eq!(log.matches("turn/interrupt").count(), 1);
     peer.finish(true).await;
 }

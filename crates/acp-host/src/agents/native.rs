@@ -290,7 +290,7 @@ pub(super) async fn connection(record: &Value) -> Option<Value> {
     codex_route(&text.parse::<DocumentMut>().ok()?, record)
 }
 
-fn overrides(record: &Value) -> Result<serde_json::Map<String, Value>> {
+pub(super) fn overrides(record: &Value) -> Result<serde_json::Map<String, Value>> {
     let Some(raw) = variable(record, "CODEX_CONFIG") else {
         return Ok(serde_json::Map::new());
     };

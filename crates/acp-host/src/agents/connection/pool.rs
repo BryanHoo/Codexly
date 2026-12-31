@@ -1,3 +1,4 @@
+pub(super) mod direct;
 use super::*;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use live::Startup;
@@ -248,6 +249,21 @@ impl live::Binding {
             return false;
         }
         let args = &self.record["args"];
+        if self.engine == "codex"
+            && args
+                .as_array()
+                .is_some_and(|a| a.last().is_some_and(|v| v == "app-server"))
+        {
+            return ["CODEX_PATH", "CODEX_HOME", "CODEX_SQLITE_HOME"]
+                .iter()
+                .all(|key| {
+                    native::variable(&self.record, key).is_none_or(|s| Path::new(&s).is_absolute())
+                })
+                && (args.as_array().is_some_and(|a| a.len() == 1)
+                    || args[0]
+                        .as_str()
+                        .is_some_and(|s| Path::new(&s).is_absolute()));
+        }
         let version = self.record["managed"].get("version");
         let (entry, binary, paths) = match self.engine.as_str() {
             CODEFREE => {

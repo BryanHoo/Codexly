@@ -4,6 +4,7 @@ use tokio::sync::{mpsc, oneshot};
 
 #[derive(Clone, Copy)]
 pub(in crate::agents) enum Steering {
+    Native,
     Extension,
     Antigravity,
 }
@@ -78,6 +79,10 @@ pub(in crate::agents) struct Updates {
 }
 
 impl Updates {
+    pub(super) fn set_commands(&mut self, commands: Value) {
+        self.commands = Some(commands);
+    }
+
     pub(in crate::agents) fn publish_activity(&self) {
         self.state.working.store(
             self.rewind.working || self.goal.active(),
