@@ -248,6 +248,7 @@ export function WorkbenchInspector({
           <div className="min-h-0 flex-1 overflow-hidden">
             {selectedDocument !== undefined ? (
               <WorkbenchInspectorDocument
+                taskId={taskId}
                 client={gitClient ?? codexlyClient}
                 document={selectedDocument}
                 onOpenProjectFile={onOpenProjectFile}

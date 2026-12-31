@@ -435,7 +435,7 @@ export class TaskHttpClient extends SessionHttpClient {
 
   public async importHostAttachment(
     projectId: string,
-    kind: HostFileKind,
+    kind: HostFileKind | "auto",
     path: string,
     options: MutationOptions = {},
   ): Promise<AgentAttachmentUploadResponse> {

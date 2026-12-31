@@ -192,7 +192,11 @@ export function useWorkbenchShellRuntime({
         isLanAccess: access.status?.mode === "lan",
         projectId,
         ...(selectedRootPath === undefined ? {} : { rootPath: selectedRootPath }),
-        request: path === undefined ? { appId } : { appId, path },
+        request: {
+          appId,
+          ...(path === undefined ? {} : { path }),
+          ...(taskId === undefined ? {} : { taskId }),
+        },
       }),
   });
   const taskAttachmentOpenMutation = useMutation({

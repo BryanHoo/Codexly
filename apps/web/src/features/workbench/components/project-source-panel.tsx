@@ -62,43 +62,16 @@ type ProjectSourcePanelProps = Readonly<{
   projectId: string;
   reference: MessageFileReference;
   rootPath?: string | undefined;
+  taskId?: string | undefined;
 }>;
 
-const SOURCE_LOAD_MORE_THRESHOLD_PX = 400;
-
-type SourceScrollMetrics = Readonly<{
-  clientHeight: number;
-  scrollHeight: number;
-  scrollTop: number;
-}>;
-
-export function shouldLoadNextSourcePage(metrics: SourceScrollMetrics): boolean {
-  return (
-    metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight <= SOURCE_LOAD_MORE_THRESHOLD_PX
-  );
-}
-
-export function getNextSourceCursor(
-  lastPage: ProjectSourceFile,
-  lastPageParam: number | undefined,
-): number | undefined {
-  return lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-    ? undefined
-    : lastPage.nextCursor;
-}
-
-export function mergeProjectSourcePages(
-  pages: readonly ProjectSourceFile[],
-): ProjectSourceFile | undefined {
-  const firstPage = pages[0];
-  const lastPage = pages.at(-1);
-  if (firstPage === undefined || lastPage === undefined) return undefined;
-  return {
-    content: pages.map((page) => page.content).join(""),
-    nextCursor: lastPage.nextCursor,
-    path: firstPage.path,
-  };
-}
+import {
+  projectSourceQueryKey,
+  getNextSourceCursor,
+  shouldLoadNextSourcePage,
+  mergeProjectSourcePages,
+} from "@codexly/frontend-core/project-source-pages";
+export { getNextSourceCursor, shouldLoadNextSourcePage, mergeProjectSourcePages };
 
 export function ProjectSourcePanel({
   client,
@@ -109,6 +82,7 @@ export function ProjectSourcePanel({
   projectId,
   reference,
   rootPath,
+  taskId,
 }: ProjectSourcePanelProps) {
   const { t } = useTranslation("workbench");
   const isLanAccess = useIsLanAccess();
@@ -123,17 +97,19 @@ export function ProjectSourcePanel({
     [t],
   );
   const editorEnabled =
-    previewKind === "source" && (rootPath !== undefined || isStandaloneHostPath(reference.path));
+    previewKind === "source" &&
+    (taskId !== undefined || rootPath !== undefined || isStandaloneHostPath(reference.path));
   const editor = useInlineTextFile({
     enabled: editorEnabled,
     labels: editorLabels,
-    fileKey: JSON.stringify([projectId, rootPath, reference.path]),
+    fileKey: JSON.stringify([projectId, taskId, rootPath, reference.path]),
     scope: client,
     lineNumber: reference.lineNumber,
-    read: (signal) => client.readProjectTextFile(projectId, rootPath, reference.path, { signal }),
+    read: (signal) =>
+      client.readProjectTextFile(projectId, rootPath, reference.path, { signal, taskId }),
     checkRevision: (signal) =>
-      client.readProjectTextFileRevision(projectId, rootPath, reference.path, { signal }),
-    save: (input) => client.saveProjectTextFile(projectId, rootPath, input),
+      client.readProjectTextFileRevision(projectId, rootPath, reference.path, { signal, taskId }),
+    save: (input) => client.saveProjectTextFile(projectId, rootPath, input, { taskId }),
     notify: (result) => {
       // 加载问题由只读预览结果统一提示，避免尚未读取内容就承诺可查看。
       if (result === "load-error" || result === "capacity") return;
@@ -176,8 +152,11 @@ export function ProjectSourcePanel({
     ) => getNextSourceCursor(lastPage, lastPageParam),
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam, signal }): Promise<ProjectSourceFile> =>
-      client.readProjectSourceFile(projectId, rootPath, reference.path, pageParam, { signal }),
-    queryKey: ["projects", projectId, rootPath ?? null, "source-file", reference.path] as const,
+      client.readProjectSourceFile(projectId, rootPath, reference.path, pageParam, {
+        signal,
+        taskId,
+      }),
+    queryKey: projectSourceQueryKey(projectId, taskId, rootPath, reference.path),
     staleTime: 30_000,
   });
   const sourcePages = usePagedSource ? sourceQuery.data?.pages : undefined;
@@ -201,13 +180,17 @@ export function ProjectSourcePanel({
           if (isLanAccess) {
             // 远程设备无法调用宿主的桌面应用，沿用文件菜单的受控下载入口。
             const link = document.createElement("a");
-            link.href = buildProjectFileDownloadUrl("", projectId, target.path, rootPath);
+            link.href = buildProjectFileDownloadUrl("", projectId, target.path, rootPath, taskId);
             link.download = getFileName(target.path);
             link.click();
             return;
           }
           void client
-            .openProject(projectId, rootPath, { appId: "system-default", path: target.path })
+            .openProject(projectId, rootPath, {
+              appId: "system-default",
+              path: target.path,
+              ...(taskId === undefined ? {} : { taskId }),
+            })
             .catch(notifyActionError);
         } else if (onOpenProjectFile) {
           runAfterConfirm(() => {
@@ -216,10 +199,19 @@ export function ProjectSourcePanel({
         }
       },
     }),
-    [sourcePath, rootPath, client, projectId, onOpenProjectFile, runAfterConfirm, isLanAccess],
+    [
+      sourcePath,
+      rootPath,
+      taskId,
+      client,
+      projectId,
+      onOpenProjectFile,
+      runAfterConfirm,
+      isLanAccess,
+    ],
   );
 
-  const imageUrl = buildProjectImageFileUrl("", projectId, reference.path, rootPath);
+  const imageUrl = buildProjectImageFileUrl("", projectId, reference.path, rootPath, taskId);
   const sourceLanguage = getCodeLanguage(sourcePath);
   const isMarkdown = sourceLanguage === "markdown" || sourceLanguage === "mdx";
   const canRenderMarkdown = isMarkdown && (editor.ready || sourceData?.nextCursor === null);
@@ -320,7 +312,7 @@ export function ProjectSourcePanel({
             <SourceHeader {...headerProps} />
             <PdfPreview
               name={fileName}
-              src={buildProjectPdfFileUrl("", projectId, reference.path, rootPath)}
+              src={buildProjectPdfFileUrl("", projectId, reference.path, rootPath, taskId)}
               labels={{
                 open: t("projectDialog.pdfOpen"),
                 unavailable: t("projectDialog.pdfUnavailable"),
@@ -386,7 +378,13 @@ export function ProjectSourcePanel({
                 <Button asChild variant="outline" size="sm">
                   <a
                     download={fileName}
-                    href={buildProjectFileDownloadUrl("", projectId, reference.path, rootPath)}
+                    href={buildProjectFileDownloadUrl(
+                      "",
+                      projectId,
+                      reference.path,
+                      rootPath,
+                      taskId,
+                    )}
                   >
                     {t("openMenu.download")}
                   </a>

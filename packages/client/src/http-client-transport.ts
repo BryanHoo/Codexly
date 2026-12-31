@@ -150,10 +150,12 @@ export function buildProjectFileDownloadUrl(
   projectId: string,
   path: string,
   rootPath?: string,
+  taskId?: string,
 ): string {
   // 临时任务没有浏览器侧 Project 根目录，空字符串不能进入查询参数校验。
   const requestPath = appendQuery(`${projectPath(projectId)}/files/download`, {
     path,
+    taskId,
     rootPath: rootPath === "" ? undefined : rootPath,
   });
   return `${baseUrl.replace(/\/$/u, "")}${requestPath}`;

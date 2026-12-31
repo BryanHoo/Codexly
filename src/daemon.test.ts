@@ -121,14 +121,29 @@ test("任务创建跨连接和重启幂等，临时工作区独立且不可由�
     const proof = join(task.workspacePath, "user-file");
     expect(task.workspacePath.endsWith(join("temporary-workspaces", task.id))).toBe(true);
     await writeFile(proof, "keep");
+    const preview = (id: string) =>
+      fetch(
+        origin +
+          "/v1/temporary/files/text?" +
+          new URLSearchParams({
+            path: "user-file",
+            taskId: id,
+            rootPath: root,
+          }).toString(),
+      );
+    const file = await preview(task.id);
+    expect(file.status).toBe(200);
+    expect(await file.text()).toContain("keep");
+    expect((await preview("unknown")).status).toBe(404);
     await app.close();
     origin = await app.listen(listen);
     expect(await (await create(origin, "one")).json()).toEqual({ task });
     expect((await create(origin, "one", { engine: "acp-other" })).status).toBe(409);
     const second = (await (await create(origin, "two")).json()) as {
-      task: { workspacePath: string };
+      task: { id: string; workspacePath: string };
     };
     expect(second.task.workspacePath).not.toBe(task.workspacePath);
+    expect((await preview(second.task.id)).status).toBe(404);
     expect((await create(origin, "bad", { workspacePath: root })).status).toBe(400);
     expect(await readFile(proof, "utf8")).toBe("keep");
   } finally {

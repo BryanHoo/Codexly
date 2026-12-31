@@ -21,11 +21,13 @@ const emptyRootSelections = new Map<string, string>();
 
 export function TimelineImageProvider({
   children,
+  taskId,
   projectId,
   rootPath,
 }: {
   children: ReactNode;
   projectId: string;
+  taskId?: string;
   rootPath: string | undefined;
 }) {
   const projectData = useContext(ProjectDataContext);
@@ -40,8 +42,8 @@ export function TimelineImageProvider({
     resolveProjectRootFromSelections(project, rootSelections ?? emptyRootSelections)?.path;
   // 以任务实际工作目录解析相对图片，分屏、worktree 和历史回放均不依赖活动项目目录。
   const resolveImage = useCallback(
-    (path: string) => buildProjectImageFileUrl("", projectId, path, imageRootPath),
-    [projectId, imageRootPath],
+    (path: string) => buildProjectImageFileUrl("", projectId, path, imageRootPath, taskId),
+    [projectId, imageRootPath, taskId],
   );
   const mobile = useSyncExternalStore(
     subscribeMobileWorkspace,
@@ -59,9 +61,12 @@ export function TimelineImageProvider({
             search: (root, query, signal) =>
               client.searchProjectFiles(projectId, root, query, crypto.randomUUID(), { signal }),
             read: (path, cursor, signal) =>
-              client.readProjectSourceFile(projectId, imageRootPath, path, cursor, { signal }),
+              client.readProjectSourceFile(projectId, imageRootPath, path, cursor, {
+                signal,
+                taskId,
+              }),
           },
-    [mobile, client, queryClient, projectId, imageRootPath],
+    [mobile, client, queryClient, projectId, imageRootPath, taskId],
   );
   return (
     <MessageFilePreviewContext.Provider value={previewSource}>

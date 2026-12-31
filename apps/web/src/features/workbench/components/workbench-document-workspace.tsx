@@ -18,11 +18,13 @@ export function WorkbenchDocumentWorkspace({
     openProjectFile,
   },
   projectId,
+  taskId,
   enabled,
 }: Readonly<{
   children: ReactNode;
   context: ReturnType<typeof useWorkbenchShellController>;
   projectId: string;
+  taskId?: string | undefined;
   enabled: boolean;
 }>) {
   const { t, i18n } = useTranslation("workbench");
@@ -39,6 +41,7 @@ export function WorkbenchDocumentWorkspace({
           client={client}
           document={document}
           projectId={projectId}
+          taskId={taskId}
           rootPath={selectedRootPath}
           onClose={() => {
             void removeInspectorDocument(document.id);

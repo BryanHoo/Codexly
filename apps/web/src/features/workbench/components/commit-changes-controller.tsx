@@ -1,3 +1,7 @@
+import {
+  getCommitSuccessMessageKey,
+  cacheCommittedGitStatus,
+} from "@codexly/ui/core/project-git-commit";
 import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
@@ -12,21 +16,17 @@ import {
 import type {
   CommitProjectChangesResponse,
   PushProjectCommitsResponse,
-  ProjectGitHistoryPage,
   ProjectGitStatus,
 } from "@codexly/protocol";
-import {
-  useMutation,
-  useQuery,
-  useIsMutating,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
-import { notifyActionSuccess } from "../../notifications/action-notifications.js";
+import {
+  notifyActionError,
+  notifyActionSuccess,
+} from "../../notifications/action-notifications.js";
 import {
   projectCommitChangesMutationOptions,
   projectCommitMessageMutationOptions,
@@ -34,6 +34,8 @@ import {
 } from "../../projects/project-queries.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { useTranslation } from "../../../i18n/i18n.js";
+
+export { cacheCommittedGitStatus };
 
 type CommitChangesControllerProps = Readonly<{
   client: CodexlyWorkbenchClient;
@@ -45,32 +47,6 @@ type CommitChangesControllerProps = Readonly<{
   projectId: string;
   rootPath: string;
 }>;
-
-function getCommitSuccessMessageKey(result: CommitProjectChangesResponse): string | null {
-  if (result.pushStatus === "pushed") {
-    return "commit.commitAndPushSucceeded";
-  }
-  return result.pushStatus === "not_requested" ? "commit.commitSucceeded" : null;
-}
-
-export function cacheCommittedGitStatus(
-  queryClient: QueryClient,
-  projectId: string,
-  rootPath: string,
-  repository: string | undefined,
-  status: ProjectGitStatus,
-  history: ProjectGitHistoryPage,
-): void {
-  const queryKey =
-    repository === undefined
-      ? (["projects", projectId, rootPath, "git-status"] as const)
-      : (["projects", projectId, rootPath, "git-status", repository] as const);
-  queryClient.setQueryData(queryKey, status);
-  queryClient.setQueryData(["projects", projectId, rootPath, "git-history", repository ?? null], {
-    pageParams: [undefined],
-    pages: [history],
-  });
-}
 
 export function CommitChangesController({
   client,
@@ -224,6 +200,12 @@ export function CommitChangesController({
           response.status,
           response.history,
         );
+        if (response.indexSyncError) {
+          notifyActionError(
+            new Error(t("commit.indexSyncFailed", { sha: response.commitSha.slice(0, 7) })),
+          );
+          return;
+        }
         const successMessageKey = getCommitSuccessMessageKey(response);
         if (successMessageKey !== null) {
           notifyActionSuccess(t(successMessageKey));

@@ -50,6 +50,7 @@ export function useMessageFileReference(
       if (mode === "popup") {
         openProjectFileInNewWindow({
           onOpenSystemDefault: openSystemDefault,
+          ...(taskId === undefined ? {} : { taskId }),
           projectId,
           reference,
           ...(selectedRootPath === undefined ? {} : { rootPath: selectedRootPath }),
@@ -97,6 +98,7 @@ export function useMessageFileReference(
       client,
       isCurrentView,
       projectId,
+      taskId,
       store,
       projectPathOpenLockRef,
       projectPathOpenMutationRef,

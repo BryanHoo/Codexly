@@ -60,3 +60,33 @@ it("checks metadata revisions through an abortable small response", async () => 
   );
   expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeDefined();
 });
+
+it("临时会话读取、保存和打开使用同一任务范围，任务标识不进入文件正文", async () => {
+  const version = "a".repeat(64);
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(jsonResponse({ path: "a.md", content: "# A", version }))
+    .mockResolvedValueOnce(jsonResponse({ version }))
+    .mockResolvedValueOnce(jsonResponse({ appId: "system-default", path: "a.md" }));
+  const client = new CodexlyClient({ fetch: fetchMock });
+  const task = { taskId: "t 1" };
+  await client.readProjectTextFile("temporary", undefined, "a.md", task);
+  await client.saveProjectTextFile(
+    "temporary",
+    undefined,
+    { path: "a.md", content: "B", expectedVersion: version },
+    task,
+  );
+  await client.openProject("temporary", undefined, {
+    appId: "system-default",
+    path: "a.md",
+    ...task,
+  });
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/v1/temporary/files/text?path=a.md&taskId=t+1",
+    "/v1/temporary/files/text?taskId=t+1",
+    "/v1/temporary/open?taskId=t+1",
+  ]);
+  for (const [, request] of fetchMock.mock.calls.slice(1))
+    expect(request?.body).not.toContain("taskId");
+});

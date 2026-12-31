@@ -4,6 +4,8 @@ export type GitCommitAction = CommitProjectChangesRequest["action"];
 export type GitPushStatus = CommitProjectChangesResponse["pushStatus"];
 
 export const gitActionsChinese = {
+  indexSyncFailed:
+    "提交 {{sha}} 已完成，但暂存区同步失败。请释放 Git 占用后检查暂存区，不要重复提交。",
   moreGitActions: "更多 Git 操作",
   pushExistingCommits: "推送已有提交",
   commitAndPushDescription: "保存所选变更，并推送本地提交",
@@ -21,6 +23,8 @@ export const gitActionsChinese = {
 } as const;
 
 export const gitActionsEnglish = {
+  indexSyncFailed:
+    "Commit {{sha}} completed, but staging synchronization failed. Release the Git lock and inspect staging. Do not repeat the commit.",
   moreGitActions: "More Git actions",
   pushExistingCommits: "Push existing commits",
   commitAndPushDescription: "Save selected changes and push local commits",

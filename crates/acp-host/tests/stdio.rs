@@ -6660,7 +6660,7 @@ async fn history_load_merges_tool_updates_and_keeps_message_boundaries() {
     );
     assert_eq!(
         items[4]["changes"][0],
-        json!({"path":"a.txt","kind":"update","diff":"--- a.txt\n+++ a.txt\n@@ -2,1 +2,1 @@\n-b\n+B\n"})
+        json!({"path":"a.txt","kind":"update","stats":{"additions":1,"removals":1},"diff":"--- a.txt\n+++ a.txt\n@@ -2,1 +2,1 @@\n-b\n+B\n"})
     );
     assert_eq!(items[5]["id"], "acp:message:assistant:segment-4");
     assert_eq!(items[5]["text"], "结束");

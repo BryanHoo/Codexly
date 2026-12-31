@@ -372,7 +372,7 @@ export function TaskStoreTimeline({
     );
   }
   return (
-    <TimelineImageProvider projectId={projectId} rootPath={imageRootPath}>
+    <TimelineImageProvider projectId={projectId} taskId={taskId} rootPath={imageRootPath}>
       <ConversationList
         aria-label={i18n.t("timeline.conversation", { ns: "conversation" })}
         conversationId={`${projectId}:${taskId}`}

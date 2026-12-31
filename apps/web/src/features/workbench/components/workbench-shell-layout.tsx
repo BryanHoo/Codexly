@@ -229,6 +229,7 @@ export function WorkbenchShellLayout({
               {...(taskId === undefined ? {} : { taskId })}
             />
             <WorkbenchDocumentWorkspace
+              taskId={taskId}
               context={context}
               projectId={projectId}
               enabled={!utilityView}

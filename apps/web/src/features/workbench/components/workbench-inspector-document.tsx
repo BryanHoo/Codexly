@@ -69,6 +69,7 @@ export function WorkbenchInspectorDocument(
   props: Readonly<{
     client: CodexlyWorkbenchClient;
     document: InspectorDocument;
+    taskId?: string | undefined;
     onClose: () => void;
     onOpenDiff: (change: AgentFileChange) => void;
     onOpenProjectFile?: ((path: string) => void) | undefined;
@@ -123,6 +124,7 @@ export function WorkbenchInspectorDocument(
     <Suspense fallback={null}>
       <LazyProjectSourcePanel
         {...props}
+        taskId={document.projectId && document.projectId !== projectId ? undefined : props.taskId}
         onOpenDiff={
           change === undefined
             ? undefined

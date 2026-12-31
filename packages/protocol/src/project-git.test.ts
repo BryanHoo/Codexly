@@ -28,6 +28,17 @@ describe("CommitProjectChangesResponseSchema", () => {
       },
     };
 
+    const committed = { ...base, pushError: null, pushStatus: "not_requested" };
+    for (const indexSyncError of ["GIT_INDEX_SYNC_FAILED", null])
+      expect(
+        Value.Check(CommitProjectChangesResponseSchema, { ...committed, indexSyncError }),
+      ).toBe(true);
+    expect(
+      Value.Check(CommitProjectChangesResponseSchema, {
+        ...committed,
+        indexSyncError: "unknown",
+      }),
+    ).toBe(false);
     expect(
       Value.Check(CommitProjectChangesResponseSchema, {
         ...base,

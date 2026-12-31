@@ -23,7 +23,6 @@ import {
   ProjectWorktreeMutationResponseSchema,
   ProjectOpenCapabilitiesResponseSchema,
   ProjectPageSchema,
-  ProjectSourceFileSchema,
   StopProjectFileSearchResponseSchema,
   RemoveProjectResponseSchema,
   ReloadAgentMcpServersResponseSchema,
@@ -59,7 +58,6 @@ import {
   type ProjectGitWorktreePage,
   type ProjectOpenCapabilitiesResponse,
   type ProjectPage,
-  type ProjectSourceFile,
   type StopProjectFileSearchResponse,
   type SwitchProjectBranchRequest,
   type SwitchProjectWorktreeRequest,
@@ -243,9 +241,10 @@ export class ProjectHttpClient extends FileCreationHttpClient {
     request: OpenProjectRequest,
     options: MutationOptions = {},
   ): Promise<OpenProjectResponse> {
+    const { taskId, ...action } = request;
     return this.mutation(
-      appendQuery(`${projectPath(projectId)}/open`, { rootPath }),
-      request,
+      appendQuery(`${projectPath(projectId)}/open`, { rootPath, taskId }),
+      action,
       OpenProjectResponseSchema,
       options,
     );
@@ -481,20 +480,5 @@ export class ProjectHttpClient extends FileCreationHttpClient {
       StopProjectFileSearchResponseSchema,
       options,
     );
-  }
-
-  public async readProjectSourceFile(
-    projectId: string,
-    rootPath: string | undefined,
-    path: string,
-    cursor?: number,
-    options: ReadOptions = {},
-  ): Promise<ProjectSourceFile> {
-    const requestPath = appendQuery(`${projectPath(projectId)}/files/source`, {
-      cursor,
-      path,
-      rootPath,
-    });
-    return this.read(requestPath, ProjectSourceFileSchema, options);
   }
 }

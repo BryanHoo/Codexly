@@ -50,7 +50,7 @@ vi.mock("../markdown-preview-preference.js", () => ({
 function render(path = "file.txt", rootPath: string | null = "/workspace") {
   const queryClient = new QueryClient();
   // 保留此前只读预览缓存，验证编辑器等待期间也不会展示或处理旧分页正文。
-  queryClient.setQueryData(["projects", "project", rootPath ?? null, "source-file", path], {
+  queryClient.setQueryData(["projects", "project", null, rootPath ?? null, "source-file", path], {
     pages: [{ content: "旧分页正文", path, nextCursor: null }],
     pageParams: [undefined],
   });

@@ -19,7 +19,7 @@ describe("局域网未知格式预览兜底", () => {
     await cache
       .fetchInfiniteQuery({
         initialPageParam: undefined,
-        queryKey: ["projects", "project-1", null, "source-file", "model.custom"],
+        queryKey: ["projects", "project-1", null, null, "source-file", "model.custom"],
         queryFn: readProjectSourceFile,
       })
       .catch(() => undefined);

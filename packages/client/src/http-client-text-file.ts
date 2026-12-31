@@ -1,4 +1,6 @@
 import {
+  ProjectSourceFileSchema,
+  type ProjectSourceFile,
   ProjectTextFileSchema,
   ProjectTextFileRevisionSchema,
   type ProjectTextFileRevision,
@@ -8,23 +10,39 @@ import {
   type SaveProjectTextFileResponse,
 } from "@codexly/protocol";
 
-import {
-  appendQuery,
-  projectPath,
-  type ReadOptions,
-  type MutationOptions,
-} from "./http-client-transport.js";
+import { appendQuery, projectPath, type MutationOptions } from "./http-client-transport.js";
+import type { ProjectFileReadOptions } from "./http-client-options.js";
 import { ProjectDirectoryHttpClient } from "./http-client-project-directory.js";
 
 export class ProjectTextFileHttpClient extends ProjectDirectoryHttpClient {
+  public async readProjectSourceFile(
+    projectId: string,
+    rootPath: string | undefined,
+    path: string,
+    cursor?: number,
+    options: ProjectFileReadOptions = {},
+  ): Promise<ProjectSourceFile> {
+    const requestPath = appendQuery(`${projectPath(projectId)}/files/source`, {
+      cursor,
+      path,
+      rootPath,
+      taskId: options.taskId,
+    });
+    return this.read(requestPath, ProjectSourceFileSchema, options);
+  }
+
   public async readProjectTextFileRevision(
     projectId: string,
     rootPath: string | undefined,
     path: string,
-    options: ReadOptions = {},
+    options: ProjectFileReadOptions = {},
   ): Promise<ProjectTextFileRevision> {
     return this.read(
-      appendQuery(`${projectPath(projectId)}/files/text/revision`, { path, rootPath }),
+      appendQuery(`${projectPath(projectId)}/files/text/revision`, {
+        path,
+        rootPath,
+        taskId: options.taskId,
+      }),
       ProjectTextFileRevisionSchema,
       options,
     );
@@ -33,10 +51,14 @@ export class ProjectTextFileHttpClient extends ProjectDirectoryHttpClient {
     projectId: string,
     rootPath: string | undefined,
     path: string,
-    options: ReadOptions = {},
+    options: ProjectFileReadOptions = {},
   ): Promise<ProjectTextFile> {
     return this.read(
-      appendQuery(`${projectPath(projectId)}/files/text`, { path, rootPath }),
+      appendQuery(`${projectPath(projectId)}/files/text`, {
+        path,
+        rootPath,
+        taskId: options.taskId,
+      }),
       ProjectTextFileSchema,
       options,
     );
@@ -46,10 +68,10 @@ export class ProjectTextFileHttpClient extends ProjectDirectoryHttpClient {
     projectId: string,
     rootPath: string | undefined,
     input: SaveProjectTextFileRequest,
-    options: MutationOptions = {},
+    options: MutationOptions & Pick<ProjectFileReadOptions, "taskId"> = {},
   ): Promise<SaveProjectTextFileResponse> {
     return this.mutation(
-      appendQuery(`${projectPath(projectId)}/files/text`, { rootPath }),
+      appendQuery(`${projectPath(projectId)}/files/text`, { rootPath, taskId: options.taskId }),
       input,
       SaveProjectTextFileResponseSchema,
       options,

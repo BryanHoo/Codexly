@@ -93,7 +93,11 @@ function OpenSubagentOutputDialog({
       onClose={onClose}
       onLocateRequest={onLocateRequest}
     >
-      <TimelineImageProvider projectId={projectId} rootPath={runtime.metadata?.workspacePath}>
+      <TimelineImageProvider
+        projectId={projectId}
+        taskId={selection.embedded?.parentTaskId ?? selection.taskId}
+        rootPath={runtime.metadata?.workspacePath}
+      >
         {content}
       </TimelineImageProvider>
     </SubagentDialog>

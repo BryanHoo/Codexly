@@ -27,6 +27,16 @@ export const AgentFileChangeSchema = Type.Object(
   {
     diff: Type.String(),
     acp: Type.Optional(AcpFileChangeDetailsSchema),
+    truncated: Type.Optional(Type.Boolean()),
+    stats: Type.Optional(
+      Type.Object(
+        {
+          additions: Type.Integer({ minimum: 0 }),
+          removals: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     kind: Type.Union([Type.Literal("create"), Type.Literal("update"), Type.Literal("delete")]),
     // Provider 历史可能保留绝对路径；只有 Project Git API 收紧为相对路径。
     path: Type.String({ minLength: 1 }),
@@ -358,6 +368,8 @@ export const CommitProjectChangesResponseSchema = Type.Object(
     commitSha: Type.String({ maxLength: 64, minLength: 7, pattern: "^[a-f0-9]+$" }),
     history: ProjectGitHistoryPageSchema,
     message: CommitMessageSchema,
+    // 已产生提交的独立警告，旧回执未保存该字段。不能以失败重试提交。
+    indexSyncError: Type.Optional(Type.Union([Type.Literal("GIT_INDEX_SYNC_FAILED"), Type.Null()])),
     pushError: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
     pushStatus: Type.Union([
       Type.Literal("not_requested"),

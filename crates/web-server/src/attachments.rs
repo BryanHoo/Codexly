@@ -105,7 +105,7 @@ pub async fn import_host(
         .ok_or_else(invalid)?;
     let Json(input) = body.map_err(|_| invalid())?;
     let kind = &params["kind"];
-    if !matches!(kind.as_str(), "file" | "image" | "directory")
+    if !matches!(kind.as_str(), "file" | "image" | "directory" | "auto")
         || input.as_object().is_none_or(|p| p.len() != 1)
     {
         return Err(invalid());

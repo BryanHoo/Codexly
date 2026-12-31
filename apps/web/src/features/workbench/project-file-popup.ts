@@ -6,6 +6,7 @@ export type ProjectFilePopupSearch = Readonly<{
   path: string;
   previewKind: "image" | "source" | "pdf";
   rootPath?: string;
+  taskId?: string;
 }>;
 
 type OpenProjectFileInNewWindowOptions = Readonly<{
@@ -13,6 +14,7 @@ type OpenProjectFileInNewWindowOptions = Readonly<{
   projectId: string;
   reference: MessageFileReference;
   rootPath?: string;
+  taskId?: string;
 }>;
 
 const PROJECT_FILE_POPUP_TARGET = "codexly-project-file-popup";
@@ -33,6 +35,10 @@ export function parseProjectFilePopupSearch(
   const path = search["path"];
   const previewKind = search["previewKind"];
   const rootPath = search["rootPath"];
+  const taskId = search["taskId"];
+  if (taskId !== undefined && (typeof taskId !== "string" || !taskId)) {
+    throw new TypeError("Project file popup taskId is invalid");
+  }
   if (typeof path !== "string" || path.length === 0) {
     throw new TypeError("Project file popup path is required");
   }
@@ -48,6 +54,7 @@ export function parseProjectFilePopupSearch(
     path,
     previewKind,
     ...(rootPath === undefined ? {} : { rootPath }),
+    ...(taskId === undefined ? {} : { taskId }),
   };
 }
 
@@ -56,6 +63,7 @@ export function buildProjectFilePopupUrl(
   projectId: string,
   reference: MessageFileReference,
   rootPath?: string,
+  taskId?: string,
 ): string {
   const previewKind = classifyProjectFileReference(reference.path);
   if (previewKind === "system") {
@@ -71,6 +79,7 @@ export function buildProjectFilePopupUrl(
   if (rootPath !== undefined) {
     url.searchParams.set("rootPath", rootPath);
   }
+  if (taskId !== undefined) url.searchParams.set("taskId", taskId);
   return url.href;
 }
 
@@ -79,6 +88,7 @@ export function openProjectFileInNewWindow({
   projectId,
   reference,
   rootPath,
+  taskId,
 }: OpenProjectFileInNewWindowOptions): void {
   if (classifyProjectFileReference(reference.path) === "system") {
     // 不支持内部预览的格式继续交给宿主系统，保持原有打开边界。
@@ -86,7 +96,13 @@ export function openProjectFileInNewWindow({
     return;
   }
 
-  const url = buildProjectFilePopupUrl(window.location.href, projectId, reference, rootPath);
+  const url = buildProjectFilePopupUrl(
+    window.location.href,
+    projectId,
+    reference,
+    rootPath,
+    taskId,
+  );
   // 命名窗口配合明确尺寸，避免浏览器把仅含 popup 提示的请求降级为新标签页。
   window.open(url, PROJECT_FILE_POPUP_TARGET, PROJECT_FILE_POPUP_FEATURES);
 }

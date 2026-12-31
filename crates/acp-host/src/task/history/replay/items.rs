@@ -363,11 +363,14 @@ impl Items {
                     "update",
                 )
             };
-            let mut change = json!({"path":path,"kind":kind});
+            // 实时事件和历史回放共用同一张文件卡。统计计入帧预算，客户端无需反复扫描补丁。
+            let stats = codexly_service::file_change::FileChangeStats::patch(&diff);
+            let mut change = json!({"path":path,"kind":kind,"stats":stats});
             change["diff"] = Value::String(diff);
             let mut bytes = size(&change)?;
             if bytes > available {
                 change["diff"] = json!("");
+                change["truncated"] = json!(true);
                 bytes = size(&change)?;
             }
             if bytes <= available {
@@ -534,7 +537,9 @@ mod tests {
             changes[0]["diff"],
             "--- a\n+++ a\n@@ -30001,1 +30001,1 @@\n-原文\n+新文\n"
         );
-        assert_eq!(changes[1], json!({"path":"b","kind":"create","diff":""}));
+        assert_eq!(changes[0]["stats"], json!({"additions":1,"removals":1}));
+        assert_eq!(changes[1]["kind"], "create");
+        assert_eq!(changes[1]["diff"], "");
         assert_eq!(changes[2]["diff"], "");
         items.message("assistant", None, "完成").unwrap();
         assert_eq!(items.finish().last().unwrap()["text"], "完成");

@@ -1,3 +1,4 @@
+import { projectSourceQueryKey } from "@codexly/frontend-core/project-source-pages";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
@@ -25,7 +26,7 @@ export async function prepareSearchFile(
           client.readProjectSourceFile(file.projectId, file.rootPath, file.path, pageParam, {
             signal,
           }),
-        queryKey: ["projects", file.projectId, file.rootPath, "source-file", file.path],
+        queryKey: projectSourceQueryKey(file.projectId, undefined, file.rootPath, file.path),
         retry: false,
         staleTime: 30_000,
       });

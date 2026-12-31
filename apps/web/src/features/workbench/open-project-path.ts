@@ -28,7 +28,7 @@ export async function openProjectPath(
         label: i18n.t("openMenu.download", { ns: "workbench" }),
         onClick: () => {
           const link = document.createElement("a");
-          link.href = buildProjectFileDownloadUrl("", projectId, path, rootPath);
+          link.href = buildProjectFileDownloadUrl("", projectId, path, rootPath, request.taskId);
           link.download = path.split(/[\\/]/u).at(-1) ?? path;
           // 使用浏览器原生下载，避免把大型 Office、媒体或压缩文件整体读入前端内存。
           document.body.append(link);

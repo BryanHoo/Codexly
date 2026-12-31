@@ -199,6 +199,15 @@ fn external_files(config: &Config) -> bool {
 }
 
 async fn file_root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {
+    // 聊天中的相对路径唯一归属已登记的任务目录。先复核项目、任务和授权，
+    // 避免前端遗留的 rootPath 或另一窗口当前选中的 worktree 改变读写位置。
+    if let Some(task) = q.get("taskId") {
+        let id = catalog::scope(path).ok_or_else(missing)?;
+        let (_, cwd) = tasks::owned_workspace(state, id, task).await?;
+        return tokio::fs::canonicalize(cwd)
+            .await
+            .map_err(|e| failure(e.into()));
+    }
     // 独立聊天链接可能不携带 rootPath，仍须确认项目存在并使用服务端登记的根目录。
     if !q.contains_key("rootPath")
         && external_files(&state.config)
@@ -248,7 +257,9 @@ async fn file_target(
         // 只剥离根目录，剩余路径仍逐段校验，不能提前解析文件链接。临时任务忽略请求中的 rootPath。
         let requested = std::path::Path::new(name);
         let name = if requested.is_absolute() {
-            let original = if catalog::scope(path) == Some("temporary") {
+            let original = if q.contains_key("taskId") {
+                root
+            } else if catalog::scope(path) == Some("temporary") {
                 state.config.standalone_cwd.as_path()
             } else {
                 std::path::Path::new(q.get("rootPath").ok_or_else(invalid)?)
@@ -601,7 +612,7 @@ async fn change_git(
                     .await
                     .map_err(failure)?
             ));
-            let result = json!({"branch":commit.branch,"commitSha":commit.commit_sha,"message":commit.message,"pushError":commit.push_error,"pushStatus":commit.push_status,"history":history,"status":status});
+            let result = json!({"branch":commit.branch,"commitSha":commit.commit_sha,"message":commit.message,"indexSyncError":commit.index_sync_error,"pushError":commit.push_error,"pushStatus":commit.push_status,"history":history,"status":status});
             return Ok((StatusCode::CREATED, Json(result)).into_response());
         }
         _ => return Err(invalid()),

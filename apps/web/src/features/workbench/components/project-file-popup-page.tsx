@@ -35,6 +35,7 @@ export function ProjectFilePopupPage({
         }}
         previewKind={search.previewKind}
         projectId={projectId}
+        taskId={search.taskId}
         reference={{ lineNumber: search.lineNumber, path: search.path }}
         {...(search.rootPath === undefined ? {} : { rootPath: search.rootPath })}
       />
