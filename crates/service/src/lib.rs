@@ -2,6 +2,7 @@
 pub mod acp_link;
 pub mod acp_process;
 pub mod acp_records;
+pub mod acp_task_creation;
 pub mod acp_task_management;
 pub mod acp_transport;
 pub mod acp_workspace;
@@ -55,4 +56,5 @@ pub mod scheduled_task;
 pub mod scheduled_tasks;
 #[cfg(test)]
 mod scheduled_tasks_tests;
+pub mod temporary_workspace;
 pub mod temporary_workspace_settings;

@@ -9,7 +9,7 @@ pub use codexly_service::filesystem;
 pub use codexly_service::project_directory_create;
 pub use codexly_service::scheduled_tasks;
 pub mod temporary_task_storage;
-pub mod temporary_workspace;
+pub use codexly_service::temporary_workspace;
 pub use codexly_service::temporary_workspace_settings;
 pub mod tray_settings;
 pub use codexly_service::workspace;

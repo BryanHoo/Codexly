@@ -1,7 +1,7 @@
 use crate::local_catalog::{CatalogError, LocalCatalog, sidebar::map_task};
 use serde_json::{Value, json};
 
-/// 接续只信任同项目来源任务的工作目录。临时任务由各端独立分配目录。
+/// 接续只信任同项目来源任务的工作目录。临时任务由后台分配独立目录。
 pub async fn continuation_workspace(
     catalog: &LocalCatalog,
     project: &str,

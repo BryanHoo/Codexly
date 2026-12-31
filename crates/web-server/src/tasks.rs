@@ -4,9 +4,8 @@ use axum::{
     http::{HeaderMap, Method, Uri},
 };
 use codexly_service::{
-    acp_task_management,
+    acp_task_creation, acp_task_management,
     acp_workspace::{Access, Error},
-    local_catalog::project_path,
     project_root::RootError,
 };
 use std::collections::HashMap;
@@ -14,6 +13,14 @@ type Params = HashMap<String, String>;
 type Reply = Result<Response, Response>;
 
 pub fn access(state: &Server) -> Access<'_> {
+    // 有显式工作区授权时以其为限，其余客户端一律使用按任务隔离的受管目录。
+    if state.config.workspace_roots.is_empty() {
+        return Access::Managed(&state.config.application_directory);
+    }
+    configured(state)
+}
+
+fn configured(state: &Server) -> Access<'_> {
     Access::Configured {
         default: &state.temporary_cwd,
         alias: &state.config.standalone_cwd,
@@ -21,9 +28,29 @@ pub fn access(state: &Server) -> Access<'_> {
     }
 }
 
+fn existing_access<'a>(state: &'a Server, row: &Value) -> Access<'a> {
+    // 旧临时任务可能在启动目录创建且没有初始化日志，只认可当前授权目录的精确路径。
+    if row["projectId"].is_null()
+        && state.config.workspace_roots.is_empty()
+        && row["cwd"]
+            .as_str()
+            .map(std::path::Path::new)
+            .is_some_and(|cwd| cwd == state.temporary_cwd || cwd == state.config.standalone_cwd)
+    {
+        Access::Configured {
+            default: &state.temporary_cwd,
+            alias: &state.config.standalone_cwd,
+            roots: std::slice::from_ref(&state.temporary_cwd),
+        }
+    } else {
+        access(state)
+    }
+}
+
 pub fn failure(err: Error) -> Response {
     match err {
         Error::Temporary => invalid(),
+        Error::Conflict => submissions::conflict(),
         Error::Unavailable => error(
             StatusCode::CONFLICT,
             "PROJECT_ROOT_INVALID",
@@ -53,7 +80,7 @@ pub async fn catalog_scope(
     task: &str,
 ) -> Result<(Value, bool), Response> {
     let record = owned(state, id, task).await?;
-    access(state)
+    existing_access(state, &record)
         .catalog_scope(&state.catalog, &record)
         .await
         .map_err(failure)
@@ -65,8 +92,12 @@ pub async fn owned_workspace(
     task: &str,
 ) -> Result<(Value, String), Response> {
     let record = owned(state, id, task).await?;
-    access(state)
-        .task(&state.catalog, &record)
+    resolve_task(state, &record).await
+}
+
+pub async fn resolve_task(state: &Server, record: &Value) -> Result<(Value, String), Response> {
+    existing_access(state, record)
+        .task(&state.catalog, record)
         .await
         .map_err(failure)
 }
@@ -82,16 +113,49 @@ pub async fn workspace_scope(
         .map_err(failure)
 }
 
-pub async fn task_workspace(
-    state: &Server,
-    id: &str,
-    path: Option<&str>,
-) -> Result<(Value, String), Response> {
-    let (scope, cwd) = access(state)
-        .resolve(&state.catalog, id, path)
+pub async fn creation_id(state: &Server, project: &str, key: &str) -> Result<String, Response> {
+    // 升级前可能已经建好任务但尚未收到首发响应，不能为同一个键再分配目录。
+    let previous = acp_task_creation::legacy_id(project, key);
+    let found = state
+        .catalog
+        .call("task.read", json!({"id":previous}))
         .await
-        .map_err(failure)?;
-    Ok((scope, project_path(&cwd)))
+        .map_err(catalog::failure)?;
+    Ok(if found.is_null() {
+        submissions::task_id(project, key)
+    } else {
+        previous
+    })
+}
+
+pub async fn create(
+    state: &Server,
+    project: &str,
+    engine: &str,
+    task: &str,
+    path: Option<&str>,
+) -> Result<Value, Response> {
+    // 旧版未隔离的临时任务也可能已有回执，重试时复核原授权，不为它分配新目录。
+    if project == "temporary" && state.config.workspace_roots.is_empty() {
+        let row = state
+            .catalog
+            .call("task.read", json!({"id":task}))
+            .await
+            .map_err(catalog::failure)?;
+        if !row.is_null() && matches!(existing_access(state, &row), Access::Configured { .. }) {
+            if !row["projectId"].is_null()
+                || row["provider"] != engine
+                || path.is_some_and(|p| p != row["cwd"])
+            {
+                return Err(submissions::conflict());
+            }
+            resolve_task(state, &row).await?;
+            return Ok(row);
+        }
+    }
+    acp_task_creation::create(&access(state), &state.catalog, project, engine, task, path)
+        .await
+        .map_err(failure)
 }
 
 #[derive(Deserialize)]
@@ -102,7 +166,12 @@ struct Start {
     worktree_path: Option<String>,
 }
 
-pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Input) -> Reply {
+pub async fn start(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+    headers: HeaderMap,
+    body: Input,
+) -> Reply {
     let Json(body) = body.map_err(|_| invalid())?;
     let input: Start = serde_json::from_value(body).map_err(|_| invalid())?;
     let id = catalog::scope(&path).ok_or_else(missing)?;
@@ -115,7 +184,7 @@ pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Inp
     } else if input.worktree_path.is_some() {
         return Err(invalid());
     }
-    let (scope, cwd) = task_workspace(&state, id, input.worktree_path.as_deref()).await?;
+    let key = submissions::key(&headers)?;
     let engine = match input.engine {
         Some(engine) => engine,
         None => state
@@ -130,12 +199,29 @@ pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Inp
     if !codexly_service::valid_agent_engine(&engine) {
         return Err(invalid());
     }
-    let mut params = json!({"engine":engine});
-    if input.worktree_path.is_some() {
-        params["workspacePath"] = json!(cwd);
-    }
-    let task = host::call(&state, "task.start", params, scope).await?;
+    let task = creation_id(&state, id, key).await?;
+    let row = create(&state, id, &engine, &task, input.worktree_path.as_deref()).await?;
+    let mut task =
+        codexly_service::local_catalog::sidebar::map_task(&row).map_err(catalog::failure)?;
+    task.engine = Some(engine);
     Ok((StatusCode::CREATED, Json(json!({"task":task}))).into_response())
+}
+
+async fn delete(state: &Server, id: &str, task: &str, params: Value) -> Result<Value, Response> {
+    let row = owned(state, id, task).await?;
+    let (scope, _) = existing_access(state, &row)
+        .catalog_scope(&state.catalog, &row)
+        .await
+        .map_err(failure)?;
+    let result = host::call(state, "task.delete", params, scope).await?;
+    if id == "temporary"
+        && let Some(cwd) = row["cwd"].as_str()
+    {
+        acp_task_creation::release(&state.config.application_directory, &state.catalog, cwd)
+            .await
+            .map_err(failure)?;
+    }
+    Ok(result)
 }
 
 pub async fn manage(
@@ -180,14 +266,15 @@ pub async fn manage(
     if let Some(title) = params["title"].as_str() {
         params["title"] = json!(title.trim())
     }
-    let scope = if op == "task.fork" {
-        scope(&state, id, task).await?
-    } else {
-        catalog_scope(&state, id, task).await?.0
-    };
-    let result = host::call(&state, op, params, scope).await?;
-    if op == "task.fork" {
+    if op == "task.delete" {
+        delete(&state, id, task, params).await?;
+    } else if op == "task.fork" {
+        let scope = scope(&state, id, task).await?;
+        let result = host::call(&state, op, params, scope).await?;
         return Ok((StatusCode::CREATED, Json(result)).into_response());
+    } else {
+        let scope = catalog_scope(&state, id, task).await?.0;
+        host::call(&state, op, params, scope).await?;
     }
     let mut result = acp_task_management::response(&state.catalog, id, task, op)
         .await
@@ -291,14 +378,7 @@ pub async fn delete_archived(
         &state.catalog,
         id,
         &input,
-        |task, params| async move {
-            let Ok((scope, _)) = catalog_scope(state, id, &task).await else {
-                return false;
-            };
-            host::call(state, "task.delete", params, scope)
-                .await
-                .is_ok()
-        },
+        |task, params| async move { delete(state, id, &task, params).await.is_ok() },
     )
     .await
     .map_err(catalog::failure)?;

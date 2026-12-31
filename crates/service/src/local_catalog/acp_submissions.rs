@@ -66,7 +66,15 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
     if let Some((stored_task, stored_fingerprint, _, _)) = &current
         && (stored_task != task || stored_fingerprint != fingerprint)
     {
-        return Ok(json!({"status":"conflict"}));
+        if stored_task != task || p["previousFingerprint"].as_str() != Some(stored_fingerprint) {
+            return Ok(json!({"status":"conflict"}));
+        }
+        // 正文不可逆，必须等同一任务的相同输入再次出现后才可在持锁事务中升级旧指纹。
+        // 只改指纹，绝不重置已完成或未决的投递状态。
+        if op != "acp.submission.read" {
+            tx.execute("UPDATE native_acp_submissions SET fingerprint=? WHERE project_id=? AND submission_key=?",
+                params![fingerprint,project,key]).map_err(db_error)?;
+        }
     }
     let now = jiff::Timestamp::now().as_millisecond();
     let response = match op {

@@ -400,6 +400,14 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             db,
             Path::new(string(p, "databasePath")?)
         )?)),
+        "task.workspaceUsed" => db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM managed_tasks WHERE cwd=?)",
+                [string(p, "cwd")?],
+                |row| row.get::<_, bool>(0),
+            )
+            .map(Value::Bool)
+            .map_err(db_error),
         "task.bindings" => {
             let mut statement = db.prepare_cached(previews::SELECT).map_err(db_error)?;
             Ok(json!(

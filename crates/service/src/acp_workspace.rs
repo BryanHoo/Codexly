@@ -21,6 +21,8 @@ pub enum Access<'a> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("task identity conflict")]
+    Conflict,
     #[error("invalid temporary workspace")]
     Temporary,
     #[error("project root unavailable")]
@@ -100,6 +102,11 @@ impl Access<'_> {
                 && !matches!(self, Self::Configured { alias, .. } if requested == root || requested == *alias)
             {
                 return Err(Error::Temporary);
+            }
+            if let Self::Managed(_) = self {
+                tokio::fs::create_dir_all(&root)
+                    .await
+                    .map_err(|_| Error::Temporary)?;
             }
             if let Self::Configured { roots, .. } = self {
                 let current = workspace::canonical_root(root.to_str().ok_or(Error::Temporary)?)

@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 type Reply = Result<Response, Response>;
-fn conflict() -> Response {
+pub fn conflict() -> Response {
     error(
         StatusCode::CONFLICT,
         "IDEMPOTENCY_CONFLICT",
@@ -66,13 +66,17 @@ pub async fn submit(
 ) -> Reply {
     let Json(input) = body.map_err(|_| invalid())?;
     let id = catalog::scope(&path).ok_or_else(missing)?;
-    let key = headers
+    let key = key(&headers)?;
+    let result = start(&state, id, key, input, None).await?;
+    Ok((StatusCode::CREATED, Json(result)).into_response())
+}
+
+pub fn key(headers: &HeaderMap) -> Result<&str, Response> {
+    headers
         .get("idempotency-key")
         .and_then(|s| s.to_str().ok())
         .filter(|s| !s.trim().is_empty() && s.len() <= 128)
-        .ok_or_else(invalid)?;
-    let result = start(&state, id, key, input, None).await?;
-    Ok((StatusCode::CREATED, Json(result)).into_response())
+        .ok_or_else(invalid)
 }
 
 pub fn task_id(id: &str, key: &str) -> String {
@@ -86,7 +90,34 @@ pub fn task_id(id: &str, key: &str) -> String {
 }
 
 pub fn identity(id: &str, task: &str, key: &str, input: &Value) -> Value {
-    json!({"projectId":id,"taskId":task,"key":key,"fingerprint":encode_lower_hex(Sha256::digest(input.to_string()))})
+    let mut canonical = input.clone();
+    canonical.sort_all_objects();
+    let mut identity = json!({"projectId":id,"taskId":task,"key":key,"fingerprint":encode_lower_hex(Sha256::digest(canonical.to_string()))});
+    // 旧版只对 (项目, 原始宿主参数) 签名。候选指纹只能由后台还原，不能接受客户端提供的摘要。
+    if task.starts_with("acp-") || input.get("taskId").is_some() || input.is_array() {
+        let mut params = json!({"taskId":task,"idempotencyKey":key});
+        if input[0] == "turn.steer" {
+            params["turnId"] = input[1].clone();
+            params["input"] = input[2]["input"].clone();
+        } else {
+            for name in [
+                "input",
+                "initialConfig",
+                "configOverrides",
+                "continuationSourceTaskId",
+                "recoveryKey",
+            ] {
+                if !input[name].is_null() {
+                    params[name] = input[name].clone();
+                }
+            }
+        }
+        params.sort_all_objects();
+        identity["previousFingerprint"] = json!(encode_lower_hex(Sha256::digest(
+            json!([id, params]).to_string()
+        )));
+    }
+    identity
 }
 
 pub async fn start(
@@ -177,20 +208,6 @@ pub async fn start(
             _ => return Err(unknown_outcome()),
         }
     }
-    let (scope, cwd) = if first && previous_task.is_none() {
-        tasks::task_workspace(state, id, continuation.as_deref().or(workspace)).await?
-    } else {
-        // 旧首发可能已绑定 macOS 目录别名，按历史任务重新验证目录权限并沿用原 cwd。
-        let task = previous_task
-            .as_deref()
-            .or_else(|| input["taskId"].as_str())
-            .ok_or_else(invalid)?;
-        let (scope, cwd) = tasks::owned_workspace(state, id, task).await?;
-        if workspace.is_some_and(|p| p != cwd) {
-            return Err(invalid());
-        }
-        (scope, cwd)
-    };
     // 旧记录已按完整请求（含 recoveryKey）核对并绑定任务，说明旧库已完成转交，
     // 不再向新账本申请第二次转交。后续投递仍需在新账本中独占当前提交键。
     let source = source.filter(|_| previous_task.is_none());
@@ -208,7 +225,7 @@ pub async fn start(
     } else if let Some(task) = previous_task {
         task
     } else if first {
-        task_id(id, key)
+        tasks::creation_id(state, id, key).await?
     } else {
         input["taskId"].as_str().ok_or_else(invalid)?.to_owned()
     };
@@ -228,20 +245,21 @@ pub async fn start(
         None if completed.is_some() => Value::Null,
         None => attachments::prompt(state, id, &input["input"]).await?,
     };
-    if create {
-        let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":cwd,"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
-        if store
-            .call("task.read", json!({"id":task}))
-            .await
-            .map_err(|_| conflict())?
-            .is_null()
-        {
-            store.call("task.put", row).await.map_err(|_| conflict())?;
-        }
-    }
-    let record = store.owned_task(id, &task).await.map_err(|_| missing())?;
+    let record = if create {
+        tasks::create(
+            state,
+            id,
+            engine,
+            &task,
+            continuation.as_deref().or(workspace),
+        )
+        .await?
+    } else {
+        store.owned_task(id, &task).await.map_err(|_| missing())?
+    };
+    let (scope, cwd) = tasks::resolve_task(state, &record).await?;
     if !record["provider"].as_str().is_some_and(valid_agent_engine)
-        || record["cwd"] != cwd
+        || !create && workspace.is_some_and(|p| p != cwd)
         || input
             .get("engine")
             .is_some_and(|e| *e != record["provider"])

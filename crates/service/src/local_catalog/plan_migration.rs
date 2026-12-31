@@ -21,11 +21,7 @@ fn recover(db: &Connection) -> rusqlite::Result<()> {
             "acp-plan:desktop:{}",
             encode_lower_hex(Sha256::digest(serde_json::json!([id, run]).to_string()))
         );
-        let mut digest = Sha256::new();
-        digest.update((project.len() as u64).to_be_bytes());
-        digest.update(project.as_bytes());
-        digest.update(key.as_bytes());
-        let task = format!("acp-{}", encode_lower_hex(digest.finalize()));
+        let task = crate::acp_task_creation::legacy_id(&project, &key);
         db.execute(
             "INSERT INTO acp_plan_completions(source,schedule_id,run_id,project_id,status,task_id,error)
              SELECT 'desktop',?1,?2,?3,'started',?4,NULL FROM native_acp_submissions

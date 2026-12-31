@@ -1,4 +1,6 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -98,6 +100,108 @@ test("无客户端和待办时回收后台，端口再次访问会唤醒，局�
     expect((await fetch(url + "/.daemon-endpoint")).status).toBe(404);
   } finally {
     await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("任务创建跨连接和重启幂等，临时工作区独立且不可由请求指定", async () => {
+  const root = await mkdtemp(join(tmpdir(), "daemon-create-"));
+  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const create = (origin: string, key: string, input: object = { engine: "codex" }) =>
+    fetch(origin + "/v1/temporary/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": key },
+      body: JSON.stringify(input),
+    });
+  try {
+    let origin = await app.listen(listen);
+    const first = await create(origin, "one");
+    expect(first.status).toBe(201);
+    const { task } = (await first.json()) as { task: { id: string; workspacePath: string } };
+    const proof = join(task.workspacePath, "user-file");
+    expect(task.workspacePath.endsWith(join("temporary-workspaces", task.id))).toBe(true);
+    await writeFile(proof, "keep");
+    await app.close();
+    origin = await app.listen(listen);
+    expect(await (await create(origin, "one")).json()).toEqual({ task });
+    expect((await create(origin, "one", { engine: "acp-other" })).status).toBe(409);
+    const second = (await (await create(origin, "two")).json()) as {
+      task: { workspacePath: string };
+    };
+    expect(second.task.workspacePath).not.toBe(task.workspacePath);
+    expect((await create(origin, "bad", { workspacePath: root })).status).toBe(400);
+    expect(await readFile(proof, "utf8")).toBe("keep");
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("升级前的桌面首发回执与未决请求不能触发第二次执行", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-receipt-")));
+  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const project = "temporary";
+  const input = { attachments: [], skills: [], text: "keep", type: "prompt" };
+  try {
+    await app.listen(listen);
+    await app.close();
+    const db = new DatabaseSync(join(root, "state-v2.sqlite3"));
+    const tasks = new Map<string, string>();
+    try {
+      await mkdir(join(root, "temporary-workspace-index"), { recursive: true });
+      for (const key of ["sent", "pending"]) {
+        const length = Buffer.alloc(8);
+        length.writeBigUInt64BE(BigInt(project.length));
+        const id =
+          "acp-" + createHash("sha256").update(length).update(project).update(key).digest("hex");
+        tasks.set(key, id);
+        const dir = join(root, "temporary-workspaces", id);
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(root, "temporary-workspace-index", id + ".json"), JSON.stringify(dir));
+        const old = JSON.stringify([project, { idempotencyKey: key, input, taskId: id }]);
+        db.prepare(
+          "INSERT INTO managed_tasks VALUES(?,NULL,'old',?,'codex',NULL,1000,0,0,'idle')",
+        ).run(id, dir);
+        db.prepare(
+          "INSERT INTO native_acp_submissions(project_id,submission_key,task_id,fingerprint,result_json,updated_at,reserved) VALUES(?,?,?,?,?,?,1)",
+        ).run(
+          project,
+          key,
+          id,
+          createHash("sha256").update(old).digest("hex"),
+          key === "sent" ? JSON.stringify({ id: "old-turn", status: "completed" }) : null,
+          Date.now(),
+        );
+      }
+    } finally {
+      db.close();
+    }
+    let url = await app.listen(listen);
+    const submit = (key: string, text = "keep") =>
+      fetch(url + "/v1/temporary/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          type: "acp-prompt",
+          engine: "codex",
+          initialConfig: null,
+          input: { ...input, text },
+        }),
+      });
+    expect(await (await submit("sent")).json()).toMatchObject({
+      taskId: tasks.get("sent"),
+      turn: { id: "old-turn" },
+    });
+    expect(await (await submit("pending")).json()).toMatchObject({
+      code: "SUBMISSION_OUTCOME_UNKNOWN",
+    });
+    await app.close();
+    url = await app.listen(listen);
+    expect(await (await submit("sent", "changed")).json()).toMatchObject({
+      code: "IDEMPOTENCY_CONFLICT",
+    });
+  } finally {
+    await app.close();
     await rm(root, { recursive: true, force: true });
   }
 });
