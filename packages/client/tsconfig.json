@@ -9,5 +9,5 @@
     "tsBuildInfoFile": "../../.cache/types/client.tsbuildinfo"
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../protocol" }]
+  "references": [{ "path": "../protocol" }, { "path": "../frontend-core" }]
 }

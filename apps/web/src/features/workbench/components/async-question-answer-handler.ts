@@ -1,5 +1,5 @@
 import type { AnswerAsyncQuestionResponse } from "@codexly/protocol";
-import type { TaskStore } from "../../conversation/runtime/task-store-core.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store-core";
 import { getTaskStoreUserMessageIds, type AcceptedSteerPrompt } from "../composer-queue-state.js";
 import type { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";

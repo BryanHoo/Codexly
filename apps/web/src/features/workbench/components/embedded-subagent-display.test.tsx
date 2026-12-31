@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ContextUsageSummary } from "@codexly/ui/core/context-usage-summary";
 import { EmbeddedSubagentOutput } from "@codexly/ui/core/embedded-subagent-output";
-import { createTaskItemStore, createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskItemStore, createTaskStore } from "@codexly/client/runtime/task-store";
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { snapshot } from "./task-timeline.test-support.js";
 

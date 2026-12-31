@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse, readTurnItemIds, timestamp } from "./task-store.test-support.js";
 
 describe("task store image reconciliation", () => {

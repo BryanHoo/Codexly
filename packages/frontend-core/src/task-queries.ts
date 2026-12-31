@@ -61,6 +61,10 @@ export function projectTasksInfiniteQueryOptions<Page extends { nextCursor: stri
   };
 }
 
+export function taskSnapshotQueryKey(projectId: string, taskId: string) {
+  return ["projects", projectId, "tasks", taskId] as const;
+}
+
 export function taskSnapshotQueryOptions<Snapshot>(
   projectId: string,
   taskId: string,
@@ -69,6 +73,6 @@ export function taskSnapshotQueryOptions<Snapshot>(
   return {
     gcTime: TASK_SNAPSHOT_GC_TIME_MS,
     queryFn: ({ signal }: { signal: AbortSignal }) => read(signal),
-    queryKey: ["projects", projectId, "tasks", taskId] as const,
+    queryKey: taskSnapshotQueryKey(projectId, taskId),
   };
 }

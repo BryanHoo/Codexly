@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { getSidebarActiveTasks } from "@codexly/frontend-core/sidebar-task-shortcuts";
-import { getTaskActivity } from "./task-activity.js";
-import { createProjectRuntimeManager } from "./project-runtime.js";
-import { createTaskStore } from "./task-store.js";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createSnapshotResponse,
   createTurnCompletedEvent,

@@ -18,6 +18,9 @@ export const vitestAliases = {
   "@codexly/protocol/acp-config-validation": fileURLToPath(
     new URL("./packages/protocol/src/acp-config-validation.ts", import.meta.url),
   ),
+  "@codexly/client/runtime": fileURLToPath(
+    new URL("./packages/client/src/runtime", import.meta.url),
+  ),
   "@codexly/client": fileURLToPath(new URL("./packages/client/src/index.ts", import.meta.url)),
   "@codexly/protocol": fileURLToPath(new URL("./packages/protocol/src/index.ts", import.meta.url)),
 };

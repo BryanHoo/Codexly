@@ -2,7 +2,7 @@ import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
 import type { PendingRequestResolveHandler } from "./pending-request-resolution.js";
 import { StorePendingRequestList } from "./task-timeline-pending-requests.js";
 

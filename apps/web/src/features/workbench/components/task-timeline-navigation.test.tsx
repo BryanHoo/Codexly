@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
 
-import { createTaskItemKey, createTaskStore } from "../../conversation/runtime/task-store.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import { createTaskItemKey, createTaskStore } from "@codexly/client/runtime/task-store";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import {
   TaskTimelineNavigation,
   getTaskTimelineNavigationItems,

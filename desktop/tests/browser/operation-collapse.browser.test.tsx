@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { render } from "./render-component.js";
-import { createTaskItemStore as webItem, type TaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskItemStore as webItem, type TaskStore } from "@codexly/client/runtime/task-store";
 import { createTaskItemStore as nativeItem } from "../../src/features/conversation/runtime/task-store.js";
 import { TimelineOperationGroupDisclosure as WebGroup } from "../../../apps/web/src/features/workbench/components/task-timeline-operation-groups.js";
 import { TimelineOperationGroupDisclosure as NativeGroup } from "../../src/features/workbench/components/task-timeline-operation-groups.js";

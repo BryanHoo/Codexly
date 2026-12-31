@@ -7,7 +7,7 @@ import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
-import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { conversationDisplayPreferences as webPreferences } from "../../../apps/web/src/features/settings/conversation-display-preferences.js";
 import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";

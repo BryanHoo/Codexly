@@ -11,7 +11,7 @@ import type { ComponentProps } from "react";
 import type { AgentItem } from "@codexly/protocol";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { useTranslation } from "../../../i18n/i18n.js";
-import type { TaskStoreState } from "../../conversation/runtime/task-store.js";
+import type { TaskStoreState } from "@codexly/client/runtime/task-store";
 import { getReviewMessageText } from "./task-timeline-running.js";
 
 function getNavigationPreview(item: AgentItem): string | null {

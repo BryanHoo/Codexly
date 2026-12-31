@@ -17,7 +17,7 @@ import type {
 } from "@codexly/protocol";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { useComposerDraftStore, type ComposerDraft } from "../composer-draft-context.js";
 import { createProjectTodoBinding, shouldRestoreComposerBinding } from "../project-todo-binding.js";
 import type { ProjectTodoStore } from "../project-todo-store.js";

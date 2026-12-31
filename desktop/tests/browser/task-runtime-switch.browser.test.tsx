@@ -3,7 +3,7 @@ import { useLayoutEffect } from "react";
 import { expect, test, vi } from "vitest";
 
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
-import { useTaskRuntime as useWebRuntime } from "../../../apps/web/src/features/conversation/runtime/use-task-runtime.js";
+import { useTaskRuntime as useWebRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useTaskRuntime as useDesktopRuntime } from "../../src/features/conversation/runtime/use-task-runtime.js";
 import { render } from "./render-component.js";
 

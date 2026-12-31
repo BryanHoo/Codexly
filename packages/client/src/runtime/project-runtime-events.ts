@@ -1,8 +1,8 @@
 import { ActiveTaskSnapshotRecoveryController } from "@codexly/frontend-core/task-snapshot-recovery";
-import { CodexlyEventError, type AgentEventConnectionState } from "@codexly/client";
+import { CodexlyEventError, type AgentEventConnectionState } from "../event-client.js";
 import type { AgentEvent, AgentTaskSnapshotResponse, EventCheckpoint } from "@codexly/protocol";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
+import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import type { CodexlyRuntimeClient } from "./project-runtime-history.js";
 import {
   getActiveProjectTaskIds,
   hasActiveProjectTask,
@@ -28,6 +28,7 @@ type ProjectRuntimeCallbacks = Readonly<{
 
 export class ProjectEventRuntime {
   readonly #callbacks: ProjectRuntimeCallbacks;
+  readonly #diagnostics: ProjectEventRuntimeOptions;
   readonly #client: CodexlyRuntimeClient;
   readonly #eventHistory: ProjectEventHistory;
   readonly #idleTimeoutMs: number;
@@ -54,6 +55,7 @@ export class ProjectEventRuntime {
     this.#projectId = projectId;
     this.#client = client;
     this.#callbacks = callbacks;
+    this.#diagnostics = options;
     this.#idleTimeoutMs = options.idleTimeoutMs;
     this.#eventHistory = new ProjectEventHistory({
       maxBytes: options.maxEventHistoryBytes,
@@ -65,14 +67,17 @@ export class ProjectEventRuntime {
         this.#callbacks.onSnapshot(response);
       },
       (error) => {
-        recordInternalWarning("snapshot_recovery_failed", error);
+        (this.#diagnostics.onWarning ?? recordInternalWarning)("snapshot_recovery_failed", error);
       },
     );
     this.#taskUnsubscribe = new TaskUnsubscribeRetryController(
       projectId,
       client,
       (error, taskId) => {
-        recordInternalWarning("task_unsubscribe_failed", error, { projectId, taskId });
+        (this.#diagnostics.onWarning ?? recordInternalWarning)("task_unsubscribe_failed", error, {
+          projectId,
+          taskId,
+        });
       },
     );
   }
@@ -124,9 +129,15 @@ export class ProjectEventRuntime {
     this.#touch();
     let target = this.#targets.get(store);
     if (target === undefined) {
-      target = new TaskEventTarget(store, recoverSnapshot, (recoveredResponse, recoveredTarget) => {
-        this.#hydrateRecoveredSnapshot(recoveredResponse, store, recoveredTarget);
-      });
+      target = new TaskEventTarget(
+        store,
+        recoverSnapshot,
+        (recoveredResponse, recoveredTarget) => {
+          this.#hydrateRecoveredSnapshot(recoveredResponse, store, recoveredTarget);
+        },
+        undefined,
+        this.#diagnostics,
+      );
       this.#targets.set(store, target);
     } else {
       target.addConsumer(recoverSnapshot);
@@ -209,8 +220,7 @@ export class ProjectEventRuntime {
       if (store.getState().taskId !== response.snapshot.id) {
         continue;
       }
-      store.getState().reconcile(response);
-      target.resetForSnapshot();
+      target.reconcileSnapshot(response);
       matchingTargets.push(target);
     }
     this.observeSnapshot(response);
@@ -274,7 +284,9 @@ export class ProjectEventRuntime {
         }
       },
       onError: (error) => {
-        recordInternalWarning("event_connection_failed", error, { projectId: this.#projectId });
+        (this.#diagnostics.onWarning ?? recordInternalWarning)("event_connection_failed", error, {
+          projectId: this.#projectId,
+        });
         if (
           error instanceof CodexlyEventError &&
           (error.closeCode === 1008 || error.closeCode === 1002)
@@ -408,9 +420,13 @@ export class ProjectEventRuntime {
     try {
       cleanup?.();
     } catch (error) {
-      recordInternalWarning("event_connection_cleanup_failed", error, {
-        projectId: this.#projectId,
-      });
+      (this.#diagnostics.onWarning ?? recordInternalWarning)(
+        "event_connection_cleanup_failed",
+        error,
+        {
+          projectId: this.#projectId,
+        },
+      );
     }
     this.#connectionState = "closed";
   }

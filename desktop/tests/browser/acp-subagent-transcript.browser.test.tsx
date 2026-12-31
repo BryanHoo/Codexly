@@ -1,6 +1,6 @@
 import { i18n } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n as desktopI18n } from "../../src/i18n/i18n.js";
-import { createTaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { expect, it } from "vitest";

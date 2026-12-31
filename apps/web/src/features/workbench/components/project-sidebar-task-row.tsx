@@ -26,7 +26,7 @@ import {
 } from "../../../shared/components/core/dropdown-menu.js";
 import { codexlyClient } from "../../projects/project-query-contracts.js";
 import { formatTaskAge } from "../../projects/project-data.js";
-import type { TaskAttention } from "../../conversation/runtime/task-activity.js";
+import type { TaskAttention } from "@codexly/client/runtime/task-activity";
 
 type TaskLinkProps = Readonly<{
   active: boolean;

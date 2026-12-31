@@ -6,7 +6,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { createTaskItemStore, type TaskStore } from "../../conversation/runtime/task-store.js";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import { i18n as webI18n } from "../../../../../apps/web/src/i18n/i18n.js";
-import { createTaskItemStore as createWebTaskItemStore, type TaskStore as WebTaskStore } from "../../../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskItemStore as createWebTaskItemStore, type TaskStore as WebTaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems as WebStoredAssistantTimelineItems } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store-operation-groups.js";
 import "../../../shared/styles/globals.css";
 

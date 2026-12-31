@@ -8,7 +8,7 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { selectTaskRuntimeMetadata } from "@codexly/frontend-core/task-view-selectors";
 
-import { taskSnapshotQueryOptions } from "../../projects/project-queries.js";
+import { taskSnapshotQueryKey } from "@codexly/frontend-core/task-queries";
 import type { ProjectRuntimeManager } from "./project-runtime.js";
 import {
   createTaskStore,
@@ -99,7 +99,7 @@ export function useTaskRuntime(
       return;
     }
     const storeIdentity = activeRuntime.getState();
-    const queryKey = taskSnapshotQueryOptions(projectId, taskId, client).queryKey;
+    const queryKey = taskSnapshotQueryKey(projectId, taskId);
     setTaskQueryState({ error: null, isPending: true, scope: taskScope });
     return bindTaskRuntime({
       cachedResponse: consumeTaskSnapshotQuery(queryClient, queryKey),
@@ -229,7 +229,9 @@ export function useTaskRuntime(
 }
 
 export function consumeTaskSnapshotQuery(
-  queryClient: Pick<QueryClient, "getQueryData" | "removeQueries">,
+  queryClient: Pick<QueryClient, "getQueryData"> & {
+    removeQueries(filter: { exact: true; queryKey: QueryKey }): void;
+  },
   queryKey: QueryKey,
 ): AgentTaskSnapshotResponse | undefined {
   const response = queryClient.getQueryData<AgentTaskSnapshotResponse>(queryKey);

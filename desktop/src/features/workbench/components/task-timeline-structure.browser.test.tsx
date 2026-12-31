@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
-import { createTaskStore as createWebTaskStore } from "../../../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTaskStoreTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 
 const timestamp = "2026-10-29T00:00:00Z";

@@ -1,9 +1,9 @@
 import type { AgentEvent } from "@codexly/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TaskEventTarget } from "./project-runtime-recovery.js";
+import { TaskEventTarget } from "@codexly/client/runtime/project-runtime-recovery";
 import { createTurnCompletedEvent } from "./project-runtime.test-support.js";
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
 function createMessageDeltaEvent(sequence: number, delta: string): AgentEvent {
   return {
@@ -27,6 +27,8 @@ afterEach(() => {
 });
 
 describe("TaskEventTarget", () => {
+  // 这里只测单帧调度，独立于整个应用延迟一分钟挂起详情的定时器。
+  const active = { isSuspended: () => false, subscribe: () => () => undefined };
   it.each(["dispose", "resetForSnapshot", "requestRecovery"] as const)(
     "%s 时取消后台提交并清理监听器",
     (operation) => {
@@ -36,7 +38,7 @@ describe("TaskEventTarget", () => {
       const removeListener = vi.spyOn(visibility, "removeEventListener");
       const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
       const applyEvents = vi.spyOn(store.getState(), "applyEvents");
-      const target = new TaskEventTarget(store, vi.fn(), vi.fn());
+      const target = new TaskEventTarget(store, vi.fn(), vi.fn(), active);
       target.apply(createMessageDeltaEvent(1, "首个"));
       target.apply(createMessageDeltaEvent(2, "取消"));
       target[operation]();
@@ -53,7 +55,7 @@ describe("TaskEventTarget", () => {
     vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "hidden" }));
     const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
     const applyEvents = vi.spyOn(store.getState(), "applyEvents");
-    const target = new TaskEventTarget(store, vi.fn(), vi.fn());
+    const target = new TaskEventTarget(store, vi.fn(), vi.fn(), active);
     const delta = createMessageDeltaEvent(2, "后续");
     const completed = createTurnCompletedEvent("task-1", 3);
     target.apply(createMessageDeltaEvent(1, "首个"));
@@ -78,7 +80,7 @@ describe("TaskEventTarget", () => {
     const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
     const applyEvents = vi.spyOn(store.getState(), "applyEvents");
     const recoverSnapshot = vi.fn();
-    const target = new TaskEventTarget(store, recoverSnapshot, vi.fn());
+    const target = new TaskEventTarget(store, recoverSnapshot, vi.fn(), active);
     // 累计输出超过 1 MiB 缓冲上限，但每个调度批次均可及时消费。
     const delta = "x".repeat(128 * 1024);
     for (let sequence = 1; sequence <= 12; sequence += 2) {
@@ -105,7 +107,7 @@ describe("TaskEventTarget", () => {
     vi.stubGlobal("cancelAnimationFrame", cancelFrame);
     const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
     const applyEvents = vi.spyOn(store.getState(), "applyEvents");
-    const target = new TaskEventTarget(store, vi.fn(), vi.fn());
+    const target = new TaskEventTarget(store, vi.fn(), vi.fn(), active);
     target.apply(createMessageDeltaEvent(1, "首个"));
     target.apply(createMessageDeltaEvent(2, "后续"));
 
@@ -124,7 +126,7 @@ describe("TaskEventTarget", () => {
   it("applies the first delta immediately and batches subsequent deltas until the next frame", () => {
     const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
     const applyEvents = vi.spyOn(store.getState(), "applyEvents");
-    const target = new TaskEventTarget(store, vi.fn(), vi.fn());
+    const target = new TaskEventTarget(store, vi.fn(), vi.fn(), active);
     const firstDelta = createMessageDeltaEvent(1, "首个");
     const subsequentDelta = createMessageDeltaEvent(2, "后续");
     let frameCallback: FrameRequestCallback | undefined;

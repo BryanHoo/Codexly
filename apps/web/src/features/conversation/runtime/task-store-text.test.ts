@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createTaskItemStore } from "./task-store-core.js";
+import { createTaskItemStore } from "@codexly/client/runtime/task-store-core";
 import { eventEnvelope } from "./task-store.test-support.js";
 
 it("keeps bounded text snapshots across append, skipped reads and authoritative replacement", () => {

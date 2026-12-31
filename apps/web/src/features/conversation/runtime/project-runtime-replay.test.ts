@@ -1,9 +1,12 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { estimateRetainedBytes } from "../../../shared/memory/byte-lru.js";
-import { getTaskActivity } from "./task-activity.js";
-import { createProjectRuntimeManager, ProjectEventHistory } from "./project-runtime.js";
-import { createTaskStore } from "./task-store.js";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
+import {
+  createProjectRuntimeManager,
+  ProjectEventHistory,
+} from "@codexly/client/runtime/project-runtime";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createTurn,
   createSnapshotResponse,

@@ -3,7 +3,7 @@ import {
   type ReadTask,
 } from "@codexly/frontend-core/task-notification-read";
 import { expect, test, vi } from "vitest";
-import { createProjectRuntimeManager } from "./project-runtime.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import {
   createSnapshotResponse,
   createTurnCompletedEvent,

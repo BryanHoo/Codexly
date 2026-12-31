@@ -1,5 +1,5 @@
 import { catalogQueryChanged } from "@codexly/frontend-core";
-import type { CodexlyClient } from "@codexly/client";
+import type { CodexlyClient } from "../http-client.js";
 import type { WorkbenchChange } from "@codexly/protocol";
 import type { Query, QueryClient } from "@tanstack/react-query";
 

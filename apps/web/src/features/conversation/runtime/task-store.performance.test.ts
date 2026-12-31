@@ -6,8 +6,12 @@ import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 
 import performanceBudgets from "../../../../../../tests/performance-budgets.json" with { type: "json" };
-import { CommandOutputBuffer } from "./command-output-buffer.js";
-import { createTaskItemKey, createTaskStore, MAX_TASK_COMMAND_OUTPUT_BYTES } from "./task-store.js";
+import { CommandOutputBuffer } from "@codexly/client/runtime/command-output-buffer";
+import {
+  createTaskItemKey,
+  createTaskStore,
+  MAX_TASK_COMMAND_OUTPUT_BYTES,
+} from "@codexly/client/runtime/task-store";
 
 const timestamp = "2026-08-02T00:00:00.000Z";
 

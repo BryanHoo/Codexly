@@ -4,7 +4,7 @@ import {
   createTaskStore,
   createTaskStoreRegistry,
   estimateTaskStoreRetainedBytes,
-} from "./task-store.js";
+} from "@codexly/client/runtime/task-store";
 import { createResponse, createPendingRequest } from "./task-store.test-support.js";
 
 describe("task store registry", () => {

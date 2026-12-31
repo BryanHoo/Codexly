@@ -1,7 +1,7 @@
 import type { AgentEvent, TaskEventModel } from "@codexly/protocol";
 import { expectTypeOf, test } from "vitest";
 import { runTaskEventReplayContract } from "@codexly/frontend-core/testing/task-event-replay";
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
 runTaskEventReplayContract(
   (initial) => createTaskStore({ projectId: "project", taskId: "task" }, initial),

@@ -1,5 +1,5 @@
 import type { AgentTaskSnapshotResponse, PendingRequest } from "@codexly/protocol";
-import { type createTaskStore, createTaskItemKey } from "./task-store.js";
+import { type createTaskStore, createTaskItemKey } from "@codexly/client/runtime/task-store";
 
 // 集中维护 task store 的快照、事件和 pending request 样本。
 export const timestamp = "2026-07-28T00:00:00.000Z";

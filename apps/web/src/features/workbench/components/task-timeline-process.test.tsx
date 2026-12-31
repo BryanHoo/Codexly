@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@codexly/protocol";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { resolveCompletedTurnProcessItemIds, TaskSnapshotTimeline } from "./task-timeline.js";
 import { getUserMessageCopyText } from "./task-timeline-store-items.js";
 import { renderToStaticMarkup, completedTurn, snapshot } from "./task-timeline.test-support.js";

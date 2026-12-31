@@ -3,13 +3,13 @@ import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { acpSubagentItemPrefix } from "@codexly/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
-import type { ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { SubagentOutputDialog } from "./subagent-output-dialog.js";
 import { i18n } from "../../../i18n/i18n.js";
 
 const { runtimeMock } = vi.hoisted(() => ({ runtimeMock: vi.fn() }));
-vi.mock("../../conversation/runtime/use-task-runtime.js", () => ({ useTaskRuntime: runtimeMock }));
+vi.mock("@codexly/client/runtime/use-task-runtime", () => ({ useTaskRuntime: runtimeMock }));
 vi.mock("./task-timeline.js", () => ({
   TaskTimeline: () => createElement("div", { "data-legacy-timeline": "" }),
 }));

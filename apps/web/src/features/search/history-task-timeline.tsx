@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { useTranslation } from "../../i18n/i18n.js";
 import type { MessageFileReference } from "../../shared/components/agent/message.js";
 import { Button } from "../../shared/components/core/button.js";
-import { createTaskStore } from "../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../diff/file-change.js";
 import { useProjectData } from "../projects/project-context.js";
 import type { ForkTaskAction } from "../workbench/components/task-timeline-contracts.js";

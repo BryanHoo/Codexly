@@ -9,7 +9,7 @@ import {
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { i18n } from "../../../i18n/i18n.js";
-import type { TaskItemStore, TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskItemStore, TaskStore } from "@codexly/client/runtime/task-store";
 
 export type TimelineOperationGroup =
   | Readonly<{ itemKey: string; type: "item" }>

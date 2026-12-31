@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { createTaskStore as createWebStore } from "../../../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,

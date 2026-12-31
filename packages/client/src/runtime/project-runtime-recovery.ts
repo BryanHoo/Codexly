@@ -1,7 +1,10 @@
+import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
 import { scheduleEventFlush } from "@codexly/frontend-core/event-flush-scheduler";
-import type { AgentEventConnectionState } from "@codexly/client";
+import type { AgentEventConnectionState } from "../event-client.js";
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
+import type { RuntimeDiagnostics } from "./project-runtime-history.js";
+import { getApplicationDetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
+import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import { AgentEventBuffer } from "./task-runtime.js";
 import type { TaskStore } from "./task-store.js";
 
@@ -18,32 +21,49 @@ export class TaskEventTarget {
   readonly #recoverSnapshots = new Set<RecoverTaskSnapshot>();
   readonly #recovery: SnapshotRecoveryController<AgentTaskSnapshotResponse>;
   readonly #store: TaskStore;
+  readonly #updateGate: DetailViewUpdateGate;
+  readonly #diagnostics: RuntimeDiagnostics;
   #cancelFlush: (() => void) | undefined;
+  #pendingConnectionState: AgentEventConnectionState | undefined;
+  #pendingSnapshot: AgentTaskSnapshotResponse | undefined;
+  #suspended: boolean;
+  #suspendedBufferOverflowed = false;
+  #unsubscribeUpdateGate: () => void = () => undefined;
 
   public constructor(
     store: TaskStore,
     recoverSnapshot: RecoverTaskSnapshot,
     onRecoveredSnapshot: (response: AgentTaskSnapshotResponse, target: TaskEventTarget) => void,
+    updateGate: DetailViewUpdateGate = getApplicationDetailViewUpdateGate(),
+    diagnostics: RuntimeDiagnostics = {},
   ) {
     this.#store = store;
     this.#recoverSnapshots.add(recoverSnapshot);
     this.#onRecoveredSnapshot = onRecoveredSnapshot;
+    this.#updateGate = updateGate;
+    this.#diagnostics = diagnostics;
+    this.#suspended = updateGate.isSuspended();
     this.#recovery = new SnapshotRecoveryController(
       async () => this.#recoverSnapshots.values().next().value?.(),
       (response) => {
         this.#onRecoveredSnapshot(response, this);
       },
       () => {
-        this.#store.getState().setConnectionState("reconnecting");
+        this.setConnectionState("reconnecting");
       },
       (error) => {
-        recordInternalWarning("snapshot_recovery_failed", error);
+        (this.#diagnostics.onWarning ?? recordInternalWarning)("snapshot_recovery_failed", error);
       },
     );
+    this.#unsubscribeUpdateGate = updateGate.subscribe(() => {
+      this.#handleUpdateGateChange();
+    });
   }
 
   public get sessionId(): string | undefined {
-    return this.#store.getState().checkpoint?.sessionId;
+    return (
+      this.#pendingSnapshot?.checkpoint.sessionId ?? this.#store.getState().checkpoint?.sessionId
+    );
   }
 
   public get taskId(): string {
@@ -63,7 +83,22 @@ export class TaskEventTarget {
     // 新 Snapshot 是当前 Store 的权威基线，清除旧帧并允许后续事件重新进入增量路径。
     this.#clearScheduledFlush();
     this.#buffer.drain();
+    this.#pendingConnectionState = undefined;
+    this.#pendingSnapshot = undefined;
+    this.#suspendedBufferOverflowed = false;
     this.#recovery.reset();
+  }
+
+  public reconcileSnapshot(response: AgentTaskSnapshotResponse): void {
+    if (this.#suspended) {
+      // 调用方紧接着从项目历史回放。旧缓冲可能已跨快照合并，不能再按末尾序号保留；
+      // 这里只延迟 Store 提交，必须立即结束恢复态，否则回放和后续实时事件都会被丢弃。
+      this.resetForSnapshot();
+      this.#pendingSnapshot = response;
+      return;
+    }
+    this.#store.getState().reconcile(response);
+    this.resetForSnapshot();
   }
 
   public apply(event: AgentEvent): void {
@@ -75,7 +110,14 @@ export class TaskEventTarget {
       this.requestRecovery();
       return;
     }
+    if (this.#suspended) {
+      if (!this.#suspendedBufferOverflowed && !this.#buffer.push(event)) {
+        this.#suspendedBufferOverflowed = true;
+      }
+      return;
+    }
     if (isDeltaEvent(event)) {
+      this.#diagnostics.onVisibleDelta?.(event);
       if (this.#cancelFlush === undefined) {
         // 当前帧的首个 Delta 立即进入 Store，避免再叠加一帧首字延迟。
         this.#cancelFlush = scheduleEventFlush(() => {
@@ -99,9 +141,13 @@ export class TaskEventTarget {
   }
 
   public dispose(): void {
+    this.#unsubscribeUpdateGate();
     this.#recovery.dispose();
     this.#clearScheduledFlush();
     this.#buffer.drain();
+    this.#pendingConnectionState = undefined;
+    this.#pendingSnapshot = undefined;
+    this.#suspendedBufferOverflowed = false;
   }
 
   public requestRecovery(): void {
@@ -110,6 +156,8 @@ export class TaskEventTarget {
     }
     this.#clearScheduledFlush();
     this.#buffer.drain();
+    this.#pendingSnapshot = undefined;
+    this.#suspendedBufferOverflowed = false;
     this.#recovery.requestRecovery();
   }
 
@@ -121,6 +169,14 @@ export class TaskEventTarget {
   }
 
   public setConnectionState(state: AgentEventConnectionState): void {
+    if (this.#suspended) {
+      this.#pendingConnectionState = state;
+      return;
+    }
+    this.#applyConnectionState(state);
+  }
+
+  #applyConnectionState(state: AgentEventConnectionState): void {
     // Socket 连通不代表 Snapshot 已校准，恢复状态优先于底层传输状态。
     const visibleState = state === "connected" && !this.#recovery.isReady ? "reconnecting" : state;
     this.#store.getState().setConnectionState(visibleState);
@@ -129,13 +185,49 @@ export class TaskEventTarget {
     }
   }
 
+  #flushThrough(sequence: number): void {
+    this.#clearScheduledFlush();
+    this.#store.getState().applyEvents(this.#buffer.flushThrough(sequence));
+  }
+
   #clearScheduledFlush(): void {
     this.#cancelFlush?.();
     this.#cancelFlush = undefined;
   }
 
-  #flushThrough(sequence: number): void {
-    this.#clearScheduledFlush();
-    this.#store.getState().applyEvents(this.#buffer.flushThrough(sequence));
+  #handleUpdateGateChange(): void {
+    const suspended = this.#updateGate.isSuspended();
+    if (this.#suspended === suspended) return;
+    this.#suspended = suspended;
+    if (suspended) {
+      this.#clearScheduledFlush();
+      return;
+    }
+    if (this.#suspendedBufferOverflowed) {
+      // 溢出后跳过本轮回放，旧连接态不能留到下一次切回前台。
+      this.#pendingConnectionState = undefined;
+      this.requestRecovery();
+      return;
+    }
+    let pendingEvents = this.#buffer.drain();
+    const pendingSnapshot = this.#pendingSnapshot;
+    this.#pendingSnapshot = undefined;
+    if (pendingSnapshot !== undefined) {
+      this.#store.getState().reconcile(pendingSnapshot);
+      pendingEvents = pendingEvents.filter(
+        (event) =>
+          event.sessionId === pendingSnapshot.checkpoint.sessionId &&
+          event.sequence > pendingSnapshot.checkpoint.sequence,
+      );
+    }
+    const pendingConnectionState = this.#pendingConnectionState;
+    this.#pendingConnectionState = undefined;
+    if (pendingConnectionState !== undefined) {
+      this.#applyConnectionState(pendingConnectionState);
+    }
+    if (pendingEvents.length > 0) {
+      // 恢复时只通知一次 Store，避免逐条追赶积压造成前台卡顿。
+      this.#store.getState().applyEvents(pendingEvents);
+    }
   }
 }

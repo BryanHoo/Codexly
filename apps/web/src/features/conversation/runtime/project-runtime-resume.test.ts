@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createProjectRuntimeManager } from "./project-runtime.js";
-import { createTaskStore } from "./task-store.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createClientHarness,
   createMessageDeltaEvent,

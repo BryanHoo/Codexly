@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentItem } from "@codexly/protocol";
-import { createTaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { subagentIndex } from "@codexly/frontend-core/subagents";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { formatSubagentOperationSummary } from "./subagent.js";
 
 function collectSubagents(snapshot: RuntimeTaskSnapshot) {

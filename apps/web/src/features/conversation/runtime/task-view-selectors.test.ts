@@ -5,7 +5,7 @@ import {
   selectTaskRuntimeMetadata,
 } from "@codexly/frontend-core/task-view-selectors";
 import { snapshotResponse } from "../../projects/project-queries.test-support.js";
-import { createTaskStore, type TaskSnapshotMetadata } from "./task-store.js";
+import { createTaskStore, type TaskSnapshotMetadata } from "@codexly/client/runtime/task-store";
 
 function fixture() {
   return createTaskStore({ projectId: "codexly", taskId: "task-1" }, snapshotResponse);

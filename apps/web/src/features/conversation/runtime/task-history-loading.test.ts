@@ -2,7 +2,7 @@ import type { AgentItem, AgentTaskSnapshotResponse, AgentTurn } from "@codexly/p
 import { loadTaskHistory } from "@codexly/frontend-core/task-history-page";
 import { describe, expect, it, vi } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse, eventEnvelope } from "./task-store.test-support.js";
 
 const message = (id: string, role: "assistant" | "user" = "assistant"): AgentItem => ({

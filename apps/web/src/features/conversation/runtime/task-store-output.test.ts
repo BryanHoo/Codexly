@@ -1,7 +1,11 @@
 import type { AgentEvent } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { CommandOutputBuffer } from "./command-output-buffer.js";
-import { createTaskStore, createTaskItemKey, MAX_TASK_COMMAND_OUTPUT_BYTES } from "./task-store.js";
+import { CommandOutputBuffer } from "@codexly/client/runtime/command-output-buffer";
+import {
+  createTaskStore,
+  createTaskItemKey,
+  MAX_TASK_COMMAND_OUTPUT_BYTES,
+} from "@codexly/client/runtime/task-store";
 import {
   timestamp,
   runningItemKey,

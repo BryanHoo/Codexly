@@ -16,9 +16,9 @@ import { useTranslation } from "../../../i18n/i18n.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import { actionErrorMessage } from "../../notifications/action-notifications.js";
 import { useAccess } from "../../access/access-context.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { useInspectorTask } from "./use-inspector-task.js";
-import { useTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
 import {
   useProjectActions,

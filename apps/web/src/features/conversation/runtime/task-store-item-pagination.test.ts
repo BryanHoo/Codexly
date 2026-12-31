@@ -1,6 +1,6 @@
 import type { AgentTaskSnapshotResponse, AgentTurn } from "@codexly/protocol";
 import { expect, it, vi } from "vitest";
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 
 it("prepends item pages within an existing turn without reading or replacing live stores", () => {
   const message = (id: string, text = id) => ({

@@ -1,7 +1,10 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentEventBuffer, mergeSubmittedPromptIntoSnapshot } from "./task-runtime.js";
+import {
+  AgentEventBuffer,
+  mergeSubmittedPromptIntoSnapshot,
+} from "@codexly/client/runtime/task-runtime";
 
 const snapshot: AgentTaskSnapshotResponse["snapshot"] = {
   contextUsage: null,

@@ -16,7 +16,7 @@ import type {
 } from "@codexly/protocol";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-import { estimateRetainedBytes, getUtf8ByteLength } from "../../../shared/memory/byte-lru.js";
+import { estimateRetainedBytes, getUtf8ByteLength } from "@codexly/frontend-core/byte-lru";
 import { CommandOutputBuffer, type CommandOutputView } from "./command-output-buffer.js";
 import { ReasoningSummaryBuffer } from "./reasoning-summary-buffer.js";
 

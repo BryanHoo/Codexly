@@ -1,6 +1,6 @@
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { TaskSnapshotTimeline } from "./task-timeline.js";

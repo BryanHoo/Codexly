@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,

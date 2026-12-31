@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import performanceBudgets from "../../../../../../tests/performance-budgets.json" with { type: "json" };
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskTimeline } from "./task-timeline.js";
 
 const timestamp = "2026-08-02T00:00:00.000Z";

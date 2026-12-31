@@ -1,7 +1,7 @@
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
 
-import type { TaskActivityMap } from "../conversation/runtime/task-activity.js";
+import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { deriveWorkbenchPetActivity } from "./pet-activity.js";
 
 type ActivityInput = Readonly<{

@@ -1,7 +1,7 @@
 import type { AgentSkill, AgentTurn } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
 
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { snapshotResponse } from "../../projects/project-queries.test-support.js";
 import { serializePromptSkillContent } from "./prompt-skill-content.js";
 import {

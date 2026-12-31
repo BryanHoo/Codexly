@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   recordRunningTaskActivity,
   reduceTaskActivityEvent,
-} from "../conversation/runtime/task-activity.js";
+} from "@codexly/client/runtime/task-activity";
 import { groupTaskBoardTasks } from "./task-board-state.js";
 
 describe("groupTaskBoardTasks", () => {

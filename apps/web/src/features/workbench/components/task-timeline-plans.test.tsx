@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { TaskSnapshotTimeline } from "./task-timeline.js";
 import { renderToStaticMarkup, completedTurn, snapshot } from "./task-timeline.test-support.js";
 

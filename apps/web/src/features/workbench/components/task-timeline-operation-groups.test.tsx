@@ -1,7 +1,7 @@
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
-import { createTaskItemStore } from "../../conversation/runtime/task-store.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
+import { createTaskItemStore } from "@codexly/client/runtime/task-store";
 
 import {
   filterRenderableTimelineItemKeys,

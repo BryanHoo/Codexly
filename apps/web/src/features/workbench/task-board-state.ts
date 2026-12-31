@@ -2,7 +2,7 @@ import {
   listActiveTaskActivities,
   type ActiveTaskActivity,
   type TaskActivityMap,
-} from "../conversation/runtime/task-activity.js";
+} from "@codexly/client/runtime/task-activity";
 
 export type TaskBoardTask = Readonly<{
   id: string;

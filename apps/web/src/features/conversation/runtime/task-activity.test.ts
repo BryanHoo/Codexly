@@ -9,7 +9,7 @@ import {
   recordTaskActivitySnapshot,
   reduceTaskActivityEvent,
   type TaskActivityMap,
-} from "./task-activity.js";
+} from "@codexly/client/runtime/task-activity";
 
 const taskSettings = {
   approvalPolicy: "on-request",

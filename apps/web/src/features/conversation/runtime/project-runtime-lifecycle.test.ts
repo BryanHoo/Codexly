@@ -1,7 +1,7 @@
 import type { AgentTaskSnapshot } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { getTaskActivity } from "./task-activity.js";
-import { createProjectRuntimeManager } from "./project-runtime.js";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import {
   createSnapshotResponse,
   createTurnCompletedEvent,

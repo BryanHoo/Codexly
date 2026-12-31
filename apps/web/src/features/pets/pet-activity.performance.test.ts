@@ -2,7 +2,7 @@ import type { AgentTask, Project } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
 
 import performanceBudgets from "../../../../../tests/performance-budgets.json" with { type: "json" };
-import type { TaskActivityMap } from "../conversation/runtime/task-activity.js";
+import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { deriveWorkbenchPetActivity } from "./pet-activity.js";
 
 describe("workbench pet activity performance", () => {

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 
 import type { AsyncActionLock } from "../../../shared/utils/async-action-lock.js";
-import { removeRetainedTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectActions, useProjectData } from "../../projects/project-context.js";
 import {
   cacheRemovedProjectTask,

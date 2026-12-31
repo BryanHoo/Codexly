@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
-import { createTaskItemKey, createTaskStore } from "../../conversation/runtime/task-store.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
+import { createTaskItemKey, createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   resolveMessageResponseRendering,
   TaskSnapshotTimeline,

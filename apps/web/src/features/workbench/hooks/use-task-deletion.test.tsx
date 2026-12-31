@@ -34,7 +34,7 @@ vi.mock("../../projects/project-queries.js", () => ({
   cacheRemovedProjectTask: vi.fn(),
   taskDeleteMutationOptions: vi.fn(),
 }));
-vi.mock("../../conversation/runtime/use-task-runtime.js", () => ({
+vi.mock("@codexly/client/runtime/use-task-runtime", () => ({
   removeRetainedTaskRuntime: mocks.removeRuntime,
 }));
 

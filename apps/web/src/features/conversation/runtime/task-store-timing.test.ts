@@ -3,7 +3,7 @@ import type { AgentEvent, AgentItem, AgentTurn } from "@codexly/protocol";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   createPendingRequest,
   createResponse,

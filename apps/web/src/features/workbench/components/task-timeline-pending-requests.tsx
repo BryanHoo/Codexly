@@ -3,7 +3,7 @@ import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import type { PendingRequest } from "@codexly/protocol";
 import { useStore } from "zustand";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
 import { PendingRequestCard, type PendingRequestResolution } from "./pending-request.js";
 
 export function StorePendingRequestList({

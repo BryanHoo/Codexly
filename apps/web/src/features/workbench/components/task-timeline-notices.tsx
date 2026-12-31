@@ -5,7 +5,7 @@ import {
 import { AlertTriangle, Info } from "lucide-react";
 
 import { i18n } from "../../../i18n/i18n.js";
-import type { TaskNotice } from "../../conversation/runtime/task-store.js";
+import type { TaskNotice } from "@codexly/client/runtime/task-store";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 
 export const acpNoticeDismissals = createAcpNoticeDismissals(

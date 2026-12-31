@@ -32,7 +32,7 @@ import { deriveInspectorGitChangeState } from "./workbench-inspector-git-status.
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
 import { GoalSection } from "./workbench-inspector-goal.js";
 import { RuntimeWarningsSection } from "./workbench-inspector-runtime-warnings.js";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
 import {
   WorkbenchInspectorHeader,
   type WorkbenchInspectorTab,

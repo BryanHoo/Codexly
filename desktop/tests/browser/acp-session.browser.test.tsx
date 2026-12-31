@@ -8,7 +8,7 @@ import type { AcpSessionState } from "@codexly/protocol";
 import { CodexlyClient } from "../../../packages/client/src/http-client.js";
 import { TauriSidebarClient } from "../../src/platform/tauri/sidebar-client.js";
 import type { InvokeImplementation } from "../../src/platform/tauri/native-client.js";
-import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";
 import {
   createResponse,

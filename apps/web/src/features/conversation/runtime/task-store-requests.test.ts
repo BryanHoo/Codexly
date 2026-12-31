@@ -1,6 +1,9 @@
 import type { AgentEvent, PendingRequest } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
-import { createTaskStore, MAX_RETAINED_TERMINAL_REQUESTS } from "./task-store.js";
+import {
+  createTaskStore,
+  MAX_RETAINED_TERMINAL_REQUESTS,
+} from "@codexly/client/runtime/task-store";
 import { createResponse, eventEnvelope, createPendingRequest } from "./task-store.test-support.js";
 
 describe("task store pending requests", () => {

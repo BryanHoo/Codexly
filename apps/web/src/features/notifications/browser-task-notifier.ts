@@ -20,11 +20,8 @@ export type BrowserNotificationApi = Readonly<{
   show: (title: string, options: NotificationOptions) => BrowserNotificationHandle;
 }>;
 
-export type TaskNotifier = Readonly<{
-  notify: (projectId: string, event: AgentEvent, taskTitle: string) => void;
-  requestPermission: () => Promise<void>;
-  dispose?: () => void;
-}>;
+import type { TaskNotifier } from "@codexly/client/runtime/project-runtime-history";
+export type { TaskNotifier };
 
 type BrowserTaskNotifierOptions = Readonly<{
   api?: BrowserNotificationApi | undefined;

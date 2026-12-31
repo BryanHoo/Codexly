@@ -49,8 +49,8 @@ import {
   ToolHeader,
   ToolInput,
 } from "../../../shared/components/agent/tool.js";
-import { RETAINED_COMMAND_OUTPUT_MARKER } from "../../conversation/runtime/task-store.js";
-import type { CommandOutputView } from "../../conversation/runtime/command-output-buffer.js";
+import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
+import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
 import { MessageImageAttachment } from "./message-image-attachment.js";

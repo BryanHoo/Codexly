@@ -50,6 +50,7 @@
     "test:browser:runner": "node --test scripts/run-browser-ci.test.mjs"
   },
   "dependencies": {
+    "@codexly/client": "workspace:*",
     "@codexly/protocol": "workspace:*",
     "@codexly/frontend-core": "workspace:*",
     "@codexly/ui": "workspace:*",

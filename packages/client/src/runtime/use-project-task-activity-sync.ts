@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { installTaskActivitySync } from "@codexly/frontend-core/task-activity-sync";
-import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
-import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
-import type { CodexlyClient } from "@codexly/client";
+import type { ProjectRuntimeManager } from "./project-runtime.js";
+import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import type { CodexlyClient } from "../http-client.js";
+import { useQueryClient } from "@tanstack/react-query";
+import { installWorkbenchQuerySync } from "./workbench-query-sync.js";
 
 /** Provider 级同步只安装一次，侧栏、任务看板和分屏共用同一个活动源。 */
 export function useProjectTaskActivitySync(
@@ -12,6 +14,8 @@ export function useProjectTaskActivitySync(
   >,
   projectRuntime: ProjectRuntimeManager,
 ): void {
+  const queryClient = useQueryClient();
+  useEffect(() => installWorkbenchQuerySync(queryClient, client, document), [client, queryClient]);
   useEffect(() => {
     projectRuntime.onTaskActivityViewed = (projectId, taskId, version) => {
       void client.acknowledgeTaskActivity(projectId, taskId, version).catch((error: unknown) => {

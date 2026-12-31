@@ -15,7 +15,7 @@ import type {
 import { ComposerDraftProvider } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { createTaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
 import { selectTaskRuntimeMetadata } from "@codexly/frontend-core/task-view-selectors";
 import type { AcpConfigOption, AcpSessionState, AgentEngine } from "@codexly/protocol";

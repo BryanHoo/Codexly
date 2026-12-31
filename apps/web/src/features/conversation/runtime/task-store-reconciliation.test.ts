@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTaskStore, createTaskItemKey } from "./task-store.js";
+import { createTaskStore, createTaskItemKey } from "@codexly/client/runtime/task-store";
 import {
   timestamp,
   runningItemKey,

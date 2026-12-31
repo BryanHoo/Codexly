@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { expect, test, vi } from "vitest";
-import { createProjectRuntimeManager } from "./project-runtime.js";
-import { getTaskActivity } from "./task-activity.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
+import { getTaskActivity } from "@codexly/client/runtime/task-activity";
 import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 
 test("publishes a generated title received through activity sync after switching tasks", () => {

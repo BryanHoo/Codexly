@@ -6,7 +6,7 @@ import budgets from "../../../../../tests/performance-budgets.json";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
-import { createTaskStore as createWebTaskStore } from "../../../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 
 const probe = vi.hoisted(() => ({ factories: [] as unknown[] }));

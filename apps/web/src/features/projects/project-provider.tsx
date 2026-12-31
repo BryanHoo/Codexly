@@ -1,4 +1,4 @@
-import { useProjectTaskActivitySync } from "./use-project-task-activity-sync.js";
+import { useProjectTaskActivitySync } from "@codexly/client/runtime/use-project-task-activity-sync";
 import { patchTaskTitleCaches } from "@codexly/ui/core/task-title-cache";
 import { invalidateSidebarTimelineRecent } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { TEMPORARY_TASK_SCOPE_ID, type Project, type ProjectPage } from "@codexly/protocol";
@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { i18n } from "../../i18n/i18n.js";
 import { createAsyncActionLock } from "../../shared/utils/async-action-lock.js";
-import { createProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
+import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { notifyActionError, notifyActionSuccess } from "../notifications/action-notifications.js";
 import {
   buildTaskScopeCollections,

@@ -2,7 +2,7 @@ import { Tool } from "../../../shared/components/agent/tool.js";
 import type { ReactElement, ReactNode } from "react";
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { TaskSnapshotTimeline } from "./task-timeline.js";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { formatToolDuration } from "./task-timeline-status.js";

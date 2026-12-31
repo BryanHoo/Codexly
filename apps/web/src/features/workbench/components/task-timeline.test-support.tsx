@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup as renderReactToStaticMarkup } from "react-dom/server";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 
 // 集中维护拆分测试共享的样本、mock 与生命周期钩子。
 export function renderToStaticMarkup(children: ReactNode) {

@@ -2,12 +2,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { snapshotResponse } from "../../projects/project-queries.test-support.js";
-import { createTaskStore } from "./task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import {
   consumeTaskSnapshotQuery,
   deriveTaskRuntimePending,
   selectActiveTaskStore,
-} from "./use-task-runtime.js";
+} from "@codexly/client/runtime/use-task-runtime";
 
 describe("consumeTaskSnapshotQuery", () => {
   it("transfers a cached snapshot response out of React Query", () => {

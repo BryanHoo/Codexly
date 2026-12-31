@@ -4,12 +4,9 @@ import {
   markTaskNotificationsRead,
 } from "@codexly/frontend-core/task-notification-read";
 import type { AgentTask, AgentTaskSnapshotResponse, EventCheckpoint } from "@codexly/protocol";
-import {
-  createBrowserTaskNotifier,
-  type TaskNotifier,
-} from "../../notifications/browser-task-notifier.js";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
+import type { TaskNotifier, RuntimeDiagnostics } from "./project-runtime-history.js";
+import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import type { CodexlyRuntimeClient } from "./project-runtime-history.js";
 import {
   clearTaskAttention,
   getTaskActivity,
@@ -57,8 +54,9 @@ export class ProjectRuntimeManager {
   readonly #onTaskTitleChanged: NonNullable<ManagerOptions["onTaskTitleChanged"]>;
   readonly #onTaskMetadataChanged: NonNullable<ManagerOptions["onTaskMetadataChanged"]>;
   readonly #projects = new Map<string, ProjectEventRuntime>();
-  readonly #taskNotifier: TaskNotifier;
-  readonly #ownsTaskNotifier: boolean;
+  readonly #taskNotifier: TaskNotifier | undefined;
+  readonly #diagnostics: RuntimeDiagnostics;
+  readonly #warn: typeof recordInternalWarning;
   #taskActivity: TaskActivityMap = new Map();
   readonly #taskActivityCheckpoints = new Map<string, EventCheckpoint>();
   readonly #taskTitles = new Map<string, string>();
@@ -81,8 +79,9 @@ export class ProjectRuntimeManager {
     this.#onTaskRemoved = options.onTaskRemoved ?? (() => undefined);
     this.#onTaskTitleChanged = options.onTaskTitleChanged ?? (() => undefined);
     this.#onTaskMetadataChanged = options.onTaskMetadataChanged ?? (() => undefined);
-    this.#taskNotifier = options.taskNotifier ?? createBrowserTaskNotifier();
-    this.#ownsTaskNotifier = options.taskNotifier === undefined;
+    this.#taskNotifier = options.taskNotifier;
+    this.#diagnostics = options;
+    this.#warn = options.onWarning ?? recordInternalWarning;
     if (!Number.isSafeInteger(this.#idleTimeoutMs) || this.#idleTimeoutMs < 0) {
       throw new RangeError("Project Runtime idleTimeoutMs must be non-negative");
     }
@@ -118,7 +117,6 @@ export class ProjectRuntimeManager {
 
   public dispose(): void {
     this.#taskViews.dispose();
-    if (this.#ownsTaskNotifier) this.#taskNotifier.dispose?.();
     for (const project of this.#projects.values()) {
       project.dispose();
     }
@@ -250,8 +248,9 @@ export class ProjectRuntimeManager {
   }
 
   public requestNotificationPermission(): Promise<void> {
+    if (!this.#taskNotifier) return Promise.resolve();
     return this.#taskNotifier.requestPermission().catch((error: unknown) => {
-      recordInternalWarning("notification_permission_failed", error);
+      this.#warn("notification_permission_failed", error);
     });
   }
 
@@ -375,13 +374,13 @@ export class ProjectRuntimeManager {
             this.#onTaskMetadataChanged(eventProjectId, event.taskId, "turn_completed");
           }
           try {
-            this.#taskNotifier.notify(
+            this.#taskNotifier?.notify(
               eventProjectId,
               event,
               this.#taskTitles.get(createProjectTaskKey(eventProjectId, event.taskId)) ?? "Task",
             );
           } catch (error) {
-            recordInternalWarning("task_notification_failed", error, {
+            this.#warn("task_notification_failed", error, {
               projectId: eventProjectId,
               taskId: event.taskId,
             });
@@ -419,6 +418,7 @@ export class ProjectRuntimeManager {
         },
       },
       {
+        ...this.#diagnostics,
         idleTimeoutMs: this.#idleTimeoutMs,
         maxEventHistoryBytes: this.#maxEventHistoryBytes,
         maxEventHistoryEvents: this.#maxEventHistoryEvents,
@@ -488,12 +488,3 @@ export class ProjectRuntimeManager {
     }
   }
 }
-
-export function createProjectRuntimeManager(
-  client: CodexlyRuntimeClient,
-  options: ManagerOptions = {},
-): ProjectRuntimeManager {
-  return new ProjectRuntimeManager(client, options);
-}
-
-export * from "./project-runtime-history.js";

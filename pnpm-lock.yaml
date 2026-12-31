@@ -373,6 +373,9 @@ importers:
 
   desktop:
     dependencies:
+      '@codexly/client':
+        specifier: workspace:*
+        version: link:../packages/client
       '@codexly/frontend-core':
         specifier: workspace:*
         version: link:../packages/frontend-core
@@ -533,15 +536,31 @@ importers:
 
   packages/client:
     dependencies:
+      '@codexly/frontend-core':
+        specifier: workspace:*
+        version: link:../frontend-core
       '@codexly/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@sinclair/typebox':
         specifier: 'catalog:'
         version: 0.34.52
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.101.4(react@19.2.8)
+      react:
+        specifier: 'catalog:'
+        version: 19.2.8
       uuid:
         specifier: 'catalog:'
         version: 14.0.1
+      zustand:
+        specifier: 'catalog:'
+        version: 5.0.14(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.7.0(react@19.2.8))
+    devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.18
 
   packages/codefree-o-acp:
     dependencies:

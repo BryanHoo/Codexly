@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "zustand";
-import { createTaskStore, type TaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import {
   createInspectorTaskSelector,
   type InspectorTask,

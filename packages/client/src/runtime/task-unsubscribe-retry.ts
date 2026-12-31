@@ -1,4 +1,4 @@
-import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "./project-runtime-history.js";
 
 const INITIAL_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 30_000;

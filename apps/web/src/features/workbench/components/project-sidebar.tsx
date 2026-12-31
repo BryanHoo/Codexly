@@ -24,7 +24,7 @@ import {
   taskPinMutationOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import { removeRetainedTaskRuntime } from "../../conversation/runtime/use-task-runtime.js";
+import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectReordering } from "../hooks/use-project-reordering.js";
 import { useTaskDeletion } from "../hooks/use-task-deletion.js";
 import { useCloseMobileSidebar } from "../hooks/use-close-mobile-sidebar.js";

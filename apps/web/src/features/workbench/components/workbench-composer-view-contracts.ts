@@ -1,4 +1,4 @@
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import type {
   AgentContextUsage,

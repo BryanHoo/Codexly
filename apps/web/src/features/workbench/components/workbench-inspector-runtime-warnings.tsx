@@ -2,7 +2,7 @@ import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useStore } from "zustand";
 
 import { i18n } from "../../../i18n/i18n.js";
-import type { TaskStore } from "../../conversation/runtime/task-store.js";
+import type { TaskStore } from "@codexly/client/runtime/task-store";
 import { InspectorSection } from "./workbench-inspector-sections.js";
 
 export function RuntimeWarningsSection({ store }: Readonly<{ store: TaskStore }>) {

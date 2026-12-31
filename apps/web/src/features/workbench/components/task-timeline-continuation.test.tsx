@@ -1,6 +1,6 @@
 import type { AgentTurn } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 

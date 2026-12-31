@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { expect, test, vi } from "vitest";
 
-import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import {
   createResponse,
   eventEnvelope,

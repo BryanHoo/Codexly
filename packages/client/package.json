@@ -8,11 +8,24 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./runtime/*": {
+      "types": "./src/runtime/*.ts",
+      "default": "./src/runtime/*.ts"
     }
   },
   "dependencies": {
+    "@codexly/frontend-core": "workspace:*",
     "@codexly/protocol": "workspace:*",
     "@sinclair/typebox": "catalog:",
-    "uuid": "catalog:"
+    "@tanstack/react-query": "catalog:",
+    "uuid": "catalog:",
+    "zustand": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:"
   }
 }

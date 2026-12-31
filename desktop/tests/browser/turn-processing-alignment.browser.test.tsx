@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
+import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { TurnProcessingTime as WebTimer } from "../../../apps/web/src/features/workbench/components/task-timeline-status.js";
 import { createTaskStore as createDesktopStore } from "../../src/features/conversation/runtime/task-store.js";

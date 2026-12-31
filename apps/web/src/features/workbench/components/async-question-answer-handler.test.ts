@@ -5,7 +5,7 @@ import { createAsyncQuestionAnswerHandler } from "./async-question-answer-handle
 import { questionTask } from "./async-question-test-fixtures.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
-import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskTimeline } from "./task-timeline.js";
 import {
   completedTurn,

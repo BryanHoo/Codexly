@@ -1,3 +1,4 @@
+import { useTaskSettings } from "@codexly/client/runtime/use-task-settings";
 import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
@@ -19,15 +20,14 @@ import type {
   ProjectGitStatus,
   ProjectRoot,
 } from "@codexly/protocol";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useState, type RefObject } from "react";
 
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import {
   mergeSubmittedPromptIntoSnapshot,
   type RuntimeTaskSnapshot,
-} from "../../conversation/runtime/task-runtime.js";
-import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
+} from "@codexly/client/runtime/task-runtime";
+import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
 import type { PendingRequestResolution } from "./pending-request.js";
@@ -111,7 +111,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onOpenSourceFile: (reference: MessageFileReference) => void;
   onReviewFileChanges: (changes: readonly AgentFileChange[]) => void;
 }>) {
-  const queryClient = useQueryClient();
   const taskScope = `${projectId}:${taskId}`;
   const [timelineScrollToBottomSignal, setTimelineScrollToBottomSignal] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<PendingPrompt>();
@@ -157,20 +156,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     // Snapshot 尚未包含本次提交时写入归一化 Store，由权威用户 Item 到达后原子接管。
     state.applySubmittedSnapshot({ checkpoint: state.checkpoint, snapshot: mergedSnapshot });
   }, [runtime, submittedPrompt]);
-  const settingsMutation = useMutation({
-    mutationFn: ({ settings, fastMode }: { settings: AgentTaskSettings; fastMode: boolean }) =>
-      client.updateTaskSettingsAndDefaults(projectId, taskId, { settings, fastMode }),
-    mutationKey: ["projects", projectId, "tasks", taskId, "settings-and-defaults"] as const,
-    meta: { actionNotification: { successMessage: false } },
-    // 同一会话按选择顺序发布，避免快速切换 reviewer 时逆序覆盖。
-    scope: { id: `task-settings:${taskScope}` },
-    onSuccess(response) {
-      runtime.store?.getState().setTaskSettings(response.settings);
-      queryClient.setQueryData(["projects", projectId, "defaults"], {
-        settings: response.defaults,
-      });
-    },
-  });
+  const settingsMutation = useTaskSettings(projectId, taskId, client, runtime.store);
   const resolvePendingRequest = (
     request: PendingRequest,
     resolution: PendingRequestResolution,

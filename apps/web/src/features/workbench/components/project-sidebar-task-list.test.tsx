@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTaskListState } from "../../projects/project-context.js";
-import type { TaskActivityMap } from "../../conversation/runtime/task-activity.js";
+import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 
 // 此处验证侧栏分组与状态聚合，路由和分屏选择由导航测试及 CDP 交互验证覆盖。

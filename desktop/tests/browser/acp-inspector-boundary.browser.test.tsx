@@ -7,7 +7,7 @@ import { WorkbenchInspector as NativeInspector } from "../../src/features/workbe
 import "../../src/shared/styles/globals.css";
 
 it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会话状态更新", async (platform) => {
-  const { createTaskStore: createWebStore } = await import("../../../apps/web/src/features/conversation/runtime/task-store.js");
+  const { createTaskStore: createWebStore } = await import("@codexly/client/runtime/task-store");
   const { createTaskStore: createNativeStore } = await import("../../src/features/conversation/runtime/task-store.js");
   const { createResponse: webResponse } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
   const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
@@ -65,7 +65,7 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
 it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
   "%s：%s 主题的 %spx 右栏仅补充具体的回合停止原因",
   async (platform, theme, width) => {
-    const { createTaskStore: createWebStore } = await import("../../../apps/web/src/features/conversation/runtime/task-store.js");
+    const { createTaskStore: createWebStore } = await import("@codexly/client/runtime/task-store");
     const { createTaskStore: createNativeStore } = await import("../../src/features/conversation/runtime/task-store.js");
     const { createResponse, createPendingRequest, eventEnvelope, timestamp } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
     const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
