@@ -4,7 +4,10 @@ import * as draft from "./workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
 import { useAccess } from "../../access/access-context.js";
 import { useActionErrorToast } from "../../notifications/use-action-error-toast.js";
-import { ProjectTodoComposerGate } from "./project-todo-composer-gate.js";
+import {
+  ProjectTodoComposerGate,
+  useProjectTodoEditing,
+} from "@codexly/ui/core/project-todo-context";
 import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
 import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -15,9 +18,8 @@ import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "../hooks/use-composer-queue.js";
-import { useProjectTodoEditing } from "../hooks/use-project-todo-editing.js";
 import { createComposerCommands } from "./workbench-composer-commands.js";
-import { createProjectTodoComposerActions } from "./project-todo-composer-actions.js";
+import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { useComposerSession } from "./workbench-composer-session.js";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
@@ -302,7 +304,12 @@ export function WorkbenchComposerBase({
     clearComposerInput,
     client,
     editingTodoId,
-    fallbackError: t("composer.saveTodoFailed"),
+    fallbackErrors: {
+      attachmentUpload: t("composer.attachmentUploadFailed"),
+      saveTodo: t("composer.saveTodoFailed"),
+    },
+    onAttachmentsChange: handleAttachmentsChange,
+    onPromptChange: handlePromptChange,
     hasComposerInput,
     isCurrentScope,
     isSubmitting,
@@ -402,10 +409,7 @@ export function WorkbenchComposerBase({
       onProjectTodoSave={() => {
         void todoActions.save();
       }}
-      onAttachmentsChange={(files) => {
-        handleAttachmentsChange(files);
-        todoEditing.discardIfEmpty(files.length > 0 || !isPromptSkillContentEmpty(promptContent));
-      }}
+      onAttachmentsChange={todoActions.changeAttachments}
       onBranchCreate={branchMutation.createBranch}
       onBranchChange={branchMutation.switchBranch}
       onExecuteCommand={(command) => {
@@ -426,10 +430,7 @@ export function WorkbenchComposerBase({
         setActiveCommandIndex(0);
         setReviewMenuMode("branches");
       }}
-      onPromptChange={(content, text, cursorOffset) => {
-        handlePromptChange(content, text, cursorOffset);
-        todoEditing.discardIfEmpty(attachments.length > 0 || !isPromptSkillContentEmpty(content));
-      }}
+      onPromptChange={todoActions.changePrompt}
       onPromptHistoryNavigate={navigatePromptHistory}
       onSelectActiveCommand={selectActiveCommandItem}
       onSelectAttachmentKind={setAttachmentPickerKind}
@@ -475,7 +476,7 @@ export function WorkbenchComposerBase({
   return (
     <>
       {queuedEdit.dialog}
-      <ProjectTodoComposerGate active={initialTodoId !== undefined} query={todoEditing.query}>
+      <ProjectTodoComposerGate t={t} active={initialTodoId !== undefined} query={todoEditing.query}>
         {composerView}
       </ProjectTodoComposerGate>
       <WorkbenchComposerAttachmentPicker

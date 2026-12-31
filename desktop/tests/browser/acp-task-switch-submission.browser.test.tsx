@@ -13,7 +13,7 @@ import { TaskLink as WebTaskLink } from "../../../apps/web/src/features/workbenc
 import { ComposerDraftProvider as WebDraft } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ComposerDraftProvider as DesktopDraft } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
+import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";

@@ -9,7 +9,7 @@ import { ProjectProvider } from "../features/projects/project-context.js";
 import { createActionMutationCache } from "../features/notifications/action-notifications.js";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
 import { ComposerDraftProvider } from "../features/workbench/composer-draft-context.js";
-import { ProjectDraftProvider } from "../features/workbench/project-draft-context.js";
+import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { I18nextProvider, i18n } from "../i18n/i18n.js";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
 import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
@@ -68,9 +68,9 @@ function AppProviderContent({ children }: AppProvidersProps) {
     <>
       <EngineSetupGate>
           <ProjectProvider>
-            <ProjectDraftProvider>
+            <ProjectTodoProvider>
               <ComposerDraftProvider>{children}</ComposerDraftProvider>
-            </ProjectDraftProvider>
+            </ProjectTodoProvider>
           </ProjectProvider>
       </EngineSetupGate>
       <Toaster

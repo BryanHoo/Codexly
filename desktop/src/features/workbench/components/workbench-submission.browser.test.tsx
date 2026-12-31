@@ -13,7 +13,7 @@ import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
-import { ProjectDraftProvider } from "../project-draft-context.js";
+import { ProjectTodoProvider } from "../project-todo-context.js";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import "../../../shared/styles/globals.css";
@@ -101,7 +101,7 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = <QueryClientProvider client={queryClient}><TooltipProvider>
-    <ProjectDraftProvider><ComposerDraftProvider><Harness /></ComposerDraftProvider></ProjectDraftProvider>
+    <ProjectTodoProvider><ComposerDraftProvider><Harness /></ComposerDraftProvider></ProjectTodoProvider>
   </TooltipProvider></QueryClientProvider>;
   return { view, store, snapshot, nextTurn, startTurn, resolveStart: () => resolveStart() };
 }

@@ -1,7 +1,7 @@
 import * as PopoverPrimitive from "radix-ui/popover";
 import type { ComponentProps } from "react";
 
-import { cn } from "../../lib/utils.js";
+import { cn } from "../lib/utils.js";
 
 function Popover(props: ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
@@ -38,7 +38,12 @@ function PopoverContent({
       {children}
     </PopoverPrimitive.Content>
   );
-  return typeof document === "undefined" ? content : <PopoverPrimitive.Portal>{content}</PopoverPrimitive.Portal>;
+  // SSR 测试中没有 Portal 容器，直接渲染内容即可。
+  return typeof document === "undefined" ? (
+    content
+  ) : (
+    <PopoverPrimitive.Portal>{content}</PopoverPrimitive.Portal>
+  );
 }
 
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger };

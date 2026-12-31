@@ -15,6 +15,8 @@ describe("project todo server state", () => {
   function setup() {
     const queryClient = new QueryClient();
     const client = {
+      getTaskAttachmentUrl: vi.fn(() => ""),
+      getProjectAttachmentUrl: vi.fn(() => ""),
       createProjectTodo: vi.fn(() => Promise.resolve({ todo, todos: { data: [todo] } })),
       listProjectTodos: vi.fn(() => Promise.resolve({ data: [todo] })),
       saveProjectTodo: vi.fn(() =>
@@ -124,6 +126,35 @@ describe("project todo server state", () => {
     client.deleteProjectTodo.mockRejectedValueOnce(new Error("conflict"));
     await expect(store.remove("project-a", "todo-1")).rejects.toThrow("conflict");
     expect(store.read("project-a", "todo-1")).toBeDefined();
+  });
+  it("keeps the opened version when another client saves before the first keystroke", async () => {
+    const { store, queryClient, client } = setup();
+    const key = store.queryOptions("project-a").queryKey;
+    queryClient.setQueryData(key, { data: [todo] });
+    const close = store.beginEditing("project-a", todo.id);
+    queryClient.setQueryData(key, { data: [{ ...todo, version: 2 }] });
+    store.updateWorking("project-a", todo.id, draft);
+    client.saveProjectTodo.mockRejectedValueOnce(new Error("conflict"));
+    await expect(store.save("project-a", todo.id, draft)).rejects.toThrow("conflict");
+    expect(client.saveProjectTodo).toHaveBeenCalledWith(
+      "project-a",
+      todo.id,
+      { draft, expectedVersion: 1 },
+      expect.any(Object),
+    );
+    close?.();
+    expect(store.readWorking("project-a", todo.id)).toBe(draft);
+    store.discardWorking("project-a", todo.id);
+    expect(store.read("project-a", todo.id)?.version).toBe(2);
+  });
+  it("keeps a newer peer snapshot when a delayed save receipt arrives", async () => {
+    const { store, queryClient } = setup();
+    const key = store.queryOptions("project-a").queryKey;
+    queryClient.setQueryData(key, { data: [todo] });
+    const pending = store.save("project-a", todo.id, draft);
+    queryClient.setQueryData(key, { data: [{ ...todo, version: 3 }] });
+    await pending;
+    expect(store.read("project-a", todo.id)?.version).toBe(3);
   });
   it("shares Query cache updates without replacing a working draft", async () => {
     const { store, queryClient } = setup();

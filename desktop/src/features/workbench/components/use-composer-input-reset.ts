@@ -2,7 +2,7 @@ import { useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission
 import { useEffectEvent, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import { createComposerDraftBinding } from "../project-draft-binding.js";
+import { createProjectTodoBinding } from "@codexly/ui/core/project-todo-binding";
 import {
   isPromptSkillContentEmpty,
   type PromptSkillContent,
@@ -19,7 +19,7 @@ export function useComposerInputReset({
   setPromptContent,
   skillEditorRef,
 }: Readonly<{
-  binding: ReturnType<typeof createComposerDraftBinding>;
+  binding: ReturnType<typeof createProjectTodoBinding>;
   handleAttachmentsChange: (files: readonly PromptInputAttachment[]) => void;
   historyDraftRef: RefObject<PromptSkillContent>;
   replacePromptContent: (content: PromptSkillContent) => void;

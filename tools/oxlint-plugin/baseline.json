@@ -100,13 +100,6 @@
       "fcc844f86149db56": 1
     }
   },
-  "apps/web/src/features/workbench/components/project-todo-controls.tsx": {
-    "no-atomic-style-overrides": {
-      "5241dee693ff2a3f": 1,
-      "a696e8994fa01c25": 1,
-      "d59af1a02ec5b7c7": 1
-    }
-  },
   "apps/web/src/features/workbench/components/temporary-tasks-heading.tsx": {
     "no-atomic-style-overrides": {
       "c66105f66280d8b7": 1
@@ -313,17 +306,6 @@
   "desktop/src/features/workbench/components/message-image-attachment.tsx": {
     "no-atomic-style-overrides": {
       "5d552a889a9071eb": 1
-    }
-  },
-  "desktop/src/features/workbench/components/project-draft-controls.tsx": {
-    "no-atomic-style-overrides": {
-      "5241dee693ff2a3f": 1
-    }
-  },
-  "desktop/src/features/workbench/components/project-draft-list-content.tsx": {
-    "no-atomic-style-overrides": {
-      "a696e8994fa01c25": 1,
-      "d59af1a02ec5b7c7": 1
     }
   },
   "desktop/src/features/workbench/components/project-file-creation.browser.test.tsx": {

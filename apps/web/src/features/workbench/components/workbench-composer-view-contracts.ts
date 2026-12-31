@@ -23,7 +23,7 @@ import type { ComposerState, ComposerSubmitAction } from "../composer-state.js";
 import type { PromptCommandItem } from "./prompt-command.js";
 import type { PromptSkillContent, PromptSkillEditorHandle } from "./prompt-skill-editor.js";
 import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
-import type { ProjectTodoRecord } from "../project-todo-store.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;
 

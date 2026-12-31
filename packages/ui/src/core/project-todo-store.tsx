@@ -1,16 +1,52 @@
-import type { CodexlyClient } from "@codexly/client";
-import { buildProjectAttachmentUrl } from "@codexly/client";
-import type { ProjectTodo, ProjectTodoDraft } from "@codexly/protocol";
+import type {
+  ProjectTodo,
+  ProjectTodoDraft,
+  PromptDocumentPart,
+  SaveProjectTodoRequest,
+} from "@codexly/protocol";
+import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import type { QueryClient } from "@tanstack/react-query";
 import { v4 as createUuid } from "uuid";
-import type { ComposerDraft } from "./composer-draft-context.js";
+import type { PromptInputAttachment } from "../agent/prompt-input-context.js";
+export type ComposerDraft = Readonly<{
+  attachments: readonly PromptInputAttachment[];
+  content: readonly PromptDocumentPart[];
+}>;
 
 export type ProjectTodoRecord = Omit<ProjectTodo, "draft"> &
   Readonly<{ draft: ComposerDraft; workingDraft?: ComposerDraft }>;
-export type ProjectTodoClient = Pick<
-  CodexlyClient,
-  "createProjectTodo" | "listProjectTodos" | "saveProjectTodo" | "deleteProjectTodo"
->;
+export interface TodoPage {
+  data: ProjectTodo[];
+}
+interface TodoResponse {
+  todo: ProjectTodo;
+  todos: TodoPage;
+}
+interface TodoMutation {
+  idempotencyKey: string;
+}
+export interface ProjectTodoClient {
+  getTaskAttachmentUrl(projectId: string, taskId: string, id: string): string;
+  getProjectAttachmentUrl(projectId: string, id: string): string;
+  listProjectTodos(projectId: string, options: { signal: AbortSignal }): Promise<TodoPage>;
+  createProjectTodo(
+    projectId: string,
+    draft: ProjectTodoDraft,
+    options: TodoMutation,
+  ): Promise<TodoResponse>;
+  saveProjectTodo(
+    projectId: string,
+    todoId: string,
+    input: SaveProjectTodoRequest,
+    options: TodoMutation,
+  ): Promise<TodoResponse>;
+  deleteProjectTodo(
+    projectId: string,
+    todoId: string,
+    version: number,
+    options: TodoMutation,
+  ): Promise<{ todos: TodoPage }>;
+}
 export const projectTodoQueryKey = (projectId: string) => ["projects", projectId, "todos"] as const;
 export function projectTodoQueryOptions(
   projectId: string,
@@ -48,7 +84,7 @@ function toPersistentDraft(draft: ComposerDraft): ProjectTodoDraft {
   };
 }
 
-function toRecord(todo: ProjectTodo): ProjectTodoRecord {
+function toRecord(todo: ProjectTodo, client: ProjectTodoClient): ProjectTodoRecord {
   return {
     ...todo,
     draft: {
@@ -57,7 +93,7 @@ function toRecord(todo: ProjectTodo): ProjectTodoRecord {
         ...attachment,
         attachment,
         source: "host" as const,
-        previewUrl: buildProjectAttachmentUrl("", todo.projectId, attachment.id),
+        previewUrl: client.getProjectAttachmentUrl(todo.projectId, attachment.id),
       })),
     },
   };
@@ -74,7 +110,9 @@ export function createProjectTodoStore({
   client,
   queryClient,
   prepareProject,
+  onError,
 }: {
+  onError?: (error: unknown) => void;
   client: ProjectTodoClient;
   queryClient: QueryClient;
   prepareProject?: (id: string) => Promise<void>;
@@ -100,18 +138,25 @@ export function createProjectTodoStore({
     notify();
   };
   const list = (projectId: string): readonly ProjectTodoRecord[] => {
-    const data =
-      queryClient.getQueryData<{ data: ProjectTodo[] }>(projectTodoQueryKey(projectId))?.data ??
-      empty;
+    const data = queryClient.getQueryData<TodoPage>(projectTodoQueryKey(projectId))?.data ?? empty;
     const cached = views.get(projectId);
     if (cached?.data === data && cached.revision === workingRevision) return cached.records;
-    const records = data.map((todo) => working.get(scope(projectId, todo.id)) ?? toRecord(todo));
+    const records = data.map(
+      (todo) => working.get(scope(projectId, todo.id)) ?? toRecord(todo, client),
+    );
     views.set(projectId, { data, revision: workingRevision, records });
     return records;
   };
   const read = (projectId: string, todoId: string) =>
-    list(projectId).find((todo) => todo.id === todoId);
-  const mutate = async <T>(id: string, payload: unknown, action: (key: string) => Promise<T>) => {
+    working.get(scope(projectId, todoId)) ?? list(projectId).find((todo) => todo.id === todoId);
+  const mutate = async <T extends { todos: TodoPage }>(
+    projectId: string,
+    id: string,
+    payload: unknown,
+    action: (key: string) => Promise<T>,
+  ) => {
+    const queryKey = projectTodoQueryKey(projectId);
+    const before = queryClient.getQueryData(queryKey);
     const fingerprint = JSON.stringify(payload);
     let attempt = attempts.get(id);
     if (attempt?.fingerprint !== fingerprint) {
@@ -119,7 +164,13 @@ export function createProjectTodoStore({
       attempts.set(id, attempt);
     }
     const result = await action(attempt.key);
-    attempts.delete(id);
+    if (attempts.get(id) === attempt) attempts.delete(id);
+    // 保存回执是写入时的全量快照。请求途中若收到其他端的刷新，不回滚缓存，重新读取最终状态。
+    if (queryClient.getQueryData(queryKey) === before) {
+      queryClient.setQueryData(queryKey, result.todos);
+      if (!queryClient.isFetching({ queryKey })) return result;
+    }
+    await queryClient.invalidateQueries({ queryKey });
     return result;
   };
   const discardWorking = (projectId: string, todoId: string) => {
@@ -129,42 +180,50 @@ export function createProjectTodoStore({
   };
   return {
     client,
+    onError,
     queryOptions: (projectId: string) => projectTodoQueryOptions(projectId, client, prepareProject),
     getRevision: () => revision,
     list,
     read,
     readWorking: (projectId: string, todoId: string) =>
       working.get(scope(projectId, todoId))?.workingDraft,
+    beginEditing(projectId: string, todoId: string) {
+      const id = scope(projectId, todoId);
+      const record = read(projectId, todoId);
+      if (!record || working.has(id)) return;
+      // 编辑器打开后保持用户实际看到的版本，第一次键入前收到的远端更新也不能改变保存前提。
+      working.set(id, record);
+      return () => {
+        if (working.get(id) === record) {
+          working.delete(id);
+          changedDraft();
+        }
+      };
+    },
     async create(projectId: string, draft: ComposerDraft) {
       const persisted = toPersistentDraft(draft);
-      const { todo, todos } = await mutate(`create:${projectId}`, persisted, (key) =>
+      const { todo } = await mutate(projectId, `create:${projectId}`, persisted, (key) =>
         client.createProjectTodo(projectId, persisted, { idempotencyKey: key }),
       );
-      queryClient.setQueryData(projectTodoQueryKey(projectId), todos);
-      return toRecord(todo);
+      return toRecord(todo, client);
     },
     async save(projectId: string, todoId: string, draft: ComposerDraft) {
       const existing = read(projectId, todoId);
       if (existing === undefined) throw new Error("Project todo is unavailable");
       const input = { draft: toPersistentDraft(draft), expectedVersion: existing.version };
-      const { todo, todos } = await mutate(`save:${scope(projectId, todoId)}`, input, (key) =>
+      const { todo } = await mutate(projectId, `save:${scope(projectId, todoId)}`, input, (key) =>
         client.saveProjectTodo(projectId, todoId, input, { idempotencyKey: key }),
       );
       discardWorking(projectId, todoId);
-      queryClient.setQueryData(projectTodoQueryKey(projectId), todos);
-      return toRecord(todo);
+      return toRecord(todo, client);
     },
     async remove(projectId: string, todoId: string) {
       const existing = read(projectId, todoId);
       if (existing === undefined) return;
-      const { todos } = await mutate(
-        `delete:${scope(projectId, todoId)}`,
-        existing.version,
-        (key) =>
-          client.deleteProjectTodo(projectId, todoId, existing.version, { idempotencyKey: key }),
+      await mutate(projectId, `delete:${scope(projectId, todoId)}`, existing.version, (key) =>
+        client.deleteProjectTodo(projectId, todoId, existing.version, { idempotencyKey: key }),
       );
       discardWorking(projectId, todoId);
-      queryClient.setQueryData(projectTodoQueryKey(projectId), todos);
     },
     discardWorking,
     updateWorking(projectId: string, todoId: string, draft: ComposerDraft) {
@@ -201,3 +260,7 @@ export function createProjectTodoStore({
   };
 }
 export type ProjectTodoStore = ReturnType<typeof createProjectTodoStore>;
+
+export function getProjectTodoSummary(todo: ProjectTodoRecord, attachmentFallback: string): string {
+  return serializePromptSkillContent(todo.draft.content).trim() || attachmentFallback;
+}

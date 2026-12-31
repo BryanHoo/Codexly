@@ -11,7 +11,7 @@ import {
   useProjectActivity,
   useProjectData,
 } from "../../projects/project-context.js";
-import { useAllProjectTodos } from "../project-todo-context.js";
+import { useAllProjectTodos } from "@codexly/ui/core/project-todo-context";
 import { groupTaskBoardTasks } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
 

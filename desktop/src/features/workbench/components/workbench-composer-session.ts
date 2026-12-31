@@ -17,10 +17,10 @@ import type { PromptInputAttachment } from "../../../shared/components/agent/pro
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { useComposerDraftStore, type ComposerDraft } from "../composer-draft-context.js";
 import {
-  createComposerDraftBinding,
+  createProjectTodoBinding,
   shouldRestoreComposerBinding,
-} from "../project-draft-binding.js";
-import type { ProjectDraftStore } from "../project-draft-store.js";
+} from "@codexly/ui/core/project-todo-binding";
+import type { ProjectTodoStore } from "@codexly/ui/core/project-todo-store";
 import {
   deriveComposerActions,
   deriveComposerInputAvailability,
@@ -69,7 +69,7 @@ type ComposerSessionOptions = Readonly<{
   projectId: string;
   projectPath: string;
   projectToolsEnabled: boolean;
-  projectDraftStore: ProjectDraftStore;
+  projectDraftStore: ProjectTodoStore;
   runtime: TaskRuntimeView | undefined;
   settings: AgentTaskSettings | undefined;
   skills: readonly AgentSkill[];
@@ -98,18 +98,20 @@ export function useComposerSession({
   taskId,
 }: ComposerSessionOptions) {
   // Git 与文件异步操作绑定当前根；切换根后旧请求不得更新新根的 Composer 状态。
-  const routeScope = `${projectId}:${composerDraftId ?? taskId ?? "draft"}:${projectPath}:${runtime?.metadata?.engine ?? "codex"}`;
+  const engine = runtime?.metadata?.engine ?? "codex";
+  const draftId = composerDraftId ?? taskId;
+  const routeScope = JSON.stringify([projectId, draftId, projectPath, engine, editingProjectDraftId]);
   const composerDraftStore = useComposerDraftStore();
   const composerDraftBinding = useMemo(
     () =>
-      createComposerDraftBinding({
+      createProjectTodoBinding({
         composerDrafts: composerDraftStore,
-        editingDraftId: editingProjectDraftId,
-        projectDrafts: projectDraftStore,
+        editingTodoId: editingProjectDraftId,
+        projectTodos: projectDraftStore,
         projectId,
-        taskId: composerDraftId ?? taskId,
+        taskId: draftId,
       }),
-    [composerDraftId, composerDraftStore, editingProjectDraftId, projectDraftStore, projectId, taskId],
+    [draftId, composerDraftStore, editingProjectDraftId, projectDraftStore, projectId],
   );
   const composerScope = composerDraftBinding.scope;
   const initialComposerDraft = initialDraft ?? composerDraftBinding.read();

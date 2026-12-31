@@ -1,9 +1,14 @@
-import {
-  createComposerDraftScope,
-  type ComposerDraft,
-  type ComposerDraftStore,
-} from "./composer-draft-context.js";
-import type { ProjectTodoStore } from "./project-todo-store.js";
+import type { ComposerDraft, ProjectTodoStore } from "./project-todo-store.js";
+
+export type ComposerDraftStore = Readonly<{
+  clear: (scope: string) => void;
+  dispose: () => void;
+  read: (scope: string) => ComposerDraft;
+  update: (scope: string, update: (draft: ComposerDraft) => ComposerDraft) => void;
+}>;
+export function createComposerDraftScope(projectId: string, taskId?: string): string {
+  return JSON.stringify([projectId, taskId ?? "draft"]);
+}
 
 type ProjectTodoBindingOptions = Readonly<{
   composerDrafts: ComposerDraftStore;

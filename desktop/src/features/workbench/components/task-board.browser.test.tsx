@@ -8,7 +8,7 @@ import "../../../shared/styles/workbench.css";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { ProjectDraftRecord } from "../project-draft-store.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
@@ -60,7 +60,9 @@ const projects: readonly Project[] = [
   },
 ];
 
-const draft: ProjectDraftRecord = {
+const draft: ProjectTodoRecord = {
+  projectId: "project-a",
+  version: 1,
   createdAt: Date.parse("2026-09-01T08:00:00.000Z"),
   draft: {
     attachments: [],
@@ -90,7 +92,7 @@ function TaskBoardHarness({
   completedError?: boolean;
   onCreateTask: (projectId: string | null) => void;
   onLoadMoreCompleted: () => Promise<void>;
-  onOpenDraft: (draft: { projectId: string; record: ProjectDraftRecord }) => void;
+  onOpenDraft: (draft: { projectId: string; record: ProjectTodoRecord }) => void;
   onRetryCompleted?: () => void;
   onOpenTask: (task: TaskBoardTask) => void;
   unviewedCompletedTaskKeys?: ReadonlySet<string>;

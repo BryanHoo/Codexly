@@ -9,7 +9,7 @@ import { useTranslation } from "../../../i18n/i18n.js";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import { useProjectDrafts, useProjectDraftStore } from "../project-draft-context.js";
+import { ProjectTodoComposerGate, useProjectTodoEditing } from "@codexly/ui/core/project-todo-context";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { resolveComposerSubmitAction } from "../composer-state.js";
 import { ComposerAttachmentPicker } from "./composer-attachment-picker.js";
@@ -18,7 +18,7 @@ import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.j
 import { useComposerQueue } from "../hooks/use-composer-queue.js";
 import { useComposerMenuDismiss } from "../hooks/use-composer-menu-dismiss.js";
 import { createComposerCommands } from "./workbench-composer-commands.js";
-import { createProjectDraftComposerActions } from "./project-draft-composer-actions.js";
+import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { useComposerSession } from "./workbench-composer-session.js";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
@@ -74,16 +74,8 @@ export function WorkbenchComposerBase({
   const promptOptimizationEnabled = useGenerationEnabled(client, "promptOptimizationEnabled");
   const { t, i18n } = useTranslation(["workbench", "settings"]);
   const { t:questionText }=useTranslation("conversation");
-  const projectDraftStore = useProjectDraftStore();
-  const projectDrafts = useProjectDrafts(projectId);
-  const initialEditingProjectDraft =
-    initialProjectDraftId !== undefined &&
-    projectDraftStore.read(projectId, initialProjectDraftId) !== undefined
-      ? { draftId: initialProjectDraftId, projectId }
-      : undefined;
-  const [editingProjectDraft, setEditingProjectDraft] = useState(initialEditingProjectDraft);
-  const editingProjectDraftId =
-    editingProjectDraft?.projectId === projectId ? editingProjectDraft.draftId : undefined;
+  const todoEditing=useProjectTodoEditing(projectId,initialProjectDraftId);
+  const {editingTodoId:editingProjectDraftId,projectTodos: projectDraftStore,todos:projectDrafts}=todoEditing;
   const session = useComposerSession({
     acp,
     engineCommands,
@@ -261,24 +253,24 @@ export function WorkbenchComposerBase({
   const queuedEdit = useQueuedEdit(composerQueue, session, hasComposerInput, isCurrentScope, t);
   // 捕获模式的外层保存按钮只订阅轻量布尔值，避免复制完整 Composer 草稿。
   useEffect(() => onInputStateChange?.(hasComposerInput), [hasComposerInput, onInputStateChange]);
-  const projectDraftActions = createProjectDraftComposerActions({
+  const projectDraftActions = createProjectTodoComposerActions({
     actionLock: session.composerController.actionLock,
     attachmentUploadPromises,
     attachments,
     clearComposerInput,
     client,
-    editingDraftId: editingProjectDraftId,
+    editingTodoId: editingProjectDraftId,
     fallbackErrors: {
       attachmentUpload: t("composer.attachmentUploadFailed"),
-      saveDraft: t("composer.saveDraftFailed"),
+      saveTodo: t("composer.saveTodoFailed"),
     },
     hasComposerInput,
     isCurrentScope,
     isSubmitting,
     onAttachmentsChange: handleAttachmentsChange,
-    onEditingComplete: () => setEditingProjectDraft(undefined),
+    onEditingComplete: todoEditing.complete,
     onPromptChange: handlePromptChange,
-    projectDraftStore,
+    projectTodos: projectDraftStore,
     projectId,
     promptContent,
     routeScope,
@@ -398,16 +390,8 @@ export function WorkbenchComposerBase({
       onComposerModeRemove={() => {
         setComposerModeState(undefined);
       }}
-      onProjectDraftDelete={(draftId) => {
-        projectDraftStore.remove(projectId, draftId);
-        if (editingProjectDraftId === draftId) setEditingProjectDraft(undefined);
-      }}
-      onProjectDraftRestore={(draftId) => {
-        if (projectDraftStore.read(projectId, draftId) !== undefined) {
-          if (editingProjectDraftId === undefined) clearComposerInput();
-          setEditingProjectDraft({ draftId, projectId });
-        }
-      }}
+      onProjectDraftDelete={(draftId) => void todoEditing.remove(draftId)}
+      onProjectDraftRestore={(draftId) => todoEditing.restore(draftId, clearComposerInput)}
       onProjectDraftSave={() => void projectDraftActions.save()}
       onAttachmentsChange={projectDraftActions.changeAttachments}
       onBranchCreate={branchMutation.createBranch}
@@ -473,7 +457,9 @@ export function WorkbenchComposerBase({
   );
   return (
     <ComposerAttachmentPicker client={client} projectId={projectId} session={session}>
-      {composerView}
+      <ProjectTodoComposerGate t={t} active={initialProjectDraftId !== undefined} query={todoEditing.query}>
+        {composerView}
+      </ProjectTodoComposerGate>
       {queuedEdit.dialog}
     </ComposerAttachmentPicker>
   );

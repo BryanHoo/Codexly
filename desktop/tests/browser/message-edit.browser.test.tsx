@@ -11,7 +11,7 @@ import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "../../../a
 import { ComposerDraftProvider as WebDrafts } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ComposerDraftProvider as DesktopDrafts } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
+import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";
 import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
 import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";

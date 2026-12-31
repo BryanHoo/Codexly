@@ -19,8 +19,11 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { useComposerDraftStore, type ComposerDraft } from "../composer-draft-context.js";
-import { createProjectTodoBinding, shouldRestoreComposerBinding } from "../project-todo-binding.js";
-import type { ProjectTodoStore } from "../project-todo-store.js";
+import {
+  createProjectTodoBinding,
+  shouldRestoreComposerBinding,
+} from "@codexly/ui/core/project-todo-binding";
+import type { ProjectTodoStore } from "@codexly/ui/core/project-todo-store";
 import {
   deriveComposerActions,
   deriveComposerInputAvailability,
@@ -96,7 +99,9 @@ export function useComposerSession({
 }: ComposerSessionOptions) {
   const codexEnabled = useSelectedEngines()?.includes("codex") ?? true;
   // Git 与文件异步操作绑定当前根；切换根后旧请求不得更新新根的 Composer 状态。
-  const routeScope = `${projectId}:${composerDraftId ?? taskId ?? "draft"}:${projectPath}:${runtime?.metadata?.engine ?? "codex"}`;
+  const engine = runtime?.metadata?.engine ?? "codex";
+  const draftId = composerDraftId ?? taskId;
+  const routeScope = JSON.stringify([projectId, draftId, projectPath, engine, editingTodoId]);
   const composerDraftStore = useComposerDraftStore();
   const composerDraftBinding = useMemo(
     () =>
@@ -105,9 +110,9 @@ export function useComposerSession({
         editingTodoId,
         projectId,
         projectTodos,
-        taskId: composerDraftId ?? taskId,
+        taskId: draftId,
       }),
-    [composerDraftId, composerDraftStore, editingTodoId, projectId, projectTodos, taskId],
+    [draftId, composerDraftStore, editingTodoId, projectId, projectTodos],
   );
   const composerScope = composerDraftBinding.scope;
   const initialComposerDraft = initialDraft ?? composerDraftBinding.read();

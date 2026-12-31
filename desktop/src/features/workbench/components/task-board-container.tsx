@@ -11,7 +11,7 @@ import {
   useProjectActivity,
   useProjectData,
 } from "../../projects/project-context.js";
-import { useAllProjectDrafts } from "../project-draft-context.js";
+import { useAllProjectTodos } from "@codexly/ui/core/project-todo-context";
 import { groupTaskBoardTasks } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
 
@@ -21,7 +21,7 @@ export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }
   const { projects } = useProjectData();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
-  const drafts = useAllProjectDrafts(projectIds);
+  const drafts = useAllProjectTodos(projectIds);
   const completedQuery = useCompletedTasks(selectedProjectId);
   const { taskActivity } = useProjectActivity();
   // 任务生命周期只消费 Rust 活动态投影，WebView 不维护第二套可写状态。

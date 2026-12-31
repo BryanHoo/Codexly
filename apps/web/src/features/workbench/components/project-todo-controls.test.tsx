@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { ProjectTodoRecord } from "../project-todo-store.js";
-import { ComposerTodoSaveButton, ProjectTodoList } from "./project-todo-controls.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
+import { ProjectTodoList } from "@codexly/ui/core/project-todo-controls";
 
 const todos: readonly ProjectTodoRecord[] = [
   {
@@ -25,6 +25,8 @@ describe("project todo controls", () => {
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <ProjectTodoList
+            t={i18n.getFixedT(null, "workbench")}
+            language={i18n.language}
             composerHasInput={false}
             onDelete={vi.fn()}
             onRestore={vi.fn()}
@@ -37,20 +39,5 @@ describe("project todo controls", () => {
 
     expect(markup).toContain('aria-label="待办 1"');
     expect(markup).toContain("待办 1");
-  });
-
-  it("exposes explicit create and update actions", async () => {
-    await i18n.changeLanguage("zh-CN");
-    const markup = renderToStaticMarkup(
-      <I18nextProvider i18n={i18n}>
-        <TooltipProvider>
-          <ComposerTodoSaveButton disabled={false} editing={false} onSave={vi.fn()} />
-          <ComposerTodoSaveButton disabled={false} editing onSave={vi.fn()} />
-        </TooltipProvider>
-      </I18nextProvider>,
-    );
-
-    expect(markup).toContain('aria-label="保存为待办"');
-    expect(markup).toContain('aria-label="保存待办修改"');
   });
 });

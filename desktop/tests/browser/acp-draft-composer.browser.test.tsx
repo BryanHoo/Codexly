@@ -12,7 +12,7 @@ import { GoalSection as NativeGoal } from "../../src/features/workbench/componen
 import { ComposerDraftProvider as WebDraft } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ComposerDraftProvider as NativeDraft } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
+import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import type { WorkbenchComposerProps as WebProps } from "../../../apps/web/src/features/workbench/components/workbench-composer-contracts.js";

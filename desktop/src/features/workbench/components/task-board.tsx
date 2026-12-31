@@ -35,8 +35,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import type { ProjectDraftItem } from "../project-draft-context.js";
-import { getProjectDraftSummary } from "../project-draft-summary.js";
+import type { ProjectTodoItem } from "@codexly/ui/core/project-todo-context";
+import { getProjectTodoSummary } from "@codexly/ui/core/project-todo-store";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { formatTaskBoardElapsed } from "../task-board-time.js";
 import "../../../shared/styles/task-board.css";
@@ -44,14 +44,14 @@ import "../../../shared/styles/task-board.css";
 type TaskBoardProps = Readonly<{
   completed: readonly AgentTask[];
   completedError: boolean;
-  drafts: readonly ProjectDraftItem[];
+  drafts: readonly ProjectTodoItem[];
   hasNextCompletedPage: boolean;
   isCompletedPending: boolean;
   isLoadingMoreCompleted: boolean;
   isTaskUnviewed: (projectId: string, taskId: string) => boolean;
   onCreateTask: (projectId: string | null) => void;
   onLoadMoreCompleted: () => Promise<void>;
-  onOpenDraft: (draft: ProjectDraftItem) => void;
+  onOpenDraft: (draft: ProjectTodoItem) => void;
   onOpenTask: (task: TaskBoardTask) => void;
   onProjectFilterChange: (projectId: string | null) => void;
   onRetryCompleted: () => void;
@@ -358,7 +358,7 @@ export function TaskBoard({
             const attachmentFallback = t("composer.attachmentCount", {
               count: draft.draft.attachments.length,
             });
-            const summary = getProjectDraftSummary(draft, attachmentFallback);
+            const summary = getProjectTodoSummary(draft, attachmentFallback);
             return (
               <TaskCard
                 attachmentCount={draft.draft.attachments.length}

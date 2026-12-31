@@ -6,11 +6,13 @@ import "../../../shared/styles/workbench.css";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { ProjectDraftRecord } from "../project-draft-store.js";
-import { ComposerDraftSaveButton, ProjectDraftList } from "./project-draft-controls.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
+import { ProjectTodoList } from "@codexly/ui/core/project-todo-controls";
 
-const drafts: readonly ProjectDraftRecord[] = [
+const drafts: readonly ProjectTodoRecord[] = [
   {
+    projectId: "project-a",
+    version: 1,
     createdAt: 1_000,
     draft: {
       attachments: [],
@@ -24,6 +26,8 @@ const drafts: readonly ProjectDraftRecord[] = [
     },
   },
   {
+    projectId: "project-a",
+    version: 1,
     createdAt: 500,
     draft: {
       attachments: [],
@@ -42,9 +46,9 @@ describe("project draft controls", () => {
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
-          <ProjectDraftList
+          <ProjectTodoList t={i18n.getFixedT(null,"workbench")} language={i18n.language}
             composerHasInput={false}
-            drafts={drafts}
+            todos={drafts}
             onDelete={onDelete}
             onRestore={onRestore}
             projectName="Codexly"
@@ -92,9 +96,9 @@ describe("project draft controls", () => {
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
-          <ProjectDraftList
+          <ProjectTodoList t={i18n.getFixedT(null,"workbench")} language={i18n.language}
             composerHasInput
-            drafts={drafts}
+            todos={drafts}
             onDelete={vi.fn()}
             onRestore={onRestore}
             projectName="Codexly"
@@ -117,33 +121,4 @@ describe("project draft controls", () => {
     expect(onRestore).toHaveBeenCalledWith("draft-a");
   });
 
-  it("exposes an explicit save action", async () => {
-    await i18n.changeLanguage("zh-CN");
-    const onSave = vi.fn();
-    await using screen = await render(
-      <I18nextProvider i18n={i18n}>
-        <TooltipProvider>
-          <ComposerDraftSaveButton disabled={false} editing={true} onSave={onSave} />
-        </TooltipProvider>
-      </I18nextProvider>,
-    );
-
-    await screen.getByRole("button", { name: "保存待办修改" }).click();
-    expect(onSave).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "保存待办修改" }).element().querySelector("svg"))
-      .toHaveClass("lucide-file-pen-line");
-  });
-
-  it("labels a new saved item as a todo", async () => {
-    await i18n.changeLanguage("zh-CN");
-    await using screen = await render(
-      <I18nextProvider i18n={i18n}>
-        <TooltipProvider>
-          <ComposerDraftSaveButton disabled={false} editing={false} onSave={vi.fn()} />
-        </TooltipProvider>
-      </I18nextProvider>,
-    );
-
-    await expect.element(screen.getByRole("button", { name: "保存为待办" })).toBeVisible();
-  });
 });

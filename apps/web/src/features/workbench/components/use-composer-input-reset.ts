@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import type { createProjectTodoBinding } from "../project-todo-binding.js";
+import type { createProjectTodoBinding } from "@codexly/ui/core/project-todo-binding";
 import {
   isPromptSkillContentEmpty,
   type PromptSkillContent,

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { createComposerDraftStore } from "./composer-draft-context.js";
-import { createProjectTodoBinding, shouldRestoreComposerBinding } from "./project-todo-binding.js";
-import { createTodoTestStore } from "./project-todo.test-support.js";
+import {
+  createProjectTodoBinding,
+  shouldRestoreComposerBinding,
+} from "@codexly/ui/core/project-todo-binding";
+import { createTodoTestStore } from "@codexly/ui/core/project-todo.test-support";
 
 function createMemoryStorage(): Pick<Storage, "getItem" | "removeItem" | "setItem"> {
   const values = new Map<string, string>();

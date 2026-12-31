@@ -31,6 +31,8 @@ const buttonVariants = cva(
         "icon-compact": "inline-grid size-8 place-items-center px-0",
         "icon-sm":
           "inline-grid size-7 place-items-center px-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-touch":
+          "inline-grid size-11 place-items-center px-0 sm:size-7 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-toolbar":
           "inline-grid size-6 place-items-center px-0 [&_svg:not([class*='size-'])]:size-3",
         "icon-lg": "inline-grid size-10 place-items-center px-0",

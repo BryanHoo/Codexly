@@ -1,33 +1,19 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { appPreferenceStorage } from "../../platform/tauri/app-storage.js";
-import type { PromptInputAttachment } from "../../shared/components/agent/prompt-input.js";
-import type { PromptSkillContent } from "./components/prompt-skill-editor.js";
-
-export type ComposerDraft = Readonly<{
-  attachments: readonly PromptInputAttachment[];
-  content: PromptSkillContent;
-}>;
+import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
+import type { ComposerDraftStore } from "@codexly/ui/core/project-todo-binding";
+export type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
+export { createComposerDraftScope, type ComposerDraftStore } from "@codexly/ui/core/project-todo-binding";
 
 const emptyComposerDraft: ComposerDraft = {
   attachments: [],
   content: [],
 };
 
-export type ComposerDraftStore = Readonly<{
-  clear: (scope: string) => void;
-  dispose: () => void;
-  read: (scope: string) => ComposerDraft;
-  update: (scope: string, update: (draft: ComposerDraft) => ComposerDraft) => void;
-}>;
-
 type DraftStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 const DRAFT_STORAGE_PREFIX = "codeagent:composer-draft:v1:";
 
 const ComposerDraftContext = createContext<ComposerDraftStore | undefined>(undefined);
-
-export function createComposerDraftScope(projectId: string, taskId?: string): string {
-  return JSON.stringify([projectId, taskId ?? "draft"]);
-}
 
 function isEmptyComposerDraft(draft: ComposerDraft): boolean {
   return draft.content.length === 0 && draft.attachments.length === 0;

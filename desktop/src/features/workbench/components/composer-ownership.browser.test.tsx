@@ -3,7 +3,7 @@ import { createRef } from "react";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
-import { ProjectDraftProvider } from "../project-draft-context.js";
+import { ProjectTodoProvider } from "../project-todo-context.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle, type WorkbenchComposerProps } from "./workbench-composer.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
@@ -60,7 +60,7 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   try {
     await using screen = await render(<QueryClientProvider client={queryClient}>
-      <TooltipProvider><ProjectDraftProvider><ComposerDraftProvider>
+      <TooltipProvider><ProjectTodoProvider><ComposerDraftProvider>
         <SplitPaneContext value={{ pane: { projectId: "temporary", taskId: "task-a" }, active: true,
           multiple, sidebarOpen: false, toggleSidebar: () => undefined }}>
           <TerminalContext value={{ projectId: "temporary", rootId: undefined, footer,
@@ -70,7 +70,7 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
             </div>
           </TerminalContext>
         </SplitPaneContext>
-      </ComposerDraftProvider></ProjectDraftProvider></TooltipProvider>
+      </ComposerDraftProvider></ProjectTodoProvider></TooltipProvider>
     </QueryClientProvider>);
     if (multiple) await page.getByRole("button", { name: "展开输入框" }).click();
     await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
@@ -125,9 +125,9 @@ test.each([390, 1280, 1920])("locks the whole composer while preserving the draf
   const queryClient = new QueryClient();
   const props = createComposerProps(composerRef, onCaptureSubmission);
   const view = (writeAccess: string, taskId = "task-a") => <QueryClientProvider client={queryClient}>
-    <TooltipProvider><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} taskId={taskId}
+    <TooltipProvider><ProjectTodoProvider><ComposerDraftProvider><WorkbenchComposer {...props} taskId={taskId}
       runtime={{ connectionState: "connected", error: null, writeAccess } as TaskRuntimeView} />
-    </ComposerDraftProvider></ProjectDraftProvider></TooltipProvider>
+    </ComposerDraftProvider></ProjectTodoProvider></TooltipProvider>
   </QueryClientProvider>;
   await using screen = await render(view("checking"));
   await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
@@ -179,13 +179,13 @@ test("preserves immediate text selection after choosing a skill", async () => {
   await i18n.changeLanguage("zh-CN");
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
-    <ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props}
+    <ProjectTodoProvider><ComposerDraftProvider><WorkbenchComposer {...props}
       capabilities={{ provider: "codex", feedback: { upload: false },
         goals: { clear: false, read: false, update: false }, skills: { list: true, use: true },
         tasks: { fork: false, list: true, read: true, start: true },
         turns: { compact: false, interrupt: true, review: false, start: true, steer: true } }}
       skills={[{ id: "security", name: "review-security", displayName: "Security review", description: "Review security", scope: "system" }]}
-    /></ComposerDraftProvider></ProjectDraftProvider>
+    /></ComposerDraftProvider></ProjectTodoProvider>
   </TooltipProvider></QueryClientProvider>);
   await screen.getByRole("textbox").fill("/security");
   await expect.element(screen.getByRole("option", { name: /Security review/u })).toBeVisible();
@@ -204,7 +204,7 @@ test.each(["keyboard", "pointer"])("inserts a saved prompt at the cursor and kee
   const submitted = vi.fn(async () => undefined);
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), submitted);
   await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
-    <div style={{ paddingTop: 300 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectDraftProvider></div>
+    <div style={{ paddingTop: 300 }}><ProjectTodoProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectTodoProvider></div>
   </TooltipProvider></QueryClientProvider>);
   try {
     const input = screen.getByRole("textbox").element() as HTMLTextAreaElement;
@@ -234,7 +234,7 @@ test("bounds the saved prompt menu and matches entries outside its initial subse
   const prompts = Array.from({ length: 30 }, (_, index) => savedPromptsStore.save({ name: `有界测试 ${index}`, content: "测试内容" }));
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
-    <div style={{ paddingTop: 420 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectDraftProvider></div>
+    <div style={{ paddingTop: 420 }}><ProjectTodoProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectTodoProvider></div>
   </TooltipProvider></QueryClientProvider>);
   try {
     await screen.getByRole("textbox").fill("#");
@@ -263,7 +263,7 @@ test("切换项目后使用各自提示词，临时会话恢复全局版本", as
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   const client = new QueryClient();
   const view = (projectId: string) => <QueryClientProvider client={client}><TooltipProvider>
-    <div style={{ paddingTop: 420 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} projectId={projectId} /></ComposerDraftProvider></ProjectDraftProvider></div>
+    <div style={{ paddingTop: 420 }}><ProjectTodoProvider><ComposerDraftProvider><WorkbenchComposer {...props} projectId={projectId} /></ComposerDraftProvider></ProjectTodoProvider></div>
   </TooltipProvider></QueryClientProvider>;
   await using screen = await render(view("scope-a"));
   try {
@@ -287,11 +287,11 @@ test("keeps a long model name and actions inside a narrow desktop composer", asy
     displayName: "A very long coding model name for a narrow split pane" })) };
   const queryClient = new QueryClient();
   const view = (width: number) => <QueryClientProvider client={queryClient}>
-    <TooltipProvider><ProjectDraftProvider><ComposerDraftProvider>
+    <TooltipProvider><ProjectTodoProvider><ComposerDraftProvider>
       <div style={{ width, paddingTop: 320 }}><WorkbenchComposer {...props}
         runtime={{ connectionState: "connected", error: null, writeAccess: "writable" } as TaskRuntimeView} />
       </div>
-    </ComposerDraftProvider></ProjectDraftProvider></TooltipProvider>
+    </ComposerDraftProvider></ProjectTodoProvider></TooltipProvider>
   </QueryClientProvider>;
   await using screen = await render(view(360));
   const input = screen.getByRole("textbox").element() as HTMLTextAreaElement;

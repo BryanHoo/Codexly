@@ -32,8 +32,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import type { ProjectTodoItem } from "../project-todo-context.js";
-import { getProjectTodoSummary } from "../project-todo-summary.js";
+import type { ProjectTodoItem } from "@codexly/ui/core/project-todo-context";
+import { getProjectTodoSummary } from "@codexly/ui/core/project-todo-store";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { formatTaskBoardElapsed } from "../task-board-time.js";
 import "../../../shared/styles/task-board.css";

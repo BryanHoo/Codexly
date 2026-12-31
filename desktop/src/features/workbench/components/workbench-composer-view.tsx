@@ -474,10 +474,10 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                       todoDisabled={!props.hasComposerInput || props.isSubmitting}
                       todoLabel={t(
                         props.editingProjectDraftId !== undefined
-                          ? "composer.saveDraftChanges"
-                          : "composer.saveAsDraft",
+                          ? "composer.saveTodoChanges"
+                          : "composer.saveAsTodo",
                       )}
-                      onSaveTodo={props.onProjectDraftSave}
+                      onSaveTodo={props.projectToolsEnabled ? props.onProjectDraftSave : undefined}
                     >
                       {submitButton}
                     </ComposerSubmitActions>

@@ -1,9 +1,9 @@
 import type { PendingRequest } from "@codexly/protocol";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { PendingRequestCard } from "./pending-request.js";
 
-it("ACP 审批使用原始名称和选项顺序，不折叠为旧的允许/拒绝", () => {
+it("ACP 审批使用原始名称和选项顺序，不折叠为旧的允许/拒绝", async () => {
   const request: Extract<PendingRequest, { type: "tool_approval" }> = {
     type: "tool_approval",
     requestId: "request",
@@ -24,9 +24,11 @@ it("ACP 审批使用原始名称和选项顺序，不折叠为旧的允许/拒�
       { optionId: "no", name: "拒绝这次检查", kind: "reject_once" },
     ],
   };
-  const markup = renderToStaticMarkup(
+  const stream = await renderToReadableStream(
     <PendingRequestCard request={request} interactive onResolve={vi.fn()} />,
   );
+  await stream.allReady;
+  const markup = await new Response(stream).text();
   expect(markup).toContain("子 Agent 审阅");
   expect(markup).toContain("持续允许检查");
   expect(markup).toContain("拒绝这次检查");

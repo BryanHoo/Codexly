@@ -9,7 +9,7 @@ import type {
   WorkbenchComposerHandle,
 } from "../../src/features/workbench/components/workbench-composer-contracts.js";
 import { ComposerDraftProvider } from "../../src/features/workbench/composer-draft-context.js";
-import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
+import { ProjectTodoProvider } from "../../src/features/workbench/project-todo-context.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
@@ -143,11 +143,11 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await using screen = await render(
     <QueryClientProvider client={query}>
       <TooltipProvider>
-        <ProjectDraftProvider>
+        <ProjectTodoProvider>
           <ComposerDraftProvider>
             <WorkbenchComposer {...props} />
           </ComposerDraftProvider>
-        </ProjectDraftProvider>
+        </ProjectTodoProvider>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -223,14 +223,14 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await screen.rerender(
     <QueryClientProvider client={query}>
       <TooltipProvider>
-        <ProjectDraftProvider>
+        <ProjectTodoProvider>
           <ComposerDraftProvider>
             <WorkbenchComposer
               {...props}
               runtime={{ ...props.runtime!, writeAccess: "external" }}
             />
           </ComposerDraftProvider>
-        </ProjectDraftProvider>
+        </ProjectTodoProvider>
       </TooltipProvider>
     </QueryClientProvider>,
   );

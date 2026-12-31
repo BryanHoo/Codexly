@@ -7,6 +7,8 @@ export function createTodoTestStore() {
   const records = new Map<string, ProjectTodo>();
   const todos = () => ({ data: [...records.values()] });
   const client = {
+    getTaskAttachmentUrl: vi.fn(() => ""),
+    getProjectAttachmentUrl: vi.fn(() => ""),
     createProjectTodo: vi.fn((projectId: string, draft: ProjectTodoDraft) => {
       const todo = { id: "todo-a", projectId, createdAt: 1000, updatedAt: 1000, version: 1, draft };
       records.set(todo.id, todo);

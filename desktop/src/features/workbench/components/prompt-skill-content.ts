@@ -1,4 +1,5 @@
-import { joinHostPath } from "@codexly/frontend-core/host-path";
+import { fileReferencePlainText,projectFileReferenceKey,serializePromptSkillContent,skillPlainText } from "@codexly/frontend-core/prompt-content";
+export { fileReferencePlainText,projectFileReferenceKey,serializePromptSkillContent,skillPlainText } from "@codexly/frontend-core/prompt-content";
 import type { AgentSkill, ProjectFileSearchEntry } from "@/protocol/index.js";
 
 import type { PromptSlashCommand } from "./prompt-command.js";
@@ -59,22 +60,6 @@ export function normalizePromptSkillContent(
     normalized.push(part);
   }
   return normalized;
-}
-
-export function skillPlainText(skill: Pick<AgentSkill, "name">): string {
-  return `$${skill.name}`;
-}
-
-export function projectFileReferenceKey(
-  file: Pick<ProjectFileSearchEntry, "path" | "rootId">,
-): string {
-  return `${file.rootId}\u0000${file.path}`;
-}
-
-export function fileReferencePlainText(
-  file: Pick<ProjectFileSearchEntry, "path" | "rootPath">,
-): string {
-  return `@${joinHostPath(file.rootPath, file.path)}`;
 }
 
 export function partLength(part: PromptSkillContentPart): number {
@@ -309,18 +294,6 @@ export function removePromptFileReference(
   return normalizePromptSkillContent(
     content.filter((part) => part.type !== "file" || projectFileReferenceKey(part.file) !== key),
   );
-}
-
-export function serializePromptSkillContent(content: PromptSkillContent): string {
-  return content
-    .map((part) =>
-      part.type === "text"
-        ? part.text
-        : part.type === "skill"
-          ? skillPlainText(part.skill)
-          : fileReferencePlainText(part.file),
-    )
-    .join("");
 }
 
 export function toPromptSkillSubmission(content: PromptSkillContent): PromptSkillSubmission {

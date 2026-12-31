@@ -1,7 +1,6 @@
 import { TooltipLabel } from "./tooltip.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { UserInputQuestionnaire } from "./user-input-questionnaire.js";
-import { AcpPermissionRequest } from "./acp-permission-request.js";
 import type { PendingApprovalDecision, PendingRequest } from "@codexly/protocol";
 import { SubagentRequest } from "../agent/subagent-group.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -35,6 +34,11 @@ export { resolvePendingRequestAttempt } from "./pending-request-context.js";
 export type { PendingRequestResolution } from "./pending-request-context.js";
 
 // 仅匹配到相应请求才加载表单或插件详情，普通对话不用下载问卷、弹窗与外链确认组件。
+const AcpPermissionRequest = lazy(() =>
+  import("./acp-permission-request.js").then((module) => ({
+    default: module.AcpPermissionRequest,
+  })),
+);
 const McpElicitationRequestCard = lazy(() =>
   import("./mcp-elicitation-request.js").then((module) => ({
     default: module.McpElicitationRequestCard,
@@ -299,7 +303,11 @@ function RequestCard(props: PendingRequestCardProps) {
     return null;
   }
   if (props.request.type === "tool_approval" && props.request.acpOptions !== undefined) {
-    return <AcpApprovalRequestCard {...props} request={props.request} />;
+    return (
+      <Suspense fallback={null}>
+        <AcpApprovalRequestCard {...props} request={props.request} />
+      </Suspense>
+    );
   }
   if (props.request.type === "user_input") {
     return (

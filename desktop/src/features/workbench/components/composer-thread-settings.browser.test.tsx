@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
-import { createProjectDraftStore } from "../project-draft-store.js";
+import { createTodoTestStore } from "@codexly/ui/core/project-todo.test-support";
 import { createComposerTurnOptions } from "./workbench-composer-contracts.js";
 import { useComposerSession } from "./workbench-composer-session.js";
 
@@ -19,7 +19,7 @@ const models: AgentModel[] = ["default-model", "thread-model"].map((id) => ({
   supportedReasoningEfforts: ["low", "medium", "high"].map((effort) => ({ id: effort, description: effort })),
 }));
 const client = {} as Parameters<typeof useComposerSession>[0]["client"];
-const projectDraftStore = createProjectDraftStore();
+const projectDraftStore = createTodoTestStore();
 
 function runtime(model: string | null, reasoningEffort: string | null): TaskRuntimeView {
   return {

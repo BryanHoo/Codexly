@@ -21,7 +21,7 @@ import type {
 } from "../../../shared/components/agent/prompt-input.js";
 import type { QueuedComposerPrompt } from "../composer-queue-state.js";
 import type { ComposerState, ComposerSubmitAction } from "../composer-state.js";
-import type { ProjectDraftRecord } from "../project-draft-store.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 import type { PromptCommandItem } from "./prompt-command.js";
 import type { PromptSkillContent, PromptSkillEditorHandle } from "./prompt-skill-editor.js";
 import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
@@ -120,7 +120,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   projectPathOpenDisabled: boolean;
   projectRoots: readonly ProjectRoot[];
   projectToolsEnabled: boolean;
-  projectDrafts: readonly ProjectDraftRecord[];
+  projectDrafts: readonly ProjectTodoRecord[];
   projectId: string;
   projectName: string;
   promptContent: PromptSkillContent;
