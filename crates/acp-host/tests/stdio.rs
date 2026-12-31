@@ -1,3 +1,5 @@
+#[path = "stdio/codex.rs"]
+mod codex;
 use codexly_service::local_catalog::LocalCatalog;
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio, time::Duration};

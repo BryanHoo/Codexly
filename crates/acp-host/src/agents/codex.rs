@@ -25,6 +25,7 @@ impl Drop for Registration<'_> {
 }
 
 pub(super) struct Client {
+    pub(super) version: String,
     input: Mutex<ChildStdin>,
     pending: Pending,
     next: AtomicU64,
@@ -75,7 +76,8 @@ impl Client {
         let input = child.stdin.take().ok_or(FAILED)?;
         let pending = Pending::default();
         let stopped = CancellationToken::new();
-        let client = Self {
+        let mut client = Self {
+            version: String::new(),
             input: Mutex::new(input),
             pending: pending.clone(),
             next: AtomicU64::new(1),
@@ -95,6 +97,17 @@ impl Client {
         if !init["result"].is_object() {
             return Err(FAILED);
         }
+        client.version = init["result"]["userAgent"]
+            .as_str()
+            .and_then(|v| v.split_whitespace().next()?.split_once('/'))
+            .map(|(_, v)| v)
+            .filter(|v| {
+                v.len() <= 64
+                    && v.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".+-".contains(&b))
+            })
+            .unwrap_or("unknown")
+            .to_owned();
         client.write(json!({"method":"initialized"})).await?;
         Ok(client)
     }
@@ -114,6 +127,13 @@ impl Client {
             .map_err(|_| FAILED)?;
         guard.disarm();
         Ok(())
+    }
+
+    pub(super) async fn request(&self, method: &str, params: Value) -> Result<Value> {
+        let mut frame = timeout(Duration::from_secs(30), self.call(method, params))
+            .await
+            .map_err(|_| FAILED)??;
+        frame.get_mut("result").map(Value::take).ok_or(FAILED)
     }
 
     pub(super) async fn call(&self, method: &str, params: Value) -> Result<Value> {

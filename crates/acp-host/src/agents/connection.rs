@@ -1,3 +1,4 @@
+mod app_server;
 mod children;
 pub(super) mod cursors;
 pub(super) mod generation;
@@ -956,6 +957,7 @@ async fn probe_session(
             args = vec!["acp"];
         }
     }
+    let app_server = engine == "codex" && args.last() == Some(&"app-server");
     let mut command = Command::new(executable);
     command.args(args);
     let login = match &action {
@@ -989,6 +991,11 @@ async fn probe_session(
     }?;
     process.home = home;
     let child = process.child()?;
+    if app_server {
+        let result = app_server::exchange(child, record, action).await;
+        process.shutdown().await;
+        return result;
+    }
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
         child.stdout.take().ok_or(FAILED)?,

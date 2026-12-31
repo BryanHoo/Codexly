@@ -80,7 +80,7 @@ struct Question {
     bytes: usize,
     external: Option<String>,
     patterns: form::Patterns,
-    reply: Option<Reply>,
+    reply: Option<Box<dyn InteractionReply>>,
 }
 
 #[derive(Default)]
@@ -144,18 +144,42 @@ impl Catalog {
     }
 }
 
+impl InteractionReply for tokio::sync::oneshot::Sender<bool> {
+    fn cancelled(&self) -> bool {
+        self.is_closed()
+    }
+    fn respond(self: Box<Self>, value: Value) -> Result<()> {
+        self.send(value["action"] == "accept").map_err(|_| FAILED)
+    }
+    fn invalid(self: Box<Self>) {}
+}
+
 impl Attempt {
+    // 浏览器和设备码都通过已有的授权弹窗呈现。用户确认打开后仍需等待 CLI 核实登录结果。
+    pub(super) async fn login(&self, url: &str, message: &str) -> Result<()> {
+        if !form::safe_url(url) || url.len() > 16384 {
+            return Err(FAILED);
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+        let mut view = prompt(&self.engine, &self.id, "Codex", "url", message);
+        view["url"] = json!(url);
+        self.questions()?.push(Question {
+            bytes: serde_json::to_vec(&view).map_err(|_| FAILED)?.len(),
+            external: Some(self.id.clone()),
+            view,
+            patterns: HashMap::new(),
+            reply: Some(Box::new(tx)),
+        });
+        rx.await.map_err(|_| FAILED)?.then_some(()).ok_or(FAILED)
+    }
+
     pub(super) fn bind(&self, rpc: Value, name: &str) -> Result<()> {
         self.owner.set((rpc, name.to_owned())).map_err(|_| FAILED)
     }
 
     fn questions(&self) -> Result<std::sync::MutexGuard<'_, Vec<Question>>> {
         let mut pending = self.questions.lock().map_err(|_| FAILED)?;
-        pending.retain(|q| {
-            q.reply
-                .as_ref()
-                .is_none_or(|r| !r.cancellation().is_cancelled())
-        });
+        pending.retain(|q| q.reply.as_ref().is_none_or(|r| !r.cancelled()));
         Ok(pending)
     }
 
@@ -209,7 +233,7 @@ impl Attempt {
         let Some(mut question) = build() else {
             return reply.respond_with_error(Error::invalid_params());
         };
-        question.reply = Some(reply);
+        question.reply = Some(Box::new(reply));
         items.push(question);
         Ok(())
     }

@@ -1,0 +1,189 @@
+//! Codex 账户和供应商只使用 CLI 的当前身份。对外沿用已有的设置数据结构。
+use super::*;
+use codex::Client;
+use tokio::sync::mpsc;
+
+pub(super) async fn exchange(
+    child: &mut tokio::process::Child,
+    record: &Value,
+    action: Action<'_>,
+) -> Result<Value> {
+    // 登录回执可以早于 start 响应，先启动接收再发送请求，严格按 loginId 筛选。
+    let (tx, mut events) = mpsc::channel(16);
+    let client = timeout(
+        Duration::from_secs(30),
+        Client::connect(child, 8 * 1024 * 1024, move |mut frame, _| {
+            if frame.get("id").is_some() {
+                return Err(FAILED);
+            }
+            if frame["method"] == "account/login/completed" {
+                tx.try_send(frame["params"].take()).map_err(|_| FAILED)?;
+            }
+            Ok(())
+        }),
+    )
+    .await
+    .map_err(|_| FAILED)??;
+    match action {
+        Action::Doctor => Ok(json!({"engine":"codex","name":"Codex","protocolVersion":1})),
+        Action::Inspect(_, _, None) => {
+            let mut page = profile(&client, record).await?;
+            native::project("codex", record, &mut page).await;
+            Ok(page)
+        }
+        Action::Authenticate(method, key, attempt) => {
+            timeout(
+                Duration::from_secs(135),
+                authenticate(
+                    &client,
+                    record,
+                    method,
+                    key,
+                    attempt.as_deref(),
+                    &mut events,
+                ),
+            )
+            .await
+            .map_err(|_| FAILED)??;
+            Ok(json!({}))
+        }
+        Action::Logout { native } => {
+            let account = client
+                .request("account/read", json!({"refreshToken":false}))
+                .await;
+            match account {
+                Ok(response) if response["account"].is_object() => {
+                    client.request("account/logout", Value::Null).await?;
+                }
+                Ok(response) if response.get("account") == Some(&Value::Null) => (),
+                _ if native => (),
+                _ => return Err(FAILED),
+            }
+            Ok(json!({}))
+        }
+        Action::Providers(edit, _) => {
+            let current = match edit {
+                providers::Edit::Set(c) => json!({"baseUrl":c["baseUrl"],"apiType":c["apiType"]}),
+                providers::Edit::Disable(_) | providers::Edit::List => Value::Null,
+                providers::Edit::Clear => return Err(FAILED),
+            };
+            let mut page = json!({"providers":[{"providerId":"openai","supported":["openai"],"required":false,"current":current}],"restartRequired":false});
+            if matches!(edit, providers::Edit::List) {
+                native::project("codex", record, &mut page).await;
+            }
+            Ok(page)
+        }
+        _ => Err(FAILED),
+    }
+}
+
+fn display(v: &Value) -> Option<&str> {
+    v.as_str().filter(|s| {
+        !s.is_empty() && s.encode_utf16().count() <= 512 && !s.chars().any(char::is_control)
+    })
+}
+
+async fn profile(client: &Client, record: &Value) -> Result<Value> {
+    let response = client
+        .request("account/read", json!({"refreshToken":false}))
+        .await?;
+    let account = response.get("account").ok_or(FAILED)?;
+    let status = match account["type"].as_str() {
+        Some("chatgpt") => {
+            let mut value = json!({"kind":"account","label":"ChatGPT"});
+            for (from, to) in [
+                ("email", "email"),
+                ("workspaceName", "organization"),
+                ("planType", "plan"),
+            ] {
+                if let Some(text) = display(&account[from]) {
+                    value["account"][to] = json!(text)
+                }
+            }
+            value
+        }
+        Some("apiKey") => json!({"kind":"api_key","label":"API Key"}),
+        Some("amazonBedrock" | "gcp") => json!({"kind":"external","label":"Codex"}),
+        None if account.is_null() => json!({"kind":"none","label":"未登录"}),
+        _ => return Err(FAILED),
+    };
+    let mut methods = vec![json!({"id":"api-key","name":"API Key"})];
+    if native::variable(record, "NO_BROWSER").is_none() {
+        methods.push(json!({"id":"chat-gpt","name":"ChatGPT"}));
+    }
+    methods.push(json!({"id":"chat-gpt-device-code","name":"ChatGPT (device code)"}));
+    Ok(
+        json!({"engine":"codex","protocolVersion":1,"agentInfo":{"name":"Codex","version":client.version},
+        "authStatus":status,"authMethods":methods,"providerConfiguration":true}),
+    )
+}
+
+async fn authenticate(
+    client: &Client,
+    record: &Value,
+    method: &str,
+    key: Option<&str>,
+    attempt: Option<&elicitation::Attempt>,
+    events: &mut mpsc::Receiver<Value>,
+) -> Result<()> {
+    let params = match method {
+        "api-key" => {
+            let key = key
+                .map(str::to_owned)
+                .or_else(|| native::variable(record, "CODEX_API_KEY"))
+                .or_else(|| native::variable(record, "OPENAI_API_KEY"))
+                .ok_or(FAILED)?;
+            json!({"type":"apiKey","apiKey":key})
+        }
+        "chat-gpt" if native::variable(record, "NO_BROWSER").is_none() => json!({"type":"chatgpt"}),
+        "chat-gpt-device-code" => json!({"type":"chatgptDeviceCode"}),
+        _ => return Err(FAILED),
+    };
+    if method != "api-key" {
+        if client
+            .request("account/read", json!({"refreshToken":true}))
+            .await
+            .is_ok_and(|r| r["account"]["type"] == "chatgpt")
+        {
+            return Ok(());
+        }
+        attempt.ok_or(FAILED)?;
+    }
+    let reply = client.request("account/login/start", params).await?;
+    let id = &reply["loginId"];
+    match (method, reply["type"].as_str()) {
+        ("api-key", Some("apiKey")) if id.is_null() => (),
+        ("chat-gpt", Some("chatgpt")) | ("chat-gpt-device-code", Some("chatgptDeviceCode"))
+            if display(id).is_some() =>
+        {
+            let (url, message) = if method == "chat-gpt" {
+                (&reply["authUrl"], "Sign in to ChatGPT".to_owned())
+            } else {
+                (
+                    &reply["verificationUrl"],
+                    format!(
+                        "Sign in to ChatGPT and enter this code: {}",
+                        display(&reply["userCode"]).ok_or(FAILED)?
+                    ),
+                )
+            };
+            let accepted = attempt
+                .ok_or(FAILED)?
+                .login(url.as_str().ok_or(FAILED)?, &message)
+                .await;
+            if accepted.is_err() {
+                let _ = client
+                    .request("account/login/cancel", json!({"loginId":id}))
+                    .await;
+                return Err(FAILED);
+            }
+        }
+        _ => return Err(FAILED),
+    }
+    while let Some(event) = events.recv().await {
+        if event.get("loginId") == Some(id) {
+            return (event["success"] == true).then_some(()).ok_or(FAILED);
+        }
+    }
+    Err(FAILED)
+}
