@@ -78,13 +78,10 @@ export function GlobalSettingsAbout({
   return (
     <SettingsAbout
       title={t("sections.about")}
-      description={t("about.description")}
-      productDescription={t("about.productDescription")}
       version={appInfo ? `${t("about.codexlyVersion")} ${appInfo.appVersion}` : undefined}
       updateTitle={t("about.update")}
       contactTitle={t("about.contact")}
       issueTitle={t("about.issueTitle")}
-      issueDescription={t("about.issueDescription")}
       issueAction={t("about.issueAction")}
       diagnostics={
         <SettingsField label={t("about.diagnostics")}>

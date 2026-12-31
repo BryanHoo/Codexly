@@ -25,12 +25,9 @@ export const settings = {
     app: "Application",
   },
   about: {
-    description: "Version, software updates, and contact information.",
-    productDescription: "A workspace for agents connected through ACP.",
     contact: "Contact",
     issueTitle: "Questions and feedback",
-    issueDescription: "Report a problem or suggest a feature on GitHub.",
-    issueAction: "New issue",
+    issueAction: "New GitHub issue",
     source: "Download source",
     sourceName: "npm",
     diagnostics: "Diagnostics",

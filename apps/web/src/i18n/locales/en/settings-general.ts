@@ -1,7 +1,5 @@
 export const generalSettings = {
   inspectorInitiallyOpen: "Open right sidebar by default",
-  inspectorInitiallyOpenDescription:
-    "Open the right sidebar when entering a conversation or project workspace.",
   independentFileDiffs: "Show file diffs separately",
   independentFileDiffsDescription:
     "Show each file diff in streaming replies outside tool and command groups. After the turn completes, view diffs by expanding the execution process.",
@@ -16,9 +14,6 @@ export const generalSettings = {
   editor: "Editor",
   approvalDescription: "Choose how requests for additional permissions are approved.",
   sandboxDescription: "Limit file access. Full access allows changes outside the workspace.",
-  openAppDescription: "The preferred application for opening project files and folders.",
-  languageDescription: "The language used in the Codexly interface.",
-  themeDescription: "Choose a light or dark appearance, or follow your system.",
   followUpDescription:
     "Queue new messages while a task runs, or steer the current task immediately.",
   taskNotifications: "Task notifications",

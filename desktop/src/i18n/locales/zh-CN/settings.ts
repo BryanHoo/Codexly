@@ -1,10 +1,8 @@
 export const settings = {
   about: {
     automaticUpdate: "自动更新",
-    automaticDescription: "选择如何检查和下载新版本。",
     externalInstallDescription:
       "此安装包可检查更新，安装请使用 GitHub 下载的安装包或系统包管理器。",
-    sourceDescription: "从 GitHub 检查并下载桌面更新。",
     downloadRelease: "下载安装包",
     ready: "已下载 {{version}}，等待安装",
     installRequested: "已请求重启安装",
@@ -20,12 +18,9 @@ export const settings = {
       notify: "仅检查并提醒",
       off: "手动检查",
     },
-    description: "版本、软件更新和联系方式。",
-    productDescription: "通过 ACP 使用智能体的工作台。",
     contact: "联系我们",
     issueTitle: "问题和建议",
-    issueDescription: "在 GitHub 上提交问题或功能建议。",
-    issueAction: "新建 issue",
+    issueAction: "在 GitHub 新建 Issue",
     source: "下载来源",
     sourceName: "GitHub",
     available: "发现新版本 {{version}}",

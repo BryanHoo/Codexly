@@ -1,10 +1,8 @@
 export const settings = {
   about: {
     automaticUpdate: "Automatic updates",
-    automaticDescription: "Choose whether to check for updates and download them in the background.",
     externalInstallDescription:
       "This build can check for updates. Use GitHub or your system package manager to install them.",
-    sourceDescription: "Desktop updates are checked and downloaded from GitHub.",
     downloadRelease: "Download installer",
     ready: "{{version}} is ready to install",
     installRequested: "Restart to install requested",
@@ -20,12 +18,9 @@ export const settings = {
       notify: "Check and notify",
       off: "Check manually",
     },
-    description: "Version, software updates, and contact information.",
-    productDescription: "A workspace for agents connected through ACP.",
     contact: "Contact",
     issueTitle: "Questions and feedback",
-    issueDescription: "Report a problem or suggest a feature on GitHub.",
-    issueAction: "New issue",
+    issueAction: "New GitHub issue",
     source: "Download source",
     sourceName: "GitHub",
     available: "Version {{version}} is available",

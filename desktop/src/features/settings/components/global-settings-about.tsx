@@ -117,8 +117,6 @@ export function GlobalSettingsAbout({
   return (
     <SettingsAbout
       title={t("sections.about")}
-      description={t("about.description")}
-      productDescription={t("about.productDescription")}
       version={
         appInfo
           ? [`${t("about.codeagentVersion")} ${appInfo.appVersion}`, appInfo.system]
@@ -129,7 +127,6 @@ export function GlobalSettingsAbout({
       updateTitle={t("about.update")}
       contactTitle={t("about.contact")}
       issueTitle={t("about.issueTitle")}
-      issueDescription={t("about.issueDescription")}
       issueAction={t("about.issueAction")}
       onOpenLink={(event, href) => {
         event.preventDefault();
@@ -311,9 +308,7 @@ export function GlobalSettingsAbout({
         <SettingsField
           wideControl
           label={t("about.automaticUpdate")}
-          description={t(
-            canInstall ? "about.automaticDescription" : "about.externalInstallDescription",
-          )}
+          {...(!canInstall && { description: t("about.externalInstallDescription") })}
         >
           <SettingsSelect
             wide
@@ -343,11 +338,7 @@ export function GlobalSettingsAbout({
           </SettingsSelect>
         </SettingsField>
       ) : null}
-      <SettingsField
-        wideControl
-        label={t("about.source")}
-        description={t("about.sourceDescription")}
-      >
+      <SettingsField wideControl label={t("about.source")}>
         <span className="settings-badge">{t("about.sourceName")}</span>
       </SettingsField>
     </SettingsAbout>

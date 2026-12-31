@@ -1,6 +1,5 @@
 export const generalSettings = {
   inspectorInitiallyOpen: "默认展开右栏",
-  inspectorInitiallyOpenDescription: "进入会话或项目工作区时自动展开右栏。",
   independentFileDiffs: "独立显示文件差异",
   independentFileDiffsDescription: "在流式回复中展开显示每个文件的具体修改，独立于工具和命令折叠；回合完成后收入执行过程。",
   stickyPrompt: "消息吸顶",
@@ -24,9 +23,6 @@ export const generalSettings = {
     editor: "编辑器",
     approvalDescription: "选择任务请求额外权限时的审批方式。",
     sandboxDescription: "限制任务对文件的访问范围；完全访问允许操作工作区之外的文件。",
-    openAppDescription: "打开项目文件和文件夹时优先使用的应用。",
-    languageDescription: "Codexly 的界面语言。",
-    themeDescription: "选择浅色、深色或跟随系统外观。",
     followUpDescription: "任务运行时，将新消息加入队列，或立即引导当前任务。",
     taskNotifications: "任务通知",
     notificationsDescription: "任务完成、失败或需要处理时发送系统通知。",

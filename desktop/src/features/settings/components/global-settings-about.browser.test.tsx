@@ -100,7 +100,7 @@ describe("GlobalSettingsAbout", () => {
       </AboutProviders>,
     );
 
-    expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
       "href",
       appInfo.repositoryUrl,
     );

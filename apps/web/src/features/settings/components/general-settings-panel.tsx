@@ -89,10 +89,7 @@ export function GeneralSettingsPanel({
             />
           </SettingsField>
           {apps.some((app) => app.kind !== "system-default") ? (
-            <SettingsField
-              label={t("fields.defaultOpenWith")}
-              description={t("general.openAppDescription")}
-            >
+            <SettingsField label={t("fields.defaultOpenWith")}>
               <SettingsSelect
                 aria-label={t("fields.defaultOpenWith")}
                 value={settings.defaultOpenAppId ?? ""}
@@ -120,10 +117,7 @@ export function GeneralSettingsPanel({
               </SettingsSelect>
             </SettingsField>
           ) : null}
-          <SettingsField
-            label={t("appearance.language")}
-            description={t("general.languageDescription")}
-          >
+          <SettingsField label={t("appearance.language")}>
             <SettingsSelect
               aria-label={t("appearance.language")}
               value={language}
@@ -135,10 +129,7 @@ export function GeneralSettingsPanel({
               <option value="en">{t("languages.en")}</option>
             </SettingsSelect>
           </SettingsField>
-          <SettingsField
-            label={t("appearance.colorMode")}
-            description={t("general.themeDescription")}
-          >
+          <SettingsField label={t("appearance.colorMode")}>
             <div
               className="settings-segmented grid-cols-3"
               role="group"
@@ -168,10 +159,7 @@ export function GeneralSettingsPanel({
           <BackgroundSettingsField />
         </SettingsGroup>
         <SettingsGroup title={t("general.editor")}>
-          <SettingsField
-            label={t("general.inspectorInitiallyOpen")}
-            description={t("general.inspectorInitiallyOpenDescription")}
-          >
+          <SettingsField label={t("general.inspectorInitiallyOpen")}>
             <ConversationDisplaySwitch
               store={conversationDisplayPreferences}
               preference="inspectorInitiallyOpen"
