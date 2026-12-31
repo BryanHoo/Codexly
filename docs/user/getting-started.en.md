@@ -31,7 +31,7 @@ After a Codexly upgrade, Codexly downloads the matching versions for enabled man
 1. Add a folder as a project in the sidebar. Mobile selects a folder on the Web host.
 2. Open the project, create a task, and choose an enabled agent in the composer (Codex is preferred by default when enabled).
 3. Select a model and adjust permissions or session options. Permission semantics differ by agent; confirmation-based modes help you inspect operations.
-4. Describe a concrete goal, such as "Explain how this project starts and find its test entry points." Attach files or images, reference project files with `@`, or trigger saved prompts and agent-published native commands with `/` or `#`.
+4. Describe a concrete goal, such as "Explain how this project starts and find its test entry points." Attach files or images, reference project files with `@`, insert saved prompts with `#`, or invoke agent-published native commands with `/`.
 5. Follow execution and respond to approvals or questions. Review code changes in the right-side Changes panel before committing.
 
 Use **New task** for a conversation without a project. Existing tasks keep their bound agent; after a completed turn, you can fork a new branch from a completed assistant reply, switch to another enabled agent in the model menu to create a continuation task, or start a new task with another agent.

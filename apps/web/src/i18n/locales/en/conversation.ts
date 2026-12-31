@@ -117,8 +117,6 @@ export const conversation = {
       paused: "Paused",
       usage_limited: "Usage limited",
     },
-    goalTokenBudget: "{{used}} / {{budget}} tokens",
-    goalTokens: "{{used}} tokens used",
     history: "History",
     loading: "Loading...",
     project: "Project",

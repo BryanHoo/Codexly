@@ -366,6 +366,15 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                   if (isPromptInputComposing(event.nativeEvent)) {
                     return;
                   }
+                  // 首次探测尚未返回时，回车不能把待补全的命令直接发给 Agent。
+                  if (
+                    props.commandPending &&
+                    event.key === "Enter" &&
+                    !isPromptInputNewlineShortcut(event)
+                  ) {
+                    event.preventDefault();
+                    return;
+                  }
                   if ((props.commandMenuOpen || props.fileMenuOpen) && props.menuItemCount > 0) {
                     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                       event.preventDefault();

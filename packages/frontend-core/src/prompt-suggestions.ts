@@ -16,7 +16,7 @@ export function rankPromptSuggestions<T>(
   const normalized = query.trim().toLocaleLowerCase();
   if (!normalized) {
     const result: T[] = [];
-    // 默认按来源轮流取少量条目，防止大量自定义提示词挤掉内置命令和 Skills。
+    // 默认按来源轮流取少量条目，避免命令或技能独占展示名额。
     for (let index = 0; result.length < limit; index++) {
       let found = false;
       for (const group of groups) {

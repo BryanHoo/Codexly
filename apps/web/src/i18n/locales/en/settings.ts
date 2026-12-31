@@ -2,7 +2,7 @@ export const settings = {
   sectionKeywords: {
     "global-instructions": "application instructions custom prompt personalization AGENTS.md",
     acp: "ACP Agent Codex Antigravity CodeFree O authentication provider model reasoning mode permissions defaults",
-    prompts: "saved prompts titles slash hash commands local storage create edit delete",
+    prompts: "saved prompts titles hash commands local storage create edit delete",
     git: "AI generation default agent model Git commit message task title prompt rules",
     appearance:
       "Color mode language notifications sticky messages message navigation anchors editor default open follow-up messages background wallpaper Bing custom blur overlay non-project temporary task folder storage location",

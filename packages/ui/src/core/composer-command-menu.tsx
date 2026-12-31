@@ -27,6 +27,7 @@ export type ComposerCommandMenuTranslationKey =
   | "composer.reviewBaseBranchGroup"
   | "composer.savedPromptGroup"
   | "composer.commandGroup"
+  | "composer.commandLoading"
   | "composer.commandNoMatch";
 
 // 只约束菜单实际消费的字段，避免共享 UI 依赖整份工作台状态或平台命令类型。
@@ -35,6 +36,7 @@ export type ComposerCommandMenuProps<Command extends MenuCommand> = Readonly<{
   baseBranches: readonly string[];
   commandMenuId: string;
   commandMenuOpen: boolean;
+  commandPending?: boolean;
   filteredCommands: readonly Command[];
   filteredSkills: readonly AgentSkill[];
   getCommandAvailability: (command: Command) => Readonly<{ available: boolean; reason?: string }>;
@@ -190,7 +192,9 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
               </PromptInputCommandGroup>
             )}
             {props.menuItemCount === 0 ? (
-              <PromptInputCommandEmpty>{t("composer.commandNoMatch")}</PromptInputCommandEmpty>
+              <PromptInputCommandEmpty>
+                {t(props.commandPending ? "composer.commandLoading" : "composer.commandNoMatch")}
+              </PromptInputCommandEmpty>
             ) : null}
           </>
         )}

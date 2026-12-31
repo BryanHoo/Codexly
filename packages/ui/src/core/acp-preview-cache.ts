@@ -354,6 +354,7 @@ export function updateAcpPreviewOptions(
   engine: AgentEngine,
   configOptions: AcpConfigOption[],
 ) {
+  if (!configOptions.length) cache.removeQueries({ queryKey: ["acp-draft-commands", engine] });
   const queue = queues.get(cache);
   if (!queue?.attempts.has(engine)) return;
   queue.attempts.get(engine)?.abort();

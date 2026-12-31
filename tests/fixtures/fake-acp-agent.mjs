@@ -64,6 +64,13 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
       const sessionId = randomUUID();
       workspaces.set(sessionId, params.cwd);
       reply({ sessionId, configOptions });
+      update(sessionId, {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          { name: "goal", description: "Set a goal", input: { hint: "objective" } },
+          { name: "fixture-check", description: "Check the workspace" },
+        ],
+      });
       break;
     }
     case "session/load":

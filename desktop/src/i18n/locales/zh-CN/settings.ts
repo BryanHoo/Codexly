@@ -220,7 +220,7 @@ export const settings = {
   sectionKeywords: {
     "global-instructions": "应用指令 提示词 个性化 AGENTS.md",
     acp: "ACP Agent Codex Antigravity CodeFree O 认证 供应商 模型 推理 模式 权限 默认配置",
-    prompts: "常用提示词 标题 斜杠 井号命令 本地存储 新建 编辑 删除",
+    prompts: "常用提示词 标题 井号命令 本地存储 新建 编辑 删除",
     git: "辅助生成 默认 Agent 默认模型 Git 提交信息 任务标题 提示词 生成规则",
     appearance:
       "颜色模式 语言 通知 消息吸顶 消息目录锚点 编辑器 默认打开方式 跟进消息 背景 壁纸 Bing 自定义 模糊 遮罩 无项目 聊天 文件夹 存储位置",

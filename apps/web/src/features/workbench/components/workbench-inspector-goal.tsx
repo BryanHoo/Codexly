@@ -1,3 +1,4 @@
+import { GoalDuration } from "@codexly/ui/core/goal-duration";
 import { toast } from "@codexly/ui/core/notifications";
 import type { AcpGoalAction, AgentGoal } from "@codexly/protocol";
 import { Clock3, Pause, Play, Target, Trash2 } from "lucide-react";
@@ -36,7 +37,6 @@ export function GoalSection({
   onStatusChange: (status: "active" | "paused") => Promise<void>;
 }>) {
   const [pendingAction, setPendingAction] = useState<"clear" | "status" | null>(null);
-  const numberFormatter = new Intl.NumberFormat(i18n.language);
   const statusLabel = i18n.t(`inspector.goalStatus.${goal.status}`, { ns: "conversation" });
   const toggleStatus = goal.status === "active" ? "paused" : "active";
   // Codex 将 blocked 视为可由用户恢复的暂停态，恢复后重新进入自动续行。
@@ -133,19 +133,7 @@ export function GoalSection({
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock3 aria-hidden="true" className="size-3" />
-            {formatGoalDuration(goal.timeUsedSeconds)}
-          </span>
-          <span>
-            {goal.tokenBudget === null
-              ? i18n.t("inspector.goalTokens", {
-                  ns: "conversation",
-                  used: numberFormatter.format(goal.tokensUsed),
-                })
-              : i18n.t("inspector.goalTokenBudget", {
-                  budget: numberFormatter.format(goal.tokenBudget),
-                  ns: "conversation",
-                  used: numberFormatter.format(goal.tokensUsed),
-                })}
+            <GoalDuration goal={goal} format={formatGoalDuration} />
           </span>
         </div>
       </div>

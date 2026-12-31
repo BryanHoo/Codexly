@@ -12,7 +12,7 @@ describe("prompt command trigger", () => {
     ]) {
       expect(resolvePromptCommandTrigger(draft, draft.length, commands)).toBeNull();
     }
-    expect(resolvePromptCommandTrigger("/Code Review", 12, commands)?.query).toBe("Code Review");
+    expect(resolvePromptCommandTrigger("#Code Review", 12, commands)?.query).toBe("Code Review");
     expect(resolvePromptCommandTrigger("/goal", 5, commands)?.query).toBe("goal");
   });
   it.each(["/", "#"])("recognizes %s and titles including spaces at the cursor", (trigger) => {

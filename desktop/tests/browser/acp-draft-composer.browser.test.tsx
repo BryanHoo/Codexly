@@ -62,7 +62,16 @@ it.each(["web", "native"] as const)(
         },
       ],
     };
-    const preview = vi.fn(() => pendingPreview.promise);
+    // 启动快照只有模型配置，原生命令和项目技能由工作区预览单独公布。
+    const commands = Promise.withResolvers<AcpConfigPreview>();
+    const preview = vi.fn(() => commands.promise);
+    const workspacePreview = {
+      ...initial,
+      availableCommands: [
+        ...(initial.availableCommands ?? []),
+        { name: "workspace-check", description: "检查当前项目" },
+      ],
+    };
     const turn = {
       id: "turn-new",
       status: "running",
@@ -177,7 +186,7 @@ it.each(["web", "native"] as const)(
       },
     };
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const warming = warmAcpPreviews(query, ["codex"], preview);
+    const warming = warmAcpPreviews(query, ["codex"], () => pendingPreview.promise);
     const renderComposer = () => render(
       <QueryClientProvider client={query}>
         <TooltipProvider>
@@ -203,8 +212,26 @@ it.each(["web", "native"] as const)(
     // 预览仍未返回时就提交正文，验证两端会立即请求真实会话并使用宿主默认值。
     let editor = screen.getByRole("textbox");
     await expect.element(editor, { timeout: 15_000 }).toBeVisible();
-    await expect.poll(() => preview.mock.calls.length).toBe(1);
+    expect(preview).not.toHaveBeenCalled();
     expect(created).not.toHaveBeenCalled();
+    await editor.fill("/workspace-c");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editor).toHaveValue("/workspace-c");
+    expect(submit).not.toHaveBeenCalled();
+    await expect.element(screen.getByText("正在加载命令")).toBeVisible();
+    commands.resolve(workspacePreview);
+    await expect.element(screen.getByRole("option", { name: /\/workspace-check/ })).toBeVisible();
+    expect(preview).toHaveBeenCalledWith(
+      projectId,
+      "codex",
+      { values: {}, workspacePath: "/work", includeCommands: true },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    await editor.fill("/goal");
+    await expect.element(screen.getByRole("option", { name: /\/goal/ })).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editor).toHaveValue("/goal ");
+    await userEvent.keyboard("first goal");
     const pending = ref.current?.submitCurrent();
     try {
       await expect.poll(() => submit.mock.calls.length).toBe(1);
@@ -224,13 +251,16 @@ it.each(["web", "native"] as const)(
     }
     expect(submit).toHaveBeenCalledTimes(1);
     const coldSubmission = submit.mock.calls[0];
+    expect(platform === "web" ? coldSubmission?.[1]?.input : coldSubmission?.[2]).toMatchObject({
+      text: "/goal first goal",
+    });
     const coldConfig =
       platform === "web" ? coldSubmission?.[1]?.initialConfig : coldSubmission?.[4];
     expect(coldConfig).toBe(platform === "web" ? null : undefined);
-    await expect.element(editor).toHaveValue("首次输入");
-    pendingPreview.resolve(initial);
+    await expect.element(editor).toHaveValue("/goal first goal");
+    pendingPreview.resolve({ configOptions: initial.configOptions, values: initial.values });
     await warming;
-    await expect.element(editor).toHaveValue("首次输入");
+    await expect.element(editor).toHaveValue("/goal first goal");
     await expect
       .element(screen.getByRole("button", { name: "原始开关", exact: true }))
       .toHaveTextContent("关闭");
@@ -354,8 +384,8 @@ it.each([WebGoal, NativeGoal])("右栏目标使用会话声明的暂停、恢复
   const goal = {
     objective: "整理 ACP 命令",
     status: "active" as const,
-    createdAt: "2026-12-05T00:00:00Z",
-    updatedAt: "2026-12-05T00:00:00Z",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     tokensUsed: 12,
     tokenBudget: 100,
     timeUsedSeconds: 3,
@@ -369,10 +399,13 @@ it.each([WebGoal, NativeGoal])("右栏目标使用会话声明的暂停、恢复
   );
   const panel = await render(view("active"));
   await expect.element(panel.getByText(goal.objective)).toBeVisible();
+  expect(panel.container.textContent).not.toContain("tokens");
+  await expect.element(panel.getByText(/^(?:[4-9]|\d{2}) 秒$/u)).toBeVisible();
   await panel.getByRole("button", { name: "暂停目标" }).click();
   expect(onStatusChange).toHaveBeenLastCalledWith("paused");
   await panel.rerender(view("paused"));
   await expect.element(panel.getByText("已暂停", { exact: true })).toBeVisible();
+  await expect.element(panel.getByText("3 秒", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "恢复目标" }).click();
   expect(onStatusChange).toHaveBeenLastCalledWith("active");
   await panel.getByRole("button", { name: "清除目标" }).click();

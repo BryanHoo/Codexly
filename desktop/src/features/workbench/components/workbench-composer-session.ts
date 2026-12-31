@@ -1,3 +1,4 @@
+import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { resolvePromptCommandTrigger, type PromptCommandTrigger } from "@codexly/frontend-core/prompt-trigger";
 import { usePromptSuggestions } from "@codexly/ui/core/saved-prompts-store";
@@ -217,9 +218,17 @@ export function useComposerSession({
   );
   const fileSearchResults = fileSearch.data?.data ?? emptyProjectFileSearchResults;
 
+  const slashMenuOpen = commandMenuOpen && commandSlashCommand?.trigger === "/";
+  const { data: draftCommands, isFetching: loadingCommands } = useAcpDraftCommands(
+    client,
+    activeTaskId === undefined || acp?.confirmContinuation ? acp?.engine : undefined,
+    projectId,
+    projectPath,
+    slashMenuOpen,
+  );
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
     getPromptCommandItems({ projectToolsEnabled, ...(engineCommands === undefined ? {} : { engineCommands }),
-      acp,
+      acp: acp && draftCommands ? { ...acp, availableCommands: draftCommands } : acp,
     }),
     capabilities?.skills.use === true ? skills : [],
     commandQuery,
@@ -342,7 +351,11 @@ export function useComposerSession({
       return;
     }
     closeFileMenu();
-    const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset, acp?.availableCommands);
+    const slashCommand = resolvePromptCommandTrigger(
+      serializedText,
+      cursorOffset,
+      draftCommands ?? acp?.availableCommands,
+    );
     if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
       setCommandMenuOpen(false);
       setReviewMenuMode(null);
@@ -423,6 +436,8 @@ export function useComposerSession({
     closeFileMenu: useStableCallback(closeFileMenu),
     commandMenuId,
     commandMenuOpen,
+    commandPending:
+      loadingCommands && slashMenuOpen && menuItemCount === 0 && !/\s/u.test(commandQuery),
     commandSlashCommand,
     commandSurfaceRef,
     composerController,

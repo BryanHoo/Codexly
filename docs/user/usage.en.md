@@ -30,7 +30,7 @@ Read notifications and resolved requests remove their corresponding system alert
 
 In a new chat, select a quick-start suggestion to fill the composer. In project chats, saved prompts for that project appear first.
 
-Choose a model and the permission, reasoning, and session options published by the connected ACP agent. Attach files or images, reference project files with `@`, and trigger saved prompts or agent-published native slash commands with `/` (saved prompts also trigger with `#`). New tasks let you pick an enabled agent (Codex is preferred by default when enabled); existing tasks stay bound to their original agent.
+Choose a model and the permission, reasoning, and session options published by the connected ACP agent. Attach files or images, reference project files with `@`, insert saved prompts with `#`, and invoke agent-published native commands with `/`. New tasks let you pick an enabled agent (Codex is preferred by default when enabled); existing tasks stay bound to their original agent.
 
 In a computer browser or desktop, drop files or images onto the center area of the intended task pane to attach them there. Other panes are unaffected, and nothing is sent automatically. Desktop accepts files from the system file manager; browsers use files from the current device. On mobile, use the attachment picker or supported paste actions. If import fails, check the reported file type or size before retrying.
 
@@ -50,7 +50,7 @@ The composer grows with its content up to half the current viewport height. Turn
 
 Open the menu beside Send to save the text as a project todo or a saved prompt without sending a message. Saved prompts default to the current project in project conversations and to global scope in ordinary chat; you can select any project instead. Todos use the current project.
 
-Save a title and instructions in **Settings → Saved prompts**, choosing global or project scope. Type `/` or `#` in chat to select a prompt by title: it inserts at the cursor, preserves existing text, and does not send automatically. Project prompts override global prompts with the same title. Prompts are stored with shared host data and work across Web, mobile browsers, and desktop on the same host. Existing local prompts migrate automatically; refocusing a window refreshes changes made in another client. When space is limited, composer options such as model selection move into a menu.
+Save a title and instructions in **Settings → Saved prompts**, choosing global or project scope. Type `#` in chat to select a prompt by title. The prompt inserts at the cursor, preserves existing text, and does not send automatically. Project prompts override global prompts with the same title. Prompts are stored with shared host data and work across Web, mobile browsers, and desktop on the same host. Existing local prompts migrate automatically; refocusing a window refreshes changes made in another client. When space is limited, composer options such as model selection move into a menu.
 
 Check session context usage beneath the composer. When the agent reports account quota, select the gauge beside **Context** to see quota windows, remaining allowances, and available reset times. You can refresh the figures manually. The ∞ symbol indicates an unlimited allowance.
 

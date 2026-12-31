@@ -85,6 +85,7 @@ export const workbench = {
     savedPromptGroup: "Saved prompts",
     commandGroup: "Commands",
     commandInput: "Command input",
+    commandLoading: "Loading commands",
     commandNoMatch: "No matching Skill or command",
     fileSearch: "Search project files",
     fileSearchEmpty: "No matching project files",

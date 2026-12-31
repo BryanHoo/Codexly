@@ -365,6 +365,7 @@ export function WorkbenchComposerBase({
       captureSubmitVisible={captureSubmitVisible}
       commandMenuId={commandMenuId}
       commandMenuOpen={commandMenuOpen}
+      commandPending={session.commandPending}
       commandSurfaceRef={commandSurfaceRef}
       composerMode={composerMode}
       composerScope={composerScope}

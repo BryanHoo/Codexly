@@ -203,8 +203,8 @@ export function usePromptSuggestions<T extends SearchableCommand>(
     createPromptSuggestion<Candidate<T>>({ kind: "command", item }, [item.label, ...item.keywords]),
   );
   const selected = rankPromptSuggestions<Candidate<T>>(
-    // 井号入口只查常用提示词，不能插入原生命令或 Skills。
-    trigger === "#" ? [savedCandidates] : [savedCandidates, commandCandidates, skillCandidates],
+    // 排序前按入口隔离候选，避免常用提示词占用命令和技能的展示名额。
+    trigger === "#" ? [savedCandidates] : [commandCandidates, skillCandidates],
     query,
   );
   const filteredSaved: SavedCommand[] = [];

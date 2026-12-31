@@ -199,7 +199,7 @@ test("preserves immediate text selection after choosing a skill", async () => {
   expect(input.selectionEnd).toBe(input.value.length);
 });
 
-test.each([["keyboard", "/"], ["pointer", "/"], ["keyboard", "#"], ["pointer", "#"]])("inserts a saved prompt at the cursor and keeps surrounding text (%s)", async (method, trigger) => {
+test.each(["keyboard", "pointer"])("inserts a saved prompt at the cursor and keeps surrounding text (%s)", async (method) => {
   await i18n.changeLanguage("zh-CN");
   const saved = savedPromptsStore.save({ name: "测试插入", content: "检查实现。\n补充测试。" });
   const submitted = vi.fn(async () => undefined);
@@ -209,10 +209,10 @@ test.each([["keyboard", "/"], ["pointer", "/"], ["keyboard", "#"], ["pointer", "
   </TooltipProvider></QueryClientProvider>);
   try {
     const input = screen.getByRole("textbox").element() as HTMLTextAreaElement;
-    await screen.getByRole("textbox").fill(`前文 ${trigger}测试插入 后文`);
+    await screen.getByRole("textbox").fill(`前文 #测试插入 后文`);
     input.setSelectionRange(8, 8);
     // 光标移动后继续输入，触发当前光标处的匹配，保留光标后的已有文本。
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, `前文 ${trigger}测试插 后文`);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, `前文 #测试插 后文`);
     input.setSelectionRange(7, 7);
     input.dispatchEvent(new Event("input", { bubbles: true }));
     const option = screen.getByRole("option", { name: /测试插入/u });
@@ -230,7 +230,7 @@ test.each([["keyboard", "/"], ["pointer", "/"], ["keyboard", "#"], ["pointer", "
   } finally { savedPromptsStore.remove(saved.id); }
 });
 
-test("bounds the default slash menu and matches entries outside its initial subset", async () => {
+test("bounds the saved prompt menu and matches entries outside its initial subset", async () => {
   await i18n.changeLanguage("zh-CN");
   const prompts = Array.from({ length: 30 }, (_, index) => savedPromptsStore.save({ name: `有界测试 ${index}`, content: "测试内容" }));
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
@@ -238,7 +238,7 @@ test("bounds the default slash menu and matches entries outside its initial subs
     <div style={{ paddingTop: 420 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectDraftProvider></div>
   </TooltipProvider></QueryClientProvider>);
   try {
-    await screen.getByRole("textbox").fill("/");
+    await screen.getByRole("textbox").fill("#");
     await expect.poll(() => screen.getByRole("option").all().length).toBe(12);
     const options = screen.getByRole("option").all();
     options.forEach((option, index) => expect(option.element().id.endsWith(`-item-${index}`)).toBe(true));
@@ -248,6 +248,8 @@ test("bounds the default slash menu and matches entries outside its initial subs
     await screen.getByRole("textbox").fill("#有界测试 29");
     await expect.element(screen.getByRole("option", { name: /有界测试 29/u })).toBeVisible();
     expect(screen.getByRole("option").all()).toHaveLength(1);
+    await screen.getByRole("textbox").fill("/");
+    await expect.poll(() => screen.getByRole("option", { name: /有界测试/u }).all().length).toBe(0);
   } finally { for (const prompt of prompts) savedPromptsStore.remove(prompt.id); }
 });
 

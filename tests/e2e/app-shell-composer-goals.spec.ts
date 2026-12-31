@@ -120,7 +120,8 @@ test("shows persisted goal state and sends lifecycle controls", async ({ page })
   await inspector.getByRole("tab", { name: "上下文" }).click();
   const goalRegion = inspector.getByRole("region", { name: "目标" });
   await expect(goalRegion).toContainText("完成官方 Goal 生命周期对接");
-  await expect(goalRegion).toContainText("4,096 / 20,000 tokens");
+  await expect(goalRegion).toContainText("1 分 30 秒");
+  await expect(goalRegion).not.toContainText("tokens");
   await goalRegion.getByRole("button", { name: "恢复目标" }).click();
   await goalRegion.getByRole("button", { name: "清除目标" }).click();
 

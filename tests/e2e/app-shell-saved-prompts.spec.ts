@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/app-shell.js";
 
 for (const width of [1280, 390]) {
-  test(`按标题通过双入口插入提示词并保留正文（宽度 ${String(width)}） @cross-browser`, async ({
+  test(`仅通过井号按标题插入提示词并保留正文（宽度 ${String(width)}） @cross-browser`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -36,16 +36,21 @@ for (const width of [1280, 390]) {
     });
     await page.goto("/p/codexly/t/task-1");
     const prompt = page.getByRole("textbox", { name: "任务输入" });
-    for (const trigger of ["/", "#"]) {
-      await prompt.fill(`前文 ${trigger}code review`);
-      await expect(page.getByRole("option", { name: /Code Review 检查/u })).toBeVisible();
-      await prompt.press("Enter");
-      await expect(prompt).toHaveAttribute(
-        "data-serialized-value",
-        "前文 逐项检查代码。\n补充测试。",
-      );
-      await expect(prompt).toBeFocused();
-    }
+    const savedPrompt = page.getByRole("option", { name: /Code Review 检查/u });
+    await prompt.fill("前文 #code review");
+    await expect(savedPrompt).toBeVisible();
+    await prompt.fill("/");
+    await expect(savedPrompt).toHaveCount(0);
+    await prompt.fill("前文 /code review");
+    await expect(savedPrompt).toHaveCount(0);
+    await prompt.fill("前文 #code review");
+    await expect(savedPrompt).toBeVisible();
+    await prompt.press("Enter");
+    await expect(prompt).toHaveAttribute(
+      "data-serialized-value",
+      "前文 逐项检查代码。\n补充测试。",
+    );
+    await expect(prompt).toBeFocused();
     await prompt.fill("#");
     await expect(page.getByRole("option")).toHaveCount(1);
     await prompt.fill("#legacy-shortcut");

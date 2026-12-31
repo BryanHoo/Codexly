@@ -1,3 +1,4 @@
+import { GoalDuration } from "@codexly/ui/core/goal-duration";
 import { toast } from "@codexly/ui/core/notifications";
 import type { AgentGoal } from "@/protocol/index.js";
 import type { AcpGoalAction } from "@codexly/protocol";
@@ -37,7 +38,6 @@ export function GoalSection({
   onStatusChange: (status: "active" | "paused") => Promise<void>;
 }>) {
   const [pendingAction, setPendingAction] = useState<"clear" | "status" | null>(null);
-  const numberFormatter = new Intl.NumberFormat(i18n.language);
   const statusLabel = i18n.t(`inspector.goalStatus.${goal.status}`, { ns: "conversation" });
   const toggleStatus = goal.status === "active" ? "paused" : "active";
   const toggleLabel = i18n.t(
@@ -128,19 +128,7 @@ export function GoalSection({
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock3 aria-hidden="true" className="size-3" />
-            {formatGoalDuration(goal.timeUsedSeconds)}
-          </span>
-          <span>
-            {goal.tokenBudget === null
-              ? i18n.t("inspector.goalTokens", {
-                  ns: "conversation",
-                  used: numberFormatter.format(goal.tokensUsed),
-                })
-              : i18n.t("inspector.goalTokenBudget", {
-                  budget: numberFormatter.format(goal.tokenBudget),
-                  ns: "conversation",
-                  used: numberFormatter.format(goal.tokensUsed),
-                })}
+            <GoalDuration goal={goal} format={formatGoalDuration} />
           </span>
         </div>
       </div>

@@ -200,7 +200,7 @@ describe("WorkbenchInspector tabs", () => {
     expect(markup).toContain('aria-label="目标"');
     expect(markup).toContain("完成官方 Goal 生命周期对接");
     expect(markup).toContain("进行中");
-    expect(markup).toContain("4,096 / 20,000 tokens");
+    expect(markup).not.toContain("tokens");
     expect(markup).toContain('aria-label="暂停目标"');
     expect(markup).toContain('aria-label="清除目标"');
     expect(markup).toMatch(/role="tabpanel"[^>]*>.*aria-label="目标"/su);

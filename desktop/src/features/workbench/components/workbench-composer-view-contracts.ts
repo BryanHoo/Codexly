@@ -55,6 +55,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   captureSubmitLabel?: string;
   commandMenuId: string;
   commandMenuOpen: boolean;
+  commandPending?: boolean;
   commandSurfaceRef: RefObject<HTMLDivElement | null>;
   composerMode: ComposerMode | undefined;
   composerScope: string;

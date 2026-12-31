@@ -117,8 +117,6 @@ export const conversation = {
       paused: "已暂停",
       usage_limited: "用量受限",
     },
-    goalTokenBudget: "{{used}} / {{budget}} tokens",
-    goalTokens: "已使用 {{used}} tokens",
     history: "历史",
     loading: "正在读取...",
     project: "项目",

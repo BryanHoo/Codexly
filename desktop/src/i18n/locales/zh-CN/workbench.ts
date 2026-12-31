@@ -84,6 +84,7 @@ export const workbench = {
     savedPromptGroup: "常用提示词",
     commandGroup: "命令",
     commandInput: "输入命令",
+    commandLoading: "正在加载命令",
     commandNoMatch: "没有匹配的 Skill 或命令",
     fileSearch: "搜索项目文件",
     fileSearchEmpty: "没有匹配的项目文件",

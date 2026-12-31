@@ -6,7 +6,7 @@ export function savedPromptsCopy(language: string) {
         loading: "正在同步提示词…",
         loadError: "提示词同步失败，已有本地数据仍会保留，请重试。",
         retry: "重试",
-        description: "把常用指令存为提示词，在输入框输入 / 或 #，按标题匹配并插入。",
+        description: "把常用指令存为提示词，在输入框输入 #，按标题匹配并插入。",
         local: "与同一电脑上的 Web 和桌面端共用",
         scope: "可用范围",
         global: "全局",
@@ -21,7 +21,7 @@ export function savedPromptsCopy(language: string) {
         searchPlaceholder: "搜索标题或内容…",
         empty: "保存常用指令，按标题快速插入",
         emptyDescription:
-          "例如：代码检查、补充测试、解释实现。保存后，在聊天中输入 / 或 # 即可按标题选择。",
+          "例如：代码检查、补充测试、解释实现。保存后，在聊天中输入 # 即可按标题选择。",
         noMatch: "未找到匹配的提示词",
         noMatchDescription: "试试其他关键词或项目范围，也可以重置筛选查看全部。",
         clear: "重置筛选",
@@ -59,7 +59,7 @@ export function savedPromptsCopy(language: string) {
         loadError: "Could not sync prompts. Existing local data is preserved. Try again.",
         retry: "Retry",
         description:
-          "Save instructions you use often, then type / or # in the composer to find them by title.",
+          "Save instructions you use often, then type # in the composer to find them by title.",
         local: "Shared by Web and desktop on the same computer",
         scope: "Available in",
         global: "Global",
@@ -75,7 +75,7 @@ export function savedPromptsCopy(language: string) {
         searchPlaceholder: "Search titles or content…",
         empty: "Save repeated instructions and find them by title",
         emptyDescription:
-          "Try code reviews, test instructions or explanations. Once saved, type / or # in a chat to find a prompt by title.",
+          "Try code reviews, test instructions or explanations. Once saved, type # in a chat to find a prompt by title.",
         noMatch: "No matching prompts",
         noMatchDescription:
           "Try another keyword or project scope, or reset filters to see all prompts.",

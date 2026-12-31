@@ -1,3 +1,4 @@
+import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import {
   resolvePromptCommandTrigger,
@@ -213,10 +214,18 @@ export function useComposerSession({
     codexEnabled && fileMenuOpen && projectToolsEnabled && !turnControlsDisabled,
     setActiveCommandIndex,
   );
+  const slashMenuOpen = commandMenuOpen && commandSlashCommand?.trigger === "/";
+  const { data: draftCommands, isFetching: loadingCommands } = useAcpDraftCommands(
+    client,
+    activeTaskId === undefined || acp?.confirmContinuation ? acp?.engine : undefined,
+    projectId,
+    projectPath,
+    slashMenuOpen,
+  );
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
     getPromptCommandItems({
       projectToolsEnabled,
-      acp,
+      acp: acp && draftCommands ? { ...acp, availableCommands: draftCommands } : acp,
       engineCommands,
     }),
     capabilities?.skills.use === true ? skills : [],
@@ -343,7 +352,7 @@ export function useComposerSession({
     const slashCommand = resolvePromptCommandTrigger(
       serializedText,
       cursorOffset,
-      acp?.availableCommands,
+      draftCommands ?? acp?.availableCommands,
     );
     if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
       closeCommandMenu();
@@ -423,6 +432,8 @@ export function useComposerSession({
     closeFileMenu: useStableCallback(closeFileMenu),
     commandMenuId,
     commandMenuOpen,
+    commandPending:
+      loadingCommands && slashMenuOpen && menuItemCount === 0 && !/\s/u.test(commandQuery),
     commandSlashCommand,
     commandSurfaceRef,
     composerController,

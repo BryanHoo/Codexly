@@ -1,6 +1,6 @@
 import type { AcpProfileClient } from "./acp-fast-mode-gate.js";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { QueryClientContext } from "@tanstack/react-query";
+import { QueryClientContext, useQuery } from "@tanstack/react-query";
 import {
   modelScopedAcpOptions,
   overlayAcpConfig,
@@ -24,6 +24,39 @@ export interface AcpDraftClient extends AcpProfileClient {
     input: AcpConfigPreviewRequest,
     options: { signal: AbortSignal },
   ): Promise<AcpConfigPreview>;
+}
+
+// 全局配置快照可能只有模型，也不包含项目技能。首次打开斜杠菜单时在授权工作树
+// 探测命令，分屏共用结果，不把临时会话的配置写回草稿或其他项目。
+export function useAcpDraftCommands(
+  client: Partial<AcpDraftClient>,
+  engine: AgentEngine | undefined,
+  projectId: string,
+  workspace: string,
+  open: boolean,
+) {
+  return useQuery({
+    queryKey: ["acp-draft-commands", engine, projectId, workspace],
+    enabled: open && !!engine && !!client.previewAcpConfig,
+    queryFn: async ({ signal }) => {
+      if (!engine || !client.previewAcpConfig) return null;
+      const preview = await client.previewAcpConfig(
+        projectId,
+        engine,
+        {
+          values: {},
+          includeCommands: true,
+          ...(projectId !== "temporary" && workspace ? { workspacePath: workspace } : {}),
+        },
+        { signal },
+      );
+      return preview.availableCommands ?? null;
+    },
+    // 公告超时也可能返回空清单，重新打开菜单时允许重试。
+    staleTime: (query) => (query.state.data?.length ? 300_000 : 0),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 }
 
 const pendingView: AcpDraftView = {
