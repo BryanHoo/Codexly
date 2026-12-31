@@ -987,14 +987,19 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
   await mkdir(data);
   registerFixtureAgents(data);
   const store = legacyDatabase(join(data, "state-v2.sqlite3"));
-  const start = () =>
-    createRustWebServer(
-      { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
-      data,
-      process.env,
-    );
+  const start = (workspaceRoots: string[] = [directory]) =>
+    createRustWebServer({ staticRoot: join(directory, "web"), workspaceRoots }, data, process.env);
+  const otherRoot = join(directory, "restricted");
+  await mkdir(otherRoot);
+  const restricted = createRustWebServer(
+    { staticRoot: join(directory, "web"), workspaceRoots: [otherRoot] },
+    data,
+    process.env,
+  );
   let app = start();
   try {
+    // 受限入口先唤醒后台。后续计划只能按创建时已授权的目录投递。
+    const restrictedOrigin = await restricted.listen({ host: "127.0.0.1", port: 0 });
     const project = seedProject(store, "项目", directory);
     let origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const plan = "/v1/acp/plans/manual";
@@ -1105,6 +1110,61 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     expect((await send(plan, save, "PUT")).status).toBe(409);
     expect(await (await fetch(origin + plan)).json()).toEqual(saved);
     const run = { expectedRevision: 1, expectedStateRevision: 1, runId: "first" };
+    const unrestricted = origin;
+    origin = restrictedOrigin;
+    expect(await (await fetch(origin + "/v1/acp/plans")).json()).toMatchObject({ data: [] });
+    expect((await fetch(origin + plan)).status).toBe(400);
+    expect((await fetch(origin + plan + "/history")).status).toBe(400);
+    expect((await send(plan + "/run", run)).status).toBe(400);
+    expect((await send(plan, { expectedRevision: 1 }, "DELETE")).status).toBe(400);
+    expect(
+      (
+        await send(
+          plan + "-denied",
+          {
+            ...save,
+            resources: [],
+            definition: {
+              ...definition,
+              enabled: false,
+              prompt: { ...definition.prompt, attachments: [] },
+            },
+          },
+          "PUT",
+        )
+      ).status,
+    ).toBe(400);
+    origin = unrestricted;
+    const temporaryPlan = plan + "-temporary";
+    expect(
+      (
+        await send(
+          temporaryPlan,
+          {
+            ...save,
+            resources: [],
+            definition: {
+              ...definition,
+              projectId: "temporary",
+              prompt: { ...definition.prompt, attachments: [] },
+            },
+          },
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+    expect((await fetch(restrictedOrigin + temporaryPlan)).status).toBe(400);
+    expect((await send(temporaryPlan + "/run", { ...run, runId: "temporary" })).status).toBe(200);
+    const latest = async () =>
+      (await (await fetch(origin + temporaryPlan + "/history")).json()) as {
+        data: { taskId: string; status: string }[];
+      };
+    await expect.poll(latest, { timeout: 6000 }).toMatchObject({ data: [{ status: "started" }] });
+    const [first] = (await latest()).data;
+    expect(first && readTask(store, first.taskId)).toMatchObject({
+      cwd: await realpath(directory),
+    });
+    await restricted.close();
     for (const response of await Promise.all(
       [1, 2].map(() => send(plan + "/run", run, "POST", "run")),
     ))
@@ -1127,7 +1187,7 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
       }),
     );
     store.prepare(stateSql.armInsert).run(due, "web", "due", 1);
-    app = start();
+    app = start([]);
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
     await expect
       .poll(async () => (await fetch(origin + "/v1/acp/plans/due/history")).json(), {
@@ -1135,8 +1195,33 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
       })
       .toMatchObject({ data: [{ status: "started" }] });
     expect(await history()).toMatchObject({ data: [{ runId: "first", status: "started" }] });
+    // 无目录参数的客户端重启后台后，显式绑定仍生效，不能把计划挪到后台默认临时目录。
+    const restored = (await (await fetch(origin + temporaryPlan)).json()) as {
+      state: { revision: number };
+    };
+    expect(
+      (
+        await send(temporaryPlan + "/run", {
+          ...run,
+          expectedStateRevision: restored.state.revision,
+          runId: "after-restart",
+        })
+      ).status,
+    ).toBe(200);
+    await expect
+      .poll(latest, { timeout: 6000 })
+      .toMatchObject({ data: [{ status: "started" }, { status: "started" }] });
+    for (const item of (await latest()).data) {
+      expect(readTask(store, item.taskId)).toMatchObject({ cwd: await realpath(directory) });
+    }
+    expect((await send(temporaryPlan, { expectedRevision: 1 }, "DELETE")).status).toBe(200);
+    expect(
+      store
+        .prepare("SELECT root FROM acp_plan_workspaces WHERE schedule_id=?")
+        .get("manual-temporary"),
+    ).toBeUndefined();
   } finally {
-    await app.close();
+    await Promise.all([app.close(), restricted.close()]);
     store.close();
     await rm(directory, { recursive: true, force: true });
   }

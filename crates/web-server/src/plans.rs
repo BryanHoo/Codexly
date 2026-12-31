@@ -1,5 +1,5 @@
 use super::*;
-use axum::extract::{Path, Query};
+use axum::extract::{Extension, Query};
 use codexly_service::local_catalog::CatalogError;
 
 type Reply = Result<Json<Value>, Response>;
@@ -21,6 +21,63 @@ pub struct Page {
     limit: Option<String>,
     after: Option<String>,
 }
+/// 在查回执和调度前由后台读取。新建计划沿用当前授权，已有临时计划只复用保存时的授权。
+#[derive(Clone)]
+pub struct Plan {
+    id: String,
+    state: App,
+    project: Option<String>,
+}
+
+impl Plan {
+    pub async fn resolve(state: &App, id: String) -> Result<Self, Response> {
+        let row = state
+            .catalog
+            .call("acp.plan.scope", json!({"source":SOURCE,"scheduleId":id}))
+            .await
+            .map_err(failure)?;
+        let project = row["projectId"].as_str();
+        let state = match project {
+            Some("temporary") => {
+                let bound = row["root"].as_str().map(PathBuf::from);
+                if !state.config.workspace_roots.is_empty() {
+                    let path = match &bound {
+                        Some(root) => root.clone(),
+                        None => codexly_service::temporary_workspace_settings::read_root(
+                            &state.config.application_directory,
+                        )
+                        .await
+                        .map_err(|_| invalid())?,
+                    };
+                    if !visibility::root(state, path.to_str().ok_or_else(invalid)?).await {
+                        return Err(workspace::outside_workspace());
+                    }
+                }
+                state.plan_scope(bound)
+            }
+            Some(project) => {
+                visibility::project(state, project).await?;
+                state.clone()
+            }
+            None => state.clone(),
+        };
+        Ok(Self {
+            id,
+            state,
+            project: project.map(str::to_owned),
+        })
+    }
+    async fn check(&self, id: &str) -> Result<(), Response> {
+        if let Some(project) = &self.project {
+            if project != id {
+                return Err(problem(PlanError::ScheduledTaskConfigConflict));
+            }
+            return Ok(());
+        }
+        visibility::project(&self.state, id).await
+    }
+}
+
 pub async fn list(
     State(state): State<App>,
     params: Result<Query<Page>, axum::extract::rejection::QueryRejection>,
@@ -36,14 +93,31 @@ pub async fn list(
     } else {
         None
     };
-    service(&state)
+    let mut page = service(&state)
         .list(params.after, limit)
         .await
-        .map(Json)
-        .map_err(problem)
+        .map_err(problem)?;
+    if !state.config.workspace_roots.is_empty() {
+        let rows = page["data"].as_array_mut().ok_or_else(invalid)?;
+        let mut visible = Vec::new();
+        for row in rows.drain(..) {
+            let project = row["projectId"].as_str().ok_or_else(invalid)?;
+            let grant = if project == "temporary" {
+                let id = row["scheduleId"].as_str().ok_or_else(invalid)?;
+                Plan::resolve(&state, id.to_owned()).await.is_ok()
+            } else {
+                visibility::project(&state, project).await.is_ok()
+            };
+            if grant {
+                visible.push(row);
+            }
+        }
+        *rows = visible;
+    }
+    Ok(Json(page))
 }
 
-pub async fn read(State(state): State<App>, Path(id): Path<String>) -> Reply {
+pub async fn read(Extension(Plan { state, id, .. }): Extension<Plan>) -> Reply {
     service(&state)
         .require(&id)
         .await
@@ -51,7 +125,7 @@ pub async fn read(State(state): State<App>, Path(id): Path<String>) -> Reply {
         .map_err(problem)
 }
 
-pub async fn history(State(state): State<App>, Path(id): Path<String>) -> Reply {
+pub async fn history(Extension(Plan { state, id, .. }): Extension<Plan>) -> Reply {
     service(&state)
         .history(&id)
         .await
@@ -59,7 +133,7 @@ pub async fn history(State(state): State<App>, Path(id): Path<String>) -> Reply 
         .map_err(problem)
 }
 
-pub async fn delete(State(state): State<App>, Path(id): Path<String>, body: Input) -> Reply {
+pub async fn delete(Extension(Plan { state, id, .. }): Extension<Plan>, body: Input) -> Reply {
     let Json(body) = body.map_err(|_| invalid())?;
     let revision = body["expectedRevision"].as_u64().ok_or_else(invalid)?;
     if body.as_object().is_none_or(|v| v.len() != 1) {
@@ -77,7 +151,7 @@ pub async fn delete(State(state): State<App>, Path(id): Path<String>, body: Inpu
 
 use codexly_service::{
     acp_plan_resources, acp_plan_scheduler,
-    acp_plan_service::{self, AcpPlanService, PlanError, Source},
+    acp_plan_service::{self, AcpPlanService, PlanError, SOURCE},
     encoding::encode_lower_hex,
 };
 use sha2::{Digest, Sha256};
@@ -114,9 +188,9 @@ fn changed(state: &Server) {
 }
 fn service(state: &App) -> AcpPlanService {
     let notify = state.clone();
-    AcpPlanService::web(
+    AcpPlanService::new(
         &state.config.application_directory,
-        &state.temporary_cwd,
+        (!state.config.workspace_roots.is_empty()).then_some(state.temporary_cwd.as_path()),
         state.catalog.clone(),
         move || {
             notify.plan_wake.notify_one();
@@ -140,8 +214,15 @@ pub async fn preview(body: Input) -> Reply {
         .map_err(|_| invalid())
 }
 
-pub async fn save(State(state): State<App>, Path(id): Path<String>, body: Input) -> Reply {
+pub async fn save(Extension(plan): Extension<Plan>, body: Input) -> Reply {
     let Json(input) = body.map_err(|_| invalid())?;
+    plan.check(
+        input["definition"]["projectId"]
+            .as_str()
+            .ok_or_else(invalid)?,
+    )
+    .await?;
+    let Plan { state, id, .. } = plan;
     let cancel = CancellationToken::new();
     let _guard = cancel.clone().drop_guard();
     service(&state)
@@ -177,8 +258,7 @@ pub struct Run {
     run_id: String,
 }
 pub async fn run_now(
-    State(state): State<App>,
-    Path(id): Path<String>,
+    Extension(Plan { state, id, .. }): Extension<Plan>,
     body: Result<Json<Run>, JsonRejection>,
 ) -> Reply {
     let Json(run) = body.map_err(|_| invalid())?;
@@ -202,8 +282,7 @@ pub struct Stage {
     upload_id: String,
 }
 pub async fn stage(
-    State(state): State<App>,
-    Path(id): Path<String>,
+    Extension(plan): Extension<Plan>,
     body: Result<Json<Stage>, JsonRejection>,
 ) -> Reply {
     let Json(stage) = body.map_err(|_| invalid())?;
@@ -214,6 +293,8 @@ pub async fn stage(
     {
         return Err(invalid());
     }
+    plan.check(&stage.project_id).await?;
+    let Plan { state, id, .. } = plan;
     let (item, _, _) = attachments::lookup(&state, &stage.project_id, &stage.upload_id).await?;
     let cancel = CancellationToken::new();
     let _guard = cancel.clone().drop_guard();
@@ -227,7 +308,6 @@ pub async fn stage(
 pub async fn schedule(state: App, stop: CancellationToken) -> Result<(), PlanError> {
     acp_plan_scheduler::run(
         &state.catalog,
-        Source::Web,
         |id, run| async { execute(&state, id, run).await },
         &state.plan_wake,
         &stop,
@@ -237,9 +317,9 @@ pub async fn schedule(state: App, stop: CancellationToken) -> Result<(), PlanErr
     .await
 }
 
-async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, PlanError> {
+async fn execute(state: &App, id: String, run_id: String) -> Result<Value, PlanError> {
     let store = &state.catalog;
-    let (run, owned) = acp_plan_service::acquire(store, Source::Web, &id, &run_id).await?;
+    let (run, owned) = acp_plan_service::acquire(store, &id, &run_id).await?;
     if run["status"] != "unknown" {
         return Ok(run);
     }
@@ -282,9 +362,13 @@ async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, Pl
                 &CancellationToken::new(),
             )
             .await;
-            if let Ok(prompt) = restored {
+            if let Ok(prompt) = restored
+                && let Ok(scope) = Plan::resolve(state, id.clone()).await
+                && scope.project.as_deref() == Some(project)
+            {
                 let _result =
-                    submissions::start(state, project, &key, input, Some(prompt.input)).await;
+                    submissions::start(&scope.state, project, &key, input, Some(prompt.input))
+                        .await;
             }
             phase = store.call("acp.submission.read", identity).await?;
         }

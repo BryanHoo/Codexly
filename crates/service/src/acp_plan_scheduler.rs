@@ -1,4 +1,4 @@
-use crate::acp_plan_service::{PlanError as AppError, Source};
+use crate::acp_plan_service::{PlanError as AppError, SOURCE};
 use crate::local_catalog::LocalCatalog;
 use futures_util::FutureExt;
 use serde_json::{Value, json};
@@ -17,7 +17,6 @@ pub(super) struct Batch {
 }
 pub(super) async fn scan<F, Fut, E>(
     store: &LocalCatalog,
-    source: Source,
     execute: &mut F,
     now: i64,
     cursor: Scan,
@@ -38,7 +37,7 @@ where
     }
     let (work, next) = match cursor {
         Scan::Recovery(after) => {
-            let mut query = json!({"source":source,"limit":limit});
+            let mut query = json!({"source":SOURCE,"limit":limit});
             if let Some(after) = after {
                 query["after"] = json!(after);
             }
@@ -54,8 +53,7 @@ where
             (work, Some(next))
         }
         Scan::Due(after) => {
-            let found =
-                super::acp_plan_discovery::discover(store, source, now, limit, after).await?;
+            let found = super::acp_plan_discovery::discover(store, now, limit, after).await?;
             for error in found["errors"]
                 .as_array()
                 .ok_or(AppError::ScheduledTaskInvalid)?
@@ -103,7 +101,6 @@ mod tests;
 
 pub async fn run<F, Fut, C, R, E>(
     store: &LocalCatalog,
-    source: Source,
     mut execute: F,
     wake: &tokio::sync::Notify,
     stop: &CancellationToken,
@@ -123,7 +120,7 @@ where
         if stop.is_cancelled() {
             return Ok(());
         }
-        let batch = scan(store, source, &mut execute, at, cursor, 20, stop).await;
+        let batch = scan(store, &mut execute, at, cursor, 20, stop).await;
         if stop.is_cancelled() {
             return Ok(());
         }
@@ -146,7 +143,7 @@ where
                     continue;
                 }
                 match store
-                    .call("acp.plan.nextDue", json!({"source":source,"after":at}))
+                    .call("acp.plan.nextDue", json!({"source":SOURCE,"after":at}))
                     .await
                 {
                     Ok(next) => {

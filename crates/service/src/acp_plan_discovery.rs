@@ -1,14 +1,13 @@
-use crate::acp_plan_service::{PlanError as AppError, Source};
+use crate::acp_plan_service::{PlanError as AppError, SOURCE};
 use crate::local_catalog::LocalCatalog;
 use serde_json::{Value, json};
 pub(super) async fn discover(
     store: &LocalCatalog,
-    source: Source,
     now: i64,
     limit: u16,
     after: Option<Value>,
 ) -> Result<Value, AppError> {
-    let mut query = json!({"source":source,"now":now,"limit":limit});
+    let mut query = json!({"source":SOURCE,"now":now,"limit":limit});
     if let Some(after) = after {
         query["after"] = after;
     }
@@ -16,7 +15,7 @@ pub(super) async fn discover(
     let mut claims = Vec::new();
     let mut errors = Vec::new();
     for item in due.as_array().ok_or(AppError::ScheduledTaskInvalid)? {
-        let result = claim_one(store, source, item, now).await;
+        let result = claim_one(store, item, now).await;
         match result {
             Ok(value) if !value.is_null() => claims.push(value),
             Ok(_) => {}
@@ -33,12 +32,7 @@ pub(super) async fn discover(
     Ok(json!({"claims":claims,"errors":errors,"nextCursor":next}))
 }
 
-async fn claim_one(
-    store: &LocalCatalog,
-    source: Source,
-    item: &Value,
-    now: i64,
-) -> Result<Value, AppError> {
+async fn claim_one(store: &LocalCatalog, item: &Value, now: i64) -> Result<Value, AppError> {
     use crate::scheduled_task::ScheduledTaskSchedule;
     let schedule: ScheduledTaskSchedule = serde_json::from_value(item["schedule"].clone())
         .map_err(|_| AppError::ScheduledTaskInvalid)?;
@@ -52,7 +46,7 @@ async fn claim_one(
     })
     .await
     .map_err(|_| AppError::ScheduledTaskInvalid)??;
-    Ok(store.call("acp.plan.claimRef",json!({"source":source,"scheduleId":item["scheduleId"],"expectedRevision":item["revision"],"expectedStateRevision":item["stateRevision"],"now":now,"nextRunAt":next,"runId":uuid::Uuid::new_v4().to_string()})).await?)
+    Ok(store.call("acp.plan.claimRef",json!({"source":SOURCE,"scheduleId":item["scheduleId"],"expectedRevision":item["revision"],"expectedStateRevision":item["stateRevision"],"now":now,"nextRunAt":next,"runId":uuid::Uuid::new_v4().to_string()})).await?)
 }
 
 #[cfg(test)]
@@ -73,29 +67,21 @@ mod tests {
             } else {
                 json!({"type":"once","atUnixMs":10})
             };
-            store.call("acp.plan.set",json!({"source":"desktop","scheduleId":id,"definition":definition,"expectedRevision":0})).await.unwrap();
-            store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
+            store.call("acp.plan.set",json!({"source":"web","scheduleId":id,"definition":definition,"expectedRevision":0})).await.unwrap();
+            store.call("acp.plan.arm",json!({"source":"web","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
         }
-        let first = discover(&store, Source::Desktop, 10, 1, None)
+        let first = discover(&store, 10, 1, None).await.unwrap();
+        assert_eq!(first["claims"], json!([]));
+        let result = discover(&store, 10, 1, Some(first["nextCursor"].clone()))
             .await
             .unwrap();
-        assert_eq!(first["claims"], json!([]));
-        let result = discover(
-            &store,
-            Source::Desktop,
-            10,
-            1,
-            Some(first["nextCursor"].clone()),
-        )
-        .await
-        .unwrap();
         assert_eq!(result["claims"].as_array().unwrap().len(), 1);
         assert_eq!(first["errors"][0]["scheduleId"], "a-bad");
         assert_eq!(
             store
                 .call(
                     "acp.plan.readState",
-                    json!({"source":"desktop","scheduleId":"a-bad"})
+                    json!({"source":"web","scheduleId":"a-bad"})
                 )
                 .await
                 .unwrap()["revision"],
@@ -105,7 +91,7 @@ mod tests {
             store
                 .call(
                     "acp.plan.readState",
-                    json!({"source":"desktop","scheduleId":"b-once"})
+                    json!({"source":"web","scheduleId":"b-once"})
                 )
                 .await
                 .unwrap()["nextRunAt"]
@@ -127,24 +113,18 @@ mod tests {
         definition["enabled"] = json!(true);
         for item in cases.as_array().unwrap() {
             definition["schedule"] = item["schedule"].clone();
-            store.call("acp.plan.set",json!({"source":"desktop","scheduleId":item["id"],"definition":definition,"expectedRevision":0})).await.unwrap();
-            store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":item["id"],"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":item["now"]})).await.unwrap();
-            let result = discover(
-                &store,
-                Source::Desktop,
-                item["now"].as_i64().unwrap(),
-                20,
-                None,
-            )
-            .await
-            .unwrap();
+            store.call("acp.plan.set",json!({"source":"web","scheduleId":item["id"],"definition":definition,"expectedRevision":0})).await.unwrap();
+            store.call("acp.plan.arm",json!({"source":"web","scheduleId":item["id"],"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":item["now"]})).await.unwrap();
+            let result = discover(&store, item["now"].as_i64().unwrap(), 20, None)
+                .await
+                .unwrap();
             assert_eq!(result["errors"], json!([]));
             assert_eq!(result["claims"].as_array().unwrap().len(), 1);
             assert_eq!(
                 store
                     .call(
                         "acp.plan.readState",
-                        json!({"source":"desktop","scheduleId":item["id"]})
+                        json!({"source":"web","scheduleId":item["id"]})
                     )
                     .await
                     .unwrap()["nextRunAt"],

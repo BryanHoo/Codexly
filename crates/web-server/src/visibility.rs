@@ -74,15 +74,23 @@ pub async fn task(state: &Server, project_id: &str, task_id: &str) -> Result<(),
     }
 }
 
-pub async fn authorize(state: &Server, req: &mut Request) -> Result<(), Response> {
-    if state.config.workspace_roots.is_empty() {
-        return Ok(());
-    }
+pub async fn authorize(state: &App, req: &mut Request) -> Result<(), Response> {
     let Some(path) = req.extensions().get::<MatchedPath>() else {
         return Ok(());
     };
     let route = path.as_str();
-    if !route.starts_with("/v1/projects/{id}/") && !route.starts_with("/v1/temporary/tasks/{task}")
+    if route.starts_with("/v1/acp/plans/{plan}") {
+        let Path(id) = req
+            .extract_parts::<Path<String>>()
+            .await
+            .map_err(|_| invalid())?;
+        let plan = plans::Plan::resolve(state, id).await?;
+        req.extensions_mut().insert(plan);
+        return Ok(());
+    }
+    if state.config.workspace_roots.is_empty()
+        || !(route.starts_with("/v1/projects/{id}/")
+            || route.starts_with("/v1/temporary/tasks/{task}"))
     {
         return Ok(());
     }

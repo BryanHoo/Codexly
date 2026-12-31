@@ -17,6 +17,16 @@ fn sql(name: &str) -> Result<&'static str, CatalogError> {
 }
 pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
     db.execute_batch(sql("schema")?).map_err(db_error)?;
+    // 仅显式指定工作区的临时计划固定目录。旧计划和普通会话继续读取用户的临时工作区设置。
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS acp_plan_workspaces(
+            source TEXT NOT NULL, schedule_id TEXT NOT NULL, root TEXT NOT NULL,
+            PRIMARY KEY(source,schedule_id),
+            FOREIGN KEY(source,schedule_id) REFERENCES acp_scheduled_plans(source,schedule_id)
+              ON DELETE CASCADE ON UPDATE CASCADE
+        ) STRICT;",
+    )
+    .map_err(db_error)?;
     super::acp_plan_state::initialize(db)?;
     super::acp_plan_index::initialize(db)
 }
@@ -48,6 +58,15 @@ pub(super) fn execute(db: &Connection, op: &str, p: &Value) -> Result<Value, Cat
     let id = string(p, "scheduleId")?;
     if !matches!(source, "web" | "desktop") || id.is_empty() || id.encode_utf16().count() > 256 {
         return Err(CatalogError::InvalidMessage);
+    }
+    if op == "acp.plan.scope" {
+        return db.query_row(
+            "SELECT json_extract(p.definition_json,'$.projectId'), w.root FROM acp_scheduled_plans p
+             LEFT JOIN acp_plan_workspaces w USING(source,schedule_id)
+             WHERE p.source=?1 AND p.schedule_id=?2",
+            params![source,id],
+            |r| Ok(json!({"projectId":r.get::<_,String>(0)?,"root":r.get::<_,Option<String>>(1)?})),
+        ).optional().map_err(db_error).map(|row| row.unwrap_or(Value::Null));
     }
     if op == "acp.plan.read" {
         return record(

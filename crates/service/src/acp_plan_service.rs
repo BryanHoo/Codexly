@@ -1,9 +1,5 @@
-#[derive(Clone, Copy, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Source {
-    Web,
-    Desktop,
-}
+// 迁移后沿用既有物理键，执行、附件、历史和调度只读写同一组记录。
+pub const SOURCE: &str = "web";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
@@ -92,11 +88,11 @@ fn require_plan(value: Value) -> Result<Value, PlanError> {
     }
 }
 
-fn key(source: Source, id: &str) -> Result<Value, PlanError> {
+fn key(id: &str) -> Result<Value, PlanError> {
     if id.is_empty() || id.encode_utf16().count() > 256 {
         return Err(PlanError::ScheduledTaskInvalid);
     }
-    Ok(json!({"source":source,"scheduleId":id}))
+    Ok(json!({"source":SOURCE,"scheduleId":id}))
 }
 fn check_cancelled(cancel: &CancellationToken) -> Result<(), PlanError> {
     if cancel.is_cancelled() {
@@ -107,7 +103,6 @@ fn check_cancelled(cancel: &CancellationToken) -> Result<(), PlanError> {
 }
 
 pub struct AcpPlanService {
-    source: Source,
     standalone: Option<PathBuf>,
     directory: PathBuf,
     catalog: LocalCatalog,
@@ -116,27 +111,15 @@ pub struct AcpPlanService {
 impl AcpPlanService {
     pub fn new(
         directory: &Path,
+        standalone: Option<&Path>,
         catalog: LocalCatalog,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         Self {
-            source: Source::Desktop,
-            standalone: None,
+            standalone: standalone.map(Path::to_owned),
             directory: directory.to_owned(),
             catalog,
             wake: Arc::new(wake),
-        }
-    }
-    pub fn web(
-        directory: &Path,
-        standalone: &Path,
-        catalog: LocalCatalog,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
-        Self {
-            source: Source::Web,
-            standalone: Some(standalone.to_owned()),
-            ..Self::new(directory, catalog, wake)
         }
     }
     pub async fn list(
@@ -152,8 +135,7 @@ impl AcpPlanService {
         {
             return Err(PlanError::ScheduledTaskInvalid);
         }
-        // 来源由可信入口绑定。历史计划的领取键和资源归属依赖该字段，不能由请求覆盖。
-        let mut input = json!({"source":self.source,"limit":limit});
+        let mut input = json!({"source":SOURCE,"limit":limit});
         if let Some(after) = after {
             input["after"] = json!(after);
         }
@@ -162,11 +144,7 @@ impl AcpPlanService {
 
     pub async fn history(&self, id: &str) -> Result<Value, PlanError> {
         // 项目移除后仍可查看运行记录，不加载附件或启动智能体。
-        require_plan(
-            self.catalog
-                .call("acp.plan.history", key(self.source, id)?)
-                .await?,
-        )
+        require_plan(self.catalog.call("acp.plan.history", key(id)?).await?)
     }
 
     pub async fn require(&self, id: &str) -> Result<Value, PlanError> {
@@ -175,47 +153,23 @@ impl AcpPlanService {
 
     // 创建及暂存资源时允许计划尚未保存。用户读取详情、历史和运行时统一报告计划不存在。
     pub async fn read(&self, id: &str) -> Result<Value, PlanError> {
-        Ok(self
-            .catalog
-            .call("acp.plan.view", key(self.source, id)?)
-            .await?)
+        Ok(self.catalog.call("acp.plan.view", key(id)?).await?)
     }
     async fn project_root(&self, project: &str) -> Result<PathBuf, PlanError> {
-        // 目录只来自授权目录或应用临时工作区设置，不能接受计划中的路径覆盖。
-        let path = if project == "temporary" {
-            if let Some(root) = &self.standalone {
-                root.clone()
-            } else {
-                let root = crate::temporary_workspace_settings::read_root(&self.directory)
-                    .await
-                    .map_err(|_| PlanError::FilesystemRequestFailed)?;
-                tokio::fs::create_dir_all(&root)
-                    .await
-                    .map_err(|_| PlanError::FilesystemRequestFailed)?;
-                root
-            }
-        } else {
-            let entry = self
-                .catalog
-                .call("project.read", json!({"id":project}))
-                .await?;
-            PathBuf::from(
-                entry["path"]
-                    .as_str()
-                    .ok_or(PlanError::FilesystemRequestFailed)?,
-            )
+        use crate::acp_workspace::Access;
+        let access = match &self.standalone {
+            Some(path) => Access::Configured {
+                default: path,
+                alias: path,
+                roots: std::slice::from_ref(path),
+            },
+            None => Access::Managed(&self.directory),
         };
-        let path = tokio::fs::canonicalize(path)
+        let (_, root) = access
+            .resolve(&self.catalog, project, None)
             .await
             .map_err(|_| PlanError::FilesystemRequestFailed)?;
-        if !tokio::fs::metadata(&path)
-            .await
-            .map_err(|_| PlanError::FilesystemRequestFailed)?
-            .is_dir()
-        {
-            return Err(PlanError::FilesystemRequestFailed);
-        }
-        Ok(path)
+        Ok(root)
     }
     /// 预览及日历解析不持有数据库锁；最终检查双修订，不能覆盖正在被领取的计划。
     pub async fn save<F, Fut, C>(
@@ -231,7 +185,7 @@ impl AcpPlanService {
         Fut: Future<Output = Result<Value, PlanError>>,
         C: Fn() -> i64,
     {
-        key(self.source, id)?;
+        key(id)?;
         let input = validate(input)?;
         check_cancelled(cancel)?;
         let before = self.read(id).await?;
@@ -309,7 +263,8 @@ impl AcpPlanService {
             return Err(PlanError::ScheduledTaskConfigConflict);
         }
         check_cancelled(cancel)?;
-        let saved=self.catalog.call("acp.plan.commit",json!({"source":self.source,"scheduleId":id,"definition":definition,"resources":input.resources,"expectedRevision":input.expected_revision,"expectedStateRevision":input.expected_state_revision,"nextRunAt":next})).await?;
+        let temporary = (project == "temporary").then_some(&self.standalone);
+        let saved=self.catalog.call("acp.plan.commit",json!({"temporaryRoot":temporary, "source":SOURCE,"scheduleId":id,"definition":definition,"resources":input.resources,"expectedRevision":input.expected_revision,"expectedStateRevision":input.expected_state_revision,"nextRunAt":next})).await?;
         if saved.is_null() {
             return Err(PlanError::ScheduledTaskConfigConflict);
         }
@@ -349,7 +304,7 @@ impl AcpPlanService {
             .call(
                 "acp.plan.claimRef",
                 json!({
-                    "source": self.source, "scheduleId": id, "runId": run_id,
+                    "source": SOURCE, "scheduleId": id, "runId": run_id,
                     "expectedRevision": revision, "expectedStateRevision": state_revision,
                     "nextRunAt": null, "now": jiff::Timestamp::now().as_millisecond(), "manual": true,
                 }),
@@ -365,7 +320,7 @@ impl AcpPlanService {
         if !(1..=9_007_199_254_740_991).contains(&revision) {
             return Err(PlanError::ScheduledTaskInvalid);
         }
-        let mut request = key(self.source, id)?;
+        let mut request = key(id)?;
         request["expectedRevision"] = json!(revision);
         let deleted = self.catalog.call("acp.plan.delete", request).await? == true;
         if deleted {
@@ -392,7 +347,6 @@ impl AcpPlanService {
         }
         self.project_root(project).await?;
         super::acp_plan_resources::stage(
-            self.source,
             &self.directory,
             &self.catalog,
             id,
@@ -410,17 +364,16 @@ mod tests;
 /// 每次运行只有将 claimed 原子改为 unknown 的进程能发送。崩溃恢复只读取回执。
 pub async fn acquire(
     catalog: &LocalCatalog,
-    source: Source,
     id: &str,
     run_id: &str,
 ) -> Result<(Value, bool), PlanError> {
-    let lookup = json!({"source":source,"scheduleId":id,"runId":run_id});
+    let lookup = json!({"source":SOURCE,"scheduleId":id,"runId":run_id});
     let mut run = catalog.call("acp.plan.readRun", lookup.clone()).await?;
     if run.is_null() || matches!(run["status"].as_str(), Some("started" | "failed")) {
         return Ok((run, false));
     }
     let owned = if run["status"] == "claimed" {
-        let claimed=catalog.call("acp.plan.finish",json!({"source":source,"scheduleId":id,"runId":run_id,"expectedStatus":"claimed","status":"unknown","taskId":run["taskId"],"error":"ACP execution outcome is pending"})).await?;
+        let claimed=catalog.call("acp.plan.finish",json!({"source":SOURCE,"scheduleId":id,"runId":run_id,"expectedStatus":"claimed","status":"unknown","taskId":run["taskId"],"error":"ACP execution outcome is pending"})).await?;
         if claimed.is_null() {
             run = catalog.call("acp.plan.readRun", lookup).await?;
             false

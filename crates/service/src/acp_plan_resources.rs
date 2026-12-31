@@ -1,4 +1,4 @@
-use crate::acp_plan_service::{PlanError as AppError, Source};
+use crate::acp_plan_service::{PlanError as AppError, SOURCE};
 use crate::{local_catalog::LocalCatalog, workspace};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -221,7 +221,6 @@ async fn write_resource(
 }
 
 pub async fn stage(
-    source: Source,
     directory: &Path,
     catalog: &LocalCatalog,
     schedule: &str,
@@ -246,7 +245,7 @@ pub async fn stage(
     if attachment["size"].as_u64() != Some(size) {
         return Err(AppError::FilesystemRequestFailed);
     }
-    let key = json!({"source":source,"scheduleId":schedule,"projectId":project,"token":uuid::Uuid::new_v4().to_string()});
+    let key = json!({"source":SOURCE,"scheduleId":schedule,"projectId":project,"token":uuid::Uuid::new_v4().to_string()});
     let mut metadata = attachment.clone();
     metadata["id"] = json!(uuid::Uuid::new_v4().to_string());
     let result = async {

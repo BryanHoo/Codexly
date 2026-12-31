@@ -77,6 +77,21 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         if saved.is_null() {
             return Ok(Value::Null);
         }
+        // 授权和定义同时提交。更新不能重绑目录，删除由外键同时收回授权。
+        if p["expectedRevision"] == 0
+            && let Some(root) = p["temporaryRoot"].as_str()
+        {
+            if p["definition"]["projectId"] != "temporary"
+                || !std::path::Path::new(root).is_absolute()
+            {
+                return Err(CatalogError::InvalidMessage);
+            }
+            tx.execute(
+                "INSERT INTO acp_plan_workspaces(source,schedule_id,root) VALUES(?1,?2,?3)",
+                params![string(p, "source")?, string(p, "scheduleId")?, root],
+            )
+            .map_err(db_error)?;
+        }
         let mut arm = p.clone();
         arm["expectedRevision"] = saved["revision"].clone();
         if super::acp_plan_state::arm(&tx, &arm)?.is_null() {

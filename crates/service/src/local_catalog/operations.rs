@@ -257,7 +257,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         | "acp.plan.claimRef" | "acp.plan.finish" | "acp.plan.history" | "acp.plan.summary" => {
             super::acp_plan_state::execute(db, op, p)
         }
-        "acp.plan.read" | "acp.plan.set" | "acp.plan.delete" => {
+        "acp.plan.scope" | "acp.plan.read" | "acp.plan.set" | "acp.plan.delete" => {
             super::acp_scheduled_plans::execute(db, op, p)
         }
         "web.submission.legacy" => {

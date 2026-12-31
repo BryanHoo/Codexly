@@ -41,8 +41,6 @@ pub struct Bootstrap {
     pub acp_host: PathBuf,
     pub acp_host_script: Option<PathBuf>,
     pub managed_path: Option<String>,
-    pub standalone_cwd: PathBuf,
-    pub workspace_roots: Vec<PathBuf>,
     pub migrate_instructions: bool,
     pub idle_timeout_ms: Option<u64>,
 }

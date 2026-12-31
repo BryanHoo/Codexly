@@ -90,6 +90,26 @@ impl Server {
             .await
             .map(|root| PathBuf::from(codexly_service::local_catalog::project_path(&root)))
             .unwrap_or_else(|_| config.standalone_cwd.clone());
+        Self::new(shared, config, executable, temporary_cwd)
+    }
+
+    // 已保存的计划使用创建时的真实目录。即使路径后来指向其他位置，也不得重新授予新目标权限。
+    pub(super) fn plan_scope(&self, root: Option<PathBuf>) -> App {
+        let mut config = internal_config(&self.bootstrap);
+        if let Some(path) = root {
+            config.standalone_cwd = path.clone();
+            config.workspace_roots = vec![path];
+        }
+        let cwd = config.standalone_cwd.clone();
+        Self::new(self.shared.clone(), config, PathBuf::new(), cwd)
+    }
+
+    fn new(
+        shared: Arc<Backend>,
+        config: Config,
+        executable: PathBuf,
+        temporary_cwd: PathBuf,
+    ) -> App {
         let policy = Sha256::digest(
             json!([
                 config.access.is_some(),
@@ -230,7 +250,7 @@ fn internal_config(bootstrap: &Bootstrap) -> Config {
         application_directory: root.clone(),
         legacy_directories: vec![],
         static_root: PathBuf::new(),
-        standalone_cwd: bootstrap.standalone_cwd.clone(),
+        standalone_cwd: root.parent().unwrap_or(root).to_owned(),
         node: PathBuf::new(),
         node_version: None,
         managed_path: None,
@@ -239,7 +259,7 @@ fn internal_config(bootstrap: &Bootstrap) -> Config {
         access: None,
         allow_external_files: false,
         allowed_hosts: vec![],
-        workspace_roots: bootstrap.workspace_roots.clone(),
+        workspace_roots: vec![],
         idle_timeout_ms: None,
     }
 }
@@ -285,16 +305,8 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     });
     let config = internal_config(&shared.bootstrap);
     let state = Server::attach(shared.clone(), config, PathBuf::new()).await;
-    // 首次启动可能来自受限网关。私有入口使用本机授权，不能继承任意端口的目录和会话。
-    let mut local_config = internal_config(&shared.bootstrap);
-    local_config.standalone_cwd = local_config
-        .application_directory
-        .parent()
-        .ok_or("无效的后台数据目录")?
-        .to_owned();
-    local_config.workspace_roots.clear();
-    let local = Server::attach(shared.clone(), local_config, PathBuf::new()).await;
-    let local = router(local.clone()).merge(native::routes(local));
+    // 后台调度和私有入口均不继承首个唤醒者的工作区、会话或网络配置。
+    let local = router(state.clone()).merge(native::routes(state.clone()));
     catalog.recover_interrupted_tasks().await?;
     catalog.unify_plans()?;
     let events = shared.events.clone();

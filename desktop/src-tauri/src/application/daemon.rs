@@ -37,17 +37,12 @@ pub async fn connect(app: &AppHandle) -> io::Result<()> {
     let client = Client::new(
         binary,
         Bootstrap {
-            standalone_cwd: directory
-                .parent()
-                .ok_or(io::ErrorKind::InvalidInput)?
-                .to_owned(),
             application_directory: directory,
             migrate_instructions: !legacy_directories.is_empty(),
             legacy_directories,
             acp_host: host,
             acp_host_script: None,
             managed_path: runtime_path::resolve_runtime_path().and_then(|p| p.into_string().ok()),
-            workspace_roots: vec![],
             idle_timeout_ms: None,
         },
     );

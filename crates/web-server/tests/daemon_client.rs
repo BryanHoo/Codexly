@@ -22,8 +22,6 @@ fn desktop(root: &Path) -> Client {
             acp_host: root.join("unused"),
             acp_host_script: None,
             managed_path: None,
-            standalone_cwd: root.to_owned(),
-            workspace_roots: vec![],
             migrate_instructions: false,
             idle_timeout_ms: Some(300),
         },

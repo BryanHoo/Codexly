@@ -17,13 +17,13 @@ async fn acp_scheduler_should_recover_before_due_and_isolate_errors() {
         } else {
             json!({"type":"once","atUnixMs":if id=="e-future" {200}else{10}})
         };
-        store.call("acp.plan.set",json!({"source":"desktop","scheduleId":id,"expectedRevision":0,"definition":definition})).await.unwrap();
-        store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":if id=="e-future" {200}else{10}})).await.unwrap();
+        store.call("acp.plan.set",json!({"source":"web","scheduleId":id,"expectedRevision":0,"definition":definition})).await.unwrap();
+        store.call("acp.plan.arm",json!({"source":"web","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":if id=="e-future" {200}else{10}})).await.unwrap();
         if id == "a-active" || id == "b-claimed" {
-            store.call("acp.plan.claim",json!({"source":"desktop","scheduleId":id,"runId":id,"expectedRevision":1,"expectedStateRevision":1,"now":10,"nextRunAt":null})).await.unwrap();
+            store.call("acp.plan.claim",json!({"source":"web","scheduleId":id,"runId":id,"expectedRevision":1,"expectedStateRevision":1,"now":10,"nextRunAt":null})).await.unwrap();
         }
     }
-    store.call("acp.plan.finish",json!({"source":"desktop","scheduleId":"a-active","runId":"a-active","expectedStatus":"claimed","status":"unknown","taskId":null,"error":"pending"})).await.unwrap();
+    store.call("acp.plan.finish",json!({"source":"web","scheduleId":"a-active","runId":"a-active","expectedStatus":"claimed","status":"unknown","taskId":null,"error":"pending"})).await.unwrap();
     let calls = Arc::new(Mutex::new(Vec::new()));
     let capture = calls.clone();
     let catalog = store.clone();
@@ -35,7 +35,7 @@ async fn acp_scheduler_should_recover_before_due_and_isolate_errors() {
             if id == "a-active" {
                 return Err(AppError::ScheduledTaskBusy);
             }
-            Ok(catalog.call("acp.plan.finish",json!({"source":"desktop","scheduleId":id,"runId":run,"expectedStatus":"claimed","status":"failed","taskId":null,"error":"proof"})).await?)
+            Ok(catalog.call("acp.plan.finish",json!({"source":"web","scheduleId":id,"runId":run,"expectedStatus":"claimed","status":"failed","taskId":null,"error":"proof"})).await?)
         }
     };
     let mut cursor = Some(Scan::Recovery(None));
@@ -44,17 +44,9 @@ async fn acp_scheduler_should_recover_before_due_and_isolate_errors() {
         let Some(next) = cursor.take() else {
             break;
         };
-        let result = scan(
-            &store,
-            Source::Desktop,
-            &mut execute,
-            10,
-            next,
-            1,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
+        let result = scan(&store, &mut execute, 10, next, 1, &CancellationToken::new())
+            .await
+            .unwrap();
         errors.extend(result.errors.into_iter().map(|e| e["scheduleId"].clone()));
         cursor = result.next;
     }

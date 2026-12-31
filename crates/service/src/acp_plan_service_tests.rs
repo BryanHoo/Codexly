@@ -26,6 +26,7 @@ async fn setup() -> (tempfile::TempDir, AcpPlanService, Arc<AtomicUsize>) {
     let count = wake.clone();
     let service = AcpPlanService::new(
         root.path(),
+        None,
         LocalCatalog::at(root.path()).unwrap(),
         move || {
             count.fetch_add(1, Ordering::SeqCst);
@@ -54,7 +55,7 @@ async fn acp_plan_service_should_preview_raw_config_and_preserve_completed_once(
         .unwrap();
     assert_eq!(first["state"]["nextRunAt"], 1000);
     assert_eq!(wake.load(Ordering::SeqCst), 1);
-    service.catalog.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"plan","expectedRevision":1,"expectedStateRevision":1,"nextRunAt":null})).await.unwrap();
+    service.catalog.call("acp.plan.arm",json!({"source":"web","scheduleId":"plan","expectedRevision":1,"expectedStateRevision":1,"nextRunAt":null})).await.unwrap();
     let mut edit = input();
     edit["expectedRevision"] = json!(1);
     edit["expectedStateRevision"] = json!(2);
@@ -148,7 +149,7 @@ async fn acp_plan_service_should_reject_cursor_races_cancel_and_keep_ended_rules
     edit["definition"]["values"]["mode"] = json!(true);
     let ledger = service.catalog.clone();
     let result=service.save("plan",edit,move|_,_,_|async move {
-        ledger.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"plan","expectedRevision":1,"expectedStateRevision":1,"nextRunAt":null})).await?;
+        ledger.call("acp.plan.arm",json!({"source":"web","scheduleId":"plan","expectedRevision":1,"expectedStateRevision":1,"nextRunAt":null})).await?;
         Ok(json!({"configOptions":[{"id":"mode","currentValue":true}]}))
     },||100,&cancel).await;
     assert!(matches!(result, Err(AppError::ScheduledTaskConfigConflict)));

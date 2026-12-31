@@ -14,8 +14,14 @@ async fn seed(store: &LocalCatalog, id: &str, at: i64) {
     .unwrap();
     definition["enabled"] = json!(true);
     definition["schedule"] = json!({"type":"once","atUnixMs":at});
-    store.call("acp.plan.set",json!({"source":"desktop","scheduleId":id,"expectedRevision":0,"definition":definition})).await.unwrap();
-    store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":at})).await.unwrap();
+    store
+        .call(
+            "acp.plan.set",
+            json!({"source":"web","scheduleId":id,"expectedRevision":0,"definition":definition}),
+        )
+        .await
+        .unwrap();
+    store.call("acp.plan.arm",json!({"source":"web","scheduleId":id,"expectedRevision":1,"expectedStateRevision":0,"nextRunAt":at})).await.unwrap();
 }
 
 #[tokio::test]
@@ -43,15 +49,7 @@ async fn acp_scheduler_loop_should_wait_for_inflight_and_leave_remaining_claims(
             Ok::<_, AppError>(Value::Null)
         }
     };
-    let mut running = Box::pin(run(
-        &store,
-        Source::Desktop,
-        execute,
-        &wake,
-        &stop,
-        || 10,
-        |_| {},
-    ));
+    let mut running = Box::pin(run(&store, execute, &wake, &stop, || 10, |_| {}));
     tokio::select! {biased;
      result=&mut running=>panic!("loop stopped before execution: {result:?}"),
      _=entered.notified()=>{},
@@ -72,7 +70,7 @@ async fn acp_scheduler_loop_should_wait_for_inflight_and_leave_remaining_claims(
     assert_eq!(count.load(Ordering::SeqCst), 1);
     assert_eq!(
         store
-            .call("acp.plan.active", json!({"source":"desktop","limit":100}))
+            .call("acp.plan.active", json!({"source":"web","limit":100}))
             .await
             .unwrap()["data"]
             .as_array()
@@ -110,18 +108,7 @@ async fn acp_scheduler_loop_should_wake_future_cursor_without_waiting_for_timer(
         wake.notify_one();
     };
     tokio::time::timeout(Duration::from_secs(3), async {
-        tokio::join!(
-            run(
-                &store,
-                Source::Desktop,
-                execute,
-                &wake,
-                &stop,
-                clock,
-                |_| {}
-            ),
-            control
-        )
+        tokio::join!(run(&store, execute, &wake, &stop, clock, |_| {}), control)
     })
     .await
     .unwrap()

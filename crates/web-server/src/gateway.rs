@@ -118,8 +118,6 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         acp_host: config.acp_host.clone(),
         acp_host_script: config.acp_host_script.clone(),
         managed_path: config.managed_path.clone(),
-        standalone_cwd: config.standalone_cwd.clone(),
-        workspace_roots: config.workspace_roots.clone(),
         migrate_instructions: cli.is_some(),
         idle_timeout_ms: config.idle_timeout_ms,
     };
