@@ -20,6 +20,21 @@ for await(const line of createInterface({input:process.stdin})){
    ok({userAgent:"codexly/0.180.0 (fixture)"});
  }else if(method==="initialized")ready=true;
  else if(!ready)process.exit(2);
+ else if(method==="thread/start" && mode.startsWith("generate")){
+   if(!params.ephemeral||params.model!=="beta"||params.sandbox!=="read-only"||params.approvalPolicy!=="never")process.exit(5);
+   ok({thread:{id:"temp",ephemeral:mode!=="generate-persistent"},sandbox:{type:mode==="generate-unsafe"?"dangerFullAccess":"readOnly"}});
+ }
+ else if(method==="turn/start" && mode.startsWith("generate")){
+   if(params.threadId!=="temp"||params.input[0].type!=="text"||params.effort!=="high")process.exit(6);
+   const field=params.outputSchema.required[0];
+   const finish=(threadId,text)=>send({method:"item/completed",params:{threadId,turnId:"run",item:{type:"agentMessage",id:"reply",text}}});
+   finish("other","private");
+   ok({turn:{id:"run"}});
+   if(mode==="generate-cancel")continue;
+   finish("temp",JSON.stringify({[field]:field==="title"?"生成 标题。":"feat: 变更"}));
+   send({method:"turn/completed",params:{threadId:"temp",turn:{id:"run",status:mode==="generate-fail"?"failed":"completed"}}});
+ }
+ else if(method==="turn/interrupt"&&mode==="generate-cancel")ok({});
  else if(method==="thread/list"){
    if(params.useStateDbOnly!==true || params.modelProviders.length!==0)process.exit(4);
    const a={id:"native",sessionId:"different",cwd:process.cwd(),name:"原生会话",source:"vscode",updatedAt:1678901234};
@@ -205,5 +220,63 @@ async fn native_settings_and_history_keep_existing_bindings_without_creating_thr
     let log = std::fs::read_to_string(dir.join("methods")).unwrap();
     assert_eq!(log.matches("thread/list").count(), 2);
     assert!(!log.contains("thread/start"));
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn native_generation_uses_only_ephemeral_threads_and_matches_completed_turn() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let dir = root.join("宿主 data/agents");
+    let mut peer = Peer::new(root);
+    let mut prefs =
+        codexly_service::local_catalog::application_preferences::contract().unwrap()["defaults"]
+            .clone();
+    prefs["promptOptimizationEnabled"] = json!(true);
+    prefs["defaultAgent"] = json!("codex");
+    prefs["defaultModel"] = json!("beta");
+    for (mode, purpose, expected) in [
+        ("generate", "title", Some("生成 标题")),
+        ("generate", "commit", Some("feat: 变更")),
+        ("generate", "optimize", Some("feat: 变更")),
+        ("generate-fail", "title", None),
+        ("generate-persistent", "title", None),
+        ("generate-unsafe", "title", None),
+    ] {
+        register(&dir, mode);
+        let mut frame = start(root, 88, "temporary");
+        frame["method"] = json!("application.generate");
+        frame["params"] = json!({"preferences":prefs,"request":{"purpose":purpose,"text":"素材"}});
+        peer.send(frame).await;
+        let answer = peer.read().await;
+        assert_eq!(answer["result"].as_str(), expected, "{answer}");
+        assert_eq!(answer.get("error").is_some(), expected.is_none());
+    }
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert_eq!(log.matches("turn/start").count(), 4);
+    register(&dir, "generate-cancel");
+    let mut frame = start(root, 89, "temporary");
+    frame["method"] = json!("application.generate");
+    frame["params"] = json!({"preferences":prefs,"request":{"purpose":"title","text":"取消"}});
+    peer.send(frame).await;
+    timeout(Duration::from_secs(5), async {
+        while std::fs::read_to_string(dir.join("methods"))
+            .unwrap()
+            .matches("turn/start")
+            .count()
+            != 5
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    peer.send(json!({"cancelId":89})).await;
+    assert!(peer.read().await.get("error").is_some());
+    assert!(
+        std::fs::read_to_string(dir.join("methods"))
+            .unwrap()
+            .ends_with("turn/interrupt\n")
+    );
     peer.finish(true).await;
 }

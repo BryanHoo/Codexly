@@ -1,3 +1,4 @@
+mod app_server;
 use super::*;
 use agent_client_protocol::v1::schema::{CancelNotification, PromptRequest, SessionId};
 use codexly_service::{generation as contract, local_catalog::application_preferences};

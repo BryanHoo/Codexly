@@ -10,6 +10,7 @@ pub(super) async fn exchange(
     saved: &Value,
 ) -> Result<Value> {
     // 登录回执可以早于 start 响应，先启动接收再发送请求，严格按 loginId 筛选。
+    let generating = matches!(&action,Action::Settings(req) if req.generation.is_some());
     let (tx, mut events) = mpsc::channel(16);
     let client = timeout(
         Duration::from_secs(30),
@@ -17,7 +18,13 @@ pub(super) async fn exchange(
             if frame.get("id").is_some() {
                 return Err(FAILED);
             }
-            if frame["method"] == "account/login/completed" {
+            if generating
+                && (frame["method"] == "turn/completed"
+                    || (frame["method"] == "item/completed"
+                        && frame["params"]["item"]["type"] == "agentMessage"))
+            {
+                tx.try_send(frame).map_err(|_| FAILED)?;
+            } else if !generating && frame["method"] == "account/login/completed" {
                 tx.try_send(frame["params"].take()).map_err(|_| FAILED)?;
             }
             Ok(())
@@ -44,7 +51,14 @@ pub(super) async fn exchange(
                 .await?;
             Ok(Value::Null)
         }
-        Action::Settings(req) => {
+        Action::Settings(mut req) => {
+            if let Some(job) = req.generation.take() {
+                let cwd = req.cwd;
+                let page = settings::app_server::run(&client, req, saved).await?;
+                return job
+                    .generate(&client, cwd, &page["values"], &mut events)
+                    .await;
+            }
             let host = req.host;
             let discover = matches!(
                 req.method,

@@ -685,7 +685,7 @@ impl<'a> Session<'a> {
         let mut invalid = Vec::new();
         self.apply(&defaults, (!replace).then_some(&mut invalid))
             .await?;
-        if let Some(job) = req.generation {
+        if req.method == "application.generate" {
             // 应用模型只覆盖本次临时会话，不能回写用户默认值。
             if let Some(model) = req.params["preferences"]["defaultModel"].as_str() {
                 let id = self
@@ -695,8 +695,11 @@ impl<'a> Session<'a> {
                     .to_owned();
                 self.apply(&json!({(id):model}), None).await?;
             }
+            if matches!(self.endpoint, Endpoint::Codex(_)) {
+                return preview_page(self.options);
+            }
             let (cx, id) = self.acp()?;
-            return job.send(cx, id.clone()).await;
+            return req.generation.ok_or(FAILED)?.send(cx, id.clone()).await;
         }
         if req.method == "settings.preview" {
             // 切换选项时旧草稿可以包含已消失的依赖项，但本次选择和直接提交的草稿必须严格校验。
