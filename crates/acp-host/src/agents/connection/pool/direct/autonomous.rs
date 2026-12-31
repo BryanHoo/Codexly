@@ -74,6 +74,9 @@ impl Thread<'_> {
     pub(super) async fn idle(&mut self, msg: &Value) -> Result<()> {
         let p = &msg["params"];
         let method = msg["method"].as_str().ok_or(FAILED)?;
+        if self.child(msg).await? {
+            return Ok(());
+        }
         if method == "thread/closed" {
             return Err(FAILED);
         }
@@ -107,7 +110,7 @@ impl Thread<'_> {
             self.autonomous = None;
             {
                 let mut state = self.updates.lock().map_err(|_| FAILED)?;
-                state.rewind.working = false;
+                state.rewind.working = self.family.tree.has_work();
                 state.publish_activity();
             }
             return output.send(PromptEvent::Flush).await.map_err(|_| FAILED);

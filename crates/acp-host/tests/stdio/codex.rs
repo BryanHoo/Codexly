@@ -14,6 +14,14 @@ for await(const line of createInterface({input:process.stdin})){
  const {id,method,params}=JSON.parse(line);
  if(method===undefined&&mode==="live"){
    const {result,error}=JSON.parse(line);
+   if(id==="child-approval"){
+     if(result?.decision!=="decline")process.exit(13);
+     const child=(method,p)=>send({method,params:{threadId:"leaf",turnId:"sub-turn",...p}});
+     child("item/agentMessage/delta",{itemId:"reply",delta:"子"});
+     child("item/completed",{item:{type:"agentMessage",id:"reply",text:"子回复"}});
+     child("turn/completed",{turn:{id:"sub-turn",status:"completed"}});
+     continue;
+   }
    const valid=id==="stale"?!!error:
      id===1?result?.decision==="accept":
      id==="1"?result?.decision==="decline":
@@ -96,6 +104,19 @@ for await(const line of createInterface({input:process.stdin})){
    event("item/agentMessage/delta",{itemId:"msg-"+text,delta:"收到"});
    event("item/completed",{item:{id:"msg-"+text,type:"agentMessage",text:"收到"+text}});
    event("thread/tokenUsage/updated",{tokenUsage:{last:{totalTokens:12,outputTokens:3},modelContextWindow:5000}});
+   if(text==="子任务"){
+     const started=(id,parentThreadId,spawn)=>send({method:"thread/started",params:{thread:{id,parentThreadId,source:{subAgent:{thread_spawn:{parent_thread_id:spawn}}},agentNickname:"审查员",status:{type:"active"}}}});
+     started("stranger",threadId,"other");
+     event("turn/started",{threadId:"stranger",turn:{id:turnId}});
+     event("item/completed",{threadId:"stranger",item:{type:"agentMessage",id:"bad",text:"private"}});
+     started("leaf",threadId,threadId);
+     event("turn/started",{threadId:"leaf",turnId:"sub-turn",turn:{id:"sub-turn"}});
+     event("item/completed",{item:{type:"collabAgentToolCall",tool:"spawnAgent",id:"call",prompt:"检查",senderThreadId:threadId,receiverThreadIds:["leaf"],agentsStates:{leaf:{status:"running"}}}});
+     send({id:"child-approval",method:"item/commandExecution/requestApproval",params:{threadId:"leaf",turnId:"sub-turn",itemId:"ls",command:"ls",cwd:process.cwd()}});
+     event("serverRequest/resolved",{requestId:"child-approval"});
+     event("turn/completed",{turn:{id:turnId,status:"completed"}});
+     continue;
+   }
    if(text==="审批"){
      const ask=(id,method,p)=>send({id,method,params:{threadId,turnId,itemId:"tool-"+id,...p}});
      current.count=0;
@@ -137,6 +158,11 @@ for await(const line of createInterface({input:process.stdin})){
  }
  else if(method==="turn/interrupt"&&mode==="generate-cancel")ok({});
  else if(method==="thread/read"&&mode.startsWith("replay")){
+   if(mode==="replay-tree"){
+     const parentThreadId=params.threadId==="leaf"?"replay-tree":"other";
+     ok({thread:{id:params.threadId,parentThreadId,historyMode:"paginated",agentNickname:"审查员"}});
+     continue;
+   }
    const user={id:"u",type:"userMessage",content:[{type:"text",text:"首条消息"}]};
    const done={id:"legacy-reply",type:"agentMessage",text:"旧回答"};
    ok({thread:{id:params.threadId,historyMode:mode==="replay-legacy"?"legacy":"paginated",turns:params.includeTurns?[{id:"t",items:[user,done]}]:[]}});
@@ -144,6 +170,16 @@ for await(const line of createInterface({input:process.stdin})){
  else if(method==="thread/turns/list"&&mode.startsWith("replay")){
    if(params.sortDirection!=="asc"||params.itemsView!=="full")process.exit(7);
    const user=(id,text)=>({type:"userMessage",id,content:[{type:"text",text}]});
+   if(mode==="replay-tree"){
+     const items=params.threadId==="replay-tree"?[
+       user("u1","首条消息"),
+       {type:"collabAgentToolCall",tool:"spawnAgent",id:"call",prompt:"检查",senderThreadId:params.threadId,receiverThreadIds:["leaf"],agentsStates:{leaf:{status:"running"}}},
+       {type:"subAgentActivity",id:"a",agentPath:"/root/check",kind:"completed",agentThreadId:"leaf"},
+       {type:"subAgentActivity",id:"b",agentPath:"/root/wrong",kind:"completed",agentThreadId:"stranger"},
+     ]:[{type:"agentMessage",id:"reply",text:params.threadId==="leaf"?"子回复":"private"}];
+     ok({data:[{id:"t1",status:"completed",items}]});
+     continue;
+   }
    const first={id:"t1",itemsView:"full",status:"completed",startedAt:1700000000,items:[
      user("u1","首条消息"),{type:"reasoning",id:"r",summary:["摘要"],content:["private"]},
      {type:"commandExecution",id:"tool",command:"echo ok",cwd:process.cwd(),aggregatedOutput:"ok",status:"completed"},
@@ -817,4 +853,95 @@ async fn commands_do_not_send_duplicate_turns_or_expose_server_configuration() {
         assert_eq!(log.matches(method).count(), 1, "{log}");
     }
     assert!(!log.contains("account/logout"));
+}
+
+fn assert_native_child(turn: &Value) {
+    let items = turn["items"].as_array().unwrap();
+    let child = items
+        .iter()
+        .find(|v| v["type"] == "acp_subagent")
+        .unwrap_or_else(|| panic!("{turn}"));
+    assert_eq!(child["sessionId"], "leaf");
+    assert_eq!(child["description"], "检查");
+    assert_eq!(child["stopReason"], "completed", "{turn}");
+    assert_eq!(
+        items.iter().filter(|v| v["type"] == "acp_subagent").count(),
+        1
+    );
+    assert!(
+        items
+            .iter()
+            .any(|v| v["id"] == "acp:child:leaf:acp:message:assistant:reply"
+                && v["text"] == "子回复"),
+        "{turn}"
+    );
+    assert!(!turn.to_string().contains("private"));
+}
+
+#[tokio::test]
+async fn native_child_history_validates_ownership_and_deduplicates_activity() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register(&root.join("宿主 data/agents"), "replay-tree");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":"replay-tree","title":"子会话","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"q"})).await;
+    assert_native_child(&page["result"]["turns"][0]);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn native_child_routes_only_owned_turns_and_approvals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register(&root.join("宿主 data/agents"), "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"子会话","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let res = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "prompt.start",
+        json!({"input":{"text":"子任务","skills":[],"images":[],"files":[],"textAttachments":[]}}),
+    )
+    .await;
+    let mut q = Value::Null;
+    loop {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+            continue;
+        }
+        let event = &f["event"];
+        if event["type"] == "pending_request.created" {
+            q = event["payload"]["request"].clone();
+            assert_eq!(q["acpSubagent"]["sessionId"], "leaf", "{q}");
+        }
+        if event["type"] == "turn.completed" {
+            // 审批在前台回合结束后仍可答复，随后正文只进入后台段。
+            assert_eq!(event["payload"]["turn"]["status"], "completed", "{f}");
+            assert!(q.is_object(), "{f}");
+            let response=queue_call(&mut peer,&db,root,"request.resolve",json!({"projectId":"temporary","turnId":res["result"]["id"],"itemId":q["itemId"],"type":q["type"],"requestId":q["requestId"],"resolution":{"decision":"deny"}})).await;
+            assert_eq!(response["result"]["status"], "resolved", "{response}");
+        }
+        if event["type"] == "acp.background.updated" && event["payload"]["completedAt"].is_string()
+        {
+            break;
+        }
+    }
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"q","localOnly":true}),
+    )
+    .await;
+    let turns = &page["result"]["turns"];
+    assert_eq!(turns.as_array().unwrap().len(), 2, "{turns}");
+    assert!(!turns[0].to_string().contains("private"));
+    assert_native_child(&turns[1]);
+    peer.finish(true).await;
 }

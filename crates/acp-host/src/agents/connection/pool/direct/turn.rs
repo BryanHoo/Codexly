@@ -167,7 +167,7 @@ impl Thread<'_> {
             let mut state = self.updates.lock().map_err(|_| FAILED)?;
             state.output = None;
             state.prompted = true;
-            state.rewind.working = self.autonomous.is_some();
+            state.rewind.working = self.autonomous.is_some() || self.family.tree.has_work();
             state.publish_activity();
         }
         self.publish().await?;
@@ -243,7 +243,7 @@ impl Thread<'_> {
                 event=self.inbox.events.recv()=>event.ok_or(FAILED)?,
             };
             let msg = &frame.message;
-            if self.goal_event(msg).await? {
+            if self.child(msg).await? || self.goal_event(msg).await? {
                 continue;
             }
             if let Some((other, _)) = &self.autonomous

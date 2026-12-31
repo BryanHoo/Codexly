@@ -3,7 +3,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
-pub(super) struct Pending(Vec<(Value, Arc<AtomicBool>)>);
+pub(super) struct Pending(Vec<(Value, String, Arc<AtomicBool>)>);
 
 struct Reply {
     id: Value,
@@ -64,8 +64,11 @@ impl Inbox {
         }
         let pending = &mut self.pending.0;
         if method == "serverRequest/resolved" && frame.get("id").is_none() {
-            if let Some(i) = pending.iter().position(|(id, _)| *id == p["requestId"]) {
-                let (_, live) = pending.swap_remove(i);
+            if let Some(i) = pending
+                .iter()
+                .position(|(id, thread, _)| thread == owner && *id == p["requestId"])
+            {
+                let (_, _, live) = pending.swap_remove(i);
                 if live.swap(false, Ordering::AcqRel) {
                     output
                         .send(PromptEvent::Withdraw)
@@ -78,8 +81,8 @@ impl Inbox {
         let Some(rpc) = frame.get("id") else {
             return Ok(false);
         };
-        pending.retain(|(_, live)| live.load(Ordering::Acquire));
-        if pending.iter().any(|(key, _)| key == rpc) {
+        pending.retain(|(_, _, live)| live.load(Ordering::Acquire));
+        if pending.iter().any(|(key, _, _)| key == rpc) {
             return Err(FAILED);
         }
         if !(rpc.is_i64() || id(rpc).is_ok())
@@ -114,7 +117,7 @@ impl Inbox {
                 .map_err(|_| FAILED)?,
             cancel,
         };
-        pending.push((rpc.clone(), live));
+        pending.push((rpc.clone(), owner.to_owned(), live));
         output
             .send(PromptEvent::Interaction(view, child, kind, Box::new(reply)))
             .await

@@ -88,6 +88,7 @@ impl Server {
             server: self,
             inbox,
             autonomous: None,
+            family: Default::default(),
             state,
             updates,
         };
@@ -161,6 +162,7 @@ impl Server {
             server: self,
             inbox,
             autonomous: None,
+            family: Default::default(),
             state,
             updates: req.updates,
         };

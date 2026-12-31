@@ -1,7 +1,9 @@
 //! 一个 App Server 进程可以同时持有多个线程。复用宿主的进程配额、任务租约和回收机制。
 mod autonomous;
 mod commands;
+mod family;
 mod interaction;
+use app_server::subagents;
 mod router;
 mod session;
 mod turn;
@@ -22,6 +24,7 @@ struct Thread<'a> {
     inbox: Inbox,
     state: settings::Session<'static>,
     updates: SharedUpdates,
+    family: family::Family,
     autonomous: Option<(String, turn::Stream)>,
 }
 
