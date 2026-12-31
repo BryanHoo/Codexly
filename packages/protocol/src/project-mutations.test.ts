@@ -206,7 +206,7 @@ describe("project mutation protocol", () => {
       ["src/app.ts", "src/app.ts"],
       ["../secret"],
       ["/tmp/secret"],
-      ["src\\app.ts"],
+      ["src/../app.ts"],
     ]) {
       expect(
         Value.Check(GenerateCommitMessageRequestSchema, {

@@ -112,7 +112,7 @@ export function useComposerQueue({
             mapAgentQueuedSubmission(
               submission,
               projectId,
-              client.getProjectAttachmentUrl.bind(client),
+              (project, id) => client.getProjectAttachmentUrl(project, id),
               skills,
             ),
           ),

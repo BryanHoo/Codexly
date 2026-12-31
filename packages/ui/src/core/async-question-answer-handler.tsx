@@ -1,8 +1,14 @@
-import type { AnswerAsyncQuestionResponse } from "@codexly/protocol";
-import type { TaskStore } from "@codexly/client/runtime/task-store-core";
-import { getTaskStoreUserMessageIds, type AcceptedSteerPrompt } from "../composer-queue-state.js";
-import type { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type {
+  AnswerAsyncQuestionResponse,
+  AgentTurn,
+  AgentMessageAttachment,
+  AgentPromptInput,
+} from "@codexly/protocol";
+import {
+  getTaskStoreUserMessageIds,
+  type AcceptedSteerPrompt,
+  type QueueStoreState,
+} from "./composer-queue-state.js";
 
 export function createAsyncQuestionAnswerHandler({
   controller,
@@ -12,14 +18,21 @@ export function createAsyncQuestionAnswerHandler({
   onTurnStarted,
   onSteerAccepted,
 }: Readonly<{
-  controller: Pick<
-    ReturnType<typeof useWorkbenchComposerController>,
-    "isCurrentScope" | "setIsSubmitting" | "setSubmittedTurnState"
-  >;
+  controller: {
+    isCurrentScope(scope: string): boolean;
+    setIsSubmitting(value: boolean): void;
+    setSubmittedTurnState(value: { scope: string; turnId: string }): void;
+  };
   requestScope: string;
-  store: TaskStore | undefined;
-  onDirectSubmission: WorkbenchComposerProps["onDirectSubmission"];
-  onTurnStarted: WorkbenchComposerProps["onTurnStarted"];
+  store: { getState: () => QueueStoreState & { turnIds: readonly string[] } } | undefined;
+  onDirectSubmission: (() => void) | undefined;
+  onTurnStarted:
+    | ((
+        turn: AgentTurn,
+        input: AgentPromptInput,
+        attachments: readonly AgentMessageAttachment[],
+      ) => void)
+    | undefined;
   onSteerAccepted: (prompt: AcceptedSteerPrompt) => void;
 }>) {
   return () => {

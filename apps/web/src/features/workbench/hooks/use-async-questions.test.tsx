@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type * as ReactQuery from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useAsyncQuestions } from "./use-async-questions.js";
+import { useAsyncQuestions } from "@codexly/ui/core/use-async-questions";
 import { codexlyClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { useActionErrorToast } from "../../notifications/use-action-error-toast.js";
@@ -38,7 +38,14 @@ vi.mock("../../notifications/use-action-error-toast.js", () => ({ useActionError
 function renderQuestions(taskId: string | undefined, isTaskRunning = false) {
   let questions: ReturnType<typeof useAsyncQuestions> | undefined;
   function Probe() {
-    questions = useAsyncQuestions("project-a", taskId, () => vi.fn(), isTaskRunning);
+    questions = useAsyncQuestions(
+      codexlyClient,
+      notifyActionError,
+      "project-a",
+      taskId,
+      () => vi.fn(),
+      isTaskRunning,
+    );
     return null;
   }
   renderToStaticMarkup(<Probe />);

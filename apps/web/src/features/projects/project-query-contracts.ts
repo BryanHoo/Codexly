@@ -1,3 +1,4 @@
+import type { QuestionClient } from "@codexly/ui/core/use-async-questions";
 import { CodexlyClient } from "@codexly/client";
 import type { AgentTaskPage, AgentTaskSnapshot } from "@codexly/protocol";
 import type { InfiniteData } from "@tanstack/react-query";
@@ -139,7 +140,8 @@ export type CodexlyScheduledTaskClient = Pick<
   | "setScheduledTaskEnabled"
   | "updateScheduledTask"
 >;
-export type CodexlyWorkbenchClient = Partial<Pick<CodexlyClient, "cancelAcpBackground">> &
+export type CodexlyWorkbenchClient = QuestionClient &
+  Partial<Pick<CodexlyClient, "cancelAcpBackground">> &
   Pick<
     CodexlyClient,
     | "getTaskExportUrl"

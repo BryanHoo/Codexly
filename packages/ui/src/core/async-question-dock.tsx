@@ -3,13 +3,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { AsyncQuestionGroup } from "@codexly/protocol";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useAgentTranslation } from "../agent/locale.js";
+import { useAsyncQuestionSession } from "./async-question-session.js";
+import { Button } from "./button.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { AsyncQuestions } from "./async-questions.js";
 
 export function AsyncQuestionDock({
@@ -21,7 +18,8 @@ export function AsyncQuestionDock({
   dismiss: (ids: readonly string[]) => Promise<void>;
   dismissing: boolean;
 }>) {
-  const { t } = useTranslation("conversation");
+  const { t } = useAgentTranslation();
+  const { enabled } = useAsyncQuestionSession();
   const [selectedKey, setSelectedKey] = useState<string>();
   const selectedIndex = Math.max(
     0,
@@ -39,7 +37,7 @@ export function AsyncQuestionDock({
       expand={t("asyncQuestions.expand")}
       close={{
         label: t("asyncQuestions.close"),
-        disabled: dismissing || !pending.some((group) => group.status === "pending"),
+        disabled: !enabled || dismissing || !pending.some((group) => group.status === "pending"),
         resetCollapse: true,
         onClick: () => {
           void dismiss(

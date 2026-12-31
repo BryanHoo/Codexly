@@ -16,9 +16,8 @@ export function McpElicitationRequestCard({
   onResolve: PendingRequestResolveHandler;
   request: Extract<PendingRequest, { type: "mcp_elicitation" }>;
 }>) {
-  const { t, notifyActionError, notifyActionSuccess, openExternalUrl, acpQuestionDismissals } =
+  const { t, qt, notifyActionError, notifyActionSuccess, openExternalUrl, acpQuestionDismissals } =
     usePendingRequestActions();
-  const { qt } = usePendingRequestActions();
   const attempt = useRef<PendingRequestResolutionAttempt>(undefined);
   const hasDismissed = acpQuestionDismissals.useHasDismissed();
   if (hasDismissed(request)) return null;
@@ -60,7 +59,7 @@ export function McpElicitationRequestCard({
         answer: (question) => qt("asyncQuestions.answer", { question }),
         collapse: qt("asyncQuestions.collapse"),
         expand: qt("asyncQuestions.expand"),
-        close: qt("asyncQuestions.dismiss"),
+        close: qt("asyncQuestions.close"),
       }}
       labels={{
         title,

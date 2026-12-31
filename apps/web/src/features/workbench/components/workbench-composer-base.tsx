@@ -4,13 +4,14 @@ import * as draft from "./workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
 import { useAccess } from "../../access/access-context.js";
 import { useActionErrorToast } from "../../notifications/use-action-error-toast.js";
-import { createComposerQuestions } from "./composer-async-questions.js";
 import { ProjectTodoComposerGate } from "./project-todo-composer-gate.js";
 import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
 import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
 import { useTranslation } from "../../../i18n/i18n.js";
+import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import { interruptPromptTurn, resolveIdempotencyAttempt } from "../composer-state.js";
+import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "../hooks/use-composer-queue.js";
@@ -69,6 +70,7 @@ export function WorkbenchComposerBase({
   taskId,
 }: WorkbenchComposerProps) {
   const { t, i18n } = useTranslation(["workbench", "settings"]);
+  const { t: questionText } = useTranslation("conversation");
   useActionErrorToast(modelsError, t("composer.modelListFailed"));
   const access = useAccess();
   const todoEditing = useProjectTodoEditing(projectId, initialTodoId);
@@ -158,14 +160,8 @@ export function WorkbenchComposerBase({
   const fastModeSelected =
     fastModeSelection?.scope === composerScope ? fastModeSelection.enabled : fastModeDefault;
   const fastModeEnabled = fastModeAvailable && fastModeSelected;
-  const {
-    actionLock: composerActionLock,
-    interruptAttempt,
-    isCurrentScope,
-    attachmentUploadPromises,
-    uploadAttempts,
-    uploadedAttachments,
-  } = composerController;
+  const { isCurrentScope, attachmentUploadPromises, uploadAttempts, uploadedAttachments } =
+    composerController;
   const updateSettings = useComposerSettingsUpdate({
     routeScope,
     fastModeSelected,
@@ -288,30 +284,20 @@ export function WorkbenchComposerBase({
     ) {
       return;
     }
-    await composerActionLock.run(async () => {
-      const fingerprint = `${activeTaskId}:${activeTurnId}`;
-      setIsSubmitting(true);
-      setMutationError(null);
-      const attempt = resolveIdempotencyAttempt(interruptAttempt.current, fingerprint);
-      interruptAttempt.current = attempt;
-      try {
-        await interruptPromptTurn(client, projectId, activeTaskId, activeTurnId, attempt.key);
-      } catch (error) {
-        if (isCurrentScope(requestScope)) {
-          setMutationError(error instanceof Error ? error : new Error("Turn interruption failed"));
-        }
-      } finally {
-        if (isCurrentScope(requestScope)) {
-          setIsSubmitting(false);
-        }
-      }
-    });
+    await interruptComposerTurn(
+      client,
+      projectId,
+      requestScope,
+      activeTaskId,
+      activeTurnId,
+      session.composerController,
+    );
   };
   const hasComposerInput = !isPromptSkillContentEmpty(promptContent) || attachmentCount > 0;
   const queuedEdit = useQueuedEdit(composerQueue, session, hasComposerInput, isCurrentScope, t);
   useEffect(() => onInputStateChange?.(hasComposerInput), [hasComposerInput, onInputStateChange]);
   const todoActions = createProjectTodoComposerActions({
-    actionLock: composerActionLock,
+    actionLock: session.composerController.actionLock,
     attachments,
     clearComposerInput,
     client,
@@ -341,14 +327,21 @@ export function WorkbenchComposerBase({
       {...(acp ? { acp } : {})}
       promptOptimization={optimize}
       engineControls={engineControls}
-      asyncQuestions={createComposerQuestions(session, {
-        projectId,
-        taskId,
-        store: runtime?.store,
-        onDirectSubmission,
-        onTurnStarted,
-        onSteerAccepted: composerQueue.onSteerAccepted,
-      })}
+      asyncQuestions={
+        <AsyncQuestionComposer
+          key={session.composerScope}
+          session={session}
+          client={client}
+          notifyActionError={notifyActionError}
+          t={(key, values) => questionText(key, values ?? {})}
+          projectId={projectId}
+          taskId={taskId}
+          store={runtime?.store}
+          onDirectSubmission={onDirectSubmission}
+          onTurnStarted={onTurnStarted}
+          onSteerAccepted={composerQueue.onSteerAccepted}
+        />
+      }
       activeCommandIndex={activeCommandIndex}
       activeCommandItemId={activeCommandItemId}
       activeSettings={activeSettings}

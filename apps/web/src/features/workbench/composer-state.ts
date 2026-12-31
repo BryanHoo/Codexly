@@ -150,16 +150,6 @@ export function resolveActiveTurnId(
 
 export { startPromptTurn, startTaskReview } from "@codexly/frontend-core/task-submission";
 
-export function interruptPromptTurn(
-  client: Pick<CodexlyMutationClient, "interruptTurn">,
-  projectId: string,
-  taskId: string,
-  turnId: string,
-  idempotencyKey: string,
-) {
-  return client.interruptTurn(projectId, taskId, turnId, { idempotencyKey });
-}
-
 export function steerPromptTurn(
   client: Pick<CodexlyMutationClient, "steerTurn">,
   projectId: string,

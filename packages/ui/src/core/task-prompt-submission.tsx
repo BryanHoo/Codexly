@@ -1,3 +1,5 @@
+import type { AcpConfigOption } from "@codexly/protocol";
+import { resolveIdempotencyAttempt } from "./idempotency-attempt.js";
 import { useCallback, useSyncExternalStore } from "react";
 import { v4 as createUuid } from "uuid";
 import type { AgentAttachment, AgentAttachmentUploadResponse } from "@codexly/protocol";
@@ -153,4 +155,41 @@ export function createPromptAttachmentHelpers(
     files: readonly ResolvedAttachment[],
   ) => files.map((file) => hostedAttachment(file, taskUrl(projectId, taskId, file.id)));
   return { persistPromptAttachments, createHostedPromptAttachments };
+}
+
+/** 停止按钮在附件上传前就需要提交键。用草稿身份、配置值与附件标识比较本次意图，
+ * 不把二进制或可变化的预览链接填入指纹。投递未知保留原键，成功或明确取消才释放。 */
+export function resolveAcpAttempt(
+  previous: { current: Attempt | undefined },
+  submission: ReturnType<typeof beginTaskPrompt>,
+  input: {
+    projectId: string;
+    taskId: string | undefined;
+    workspacePath: string | undefined;
+    engine: string | undefined;
+    config: readonly AcpConfigOption[] | undefined;
+    text: string;
+    skills: readonly { id: string; name: string }[];
+    files: readonly PromptInputAttachment[];
+  },
+) {
+  const fingerprint = JSON.stringify({
+    ...input,
+    skills: input.skills.map(({ id, name }) => [id, name]),
+    config: input.config?.map((option) => [option.id, option.currentValue]),
+    files: input.files.map((file) => [file.source, file.id, file.detail]),
+  });
+  const attempt = resolvePromptAttempt(previous.current, submission, fingerprint);
+  if (!submission) previous.current = attempt;
+  return attempt;
+}
+
+export function resolvePromptAttempt(
+  previous: Attempt | undefined,
+  submission: ReturnType<typeof beginTaskPrompt>,
+  fingerprint: string,
+) {
+  return submission
+    ? submission.resolveAttempt((last) => resolveIdempotencyAttempt(last, fingerprint))
+    : resolveIdempotencyAttempt(previous, fingerprint);
 }

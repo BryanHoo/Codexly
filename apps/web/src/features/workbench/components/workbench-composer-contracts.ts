@@ -1,3 +1,4 @@
+import type { QuestionClient } from "@codexly/ui/core/use-async-questions";
 import { createPromptAttachmentHelpers } from "@codexly/ui/core/task-prompt-submission";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
@@ -98,16 +99,17 @@ export type WorkbenchComposerProps = Readonly<{
   engineCommands?: readonly AgentCommand[];
   composerRef?: Ref<WorkbenchComposerHandle>;
   capabilities: AgentCapabilities | undefined;
-  client: QuotaClient & {
-    getApplicationPreferences?: (options?: {
-      signal?: AbortSignal;
-    }) => Promise<ApplicationPreferences>;
-    optimizePrompt?: (
-      projectId: string,
-      text: string,
-      options?: Readonly<{ signal?: AbortSignal }>,
-    ) => Promise<{ text: string }>;
-  } & Partial<AcpSessionClient & AcpDraftClient> &
+  client: QuestionClient &
+    QuotaClient & {
+      getApplicationPreferences?: (options?: {
+        signal?: AbortSignal;
+      }) => Promise<ApplicationPreferences>;
+      optimizePrompt?: (
+        projectId: string,
+        text: string,
+        options?: Readonly<{ signal?: AbortSignal }>,
+      ) => Promise<{ text: string }>;
+    } & Partial<AcpSessionClient & AcpDraftClient> &
     Partial<Pick<CodexlyClient, "readTask">> &
     Partial<Pick<CodexlyClient, "stopAcpSubmission">> &
     CodexlyMutationClient &

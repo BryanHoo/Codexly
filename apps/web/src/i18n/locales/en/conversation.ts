@@ -1,26 +1,9 @@
+import { questions } from "@codexly/frontend-core/locales/en/questions";
 import { chatSuggestions } from "@codexly/frontend-core/locales/en/chat-suggestions";
 import { turnError } from "@codexly/frontend-core/locales/en/turn-error";
 
 export const conversation = {
-  questionnaire: {
-    previous: "Previous question",
-    next: "Next question",
-    progress: "Question {{current}} of {{total}}",
-  },
-  asyncQuestions: {
-    deliveryPending: "Answer delivery is unconfirmed. Check task progress before sending again.",
-    pending: "Pending questions",
-    pendingCount: "Pending · {{count}} groups",
-    previous: "Previous questions",
-    next: "Next questions",
-    collapse: "Collapse questions",
-    expand: "Expand questions",
-    close: "Close questions",
-    other: "Other answer",
-    answer: "Answer: {{question}}",
-    send: "Send answers",
-    sent: "Sent",
-  },
+  ...questions,
   agentComponents: {
     chooseHostDirectory: "Choose a host folder",
     addDirectory: "Add folder",

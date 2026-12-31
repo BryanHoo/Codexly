@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { createElement } from "react";
 import type { AnswerAsyncQuestionResponse } from "@codexly/protocol";
-import { createAsyncQuestionAnswerHandler } from "./async-question-answer-handler.js";
+import { createAsyncQuestionAnswerHandler } from "@codexly/ui/core/async-question-answer-handler";
 import { questionTask } from "./async-question-test-fixtures.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
