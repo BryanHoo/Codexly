@@ -416,9 +416,23 @@ async fn capabilities() -> Json<Value> {
     }))
 }
 
-#[tokio::main]
-async fn main() {
-    if let Err(error) = run().await {
+fn main() {
+    // 只有后台承担并发业务。启动器、控制命令和转发只需一个异步事件循环，
+    // 不为每个监听端口再创建一组与 CPU 核心数相同的线程。
+    let mut runtime = if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--daemon")
+    {
+        tokio::runtime::Builder::new_multi_thread()
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+    };
+    let result = runtime
+        .enable_all()
+        .build()
+        .map_err(Into::into)
+        .and_then(|runtime| runtime.block_on(run()));
+    if let Err(error) = result {
         eprintln!("[错误] {error}");
         std::process::exit(1);
     }

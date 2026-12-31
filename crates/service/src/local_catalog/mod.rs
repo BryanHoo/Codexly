@@ -113,6 +113,7 @@ impl LocalCatalog {
             store.with_database(|db| {
                 db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM managed_tasks WHERE status='active')
+                     OR EXISTS(SELECT 1 FROM acp_task_titles WHERE state='claimed')
                      OR EXISTS(SELECT 1 FROM native_acp_queues
                                WHERE json_extract(records,'$[0].status')='queued')
                      OR EXISTS(SELECT 1 FROM acp_plan_runs WHERE status='claimed')
@@ -134,12 +135,19 @@ impl LocalCatalog {
         tokio::task::spawn_blocking(move || {
             store.with_database(|db| {
                 // 早期桌面端曾把断连写成 failed。任务目录用 idle 表示可管理状态，回合失败由事件或历史记录表示。
-                db.execute(
+                let tx = db.transaction().map_err(db_error)?;
+                tx.execute(
                     "UPDATE managed_tasks SET status='idle' WHERE status IN ('active','failed')",
                     [],
                 )
                 .map_err(db_error)?;
-                Ok(())
+                // 只有退出的宿主持有这些令牌。不能让无人可完成的旧请求阻止休眠，也不能再次发送生成请求。
+                tx.execute(
+                    "UPDATE acp_task_titles SET state='done',token=NULL WHERE state='claimed'",
+                    [],
+                )
+                .map_err(db_error)?;
+                tx.commit().map_err(db_error)
             })
         })
         .await

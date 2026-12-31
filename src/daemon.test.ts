@@ -22,15 +22,19 @@ test("同时冷启动只投递一次，断开所有客户端不取消已经接�
       const {id} = JSON.parse(line);
       appendFileSync(new URL("./calls", import.meta.url), "start\\n");
       setTimeout(() => {
-        writeFileSync(new URL("./completed", import.meta.url), "done");
         console.log(JSON.stringify({id, result:{id:"turn",status:"running"}}));
+        setTimeout(() => {
+          writeFileSync(new URL("./completed", import.meta.url), "done");
+          console.log(JSON.stringify({projectId:"temporary",event:{type:"turn.completed",
+            taskId:"task",turnId:"turn",payload:{turn:{id:"turn",status:"completed"}}}}));
+        }, 175);
       }, 750);
     }
   `,
   );
   const start = () =>
     createRustWebServer(
-      { staticRoot: join(root, "web"), standaloneCwd: root, idleTimeoutMs: 250 },
+      { staticRoot: join(root, "web"), standaloneCwd: root, idleTimeoutMs: 350 },
       root,
       process.env,
       executable,
@@ -55,7 +59,9 @@ test("同时冷启动只投递一次，断开所有客户端不取消已经接�
     expect((await submit(b, "changed")).status).toBe(409);
     await Promise.all([first.disconnect(), second.disconnect()]);
     await Promise.all(requests);
-    await expect.poll(() => readFile(completed, "utf8").catch(() => "")).toBe("done");
+    await expect
+      .poll(() => readFile(completed, "utf8").catch(() => ""), { timeout: 3000 })
+      .toBe("done");
     await expect
       .poll(() =>
         stat(join(root, ".daemon-endpoint")).then(
@@ -64,6 +70,8 @@ test("同时冷启动只投递一次，断开所有客户端不取消已经接�
         ),
       )
       .toBe(false);
+    // 空闲时间从最后一个回合完成时计算，不能把无人观看的执行时间计入。
+    expect(Date.now() - (await stat(completed)).mtimeMs).toBeGreaterThanOrEqual(330);
     const replay = await submit(await first.listen(listen));
     expect(replay.status).toBe(201);
     expect(await replay.json()).toMatchObject({ turn: { id: "turn" } });

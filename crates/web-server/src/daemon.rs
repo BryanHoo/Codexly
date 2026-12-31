@@ -42,6 +42,18 @@ impl Activity {
             .then(|| Lease(self.0.clone()))
     }
 
+    // 最后的订阅断开后，终态和宿主目录写入仍可到达。只在无人时更新代次，
+    // 让空闲计时从收尾开始，并使正在复核待处理工作的查询失效。
+    pub fn progress(&self) {
+        self.0.send_if_modified(|state| {
+            let Some((0, generation)) = state else {
+                return false;
+            };
+            *generation = generation.wrapping_add(1);
+            true
+        });
+    }
+
     async fn idle(&self, catalog: &LocalCatalog, duration: Duration) {
         let mut changes = self.0.subscribe();
         loop {

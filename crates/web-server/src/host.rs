@@ -53,6 +53,12 @@ async fn read_host(
                 continue;
             }
             if msg["catalogId"].is_u64() {
+                if matches!(
+                    msg["operation"].as_str(),
+                    Some("task.patch" | "acp.queue" | "acp.title.finish")
+                ) {
+                    state.activity.progress();
+                }
                 catalog
                     .try_send(acp_transport::reserve_frame(msg, frame.len(), &transport)?)
                     .map_err(|_| "ACP host inbound catalog queue unavailable")?;
@@ -73,6 +79,12 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
         && let Some(project) = msg["projectId"].as_str().map(str::to_owned)
     {
         let event = msg["event"].take();
+        if matches!(
+            event["type"].as_str(),
+            Some("turn.completed" | "provider.error")
+        ) {
+            state.activity.progress();
+        }
         if event["type"] == "provider.error" && event["payload"]["willRetry"] != true {
             state.diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
         }

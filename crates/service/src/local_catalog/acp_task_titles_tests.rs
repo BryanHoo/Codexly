@@ -270,3 +270,37 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
         );
     }
 }
+
+#[tokio::test]
+async fn title_work_keeps_daemon_alive_until_completion_or_host_exit() {
+    let root = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(root.path()).unwrap();
+    for id in ["complete", "interrupted"] {
+        store.call("task.put", sample(id)).await.unwrap();
+        assert!(!store.has_pending_work().await.unwrap());
+        let claim = json!({"id":id,"token":"one","engine":"acp-fixture","projectId":null});
+        let finish = json!({"id":id,"token":"one","title":"新标题"});
+        assert_eq!(
+            store.call("acp.title.claim", claim.clone()).await.unwrap(),
+            true
+        );
+        assert!(store.has_pending_work().await.unwrap());
+        if id == "complete" {
+            assert_eq!(
+                store.call("acp.title.finish", finish).await.unwrap(),
+                "新标题"
+            );
+        } else {
+            store.recover_interrupted_tasks().await.unwrap();
+            assert!(
+                store
+                    .call("acp.title.finish", finish)
+                    .await
+                    .unwrap()
+                    .is_null()
+            );
+            assert_eq!(store.call("acp.title.claim", claim).await.unwrap(), false);
+        }
+        assert!(!store.has_pending_work().await.unwrap());
+    }
+}
