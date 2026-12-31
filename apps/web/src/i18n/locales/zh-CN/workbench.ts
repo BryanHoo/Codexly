@@ -302,7 +302,6 @@ export const workbench = {
     pdfOpen: "打开 PDF",
     pdfUnavailable: "当前环境不支持内嵌 PDF，请打开文件查看。",
     closePdfPreview: "关闭 PDF 预览",
-
     closeImagePreview: "关闭图片预览",
     closeSource: "关闭源文件",
     delete: "永久删除",

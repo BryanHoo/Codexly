@@ -13,9 +13,9 @@ export function GoalDuration({
   useEffect(() => {
     if (!running || !ref.current) return;
     // 只在可见时按整秒刷新。用最近快照补算，避免把暂停时间算进目标。
-    return subscribeVisibleToolClock(ref.current, (time) =>
-      setNow(updated + Math.floor((time - updated) / 1000) * 1000),
-    );
+    return subscribeVisibleToolClock(ref.current, (time) => {
+      setNow(updated + Math.floor((time - updated) / 1000) * 1000);
+    });
   }, [running, updated]);
   const elapsed = running ? Math.max(0, Math.floor((now - updated) / 1000)) : 0;
   return <span ref={ref}>{format(goal.timeUsedSeconds + elapsed)}</span>;
