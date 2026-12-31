@@ -1,5 +1,5 @@
 import type { FilesystemRoot } from "@codexly/protocol";
-import { isWindowsHostPath, normalizeHostPath } from "@codexly/frontend-core/host-path";
+import { isWindowsHostPath, normalizeHostPath } from "./host-path.js";
 
 export function findActiveFilesystemRoot(
   roots: readonly FilesystemRoot[],

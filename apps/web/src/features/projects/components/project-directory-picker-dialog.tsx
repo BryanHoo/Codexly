@@ -19,7 +19,7 @@ import {
 import type { CodexlyProjectDirectoryClient } from "../project-queries.js";
 import { resolveProjectDirectoryAddPaths } from "@codexly/frontend-core/project-directory-add-target";
 import { setProjectRootPathChecked } from "../project-root-selection.js";
-import { FilesystemPickerToolbar } from "./filesystem-picker-toolbar.js";
+import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
 
 export type ProjectDirectoryState = Readonly<{
   data?: ProjectDirectoryListing;

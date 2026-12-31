@@ -3,13 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import {
   HostAttachmentPickerDialog,
   HostFileTree,
   type HostFileDirectoryState,
-} from "./host-attachment-picker-dialog.js";
+} from "@codexly/ui/core/host-attachment-picker-dialog";
 
 describe("HostAttachmentPickerDialog", () => {
   it("renders an accessible loading dialog for the Codexly host", async () => {
@@ -19,7 +19,10 @@ describe("HostAttachmentPickerDialog", () => {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <HostAttachmentPickerDialog
+            t={i18n.getFixedT(null, "workbench")}
+            onError={vi.fn()}
             client={{
+              getProjectAttachmentUrl: vi.fn(),
               importHostAttachment: vi.fn(),
               listHostFiles: vi.fn((): Promise<HostFileListing> => new Promise(() => undefined)),
             }}
@@ -69,6 +72,7 @@ describe("HostAttachmentPickerDialog", () => {
     ];
     const markup = renderToStaticMarkup(
       <HostFileTree
+        t={i18n.getFixedT(null, "workbench")}
         directoryStates={states}
         expandedPaths={new Set(["/Users/bryan/Pictures/design", "/Users/bryan/Pictures/private"])}
         listing={{
@@ -119,7 +123,13 @@ describe("HostAttachmentPickerDialog", () => {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <HostAttachmentPickerDialog
-            client={{ importHostAttachment: vi.fn(), listHostFiles: vi.fn() }}
+            t={i18n.getFixedT(null, "workbench")}
+            onError={vi.fn()}
+            client={{
+              getProjectAttachmentUrl: vi.fn(),
+              importHostAttachment: vi.fn(),
+              listHostFiles: vi.fn(),
+            }}
             kind="image"
             onAdd={vi.fn()}
             onClose={vi.fn()}

@@ -1,23 +1,17 @@
-import { TooltipLabel } from "@codexly/ui/core/tooltip";
+import { TooltipLabel } from "./tooltip.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { buildProjectAttachmentUrl } from "@codexly/client";
-import type { HostFileKind, HostFileListing } from "@codexly/protocol";
+import type {
+  AgentAttachmentUploadResponse,
+  HostFileKind,
+  HostFileListing,
+} from "@codexly/protocol";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { FilePlus2, ImagePlus, LoaderCircle, RotateCcw } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
-import {
-  FileTree,
-  FileTreeFile,
-  FileTreeFolder,
-} from "../../../shared/components/agent/file-tree.js";
-import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { FileTree, FileTreeFile, FileTreeFolder } from "../agent/file-tree.js";
+import type { PromptInputAttachment } from "../agent/prompt-input-context.js";
+import { Button } from "./button.js";
 import {
   Dialog,
   DialogContent,
@@ -25,10 +19,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../shared/components/core/dialog.js";
-import type { CodexlyHostAttachmentClient } from "../../projects/project-queries.js";
-import { FilesystemPickerToolbar } from "../../projects/components/filesystem-picker-toolbar.js";
-import { resolveIdempotencyAttempt, type IdempotencyAttempt } from "../composer-state.js";
+} from "./dialog.js";
+import { FilesystemPickerToolbar } from "./filesystem-picker-toolbar.js";
+import { resolveIdempotencyAttempt, type IdempotencyAttempt } from "./idempotency-attempt.js";
 
 export type HostFileDirectoryState = Readonly<{
   data?: HostFileListing;
@@ -38,14 +31,20 @@ export type HostFileDirectoryState = Readonly<{
 }>;
 
 type HostFileNodesProps = Readonly<{
+  t: (key: string) => string;
   directoryStates: ReadonlyMap<string, HostFileDirectoryState>;
   entries: HostFileListing["entries"];
   expandedPaths: Set<string>;
   onRetry: (path: string) => void;
 }>;
 
-function HostFileNodes({ directoryStates, entries, expandedPaths, onRetry }: HostFileNodesProps) {
-  const { t } = useTranslation("workbench");
+function HostFileNodes({
+  t,
+  directoryStates,
+  entries,
+  expandedPaths,
+  onRetry,
+}: HostFileNodesProps) {
   return entries.map((entry) => {
     if (entry.type === "file") {
       return (
@@ -99,6 +98,7 @@ function HostFileNodes({ directoryStates, entries, expandedPaths, onRetry }: Hos
           </p>
         ) : (
           <HostFileNodes
+            t={t}
             directoryStates={directoryStates}
             entries={state.data.entries}
             expandedPaths={expandedPaths}
@@ -111,6 +111,7 @@ function HostFileNodes({ directoryStates, entries, expandedPaths, onRetry }: Hos
 }
 
 type HostFileTreeProps = Readonly<{
+  t: (key: string) => string;
   directoryStates: readonly HostFileDirectoryState[];
   expandedPaths: Set<string>;
   listing: HostFileListing;
@@ -121,6 +122,7 @@ type HostFileTreeProps = Readonly<{
 }>;
 
 export function HostFileTree({
+  t,
   directoryStates,
   expandedPaths,
   listing,
@@ -129,7 +131,6 @@ export function HostFileTree({
   onSelect,
   selectedPath,
 }: HostFileTreeProps) {
-  const { t } = useTranslation("workbench");
   const directoryStateMap = useMemo(
     () => new Map(directoryStates.map((state) => [state.path, state])),
     [directoryStates],
@@ -143,6 +144,7 @@ export function HostFileTree({
       {...(selectedPath === undefined ? {} : { selectedPath })}
     >
       <HostFileNodes
+        t={t}
         directoryStates={directoryStateMap}
         entries={listing.entries}
         expandedPaths={expandedPaths}
@@ -153,7 +155,22 @@ export function HostFileTree({
 }
 
 type HostAttachmentPickerDialogProps = Readonly<{
-  client: CodexlyHostAttachmentClient;
+  client: {
+    listHostFiles(
+      kind: HostFileKind,
+      path: string | undefined,
+      options: { signal: AbortSignal; includeHidden: boolean },
+    ): Promise<HostFileListing>;
+    importHostAttachment(
+      projectId: string,
+      kind: HostFileKind,
+      path: string,
+      options: { idempotencyKey: string },
+    ): Promise<AgentAttachmentUploadResponse>;
+    getProjectAttachmentUrl(projectId: string, id: string): string;
+  };
+  t: (key: string) => string;
+  onError: (error: unknown) => void;
   kind: HostFileKind;
   onAdd: (attachment: PromptInputAttachment) => void;
   onClose: () => void;
@@ -161,13 +178,14 @@ type HostAttachmentPickerDialogProps = Readonly<{
 }>;
 
 export function HostAttachmentPickerDialog({
+  t,
+  onError,
   client,
   kind,
   onAdd,
   onClose,
   projectId,
 }: HostAttachmentPickerDialogProps) {
-  const { t } = useTranslation("workbench");
   const [rootPath, setRootPath] = useState<string>();
   const [pathDraft, setPathDraft] = useState<string>();
   const [includeHidden, setIncludeHidden] = useState(false);
@@ -213,32 +231,30 @@ export function HostAttachmentPickerDialog({
       ),
     [directoryStates, kind, listing],
   );
-  const attachmentPath = selectedPath ?? (kind === "directory" ? listing?.path : undefined);
+  // 列表刷新或收起分支后，已不可见的选择不能继续提交，也不能悄悄改为当前根目录。
+  const attachmentPath =
+    selectedPath === undefined
+      ? kind === "directory"
+        ? listing?.path
+        : undefined
+      : filePaths.has(selectedPath)
+        ? selectedPath
+        : undefined;
   const displayedPath = pathDraft ?? rootPath ?? listing?.path ?? "";
 
-  const navigateToParent = () => {
-    const parentPath = listing?.parentPath;
-    if (parentPath === null || parentPath === undefined) return;
-    // 切换浏览根目录时丢弃上一层的选择，避免确认不可见文件。
-    setRootPath(parentPath);
-    setPathDraft(undefined);
-    setExpandedPaths(new Set());
-    setSelectedPath(undefined);
-  };
   const navigateToRoot = (path: string) => {
+    // 切换浏览根目录时丢弃上一层的选择，避免确认不可见文件。
     setRootPath(path);
     setPathDraft(undefined);
     setExpandedPaths(new Set());
     setSelectedPath(undefined);
+  };
+  const navigateToParent = () => {
+    if (listing?.parentPath) navigateToRoot(listing.parentPath);
   };
   const navigateToPath = () => {
     const path = displayedPath.trim();
-    if (path.length === 0) return;
-    // 手动导航与树导航保持同一状态重置规则，避免确认旧目录中的文件。
-    setRootPath(path);
-    setPathDraft(undefined);
-    setExpandedPaths(new Set());
-    setSelectedPath(undefined);
+    if (path) navigateToRoot(path);
   };
   const toggleHiddenFiles = () => {
     setIncludeHidden((current) => !current);
@@ -261,17 +277,20 @@ export function HostAttachmentPickerDialog({
       if (response.attachment.kind !== kind) {
         throw new TypeError("Imported attachment kind does not match the selection");
       }
+      const attachment =
+        kind === "image"
+          ? { ...response.attachment, detail: "auto" as const }
+          : response.attachment;
       onAdd({
-        attachment: response.attachment,
-        ...response.attachment,
+        attachment,
+        ...attachment,
         previewUrl:
-          kind === "image" ? buildProjectAttachmentUrl("", projectId, response.attachment.id) : "",
+          kind === "image" ? client.getProjectAttachmentUrl(projectId, response.attachment.id) : "",
         source: "host",
       });
       importAttemptRef.current = undefined;
-      notifyActionSuccess({ result: "attachment" });
     } catch (error) {
-      notifyActionError(error);
+      onError(error);
     } finally {
       importLockRef.current = false;
       setIsImporting(false);
@@ -358,6 +377,7 @@ export function HostAttachmentPickerDialog({
             </p>
           ) : (
             <HostFileTree
+              t={t}
               directoryStates={directoryStates}
               expandedPaths={expandedPaths}
               listing={listing}
@@ -377,7 +397,7 @@ export function HostAttachmentPickerDialog({
         </div>
 
         <div className="flex flex-col gap-3 border-t border-separator bg-raised px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 sm:max-w-80">
             <TooltipLabel tip={formatDisplayPath(attachmentPath)}>
               <p aria-live="polite" className="truncate font-mono text-caption text-foreground">
                 {formatDisplayPath(attachmentPath) ?? t("hostAttachmentPicker.noSelection")}
@@ -386,7 +406,8 @@ export function HostAttachmentPickerDialog({
           </div>
           <DialogFooter className="w-full flex-col-reverse sm:w-auto sm:flex-row">
             <Button
-              className="h-10 w-full sm:h-8 sm:w-auto"
+              className="w-full sm:w-auto"
+              size="touch"
               disabled={isImporting}
               onClick={onClose}
               type="button"
@@ -395,7 +416,8 @@ export function HostAttachmentPickerDialog({
               {t("actions.cancel")}
             </Button>
             <Button
-              className="h-10 w-full sm:h-8 sm:w-auto"
+              className="w-full sm:w-auto"
+              size="touch"
               disabled={attachmentPath === undefined || isImporting}
               onClick={() => void importSelectedFile()}
               type="button"

@@ -45,10 +45,6 @@ export type CodexlyProjectFileSearchClient = Pick<
   "searchProjectFiles" | "stopProjectFileSearch"
 >;
 export type CodexlyProjectDirectoryClient = Pick<CodexlyClient, "listProjectDirectories">;
-export type CodexlyHostAttachmentClient = Pick<
-  CodexlyClient,
-  "importHostAttachment" | "listHostFiles"
->;
 export type CodexlySourceFileClient = Pick<
   CodexlyClient,
   | "readProjectSourceFile"

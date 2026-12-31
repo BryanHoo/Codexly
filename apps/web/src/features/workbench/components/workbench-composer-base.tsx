@@ -12,7 +12,10 @@ import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
 import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import {
+  notifyActionError,
+  notifyActionSuccess,
+} from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
@@ -23,7 +26,7 @@ import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { useComposerSession } from "./workbench-composer-session.js";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
-import { WorkbenchComposerAttachmentPicker } from "./workbench-composer-attachment-picker.js";
+import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
 export function WorkbenchComposerBase({
   acp,
@@ -104,7 +107,6 @@ export function WorkbenchComposerBase({
     activeTaskId,
     activeTurnId,
     attachmentCount,
-    attachmentPickerKind,
     attachments,
     attachmentsDisabled,
     baseBranches,
@@ -479,15 +481,14 @@ export function WorkbenchComposerBase({
       <ProjectTodoComposerGate t={t} active={initialTodoId !== undefined} query={todoEditing.query}>
         {composerView}
       </ProjectTodoComposerGate>
-      <WorkbenchComposerAttachmentPicker
-        active={isCurrentScope(routeScope)}
+      <ComposerAttachmentPicker
         client={client}
-        kind={attachmentPickerKind}
-        onAdd={(attachment) => {
-          handleAttachmentsChange([...attachments, attachment]);
-        }}
-        onClose={setAttachmentPickerKind.bind(null, undefined)}
         projectId={projectId}
+        session={session}
+        t={t}
+        translate={(key, values) => questionText(key, values ?? {})}
+        onError={notifyActionError}
+        onSuccess={notifyActionSuccess}
       />
     </>
   );

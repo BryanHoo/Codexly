@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { Button } from "../../../shared/components/core/button.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { FilesystemPickerToolbar } from "./filesystem-picker-toolbar.js";
+import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
 
 const listing: ProjectDirectoryListing = {
   entries: [],

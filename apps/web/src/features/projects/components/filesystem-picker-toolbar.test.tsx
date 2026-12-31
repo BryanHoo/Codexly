@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { FilesystemPickerToolbar } from "./filesystem-picker-toolbar.js";
+import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
 
 it.each([
   [String.raw`\\?\C:\repo`, String.raw`C:\repo`],

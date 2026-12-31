@@ -7,12 +7,12 @@ import type { AgentTaskSettings } from "@/protocol/index.js";
 import { useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError,notifyActionSuccess } from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { ProjectTodoComposerGate, useProjectTodoEditing } from "@codexly/ui/core/project-todo-context";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { resolveComposerSubmitAction } from "../composer-state.js";
-import { ComposerAttachmentPicker } from "./composer-attachment-picker.js";
+import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
@@ -456,11 +456,13 @@ export function WorkbenchComposerBase({
     />
   );
   return (
-    <ComposerAttachmentPicker client={client} projectId={projectId} session={session}>
+    <>
       <ProjectTodoComposerGate t={t} active={initialProjectDraftId !== undefined} query={todoEditing.query}>
         {composerView}
       </ProjectTodoComposerGate>
       {queuedEdit.dialog}
-    </ComposerAttachmentPicker>
+      <ComposerAttachmentPicker client={client} projectId={projectId} session={session} t={t}
+        translate={(key,values)=>questionText(key,values??{})} onError={notifyActionError} onSuccess={notifyActionSuccess} />
+    </>
   );
 }

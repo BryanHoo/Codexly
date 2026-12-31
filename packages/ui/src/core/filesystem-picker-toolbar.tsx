@@ -1,23 +1,13 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import type { ProjectDirectoryListing } from "@/protocol/index.js";
+import type { ProjectDirectoryListing } from "@codexly/protocol";
 import { ArrowRight, ArrowUp, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button } from "../../../shared/components/core/button.js";
-import { Input } from "../../../shared/components/core/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../../shared/components/core/select.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import { findActiveFilesystemRoot } from "../../../shared/lib/filesystem-roots.js";
+import { Button } from "./button.js";
+import { Input } from "./input.js";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import { findActiveFilesystemRoot } from "@codexly/frontend-core/filesystem-roots";
 
 type FilesystemPickerListing = Pick<ProjectDirectoryListing, "parentPath" | "path" | "roots">;
 
@@ -64,9 +54,7 @@ export function FilesystemPickerToolbar({
   }, [listing]);
   const roots = listing?.roots ?? knownRoots;
   const activeRootPath =
-    roots.length === 0
-      ? undefined
-      : findActiveFilesystemRoot(roots, listing?.path ?? path)?.path;
+    roots.length === 0 ? undefined : findActiveFilesystemRoot(roots, listing?.path ?? path)?.path;
   const hiddenAction = includeHidden ? labels.hideHidden : labels.showHidden;
 
   return (
@@ -79,7 +67,7 @@ export function FilesystemPickerToolbar({
         >
           <SelectTrigger
             aria-label={labels.filesystemRoot}
-            className="h-8 min-w-20 px-2 font-mono"
+            className="min-w-20 font-mono"
             size="sm"
           >
             <SelectValue placeholder={labels.filesystemRoot} />
@@ -118,7 +106,7 @@ export function FilesystemPickerToolbar({
         <Input
           aria-label={labels.pathLabel}
           autoComplete="off"
-          className="h-8 min-w-0 px-2 font-mono text-caption max-workbench:h-11"
+          className="min-w-0 font-mono text-caption"
           disabled={disabled}
           onChange={(event) => {
             onPathChange(event.target.value);
@@ -126,7 +114,7 @@ export function FilesystemPickerToolbar({
           placeholder={labels.pathPlaceholder}
           spellCheck={false}
           value={formatDisplayPath(path)}
-          variant="compact"
+          variant="outline"
         />
         <Tooltip>
           <TooltipTrigger asChild>

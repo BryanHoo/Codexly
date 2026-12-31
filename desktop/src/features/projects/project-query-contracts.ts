@@ -41,10 +41,6 @@ export type NativeProjectFileSearchClient = Pick<
   "searchProjectFiles" | "stopProjectFileSearch"
 >;
 export type NativeProjectDirectoryClient = Pick<NativeClient, "listProjectDirectories">;
-export type NativeHostAttachmentClient = Pick<
-  NativeClient,
-  "importHostAttachment" | "listHostFiles"
->;
 export type NativeSourceFileClient = Pick<
   NativeClient,
   "cacheProjectImage" | "getProjectPdfFileUrl" | "openProject" | "readProjectSourceFile" | "readProjectTextFile" | "readProjectTextFileRevision" | "saveProjectTextFile"
