@@ -1,10 +1,9 @@
 use super::*;
 use crate::agents::ChatQuestion;
-use agent_client_protocol::{Responder, V1};
 use std::{cell::RefCell, collections::HashSet};
 use uuid::Uuid;
 
-type Reply = Responder<Value, V1>;
+type Reply = Box<dyn crate::agents::InteractionReply>;
 
 struct Pending {
     view: Value,
@@ -80,7 +79,7 @@ impl Active {
             self.pending
                 .borrow()
                 .iter()
-                .filter(|q| !q.reply.cancellation().is_cancelled())
+                .filter(|q| !q.reply.cancelled())
                 .map(|q| q.view.clone())
                 .collect(),
         )
@@ -140,7 +139,7 @@ impl Active {
         let turn = &events.id;
         let mut pending = self.pending.borrow_mut();
         if (self.interrupt.is_cancelled() && child.is_none())
-            || reply.cancellation().is_cancelled()
+            || reply.cancelled()
             || pending.len() >= 64
         {
             return cancel(reply, name.is_some());
@@ -148,7 +147,7 @@ impl Active {
         let (mut view, form) = if let Some(name) = name {
             let Some((view, form)) = ChatQuestion::build(&self.project, &self.task, turn, name, p)
             else {
-                let _ = reply.respond_with_error(agent_client_protocol::Error::invalid_params());
+                reply.invalid();
                 return;
             };
             if let ChatQuestion::Url(id) = &form
@@ -160,7 +159,7 @@ impl Active {
                         .lock()
                         .is_ok_and(|urls| urls.iter().all(|(key, _)| key != id)))
             {
-                let _ = reply.respond_with_error(agent_client_protocol::Error::invalid_params());
+                reply.invalid();
                 return;
             }
             (view, Some(form))
@@ -222,7 +221,7 @@ impl Active {
         let mut pending = self.pending.borrow_mut();
         let mut i = 0;
         while i < pending.len() {
-            if !matches(&pending[i].view) && !pending[i].reply.cancellation().is_cancelled() {
+            if !matches(&pending[i].view) && !pending[i].reply.cancelled() {
                 i += 1;
                 continue;
             }
@@ -243,7 +242,7 @@ impl Active {
         }
         let mut pending = self.pending.borrow_mut();
         let index = pending.iter().position(|Pending { view, reply, .. }| {
-            !reply.cancellation().is_cancelled()
+            !reply.cancelled()
                 && [
                     "requestId",
                     "projectId",

@@ -971,7 +971,7 @@ pub(in crate::task) async fn start<'a>(
                     PromptEvent::Update(u)=>if valid {valid=events.ingest(&control,&mut plans,&dir,None,u).await.is_some();},
                     PromptEvent::Interaction(p,child,name,auto_approve,reply)=>{
                         host.wait_reply().await;
-                        control.ask(&events,&p,child.as_deref(),name.as_deref(),auto_approve,*reply);
+                        control.ask(&events,&p,child.as_deref(),name.as_deref(),auto_approve,reply);
                     }
                     PromptEvent::Flush=>(),
                     PromptEvent::Withdraw=>{

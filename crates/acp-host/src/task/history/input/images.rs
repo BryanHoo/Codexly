@@ -80,7 +80,7 @@ pub(super) fn append(
     retained: &mut Option<TempDir>,
     pending: &mut attachments::Pending,
     files: &mut Vec<Value>,
-    blocks: &mut Vec<ContentBlock>,
+    blocks: &mut Vec<Value>,
 ) -> Option<()> {
     let mut budget = workspace::AttachmentBudget::default();
     let mut sources = Vec::new();
@@ -114,11 +114,7 @@ pub(super) fn append(
                 .path()
                 .join(format!("{}.{ext}", Uuid::new_v4()));
             let uri = reqwest::Url::from_file_path(&path).ok()?;
-            let link = ContentBlock::ResourceLink(
-                ResourceLink::new(name, uri.as_str())
-                    .mime_type(mime.to_string())
-                    .size(*size as i64),
-            );
+            let link = json!({"type":"resource_link","name":name,"uri":uri.as_str(),"mimeType":mime,"size":size});
             remaining = remaining.checked_sub(serde_json::to_vec(&link).ok()?.len() + 1)?;
             links.push((path, link));
         }
@@ -142,10 +138,10 @@ pub(super) fn append(
         };
         let base64 = STANDARD.encode(data);
         remaining = remaining.checked_sub(base64.len())?;
-        blocks.push(ContentBlock::Image(ImageContent::new(
-            base64,
-            if small { "image/webp" } else { mime },
-        )));
+        let mut block = json!({"type":"image","mimeType":if small { "image/webp" } else { mime }});
+        // 直接移动可能达到数十 MiB 的编码结果，避免构造消息时再复制一份图片。
+        block["data"] = Value::String(base64);
+        blocks.push(block);
         if small {
             let (path, link) = link?;
             let mut copy = File::create_new(path).ok()?;
@@ -206,21 +202,19 @@ mod tests {
         )
         .unwrap();
         assert!(serde_json::to_vec(&blocks).unwrap().len() <= limit);
-        let [
-            ContentBlock::Image(preview),
-            ContentBlock::ResourceLink(link),
-        ] = blocks.as_slice()
-        else {
+        let [preview, link] = blocks.as_slice() else {
             panic!("缺少预览或原图链接")
         };
-        let data = STANDARD.decode(&preview.data).unwrap();
-        assert_eq!(preview.mime_type, "image/webp");
+        assert_eq!(preview["type"], "image");
+        assert_eq!(link["type"], "resource_link");
+        let data = STANDARD.decode(preview["data"].as_str().unwrap()).unwrap();
+        assert_eq!(preview["mimeType"], "image/webp");
         let decoded = image::load_from_memory(&data).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (384, 96));
-        assert_eq!(link.size, Some(raw.len() as i64));
+        assert_eq!(link["size"], raw.len());
         assert_eq!(
             fs::read(
-                reqwest::Url::parse(&link.uri)
+                reqwest::Url::parse(link["uri"].as_str().unwrap())
                     .unwrap()
                     .to_file_path()
                     .unwrap()

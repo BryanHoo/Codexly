@@ -1,5 +1,4 @@
 use super::*;
-use agent_client_protocol::v1::schema::ContentBlock;
 use std::rc::Rc;
 use tokio::sync::{mpsc, oneshot};
 
@@ -194,6 +193,25 @@ impl Updates {
 
 pub(in crate::agents) type SharedUpdates = std::sync::Arc<std::sync::Mutex<Updates>>;
 
+// 聊天交互由请求所属的协议连接完成。任务层只负责身份、选项和一次性消费校验。
+pub(crate) trait InteractionReply: Send {
+    fn cancelled(&self) -> bool;
+    fn respond(self: Box<Self>, value: Value) -> Result<()>;
+    fn invalid(self: Box<Self>);
+}
+
+impl InteractionReply for agent_client_protocol::Responder<Value, agent_client_protocol::V1> {
+    fn cancelled(&self) -> bool {
+        self.cancellation().is_cancelled()
+    }
+    fn respond(self: Box<Self>, value: Value) -> Result<()> {
+        (*self).respond(value).map_err(|_| FAILED)
+    }
+    fn invalid(self: Box<Self>) {
+        let _ = self.respond_with_error(agent_client_protocol::Error::invalid_params());
+    }
+}
+
 pub(crate) enum PromptEvent {
     Update(Value),
     Failed(String),
@@ -204,14 +222,14 @@ pub(crate) enum PromptEvent {
         Option<std::sync::Arc<Value>>,
         Option<String>,
         bool,
-        Box<agent_client_protocol::Responder<Value, agent_client_protocol::V1>>,
+        Box<dyn InteractionReply>,
     ),
     Withdraw,
     Interrupted,
 }
 
 pub(crate) struct Prompt {
-    pub blocks: Vec<ContentBlock>,
+    pub blocks: Vec<Value>,
     pub output: mpsc::Sender<PromptEvent>,
     pub interrupt: CancellationToken,
 }
@@ -219,7 +237,7 @@ pub(crate) struct Prompt {
 pub(in crate::agents) enum SessionCommand {
     Goal(String),
     Rewind(cursors::Point),
-    Steer(Steering, Vec<ContentBlock>),
+    Steer(Steering, Vec<Value>),
     Prompt(Prompt),
     ReadState,
     Config {
@@ -463,7 +481,7 @@ impl Live {
         self.state.steering().is_some()
     }
 
-    pub(crate) async fn steer(&self, blocks: Vec<ContentBlock>) -> Option<bool> {
+    pub(crate) async fn steer(&self, blocks: Vec<Value>) -> Option<bool> {
         self.confirm(SessionCommand::Steer(self.state.steering()?, blocks))
             .await
     }

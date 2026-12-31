@@ -240,7 +240,7 @@ impl Background {
                         child.as_deref(),
                         name.as_deref(),
                         auto_approve,
-                        *reply,
+                        reply,
                     );
                 }
                 _ => unreachable!(),

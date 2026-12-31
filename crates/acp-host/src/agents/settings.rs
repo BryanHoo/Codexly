@@ -1350,6 +1350,11 @@ fn prompt_error(error: &agent_client_protocol::Error) -> String {
     bounded(&SECRET.replace_all(&text, "$1[redacted]")).to_owned()
 }
 
+// 只在 ACP 出口转换 SDK 类型。取走字符串所有权，避免重新编码图片和附件。
+fn acp_blocks(blocks: Vec<Value>) -> Result<Vec<agent_client_protocol::v1::schema::ContentBlock>> {
+    serde_json::from_value(Value::Array(blocks)).map_err(|_| FAILED)
+}
+
 // 创建后不能恢复的 Agent 与恢复连接共用同一命令循环，保留配置、审批和取消语义。
 pub(super) async fn serve(
     mut state: Session<'_>,
@@ -1426,7 +1431,7 @@ pub(super) async fn serve(
                     }
                     state.publish_state(&updates).await?;
                     let send_prompt = |blocks| Box::pin(cx.send_request(PromptRequest::new(id.clone(), blocks)).block_task());
-                    let mut prompt_response = send_prompt(prompt.blocks);
+                    let mut prompt_response = send_prompt(acp_blocks(prompt.blocks)?);
                     // 取消和宽限期属于整个回合。agy 更换当前请求时不能重复取消或重置计时。
                     let interrupt=async {
                         prompt.interrupt.cancelled().await;
@@ -1449,7 +1454,7 @@ pub(super) async fn serve(
                                         continue;
                                     }
                                     if matches!(protocol, Steering::Antigravity) {
-                                        let confirm = steer_antigravity(&mut prompt_response, send_prompt(blocks), read.reply);
+                                        let confirm = steer_antigravity(&mut prompt_response, send_prompt(acp_blocks(blocks)?), read.reply);
                                         tokio::select! {
                                             ()=&mut interrupt=>break None,
                                             ()=confirm=>continue,

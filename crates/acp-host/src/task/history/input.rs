@@ -1,15 +1,14 @@
 pub(super) mod images;
 use super::*;
-use agent_client_protocol::v1::schema::{ContentBlock, ImageContent, ResourceLink};
 use base64::engine::general_purpose::STANDARD;
 use tempfile::TempDir;
 use uuid::Uuid;
 
-// 与外部 ACP SDK 的单条消息上限一致，为 JSON-RPC 外层和会话编号留出余量。
+// 两条执行路径沿用同一消息预算，为 JSON-RPC 外层和会话编号留出余量。
 const MAX_PROMPT: usize = 32 * 1024 * 1024 - 512 * 1024;
 
 pub(super) struct Input {
-    pub blocks: Vec<ContentBlock>,
+    pub blocks: Vec<Value>,
     pub files: Vec<Value>,
     pub anchor: Option<String>,
     pub retained: Option<TempDir>,
@@ -73,10 +72,10 @@ pub(super) fn valid_media(input: &Value) -> Option<usize> {
 pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
     let mut pending = attachments::Pending::new(dir, task);
     let mut files = Vec::new();
-    let mut blocks = Vec::<ContentBlock>::new();
+    let mut blocks = Vec::<Value>::new();
     let text = input["text"].as_str()?;
     if !text.is_empty() {
-        blocks.push(text.into());
+        blocks.push(json!({"type":"text","text":text}));
     }
     // 两端传入已授权的规范目录。仅链接原路径，不遍历目录，也不把目录内容复制到历史。
     let mut directories = Vec::new();
@@ -89,10 +88,7 @@ pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
                 return None;
             }
             let uri = reqwest::Url::from_directory_path(&real).ok()?;
-            blocks.push(ContentBlock::ResourceLink(ResourceLink::new(
-                name,
-                uri.as_str(),
-            )));
+            blocks.push(json!({"type":"resource_link","name":name,"uri":uri.as_str()}));
             directories.push(pending.save(
                 name,
                 "directory",
@@ -109,7 +105,7 @@ pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
             item["continuationSourceTaskId"] = id.clone();
         }
         files.push(item);
-        blocks.push(format!("{name}\n{body}").into());
+        blocks.push(json!({"type":"text","text":format!("{name}\n{body}")}));
     }
     let mut remaining = MAX_PROMPT.checked_sub(serde_json::to_vec(&blocks).ok()?.len())?;
     let mut budget = workspace::AttachmentBudget::default();
@@ -126,7 +122,7 @@ pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
         let key = (source_path, name, mime);
         if let Some(&(size, file_index, block_index)) = copies.get(&key) {
             budget.add("file", size).ok()?;
-            let link: &ContentBlock = blocks.get(block_index)?;
+            let link = blocks.get(block_index)?;
             remaining = remaining.checked_sub(serde_json::to_vec(link).ok()?.len() + 1)?;
             files.push(files.get(file_index)?.clone());
             blocks.push(link.clone());
@@ -145,16 +141,13 @@ pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
         }
         let path = retained.as_ref()?.path().join(Uuid::new_v4().to_string());
         let uri = reqwest::Url::from_file_path(&path).ok()?;
-        let mut link = ResourceLink::new(name, uri.as_str()).mime_type(mime.to_owned());
+        let mut link =
+            json!({"type":"resource_link","name":name,"uri":uri.as_str(),"mimeType":mime});
         if file.get("continuationSourceTaskId").is_some() {
-            link = link
-                .description(
-                    "来源任务的历史对话。需要上下文时，请按需读取相关回合，以本轮用户消息为准。"
-                        .to_owned(),
-                )
-                .size(size as i64);
+            link["description"] =
+                json!("来源任务的历史对话。需要上下文时，请按需读取相关回合，以本轮用户消息为准。");
+            link["size"] = json!(size);
         }
-        let link = ContentBlock::ResourceLink(link);
         remaining = remaining.checked_sub(serde_json::to_vec(&link).ok()?.len() + 1)?;
         copies.insert(key, (size as u64, files.len(), blocks.len()));
         let mut item = pending.file(source, size, name, mime, Some(&path))?;
@@ -182,18 +175,20 @@ pub(super) fn stage(dir: &Path, task: String, input: &Value) -> Option<Input> {
     if serde_json::to_vec(&files).ok()?.len() > 512 * 1024 {
         return None;
     }
-    // 回放只看到 ACP 内容块，指纹必须使用同样的媒体占位符与实际发送的 URI。
+    // 回放只看到原生消息，指纹必须使用同样的媒体占位符与实际发送的 URI。
     let anchor = if files.is_empty() {
         None
     } else {
         let mut value = String::new();
         for block in &blocks {
-            match block {
-                ContentBlock::Text(t) => value.push_str(&t.text),
-                ContentBlock::Image(_) => value.push_str("[图片]"),
-                ContentBlock::ResourceLink(link) => {
-                    value.push_str(&format!("[{}]({})", link.name, link.uri))
-                }
+            match block["type"].as_str()? {
+                "text" => value.push_str(block["text"].as_str()?),
+                "image" => value.push_str("[图片]"),
+                "resource_link" => value.push_str(&format!(
+                    "[{}]({})",
+                    block["name"].as_str()?,
+                    block["uri"].as_str()?
+                )),
                 _ => return None,
             }
         }

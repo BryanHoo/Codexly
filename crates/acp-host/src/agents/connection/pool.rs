@@ -732,7 +732,8 @@ impl Process {
         let caps = &init.agent_capabilities.session_capabilities;
         let restorable = caps.resume.is_some() || init.agent_capabilities.load_session;
         let close = caps.close.is_some();
-        let binding = &self.group.binding;
+        let group = &*self.group.clone();
+        let binding = &group.binding;
         let info = init.agent_info.as_ref();
         let shared = match binding.engine.as_str() {
             "codex" => info.is_some_and(|i| {
@@ -762,10 +763,8 @@ impl Process {
         if !restorable && !binding.id.is_empty() {
             return Err(FAILED);
         }
-        let mut sessions = FuturesUnordered::new();
-        let routes = &self.group.routes;
-        let group = &*self.group;
-        let window = &self.window;
+        let routes = &group.routes;
+        let window = &self.window.clone();
         let run = |mut job: Job| async move {
             // 被取消的首个任务可能仍有同批握手的等待者。尚未向 Agent 发请求时
             // 只撤销自己的占位，不能把其他会话一起隔离。
@@ -890,7 +889,7 @@ impl Process {
             };
             (job.finished, abandoned)
         };
-        let commands = &self.commands;
+        let commands = &self.commands.clone();
         let preview = |request: Preview| async move {
             if request.reply.is_closed() || group.remaining.get() == 0 {
                 return;
@@ -927,6 +926,28 @@ impl Process {
             }
             let _ = request.reply.send(result);
         };
+        self.drive(host, scope, cx.incoming_closed(), run, preview)
+            .await
+    }
+
+    // 进程的租约、容量、断流隔离与空闲回收独立于协议。连接只负责打开和驱动自己的会话。
+    async fn drive<J, P>(
+        &mut self,
+        host: &Host,
+        scope: Scope,
+        closed: impl Future,
+        run: impl Fn(Job) -> J,
+        preview: impl Fn(Preview) -> P,
+    ) -> Result<Value>
+    where
+        J: Future<Output = (oneshot::Sender<()>, Option<String>)>,
+        P: Future<Output = ()>,
+    {
+        let group = &self.group;
+        let routes = &group.routes;
+        let binding = &group.binding;
+        tokio::pin!(closed);
+        let mut sessions = FuturesUnordered::new();
         let mut previews = FuturesUnordered::new();
         loop {
             let idle = sessions.is_empty() && previews.is_empty();
@@ -953,7 +974,7 @@ impl Process {
                 _ = tokio::time::sleep(Duration::from_secs(30)), if idle => break,
                 // Agent 可能只关闭 stdout 而继续运行。SDK 会拒绝在途请求，但空闲会话
                 // 没有响应可等待，必须主动结束连接，避免在进程清理期间继续分配任务。
-                _ = cx.incoming_closed() => {
+                _ = &mut closed => {
                     group.remaining.set(0);
                     return Err(FAILED);
                 }
