@@ -13,8 +13,7 @@ use tokio::{
     time::{Duration, Instant},
 };
 
-/// 两种传输都在实际投递前分配序号，并在同一临界区更新活动投影。
-/// IPC 在合并增量之后调用，Web 在写入重放窗口之前调用。
+/// 后台在合并增量后统一分配序号，并在同一临界区更新活动投影和重放窗口。
 pub fn apply_delivery(
     project: &str,
     sequence: &mut u64,
@@ -126,6 +125,41 @@ const BATCH_START: &str = r#"{"type":"events.batch","version":3,"events":["#;
 const BATCH_END: &str = "]}";
 
 impl Replay {
+    /// 同一流可能包含多个任务目录。仅在受限连接上提取信封，每批同一任务只鉴权一次。
+    /// 必须保留连续的序号，不能改动共享历史，也不能让客户端把过滤当成丢包反复请求快照。
+    pub async fn restrict<F>(&mut self, allowed: impl Fn(String) -> F)
+    where
+        F: std::future::Future<Output = bool>,
+    {
+        #[derive(serde::Deserialize)]
+        struct Header {
+            #[serde(rename = "taskId")]
+            task: String,
+        }
+        let mut checked = HashMap::new();
+        let floor = self.latest - self.events.len() as u64;
+        for (index, event) in self.events.iter_mut().enumerate() {
+            if let Ok(header) = serde_json::from_str::<Header>(event) {
+                let grant = match checked.entry(header.task) {
+                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let permit = allowed(entry.key().clone()).await;
+                        *entry.insert(permit)
+                    }
+                };
+                if grant {
+                    continue;
+                }
+            }
+            *event = Arc::from(
+                json!({
+                    "type":"event.hidden","sessionId":self.session,"sequence":floor+index as u64+1
+                })
+                .to_string(),
+            );
+        }
+    }
+
     // 在项目锁外按需组帧，既不重新解析事件，也不为慢连接一次性复制整个重放窗口。
     pub fn frames(&mut self) -> impl Iterator<Item = String> {
         let mut events = self.events.drain(..).peekable();

@@ -378,9 +378,9 @@ pub async fn events(
             let initial=topic.unwrap_or("workbench.ready");
             if socket.send(Message::Text(json!({"type":initial}).to_string().into())).await.is_err() {return}
             let mut heartbeat = Heartbeat::new();
-            while let Some(event) = heartbeat.wait(&mut socket, events.recv()).await {
+            while let Some(mut event) = heartbeat.wait(&mut socket, events.recv()).await {
                 let channel=event["type"].as_str().filter(|kind|matches!(*kind,"scheduled-tasks.changed"|"acp-plans.changed"));
-                if topic != channel {continue}
+                if topic != channel || !visibility::change(&state, &mut event).await {continue}
                 let send = socket.send(Message::Text(event.to_string().into()));
                 if !matches!(tokio::time::timeout(Duration::from_secs(30),send).await, Ok(Ok(()))) {break}
             }
@@ -421,6 +421,11 @@ async fn project_events(state: &Server, project: &str, mut after: u64, socket: &
                 return;
             }
             ready = true;
+        }
+        if !state.config.workspace_roots.is_empty() {
+            replay
+                .restrict(|id| async move { visibility::task(state, project, &id).await.is_ok() })
+                .await;
         }
         for frame in replay.frames() {
             let write = socket.send(Message::Text(frame.into()));

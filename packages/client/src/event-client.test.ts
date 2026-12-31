@@ -406,8 +406,12 @@ describe("CodexlyClient realtime events", () => {
     socket?.open();
     socket?.receive(ready);
     socket?.receive(eventBatch(messageEvent(3, "重复"), messageEvent(4)));
-
-    expect(events).toEqual([messageEvent(4)]);
+    socket?.receive({
+      type: "events.batch",
+      version: 3,
+      events: [{ type: "event.hidden", sequence: 5, sessionId: ready.sessionId }, messageEvent(6)],
+    });
+    expect(events).toEqual([messageEvent(4), messageEvent(6)]);
     expect(states).toEqual(["connecting", "connected"]);
     unsubscribe();
     expect(socket?.readyState).toBe(WebSocket.CLOSED);

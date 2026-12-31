@@ -269,10 +269,24 @@ export const MAX_EVENT_BATCH_BYTES = 1_024 * 1_024;
 
 export const EventBatchSchema = Type.Object(
   {
-    events: Type.Array(AgentEventSchema, {
-      maxItems: MAX_EVENT_BATCH_SIZE,
-      minItems: 1,
-    }),
+    // 被目录授权过滤的事件只推进传输游标，不包含任何业务身份或正文。
+    events: Type.Array(
+      Type.Union([
+        AgentEventSchema,
+        Type.Object(
+          {
+            type: Type.Literal("event.hidden"),
+            sequence: SequenceSchema,
+            sessionId: SessionIdSchema,
+          },
+          { additionalProperties: false },
+        ),
+      ]),
+      {
+        maxItems: MAX_EVENT_BATCH_SIZE,
+        minItems: 1,
+      },
+    ),
     type: Type.Literal("events.batch"),
     version: Type.Literal(3),
   },

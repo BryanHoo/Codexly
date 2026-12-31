@@ -9,6 +9,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 struct Archive {
+    policy: [u8; 32],
     owner: Option<String>,
     name: String,
     content: Bytes,
@@ -26,7 +27,7 @@ impl AsRef<[u8]> for Content {
 
 #[derive(Default)]
 struct Logs {
-    entries: VecDeque<String>,
+    entries: VecDeque<(bool, String)>,
     dropped: u64,
     size: usize,
 }
@@ -49,6 +50,7 @@ impl Default for Diagnostics {
 }
 impl Diagnostics {
     pub async fn record(&self, entry: Value) {
+        let scoped = entry.get("projectId").is_some();
         let line = entry.to_string();
         let mut logs = self.logs.lock().await;
         if line.len() > 16384 {
@@ -56,9 +58,9 @@ impl Diagnostics {
             return;
         }
         logs.size += line.len();
-        logs.entries.push_back(line);
+        logs.entries.push_back((scoped, line));
         while logs.entries.len() > 2000 || logs.size > 2 * 1024 * 1024 {
-            if let Some(old) = logs.entries.pop_front() {
+            if let Some((_, old)) = logs.entries.pop_front() {
                 logs.size -= old.len();
                 logs.dropped += 1;
             }
@@ -83,12 +85,20 @@ pub fn platform() -> (&'static str, &'static str) {
 pub async fn snapshot(State(state): State<App>) -> Json<Value> {
     let (platform, arch) = platform();
     let logs = state.diagnostics.logs.lock().await;
+    // 入口诊断只含路由模板。全局宿主错误包含项目和任务身份，仅可返回给不限制目录的连接。
+    let entries: Vec<_> = logs
+        .entries
+        .iter()
+        .filter_map(|(scoped, line)| {
+            (!scoped || state.config.workspace_roots.is_empty()).then_some(line)
+        })
+        .collect();
     Json(
         json!({"version":1,"exportedAt":jiff::Timestamp::now().to_string(),
         "runtime":{"nodeVersion":state.config.node_version.as_deref().unwrap_or("unknown"),"arch":arch,
             "platform":platform, "uptimeSeconds":state.diagnostics.started.elapsed().as_secs_f64(),
             "memoryBytes":memory_stats::memory_stats().map_or(0, |m|m.physical_mem)},
-        "logs":logs.entries,"droppedEntries":logs.dropped}),
+        "logs":entries,"droppedEntries":logs.dropped}),
     )
 }
 
@@ -152,6 +162,7 @@ pub async fn archive(
     state.diagnostics.files.lock().await.insert(
         id.clone(),
         Archive {
+            policy: state.policy,
             owner,
             name: name.clone(),
             content,
@@ -179,7 +190,7 @@ pub async fn download(
     let mut files = state.diagnostics.files.lock().await;
     if files
         .get(&id)
-        .is_some_and(|f| f.owner.as_deref() == access::cookie(&headers))
+        .is_some_and(|f| f.policy == state.policy && f.owner.as_deref() == access::cookie(&headers))
         && let Some(file) = files.remove(&id)
     {
         return (

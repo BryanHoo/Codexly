@@ -229,6 +229,7 @@ export function startAgentEventSubscription(
         }
         lastSequence = agentEvent.sequence;
         if (lastSequence === readySequence) reconnectAttempt = 0;
+        if (agentEvent.type === "event.hidden") continue;
         // 批内仍逐事件交付，保持现有 Store 回调和 sequence 恢复语义。
         options.onEvent(agentEvent);
         if (!isCurrentConnection()) {

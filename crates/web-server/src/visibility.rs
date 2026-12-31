@@ -167,6 +167,45 @@ pub async fn tasks(state: &Server, page: &mut Value) {
     });
 }
 
+// 订阅建立后仍可能发生重连项目和任务移除。每次仅核实本次变更涉及的资源。
+pub async fn change(state: &Server, event: &mut Value) -> bool {
+    if state.config.workspace_roots.is_empty() {
+        return true;
+    }
+    if let Some(id) = event["projectId"].as_str() {
+        return match event["taskId"].as_str() {
+            Some(item) => task(state, id, item).await.is_ok(),
+            None => project(state, id).await.is_ok(),
+        };
+    }
+    if event["type"] == "catalog.changed" {
+        for name in ["tasks", "queues"] {
+            let Some(items) = event[name].as_array_mut() else {
+                return false;
+            };
+            let mut visible = Vec::new();
+            for item in items.drain(..) {
+                let allowed = if name == "tasks" {
+                    if let Some(id) = item.as_str() {
+                        project(state, id).await.is_ok()
+                    } else {
+                        false
+                    }
+                } else if let (Some(id), Some(key)) = (item[0].as_str(), item[1].as_str()) {
+                    task(state, id, key).await.is_ok()
+                } else {
+                    false
+                };
+                if allowed {
+                    visible.push(item)
+                }
+            }
+            *items = visible;
+        }
+    }
+    true
+}
+
 pub async fn activities(State(state): State<App>) -> Json<Value> {
     let mut page = state.streams.activities().await;
     if !state.config.workspace_roots.is_empty()

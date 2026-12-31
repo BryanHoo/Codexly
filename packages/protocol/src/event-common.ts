@@ -2,7 +2,7 @@ import { Type, type TProperties } from "@sinclair/typebox";
 
 import { DateTimeSchema } from "./project-entity.js";
 
-// 公共信封由两端共用；桌面接收时间仅由桌面协议扩展。
+// 所有传输使用后台分配的同一事件序号和时间戳。
 export const AgentEventEnvelopeProperties = {
   provider: Type.String({ minLength: 1 }),
   sequence: Type.Integer({ minimum: 0 }),

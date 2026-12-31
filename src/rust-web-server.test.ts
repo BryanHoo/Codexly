@@ -2167,6 +2167,23 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     expect((await fetch(endpoint + "/tasks/catalog")).status).toBe(400);
     expect((await post(endpoint + "/rename", { name: "denied" })).status).toBe(400);
     expect((await post(endpoint + "/remove", { permanent: true })).status).toBe(400);
+    // 同一临时空间有两个目录的任务。重放只传递隐藏事件的游标，新事件仍能正常接收。
+    const replay = new WebSocket(limited.replace("http:", "ws:") + "/events?afterSequence=0", {
+      origin: limitedOrigin,
+    });
+    const frames: string[] = [];
+    replay.on("message", (frame: unknown) => frames.push(String(frame)));
+    try {
+      await once(replay, "message", { signal: AbortSignal.timeout(3000) });
+      const visible = await post(limited + "/submissions", { ...prompt, initialConfig: null });
+      expect(visible.status).toBe(201);
+      const own = (await visible.json()) as { taskId: string };
+      await expect.poll(() => frames.join(""), { timeout: 5000 }).toContain(own.taskId);
+      expect(frames.join("")).not.toContain(taskId);
+      expect(frames.join("")).toContain("event.hidden");
+    } finally {
+      replay.terminate();
+    }
     // 两个实例共享同一宿主，各自的默认目录不能互相覆盖。
     const peer = (await first.listen(listen)) + "/v1/temporary";
     expect((await fetch(peer + path)).status).toBe(200);
