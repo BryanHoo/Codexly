@@ -136,11 +136,11 @@ async fn check_path(root: &std::path::Path, relative: &str) -> Result<(), Respon
 async fn checked_target(
     root: &std::path::Path,
     relative: &str,
-    allow_missing_file: bool,
+    reveal: bool,
 ) -> Result<PathBuf, Response> {
     let mut path = root.to_owned();
-    let mut parts = relative.split('/').peekable();
-    while let Some(part) = parts.next() {
+    let mut missing = false;
+    for part in relative.split('/') {
         if part == ".." {
             return Err(outside_workspace());
         }
@@ -154,17 +154,17 @@ async fn checked_target(
         if matches!(part, "" | ".") || part.contains(['\\', ':', '\0']) {
             return Err(failure(WorkspaceError::InvalidPath));
         }
+        // 遇到不存在的目录后仍需校验尾部每一段，拒绝越界和受保护路径。
+        if missing {
+            continue;
+        }
         path.push(part);
         let metadata = match tokio::fs::symlink_metadata(&path).await {
             Ok(metadata) => metadata,
-            // 历史消息中的文件可能已改名。只允许最后一级缺失，父目录仍须通过完整校验。
-            Err(e)
-                if allow_missing_file
-                    && parts.peek().is_none()
-                    && e.kind() == std::io::ErrorKind::NotFound =>
-            {
+            Err(e) if reveal && e.kind() == std::io::ErrorKind::NotFound => {
                 path.pop();
-                break;
+                missing = true;
+                continue;
             }
             Err(e) => return Err(failure(e.into())),
         };
@@ -1038,4 +1038,30 @@ pub fn disposition(kind: &str, name: &str) -> Option<HeaderValue> {
         }
     }
     HeaderValue::from_str(&disposition).ok()
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn reveal_missing_descendants_stops_at_authorized_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("src")).unwrap();
+    let path = "src/missing/branch/main.rs";
+    assert_eq!(
+        checked_target(&root, path, true).await.unwrap(),
+        root.join("src")
+    );
+    assert!(checked_target(&root, path, false).await.is_err());
+    for forbidden in [
+        "src/missing/../secret",
+        "src/missing/.git/HEAD",
+        "src/missing//file",
+    ] {
+        assert!(checked_target(&root, forbidden, true).await.is_err());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("missing", root.join("link")).unwrap();
+        assert!(checked_target(&root, "link/dir/file", true).await.is_err());
+    }
 }

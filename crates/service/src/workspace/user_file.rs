@@ -42,19 +42,28 @@ pub async fn resolve_user_path(
         return Err(WorkspaceError::InvalidPath);
     }
     let candidate = user_path(root, name)?;
-    match tokio::fs::canonicalize(&candidate).await {
-        Ok(target) => Ok(target),
-        Err(error) if allow_missing && error.kind() == std::io::ErrorKind::NotFound => {
-            // 文件管理器可定位已改名文件的父目录，但不能沿悬空链接回退。
-            if tokio::fs::symlink_metadata(&candidate).await.is_ok() {
-                return Err(WorkspaceError::InvalidPath);
+    let mut current = candidate.as_path();
+    loop {
+        match tokio::fs::canonicalize(current).await {
+            Ok(target) => return Ok(target),
+            Err(error) if allow_missing && error.kind() == std::io::ErrorKind::NotFound => {
+                // 仅文件管理器能回到尚未生成文件的最近父目录。悬空链接、无权限和不存在的
+                // 目录后跟 .. 都没有可靠的目标，不能把这些路径解释为打开更上级目录的授权。
+                if !matches!(
+                    current.components().next_back(),
+                    Some(std::path::Component::Normal(_))
+                ) {
+                    return Err(WorkspaceError::InvalidPath);
+                }
+                match tokio::fs::symlink_metadata(current).await {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                    Ok(_) => return Err(WorkspaceError::InvalidPath),
+                }
+                current = current.parent().ok_or(WorkspaceError::InvalidPath)?;
             }
-            Ok(
-                tokio::fs::canonicalize(candidate.parent().ok_or(WorkspaceError::InvalidPath)?)
-                    .await?,
-            )
+            Err(error) => return Err(error.into()),
         }
-        Err(error) => Err(error.into()),
     }
 }
 
@@ -145,6 +154,31 @@ impl UserFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn reveal_missing_descendants_never_follows_dangling_links() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("src")).unwrap();
+        let path = "src/missing/branch/main.rs";
+        assert_eq!(
+            resolve_user_path(&root, path, true).await.unwrap(),
+            root.join("src")
+        );
+        assert!(resolve_user_path(&root, path, false).await.is_err());
+        for forbidden in ["src/missing/../secret", "src/missing/.git/HEAD"] {
+            assert!(resolve_user_path(&root, forbidden, true).await.is_err());
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("missing", root.join("link")).unwrap();
+            assert!(
+                resolve_user_path(&root, "link/dir/file", true)
+                    .await
+                    .is_err()
+            );
+        }
+    }
 
     #[tokio::test]
     async fn independent_editor_keeps_absolute_path_and_protects_internal_files() {
