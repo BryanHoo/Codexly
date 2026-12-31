@@ -277,6 +277,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         diagnostics: Arc::default(),
         receipts: Default::default(),
         events: broadcast::channel(128).0,
+        native_events: broadcast::channel(128).0,
         streams: Arc::default(),
         link: Arc::default(),
         host: Default::default(),
@@ -292,7 +293,8 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         .ok_or("无效的后台数据目录")?
         .to_owned();
     local_config.workspace_roots.clear();
-    let local = router(Server::attach(shared.clone(), local_config, PathBuf::new()).await);
+    let local = Server::attach(shared.clone(), local_config, PathBuf::new()).await;
+    let local = router(local.clone()).merge(native::routes(local));
     let link = host::start_link(&state).await?;
     if !state.link.is_owner() {
         return Err("请先退出仍在运行的旧版 Codexly，避免同时投递历史计划".into());

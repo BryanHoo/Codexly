@@ -43,18 +43,14 @@ async fn read_host(
     stdout: tokio::process::ChildStdout,
     transport: Arc<Transport>,
     catalog: mpsc::Sender<acp_transport::Routed>,
-    diagnostics: Arc<diagnostics::Diagnostics>,
-    streams: Arc<codexly_service::events::Events>,
-    events: broadcast::Sender<Value>,
+    state: Arc<Backend>,
 ) {
     let mut reader = BufReader::new(stdout);
     let mut frame = Vec::new();
     let result: Result<(), &'static str> = async {
         loop {
             let mut msg = acp_transport::read_frame(&mut reader, &mut frame, MAX_FRAME).await?;
-            if transport.link.dispatch(&mut msg)
-                || observe(&streams, &events, &diagnostics, &mut msg).await
-            {
+            if transport.link.dispatch(&mut msg) || observe(&state, &mut msg).await {
                 continue;
             }
             if msg["catalogId"].is_u64() {
@@ -73,27 +69,37 @@ async fn read_host(
 }
 
 // 快照和事件在同一读取循环投影。快照只能确认之前的事件，不能越过下一条增量。
-async fn observe(
-    streams: &codexly_service::events::Events,
-    events: &broadcast::Sender<Value>,
-    diagnostics: &diagnostics::Diagnostics,
-    msg: &mut Value,
-) -> bool {
+async fn observe(state: &Backend, msg: &mut Value) -> bool {
     if msg["event"].is_object()
         && let Some(project) = msg["projectId"].as_str().map(str::to_owned)
     {
         let event = msg["event"].take();
         if event["type"] == "provider.error" && event["payload"]["willRetry"] != true {
-            diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
+            state.diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
         }
-        if streams.publish(&project, event).await {
-            let _ = events.send(json!({"type":"task-activity.changed"}));
+        let notification = (state.native_events.receiver_count() > 0)
+            .then(|| native::notification(&event))
+            .flatten();
+        if state.streams.publish(&project, event).await {
+            state.activity_changed();
+        }
+        if let Some(event) = notification {
+            let name = state
+                .streams
+                .task_name(&project, event["taskId"].as_str().unwrap_or_default())
+                .await;
+            let _ = state
+                .native_events
+                .send(json!({"projectId":project,"event":event,"taskName":name}));
         }
         return true;
     }
     if let Some(project) = msg["snapshotProjectId"].as_str() {
-        streams.observe_snapshot(project, &msg["result"]).await;
-        let checkpoint = streams.checkpoint(project).await;
+        state
+            .streams
+            .observe_snapshot(project, &msg["result"])
+            .await;
+        let checkpoint = state.streams.checkpoint(project).await;
         msg["result"] = json!({"checkpoint":checkpoint,"snapshot":msg["result"].take()});
     }
     false
@@ -122,13 +128,7 @@ pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
                         source.streams.invalidate().await;
                         return Value::Null;
                     };
-                    observe(
-                        &source.streams,
-                        &source.events,
-                        &source.diagnostics,
-                        &mut message,
-                    )
-                    .await;
+                    observe(&source.shared, &mut message).await;
                     message
                 }
             },
@@ -210,9 +210,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
             stdout,
             transport.clone(),
             catalog,
-            state.diagnostics.clone(),
-            state.streams.clone(),
-            state.events.clone(),
+            state.shared.clone(),
         ));
         let store = state.catalog.clone();
         let streams = state.streams.clone();

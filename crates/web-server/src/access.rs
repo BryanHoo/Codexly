@@ -271,13 +271,13 @@ pub async fn guard(State(state): State<App>, req: Request, next: Next) -> Respon
 
 const HEARTBEAT: Duration = Duration::from_secs(30);
 
-struct Heartbeat {
+pub(crate) struct Heartbeat {
     deadline: tokio::time::Instant,
     awaiting_pong: bool,
 }
 
 impl Heartbeat {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             deadline: tokio::time::Instant::now() + HEARTBEAT,
             awaiting_pong: false,
@@ -286,7 +286,7 @@ impl Heartbeat {
 
     // 两类订阅共用连接级期限，业务事件和普通消息都不能延长它。
     // 返回 None 让交付循环退出，随连接一起释放订阅，无需等待对端关闭。
-    async fn wait<T, E>(
+    pub(crate) async fn wait<T, E>(
         &mut self,
         socket: &mut WebSocket,
         change: impl Future<Output = Result<T, E>>,

@@ -334,6 +334,16 @@ impl Events {
             stream.deliver(project, event)
         })
     }
+    pub async fn task_name(&self, project: &str, task: &str) -> Option<String> {
+        self.0
+            .lock()
+            .await
+            .projects
+            .get(project)?
+            .activity
+            .task_name(task)
+            .map(str::to_owned)
+    }
     pub async fn activities(&self) -> Value {
         let streams = self.0.lock().await;
         let mut data = vec![];

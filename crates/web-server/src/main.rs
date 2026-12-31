@@ -14,6 +14,7 @@ mod gateway;
 mod generation;
 mod host;
 mod mutations;
+mod native;
 mod package_update;
 mod pets;
 mod plans;
@@ -112,6 +113,7 @@ struct Backend {
     receipts: mutations::Receipts,
     catalog: LocalCatalog,
     events: broadcast::Sender<Value>,
+    native_events: broadcast::Sender<Value>,
     streams: Arc<codexly_service::events::Events>,
     link: Arc<codexly_service::acp_link::AcpLink>,
     host: host::Host,

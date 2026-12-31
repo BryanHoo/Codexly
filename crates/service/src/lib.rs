@@ -7,6 +7,9 @@ pub mod acp_task_management;
 pub mod acp_transport;
 pub mod acp_workspace;
 pub mod app_data_migration;
+pub mod app_storage;
+#[cfg(test)]
+mod app_storage_tests;
 pub mod browser;
 pub mod catalog_search;
 pub mod conversation;

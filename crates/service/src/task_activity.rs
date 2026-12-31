@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::runtime::AgentEvent;
 
@@ -10,7 +10,7 @@ pub mod async_questions;
 #[path = "task_activity_terminal_events.rs"]
 mod terminal_events;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskActivityStatus {
     Completed,
@@ -19,7 +19,7 @@ pub enum TaskActivityStatus {
     Waiting,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskActivitySnapshot {
     pub project_id: String,

@@ -13,17 +13,18 @@ pub(super) struct AsyncQuestions {
 }
 
 pub fn is_question_event(event: &AgentEvent) -> bool {
-    event.event_type() == Some("item.completed")
-        && event
-            .as_json()
-            .and_then(|value| value.pointer("/payload/item"))
-            .is_some_and(|item| {
-                item["type"] == "message"
-                    && item["role"] == "assistant"
-                    && item["questions"]
-                        .as_array()
-                        .is_some_and(|questions| !questions.is_empty())
-            })
+    event.as_json().is_some_and(is_question)
+}
+
+pub fn is_question(event: &serde_json::Value) -> bool {
+    event["type"] == "item.completed"
+        && event.pointer("/payload/item").is_some_and(|item| {
+            item["type"] == "message"
+                && item["role"] == "assistant"
+                && item["questions"]
+                    .as_array()
+                    .is_some_and(|questions| !questions.is_empty())
+        })
 }
 
 impl AsyncQuestions {

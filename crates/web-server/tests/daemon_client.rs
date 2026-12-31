@@ -92,6 +92,13 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
             .split(';')
             .next()
             .unwrap();
+        let private = http
+            .get(format!("{url}/system/preferences"))
+            .header("cookie", cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(private.status(), 404);
         let prompt = r#"{"engine":"codex"}"#;
         let create = || {
             Request::post("/v1/temporary/tasks")
@@ -135,4 +142,63 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn only_native_channels_can_migrate_os_preferences_and_subscribe_to_tray() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = desktop(temp.path());
+    let read = || Request::get("/v1/system/preferences").body(vec![]).unwrap();
+    let response = local.request(read()).await.unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.body().as_ref(), b"null");
+    let write = |method: &str, path: &str, data: Value| {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&data).unwrap())
+            .unwrap()
+    };
+    let legacy = || {
+        write(
+            "POST",
+            "/v1/system/preferences",
+            json!({"preferences":{"codeagent.theme-preference":"dark"},"backgrounds":[]}),
+        )
+    };
+    assert_eq!(local.request(legacy()).await.unwrap().status(), 200);
+    let update = write(
+        "PUT",
+        "/v1/system/preferences",
+        json!({"codeagent.theme-preference":"light"}),
+    );
+    assert_eq!(local.request(update).await.unwrap().status(), 200);
+    assert_eq!(local.request(legacy()).await.unwrap().status(), 200);
+    let prefs = local.request(read()).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(prefs.body()).unwrap()["codeagent.theme-preference"],
+        "light"
+    );
+    let unowned = write(
+        "POST",
+        "/v1/system/terminal-root",
+        json!({"projectId":"missing","rootId":"root","rootPath":temp.path()}),
+    );
+    assert!(
+        local
+            .request(unowned)
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
+    let mut socket = local.subscribe("/v1/system/events").await.unwrap();
+    let Frame::Text(initial) = socket.receive().await.unwrap() else {
+        panic!("tray snapshot missing")
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&initial).unwrap(),
+        json!({"data":[]})
+    );
 }

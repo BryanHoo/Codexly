@@ -140,15 +140,27 @@ pub async fn list_custom_backgrounds(
 }
 
 pub async fn read_custom_background(app_data: &Path, id: &str) -> Result<Vec<u8>, AppStorageError> {
+    background_image(app_data, id).await.map(|(_, bytes)| bytes)
+}
+
+pub async fn background_image(
+    app_data: &Path,
+    id: &str,
+) -> Result<(String, Vec<u8>), AppStorageError> {
     let _guard = STORAGE_LOCK.lock().await;
     validate_identifier(id)?;
     let index = read_background_index(app_data).await?;
-    if !index.images.iter().any(|image| image.id == id) {
-        return Err(AppStorageError::InvalidData);
-    }
+    let image = index
+        .images
+        .into_iter()
+        .find(|image| image.id == id)
+        .ok_or(AppStorageError::InvalidData)?;
     let bytes = fs::read(background_file_path(app_data, id)).await?;
     validate_image_bytes(&bytes)?;
-    Ok(bytes)
+    if !image_type_matches(&image.media_type, &bytes) {
+        return Err(AppStorageError::InvalidData);
+    }
+    Ok((image.media_type, bytes))
 }
 
 pub fn custom_background_asset_path(app_data: &Path, id: &str) -> Result<PathBuf, AppStorageError> {

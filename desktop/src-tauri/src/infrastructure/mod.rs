@@ -1,6 +1,6 @@
 pub(crate) mod acp_runtime;
 pub mod app_data;
-pub mod app_storage;
+pub use codexly_service::app_storage;
 pub use codexly_service::atomic_file;
 pub use codexly_service::bing_wallpaper;
 pub(crate) mod bundled_runtime;
@@ -13,10 +13,6 @@ pub use codexly_service::temporary_workspace;
 pub use codexly_service::temporary_workspace_settings;
 pub mod tray_settings;
 pub use codexly_service::workspace;
-
-#[cfg(test)]
-#[path = "app_storage_tests.rs"]
-mod app_storage_tests;
 
 pub mod terminal;
 

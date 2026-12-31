@@ -384,7 +384,8 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
         Ok(Value::Bool(true)) => {
             host::release_project(&state, &id).await;
             state.streams.forget(&id).await;
-            let _ = state.events.send(json!({"type":"task-activity.changed"}));
+            let _ = state.native_events.send(json!({"removedProject":id}));
+            state.activity_changed();
             match state.catalog.project_page().await {
                 Ok(page) => {
                     Json(json!({"projectId":id,"projects":page,"status":"removed"})).into_response()
@@ -420,7 +421,7 @@ pub async fn acknowledge(State(state): State<App>, body: Input) -> Response {
     }
     let acknowledged = state.streams.acknowledge(project, task, version).await;
     if acknowledged {
-        let _ = state.events.send(json!({"type":"task-activity.changed"}));
+        state.activity_changed();
     }
     Json(json!({"acknowledged":acknowledged})).into_response()
 }
