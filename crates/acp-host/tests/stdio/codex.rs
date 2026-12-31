@@ -218,11 +218,26 @@ for await(const line of lines){
    const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
    event("turn/started",{turn:{id:turnId,status:"inProgress"}});
    ok({turn:{id:turnId,status:"inProgress"}});
+   if(text.startsWith("<send_user_message_question_reply>")){
+     if(!text.includes("选项外")||!text.includes("补充"))process.exit(62);
+     event("item/completed",{item:{id:"response-user",type:"userMessage",content:params.input}});
+     event("item/completed",{item:{id:"answered",type:"agentMessage",text:"已读回答"}});
+     event("turn/completed",{turn:{id:turnId,status:"completed"}});
+     continue;
+   }
    event("item/completed",{item:{id:"user-"+text,type:"userMessage",content:params.input}});
    event("item/agentMessage/delta",{threadId:"other",itemId:"private",delta:"private"});
    event("item/agentMessage/delta",{itemId:"msg-"+text,delta:"收到"});
    event("item/completed",{item:{id:"msg-"+text,type:"agentMessage",text:"收到"+text}});
    event("thread/tokenUsage/updated",{tokenUsage:{last:{totalTokens:12,outputTokens:3},modelContextWindow:5000}});
+   if(text==="异步"||text==="收尾答复"){
+     current.racing=text==="收尾答复";
+     const ask=(id)=>event("item/completed",{item:{id,type:"agentMessage",delivery:"async",text:"请确认",questions:[{title:"选一个",options:["甲","乙"]},{title:"说明",options:null}]}});
+     ask("ask-1");ask("ask-2");
+     event("item/completed",{item:{id:"still-running",type:"agentMessage",text:"继续工作"}});
+     current.timer=setTimeout(()=>event("turn/completed",{turn:{id:turnId,status:"failed"}}),4000);
+     continue;
+   }
    if(text==="制定计划"){
      event("item/plan/delta",{itemId:"proposal",delta:"更新"});
      event("item/completed",{item:{type:"plan",id:"proposal",text:"更新文档"}});
@@ -267,6 +282,20 @@ for await(const line of lines){
  }
  else if(method==="turn/steer"&&mode==="live"){
    if(params.expectedTurnId!==current.turnId)process.exit(11);
+   if(current.timer){
+     clearTimeout(current.timer);
+     const reply=params.input[0].text;
+     const data=JSON.parse(reply.split("\n")[1]);
+     if(data.length!==2 ||data[0].answer!=="选项外"||data[1].answer!=="补充"||data[1].question!=="说明"||
+        data[0].questionItemId!==JSON.stringify(["request_user_input_async","ask-1",0]))process.exit(64);
+     if(current.racing)send({id,error:{code:-32600,message:"no active turn to steer"}});
+     else {
+       ok({turnId:current.turnId});
+       send({method:"item/completed",params:{threadId:current.threadId,turnId:current.turnId,item:{id:"response-user",type:"userMessage",content:params.input}}});
+     }
+     send({method:"turn/completed",params:{threadId:current.threadId,turn:{id:current.turnId,status:"completed"}}});
+     continue;
+   }
    ok({turnId:current.turnId});
  }
  else if(method==="thread/start" && mode.startsWith("generate")){
@@ -1465,4 +1494,89 @@ async fn plan_implementation_requires_explicit_approval_and_survives_only_one_tu
     let methods = std::fs::read_to_string(dir.join("methods")).unwrap();
     assert_eq!(methods.matches("turn/start").count(), 5, "{methods}");
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn async_questions_allow_custom_answers_and_close_only_the_selected_card() {
+    for racing in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let dir = root.join("宿主 data/agents");
+        register(&dir, "live");
+        db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"问答","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let text = if racing { "收尾答复" } else { "异步" };
+        queue_call(
+            &mut peer,
+            &db,
+            root,
+            "prompt.start",
+            json!({"input":{"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]}}),
+        )
+        .await;
+        let first = interaction_event(&mut peer, &db).await;
+        assert_eq!(first["codexAsyncQuestion"], true, "{first}");
+        assert_eq!(first["type"], "mcp_elicitation");
+        assert_eq!(first["fields"][0]["options"][1]["value"], "乙");
+        assert_eq!(first["fields"][1]["id"], "question_0_note");
+        assert_eq!(first["fields"][2]["title"], "说明");
+        let second = interaction_event(&mut peer, &db).await;
+        assert_ne!(first["requestId"], second["requestId"]);
+        assert!(
+            resolve_native(
+                &mut peer,
+                &db,
+                root,
+                &second,
+                json!({"action":"cancel","content":null})
+            )
+            .await
+        );
+        for bad in [
+            json!({"question_0":"无效","question_1":"补充"}),
+            json!({"question_0":"甲","question_0_note":"替换","question_1":"补充"}),
+            json!({"question_0":"甲"}),
+            json!({"question_0":"甲","question_1":"补充","other":"替换"}),
+        ] {
+            assert!(
+                !resolve_native(
+                    &mut peer,
+                    &db,
+                    root,
+                    &first,
+                    json!({"action":"accept","content":bad})
+                )
+                .await
+            );
+        }
+        let answer =
+            json!({"action":"accept","content":{"question_0_note":"选项外","question_1":"补充"}});
+        assert!(resolve_native(&mut peer, &db, root, &first, answer.clone()).await);
+        let t = interaction_event(&mut peer, &db).await;
+        assert_eq!(t["status"], "completed", "{t}");
+        assert!(t.to_string().contains("继续工作"));
+        assert!(!t.to_string().contains("send_user_message_question_reply"));
+        assert!(
+            t["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["type"] == "tool"
+                    && item["output"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("选项外") && s.contains("补充"))),
+            "{t}"
+        );
+        assert_eq!(t.to_string().contains("已读回答"), racing);
+        assert!(!resolve_native(&mut peer, &db, root, &first, answer).await);
+        let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+        assert_eq!(log.matches("turn/steer").count(), 1, "{log}");
+        assert_eq!(
+            log.matches("turn/start").count(),
+            if racing { 2 } else { 1 },
+            "{log}"
+        );
+        peer.finish(true).await;
+    }
 }

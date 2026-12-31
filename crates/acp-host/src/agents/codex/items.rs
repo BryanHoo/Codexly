@@ -127,6 +127,9 @@ pub(in crate::agents) fn project(item: &Value, done: bool) -> Result<Vec<Value>>
     let kind = item["type"].as_str().ok_or(FAILED)?;
     let body = match kind {
         "userMessage" if done => {
+            if let Some(reply) = super::questions::history(item) {
+                return Ok(vec![reply]);
+            }
             // 计划获准后由客户端续发的内部请求属于同一次操作。重放时也要保留原来的消息边界。
             if item["clientId"].as_str().is_some_and(|id| {
                 id.starts_with(IMPLEMENT_PREFIX) || id.starts_with("codex-acp:plan-implementation:")

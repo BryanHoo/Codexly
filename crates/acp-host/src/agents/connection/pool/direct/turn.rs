@@ -123,6 +123,7 @@ enum Outcome {
     Done,
     Interrupted,
     Implement,
+    Answers(Vec<Value>),
 }
 
 async fn failure<T>(output: &mpsc::Sender<PromptEvent>, error: &Value) -> Result<T> {
@@ -137,7 +138,7 @@ async fn failure<T>(output: &mpsc::Sender<PromptEvent>, error: &Value) -> Result
 }
 
 impl Thread<'_> {
-    async fn steer(&self, turn: &str, blocks: Vec<Value>) -> Result<Value> {
+    async fn steer(&self, turn: &str, blocks: Vec<Value>) -> Result<bool> {
         let mut params = json!({"threadId":self.inbox.id,"expectedTurnId":turn,"clientUserMessageId":Uuid::new_v4().to_string()});
         params["input"] = Value::Array(input(blocks)?);
         let frame = timeout(
@@ -147,13 +148,13 @@ impl Thread<'_> {
         .await
         .map_err(|_| FAILED)??;
         if frame["result"]["turnId"] == turn {
-            return Ok(Value::Bool(true));
+            return Ok(true);
         }
         // 仅明确未接收才能退回排队路径，超时、断连及跨回合响应的送达状态未知。
         if frame["error"]["code"] == -32600
             && frame["error"]["message"] == "no active turn to steer"
         {
-            return Ok(Value::Bool(false));
+            return Ok(false);
         }
         Err(FAILED)
     }
@@ -221,6 +222,10 @@ impl Thread<'_> {
             match self.wait_turn(&turn, &prompt, commands).await? {
                 Outcome::Done => return Ok(json!("end_turn")),
                 Outcome::Interrupted => return Ok(json!("cancelled")),
+                Outcome::Answers(blocks) => {
+                    prompt.blocks = blocks;
+                    client_id = Uuid::new_v4().to_string();
+                }
                 Outcome::Implement => {
                     // 模式变更只影响协作方式，沿用原会话权限。先等待服务端确认，停止后不得再发请求。
                     self.configure(Some(json!({"collaboration_mode":"default"})), false)
@@ -243,6 +248,9 @@ impl Thread<'_> {
         let thread = self.inbox.id.clone();
         let client = &self.server.client;
         let mut plan = None;
+        let mut asked = BTreeSet::new();
+        let (answers, mut replies) = mpsc::channel::<String>(64);
+        let mut unsent = Vec::new();
         let mut stream = Stream::default();
         let interrupt = async {
             prompt.interrupt.cancelled().await;
@@ -260,6 +268,19 @@ impl Thread<'_> {
             let frame = tokio::select! {
                 biased;
                 ()=&mut interrupt=>{commands.close();return Ok(Outcome::Interrupted)},
+                Some(text)=replies.recv(), if !prompt.interrupt.is_cancelled()=>{
+                    let block=json!({"type":"text","text":text});
+                    // 只向问题所在的活动回合投递。明确拒收时等待其成功结束，避免重复投递或抢占另一个回合。
+                    let accepted = unsent.is_empty() && tokio::select! {
+                        biased;
+                        _=prompt.interrupt.cancelled()=>continue,
+                        result=self.steer(turn,vec![block.clone()])=>result?,
+                    };
+                    if !accepted {
+                        unsent.push(block);
+                    }
+                    continue
+                }
                 Some(request)=commands.recv()=>{
                     let result=match request.command{
                         SessionCommand::ReadState=>self.snapshot(true),
@@ -267,7 +288,7 @@ impl Thread<'_> {
                         SessionCommand::Steer(_,blocks) if !prompt.interrupt.is_cancelled()=>tokio::select!{
                             biased;
                             _=prompt.interrupt.cancelled()=>Err(FAILED),
-                            result=self.steer(turn,blocks)=>result,
+                            result=self.steer(turn,blocks)=>result.map(Value::Bool),
                         },
                         SessionCommand::Steer(..)=>Ok(Value::Bool(false)),
                         _=>Err(FAILED)
@@ -315,6 +336,21 @@ impl Thread<'_> {
                 }
                 return match p["turn"]["status"].as_str() {
                     Some("completed") if p["turn"]["error"].is_null() => {
+                        // 封闭当前回合的接收端再取走已确认的尾部回答。迟到的提交不会落到下个回合。
+                        replies.close();
+                        while let Ok(text) = replies.try_recv() {
+                            unsent.push(json!({"type":"text","text":text}));
+                        }
+                        if !asked.is_empty() {
+                            prompt
+                                .output
+                                .send(PromptEvent::Withdraw)
+                                .await
+                                .map_err(|_| FAILED)?;
+                        }
+                        if !unsent.is_empty() {
+                            return Ok(Outcome::Answers(unsent));
+                        }
                         if let Some(item) = plan
                             && self.state.values()?["collaboration_mode"] == "plan"
                         {
@@ -350,6 +386,17 @@ impl Thread<'_> {
                     .send(PromptEvent::Update(update))
                     .await
                     .map_err(|_| FAILED)?;
+            }
+            let item = &p["item"];
+            if method == "item/completed"
+                && p["turnId"] == turn
+                && item["type"] == "agentMessage"
+                && item["delivery"] == "async"
+                && item["questions"].is_array()
+                && asked.len() < 64
+                && asked.insert(id(&item["id"])?.to_owned())
+            {
+                codex::questions::ask(item, prompt, &answers).await?;
             }
         }
     }

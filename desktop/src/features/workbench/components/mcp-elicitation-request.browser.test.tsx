@@ -190,13 +190,13 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   resetAppStorageForTest();
 });
 
-it("Codex 未提供其他选项时，备注仍属于原题并可单独提交", async () => {
+it.each([true,false])("Codex 自由回答属于原题，保留原生选项（旧 ACP 表单 %s）", async (acp) => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 720);
   const { url: _url, ...identity } = urlRequest;
   const request = {
     ...identity,
-    acp: true,
+    ...(acp ? { acp: true as const } : {}),
     codexAsyncQuestion: true,
     serverName: "Codex",
     message: "要试用修复版吗？",
@@ -206,7 +206,10 @@ it("Codex 未提供其他选项时，备注仍属于原题并可单独提交", a
       {
         id: "question_0", type: "select", title: "要试用修复版吗？",
         required: false, description: null, defaultValue: null,
-        options: [{ label: "试用", value: "试用" }, { label: "保留原版", value: "保留原版" }],
+        options: [
+          { label: "试用", value: "试用" }, { label: "保留原版", value: "保留原版" },
+          ...(!acp ? [{ label: "None of the above", value: "None of the above" }] : []),
+        ],
       },
       {
         id: "question_0_note", type: "string", title: "Additional answer or note",
@@ -224,6 +227,7 @@ it("Codex 未提供其他选项时，备注仍属于原题并可单独提交", a
 
   await expect.element(screen.getByRole("button", { name: "下一题" })).not.toBeInTheDocument();
   await expect.element(screen.getByText(request.formDescription)).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("radio", { name: acp ? "保留原版" : "None of the above" })).toBeVisible();
   await screen.getByRole("textbox", { name: "回答：要试用修复版吗？" }).fill("先备份");
   await screen.getByRole("button", { name: "发送回答" }).click();
   expect(onResolve).toHaveBeenCalledWith(

@@ -438,8 +438,8 @@ function ConfirmationCard(props: Props) {
 /** 两端共享问卷与同意界面，由宿主处理打开方式及回传格式。 */
 export function ElicitationRequestCard(props: Props) {
   const { request } = props;
-  if (request.mode === "form" && request.acp && request.codexAsyncQuestion) {
-    const questions = readCodexAsyncQuestions(request.fields);
+  if (request.mode === "form" && request.codexAsyncQuestion) {
+    const questions = readCodexAsyncQuestions(request.fields, request.acp === true);
     if (questions) return <AsyncQuestionCard {...props} questions={questions} />;
   }
   return props.request.mode === "form" ? (

@@ -26,8 +26,11 @@ export type CodexAsyncQuestionLabels = Readonly<{
   close: string;
 }>;
 
-/** Codex ACP 以 question_N 标识题目，有选项时另有 question_N_note 保存自由回答。 */
-export function readCodexAsyncQuestions(fields: readonly McpElicitationField[]): Question[] | null {
+/** 共享宿主以 question_N 标识题目，有选项时另有 question_N_note 保存自由回答。 */
+export function readCodexAsyncQuestions(
+  fields: readonly McpElicitationField[],
+  legacyAcp: boolean,
+): Question[] | null {
   const byId = new Map(fields.map((field) => [field.id, field]));
   const questions: Question[] = [];
   let consumed = 0;
@@ -39,9 +42,9 @@ export function readCodexAsyncQuestions(fields: readonly McpElicitationField[]):
     } else if (field.type === "select") {
       const note = byId.get(`${field.id}_note`);
       const options = field.options
-        .filter((option) => option.value !== OTHER_OPTION)
+        .filter((option) => !legacyAcp || option.value !== OTHER_OPTION)
         .map((option) => option.value);
-      // Air 模式没有“其他”选项，自定义回答只提交备注，主字段必须允许省略。
+      // 仅旧适配器会插入“其他”占位。原生问题可恰好包含同名选项，自定义回答只提交备注。
       const hasOtherOption = options.length !== field.options.length;
       if (note?.type !== "string" || note.required || options.length === 0) return null;
       if (!hasOtherOption && field.required) return null;
@@ -91,7 +94,7 @@ export function CodexAsyncQuestionnaire({
     questions.forEach((question, index) => {
       const value = values[index];
       if (value === undefined) return;
-      // 自由选项按 ACP 原字段回传，Codex 适配器负责将它合并为回答。
+      // 只有旧表单声明了占位选项时才一并回传。
       if (question.note && answers[index]?.choice === null) {
         if (question.note.hasOtherOption) content[question.id] = OTHER_OPTION;
         content[question.note.id] = value;

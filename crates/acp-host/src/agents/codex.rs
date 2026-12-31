@@ -1,6 +1,7 @@
 //! Codex App Server 的双向 JSONL 连接。宿主请求与服务端请求各有独立的编号空间。
 pub(super) mod approval;
 pub(super) mod items;
+pub(super) mod questions;
 use super::*;
 use codexly_service::acp_transport::{MAX_REQUESTS, read_frame};
 use std::sync::{

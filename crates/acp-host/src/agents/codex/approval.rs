@@ -219,6 +219,9 @@ pub(in crate::agents) fn build(method: &str, p: &Value) -> Option<(Value, Intera
 pub(in crate::agents) fn answer(view: &Value, original: &Value, r: &Value) -> Option<Value> {
     let count = r.as_object()?.len();
     match view["type"].as_str()? {
+        "mcp_elicitation" if count == 2 && view["codexAsyncQuestion"] == true => {
+            super::questions::answer(original, r)
+        }
         "command_approval" | "file_change_approval" if count == 1 => {
             let action = &r["decision"];
             if !view["availableDecisions"].as_array()?.contains(action) {
