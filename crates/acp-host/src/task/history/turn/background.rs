@@ -232,16 +232,9 @@ impl Background {
                         self.expire_background(host, stopped).await;
                     }
                 }
-                PromptEvent::Interaction(p, child, name, auto_approve, reply) => {
+                PromptEvent::Interaction(p, child, kind, reply) => {
                     host.wait_reply().await;
-                    active.ask(
-                        &events,
-                        &p,
-                        child.as_deref(),
-                        name.as_deref(),
-                        auto_approve,
-                        reply,
-                    );
+                    active.ask(&events, p, child.as_deref(), kind, reply);
                 }
                 _ => unreachable!(),
             }

@@ -30,6 +30,7 @@ const PendingNetworkAccessSchema = Type.Object(
 );
 
 const PendingRequestIdentityProperties = {
+  acpSubagent: Type.Optional(AcpSubagentIdentitySchema),
   createdAt: DateTimeSchema,
   expiresAt: NullableDateTimeSchema,
   itemId: Type.String({ minLength: 1 }),
@@ -192,6 +193,7 @@ export const CommandApprovalPendingRequestSchema = Type.Object(
     availableDecisions: Type.Array(PendingApprovalDecisionSchema, { minItems: 1 }),
     command: Type.Union([Type.String(), Type.Null()]),
     cwd: Type.Union([Type.String(), Type.Null()]),
+    kind: Type.Optional(Type.Union([Type.Literal("command"), Type.Literal("write_stdin")])),
     networkAccess: Type.Union([PendingNetworkAccessSchema, Type.Null()]),
     reason: Type.Union([Type.String(), Type.Null()]),
     type: Type.Literal("command_approval"),
@@ -236,7 +238,6 @@ export const UserInputPendingRequestSchema = Type.Object(
 
 const McpElicitationPendingRequestProperties = {
   acp: Type.Optional(Type.Literal(true)),
-  acpSubagent: Type.Optional(AcpSubagentIdentitySchema),
   ...PendingRequestIdentityProperties,
   message: Type.String({ minLength: 1 }),
   serverName: Type.String({ minLength: 1 }),

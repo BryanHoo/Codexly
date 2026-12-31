@@ -217,6 +217,12 @@ impl InteractionReply for agent_client_protocol::Responder<Value, agent_client_p
     }
 }
 
+pub(crate) enum Interaction {
+    Tool(bool),
+    Form(String),
+    Codex(Value),
+}
+
 pub(crate) enum PromptEvent {
     Update(Value),
     Failed(String),
@@ -225,8 +231,7 @@ pub(crate) enum PromptEvent {
     Interaction(
         Value,
         Option<std::sync::Arc<Value>>,
-        Option<String>,
-        bool,
+        Interaction,
         Box<dyn InteractionReply>,
     ),
     Withdraw,

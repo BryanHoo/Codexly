@@ -88,7 +88,8 @@ function ApprovalRequestCard({
   const resolutionLockRef = useRef(createAsyncActionLock());
   const networkAccess = request.type === "command_approval" ? request.networkAccess : null;
   const title =
-    request.type === "terminal_input_approval"
+    request.type === "terminal_input_approval" ||
+    (request.type === "command_approval" && request.kind === "write_stdin")
       ? t("pending.terminalInputApproval")
       : request.type === "tool_approval" ? t("pending.toolApproval", { tool: request.toolName }) : networkAccess !== null
       ? t("pending.networkApproval")

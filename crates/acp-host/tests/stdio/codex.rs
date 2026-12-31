@@ -12,6 +12,20 @@ const send=(msg)=>console.log(JSON.stringify(msg));
 let ready=false,n=0,current;
 for await(const line of createInterface({input:process.stdin})){
  const {id,method,params}=JSON.parse(line);
+ if(method===undefined&&mode==="live"){
+   const {result,error}=JSON.parse(line);
+   const valid=id==="stale"?!!error:
+     id===1?result?.decision==="accept":
+     id==="1"?result?.decision==="decline":
+     id===2?result?.scope==="turn"&&result.permissions?.network==null&&result.permissions?.fileSystem?.entries[0]?.path?.path==="/tmp/file":
+     id===3?result?.answers?.env?.answers[0]==="开发"&&result.answers.note.answers[0]==="本地":
+     id===4?result?.action==="accept"&&result.content?.go===true:false;
+   if(!valid)process.exit(12);
+   if(id===4)send({method:"serverRequest/resolved",params:{threadId:current.threadId,requestId:"withdraw"}});
+   if(++current.count===6)send({method:"turn/completed",params:{threadId:current.threadId,turn:{id:current.turnId,status:"completed"}}});
+   continue;
+ }
+
  appendFileSync(log,method+"\n");
  const ok=result=>send({id,result});
  const fail=()=>send({id,error:{code:-32603,message:"private test-key"}});
@@ -41,6 +55,18 @@ for await(const line of createInterface({input:process.stdin})){
    event("item/agentMessage/delta",{itemId:"msg-"+text,delta:"收到"});
    event("item/completed",{item:{id:"msg-"+text,type:"agentMessage",text:"收到"+text}});
    event("thread/tokenUsage/updated",{tokenUsage:{last:{totalTokens:12,outputTokens:3},modelContextWindow:5000}});
+   if(text==="审批"){
+     const ask=(id,method,p)=>send({id,method,params:{threadId,turnId,itemId:"tool-"+id,...p}});
+     current.count=0;
+     ask("stale","item/commandExecution/requestApproval",{turnId:"other",command:"private"});
+     ask("withdraw","item/fileChange/requestApproval",{grantRoot:"/other"});
+     ask(1,"item/commandExecution/requestApproval",{command:"pwd",cwd:process.cwd(),availableDecisions:["accept",{acceptWithExecpolicyAmendment:{execpolicy_amendment:["pwd"]}},"decline"]});
+     ask("1","item/fileChange/requestApproval",{grantRoot:"/tmp/file",reason:"write"});
+     ask(2,"item/permissions/requestApproval",{cwd:process.cwd(),permissions:{network:{enabled:true},fileSystem:{entries:[{access:"read",path:{type:"path",path:"/tmp/file"}}]}}});
+     ask(3,"item/tool/requestUserInput",{isBlocking:true,questions:[{header:"环境",question:"选择环境",id:"env",options:[{label:"开发",description:"本机"}]},{header:"备注",question:"输入备注",id:"note",isSecret:true}]});
+     ask(4,"mcpServer/elicitation/request",{serverName:"demo",mode:"form",message:"继续？",requestedSchema:{properties:{go:{type:"boolean"}},required:["go"]}});
+     continue;
+   }
    if(text==="等待")continue;
    event("turn/completed",{turn:{id:"other",status:"failed"}});
    event("turn/completed",{turn:{id:turnId,status:"completed",error:null}});
@@ -501,5 +527,108 @@ async fn native_steering_and_interrupt_only_target_the_active_turn() {
     let log = std::fs::read_to_string(dir.join("methods")).unwrap();
     assert_eq!(log.matches("turn/steer").count(), 1);
     assert_eq!(log.matches("turn/interrupt").count(), 1);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn approvals_answer_the_original_request_once_without_inferred_permissions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register(&root.join("宿主 data/agents"), "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"审批","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let result = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "prompt.start",
+        json!({"input":{"text":"审批","skills":[],"images":[],"files":[],"textAttachments":[]}}),
+    )
+    .await;
+    let turn = &result["result"]["id"];
+    assert!(turn.is_string(), "{result}");
+    let mut pending = Vec::new();
+    while pending.len() < 5 {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+            continue;
+        }
+        let e = &f["event"];
+        assert_ne!(e["type"], "turn.completed", "{f}");
+        let q = &e["payload"]["request"];
+        if e["type"] == "pending_request.created" && q["itemId"] != "acp:tool:tool-withdraw" {
+            assert_eq!(q["turnId"], *turn);
+            assert_ne!(q["command"], "private");
+            pending.push(q.clone());
+        }
+    }
+    for q in pending.into_iter().rev() {
+        let (bad, good) = match q["type"].as_str().unwrap() {
+            "command_approval" => {
+                assert_eq!(q["availableDecisions"], json!(["allow", "deny"]));
+                (
+                    json!({"decision":"allow_for_session"}),
+                    json!({"decision":"allow"}),
+                )
+            }
+            "file_change_approval" => (
+                json!({"decision":"allow","optionId":"fake"}),
+                json!({"decision":"deny"}),
+            ),
+            "permissions_approval" => {
+                assert_eq!(
+                    q["permissions"]["fileSystem"]["entries"][0]["path"],
+                    json!({"type":"path","value":"/tmp/file"})
+                );
+                (
+                    json!({"grantedPermissions":["network","network"],"scope":"session"}),
+                    json!({"grantedPermissions":["file_system"],"scope":"turn"}),
+                )
+            }
+            "user_input" => {
+                assert_eq!(q["questions"][1]["isSecret"], true);
+                (
+                    json!({"answers":{"env":["生产"],"note":["私有"]}}),
+                    json!({"answers":{"env":["开发"],"note":["本地"]}}),
+                )
+            }
+            "mcp_elicitation" => (
+                json!({"action":"accept","content":{"go":"wrong"}}),
+                json!({"action":"accept","content":{"go":true}}),
+            ),
+            _ => panic!("{q}"),
+        };
+        for (answer, success) in [(bad, false), (good.clone(), true), (good, false)] {
+            let result=queue_call(&mut peer,&db,root,"request.resolve",json!({"projectId":"temporary","turnId":turn,"itemId":q["itemId"],"type":q["type"],"requestId":q["requestId"],"resolution":answer})).await;
+            assert_eq!(
+                result["result"]["status"] == "resolved",
+                success,
+                "{result} {q}"
+            );
+            assert!(!result.to_string().contains("本地"));
+            if success && q["type"] == "mcp_elicitation" {
+                let f = peer.read().await;
+                assert_eq!(f["event"]["type"], "pending_request.expired", "{f}");
+                assert_eq!(
+                    f["event"]["payload"]["request"]["itemId"],
+                    "acp:tool:tool-withdraw"
+                );
+            }
+            if success && q["type"] == "command_approval" {
+                break;
+            }
+        }
+    }
+    loop {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+        } else if f["event"]["type"] == "turn.completed" {
+            assert_eq!(f["event"]["payload"]["turn"]["status"], "completed", "{f}");
+            break;
+        }
+    }
     peer.finish(true).await;
 }

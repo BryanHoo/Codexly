@@ -11,7 +11,8 @@ pub use connection::doctor;
 pub(crate) use connection::{
     Live, ReplayEvent, Restore, SessionEdit, SessionJob, SnapshotProbe,
     live::{
-        InteractionReply, OpenUrls, Prompt, PromptEvent, SessionState, WARM_SESSIONS, context_usage,
+        Interaction, InteractionReply, OpenUrls, Prompt, PromptEvent, SessionState, WARM_SESSIONS,
+        context_usage,
     },
 };
 pub(crate) use elicitation::ChatQuestion;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::agents::ChatQuestion;
+use crate::agents::{ChatQuestion, Interaction};
 use std::{cell::RefCell, collections::HashSet};
 use uuid::Uuid;
 
@@ -129,10 +129,9 @@ impl Active {
     pub fn ask(
         &self,
         events: &history::turn::Events<'_>,
-        p: &Value,
+        mut p: Value,
         child: Option<&Value>,
-        name: Option<&str>,
-        auto_approve: bool,
+        kind: Interaction,
         reply: Reply,
     ) {
         let host = events.host;
@@ -142,44 +141,61 @@ impl Active {
             || reply.cancelled()
             || pending.len() >= 64
         {
-            return cancel(reply, name.is_some());
+            return cancel(reply, !matches!(kind, Interaction::Tool(_)));
         }
-        let (mut view, form) = if let Some(name) = name {
-            let Some((view, form)) = ChatQuestion::build(&self.project, &self.task, turn, name, p)
-            else {
-                reply.invalid();
-                return;
-            };
-            if let ChatQuestion::Url(id) = &form
-                && (pending
-                    .iter()
-                    .any(|q| matches!(&q.form,Some(ChatQuestion::Url(key)) if key==id))
-                    || !self
-                        .opened
-                        .lock()
-                        .is_ok_and(|urls| urls.iter().all(|(key, _)| key != id)))
-            {
-                reply.invalid();
-                return;
+        let (mut view, form) = match kind {
+            Interaction::Codex(original) => {
+                // 关联身份始终由宿主分配。原始请求中仅保留回填授权范围需要的字段，禁止前端替换路径。
+                p["requestId"] = json!(Uuid::new_v4().to_string());
+                p["projectId"] = json!(self.project);
+                p["taskId"] = json!(self.task);
+                p["turnId"] = json!(turn);
+                p["status"] = json!("pending");
+                p["createdAt"] = json!(jiff::Timestamp::now().to_string());
+                p["expiresAt"] = Value::Null;
+                (p.take(), Some(ChatQuestion::Codex(original)))
             }
-            (view, Some(form))
-        } else {
-            let Some(view) = self.build(turn, p) else {
-                return cancel(reply, false);
-            };
-            // 仅使用已校验且 ID 唯一的一次性选项。绝不将免审批推断为持久授权或表单确认。
-            if auto_approve
-                && self.provider == "acp-antigravity-acp"
-                && !self.interrupt.is_cancelled()
-            {
-                if let Some(outcome) = decision(&view["acpOptions"], &json!({"decision":"allow"})) {
-                    let _ = reply.respond(json!({"outcome":outcome}));
-                } else {
-                    cancel(reply, false);
+            Interaction::Form(name) => {
+                let Some((view, form)) =
+                    ChatQuestion::build(&self.project, &self.task, turn, &name, &p)
+                else {
+                    reply.invalid();
+                    return;
+                };
+                if let ChatQuestion::Url(id) = &form
+                    && (pending
+                        .iter()
+                        .any(|q| matches!(&q.form,Some(ChatQuestion::Url(key)) if key==id))
+                        || !self
+                            .opened
+                            .lock()
+                            .is_ok_and(|urls| urls.iter().all(|(key, _)| key != id)))
+                {
+                    reply.invalid();
+                    return;
                 }
-                return;
+                (view, Some(form))
             }
-            (view, None)
+            Interaction::Tool(auto_approve) => {
+                let Some(view) = self.build(turn, &p) else {
+                    return cancel(reply, false);
+                };
+                // 仅使用已校验且 ID 唯一的一次性选项。绝不将免审批推断为持久授权或表单确认。
+                if auto_approve
+                    && self.provider == "acp-antigravity-acp"
+                    && !self.interrupt.is_cancelled()
+                {
+                    if let Some(outcome) =
+                        decision(&view["acpOptions"], &json!({"decision":"allow"}))
+                    {
+                        let _ = reply.respond(json!({"outcome":outcome}));
+                    } else {
+                        cancel(reply, false);
+                    }
+                    return;
+                }
+                (view, None)
+            }
         };
         if let Some(card) = child {
             let mut identity = json!({"sessionId":card["sessionId"]});
@@ -187,7 +203,8 @@ impl Active {
                 identity["title"] = title.clone();
             }
             view["acpSubagent"] = identity;
-            if form.is_none() || p.get("toolCallId").is_some() {
+            if matches!(form, None | Some(ChatQuestion::Codex(_))) || p.get("toolCallId").is_some()
+            {
                 let (Some(prefix), Value::String(id)) = (card["id"].as_str(), &mut view["itemId"])
                 else {
                     return cancel(reply, form.is_some());

@@ -10,14 +10,15 @@ pub(super) struct Frame {
 #[derive(Clone)]
 pub(super) struct Router {
     routes: Arc<Mutex<HashMap<String, mpsc::Sender<Frame>>>>,
-    replies: mpsc::Sender<Value>,
+    pub(super) replies: mpsc::Sender<Value>,
     budget: Arc<Semaphore>,
 }
 
 pub(super) struct Inbox {
     pub id: String,
     pub events: mpsc::Receiver<Frame>,
-    router: Router,
+    pub(super) router: Router,
+    pub(super) pending: interaction::Pending,
 }
 
 impl Drop for Inbox {
@@ -48,6 +49,7 @@ impl Router {
             id: id.to_owned(),
             events,
             router: self.clone(),
+            pending: Default::default(),
         })
     }
 

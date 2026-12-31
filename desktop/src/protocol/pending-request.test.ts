@@ -43,3 +43,15 @@ describe("terminal input approval schema", () => {
     expect(Value.Check(PendingRequestSchema, withoutProcessId)).toBe(false);
   });
 });
+
+it("接收共享宿主发出的 Codex 子代理终端输入审批", () => {
+  const { approvalId: _approvalId, processId: _processId, stdin: command, ...base } = terminalInputRequest;
+  expect(Value.Check(PendingRequestSchema, {
+    ...base,
+    acpSubagent: { sessionId: "child" },
+    type: "command_approval",
+    kind: "write_stdin",
+    command,
+    networkAccess: null,
+  })).toBe(true);
+});

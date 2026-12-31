@@ -340,6 +340,8 @@ describe("TauriSidebarClient", () => {
       response,
     );
     expect(invoke).toHaveBeenCalledWith("resolve_pending_request", {
+      acp: true,
+      acpRequestType: "command_approval",
       request: {
         projectId: "project-a", taskId: "thread-a", turnId: "turn-a", itemId: "item-a",
         requestId: "number:9", createdAt: "2025-01-01T00:00:00Z",

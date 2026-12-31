@@ -212,8 +212,11 @@ impl Thread<'_> {
                 event=self.inbox.events.recv()=>event.ok_or(FAILED)?,
             };
             let msg = &frame.message;
-            if msg.get("id").is_some() {
-                self.inbox.reject(msg)?;
+            if self
+                .inbox
+                .interaction(msg, turn, &prompt.output, None)
+                .await?
+            {
                 continue;
             }
             let method = msg["method"].as_str().ok_or(FAILED)?;

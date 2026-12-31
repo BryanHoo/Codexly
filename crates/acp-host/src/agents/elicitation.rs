@@ -17,6 +17,7 @@ pub(super) fn prompt(engine: &str, attempt: &str, name: &str, mode: &str, messag
 // 会话问卷和登录问卷只共享字段校验，不共享请求身份、应答句柄或答案。
 pub(crate) enum ChatQuestion {
     Form(form::Patterns),
+    Codex(Value),
     Url(String),
 }
 
@@ -57,6 +58,9 @@ impl ChatQuestion {
     }
 
     pub(crate) fn answer(&self, view: &Value, resolution: &Value) -> Option<Value> {
+        if let Self::Codex(original) = self {
+            return codex::approval::answer(view, original, resolution);
+        }
         if resolution.as_object()?.len() != 2 {
             return None;
         }

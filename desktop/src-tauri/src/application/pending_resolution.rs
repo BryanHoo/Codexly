@@ -15,7 +15,7 @@ pub struct PendingResolutionReference {
     pub created_at: String,
 }
 
-/// ACP 权限请求共用审批幂等登记和独立预算，窗口关闭后不会重复发出授权。
+/// Codex 和 ACP 权限请求共用审批幂等登记和独立预算，窗口关闭后不会重复发出授权。
 #[tauri::command(rename_all = "camelCase")]
 pub async fn resolve_pending_request(
     app: AppHandle,
@@ -25,6 +25,10 @@ pub async fn resolve_pending_request(
     acp_request_type: Option<String>,
 ) -> Result<Value, Value> {
     let acp_type = match acp_request_type.as_deref() {
+        Some("command_approval") => "command_approval",
+        Some("file_change_approval") => "file_change_approval",
+        Some("permissions_approval") => "permissions_approval",
+        Some("user_input") => "user_input",
         Some("mcp_elicitation") => "mcp_elicitation",
         None => "tool_approval",
         _ => {

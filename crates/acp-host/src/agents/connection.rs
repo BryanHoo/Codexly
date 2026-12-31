@@ -1089,8 +1089,8 @@ async fn probe_session(
                             .send(PromptEvent::Interaction(
                                 msg.params,
                                 child,
-                                name,
-                                auto_approve,
+                                name.map(Interaction::Form)
+                                    .unwrap_or(Interaction::Tool(auto_approve)),
                                 Box::new(reply),
                             ))
                             .await;
