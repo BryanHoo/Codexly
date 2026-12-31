@@ -9,6 +9,10 @@ publish = false
 e2e = ["codexly-service/e2e"]
 
 [dependencies]
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tower = { version = "0.5", features = ["util"] }
+codexly-daemon-client = { path = "../daemon-client" }
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "stream", "system-proxy"] }
 semver = "1.0.28"
 base64 = "0.23.1"

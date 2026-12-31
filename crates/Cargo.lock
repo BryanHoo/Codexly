@@ -377,11 +377,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "codexly-daemon-client"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "codexly-service"
 version = "0.1.0"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",
+ "codexly-daemon-client",
  "dunce",
  "futures-util",
  "ignore",
@@ -410,9 +423,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "codexly-daemon-client",
  "codexly-service",
  "getrandom 0.4.3",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "jiff 0.2.35",
  "memory-stats",
  "reqwest",
@@ -424,6 +440,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tower",
  "tower-http",
  "url",
  "uuid",
@@ -3031,6 +3048,7 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "getrandom 0.4.3",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

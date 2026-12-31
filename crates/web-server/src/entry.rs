@@ -209,6 +209,7 @@ impl Runtime {
             .map(PathBuf::from)
             .collect();
         let config = Config {
+            idle_timeout_ms: None,
             cli: Some(cli::Cli {
                 color: io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none(),
                 open_browser: !lan && opts.no_open != Some(true),
@@ -270,7 +271,8 @@ impl Runtime {
         if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
             return Ok(None);
         }
-        let (worker_dir, mut child) = package_update::launch(&self.node, latest, true).await?;
+        let (worker_dir, mut child) =
+            package_update::launch(&env::current_exe()?, &self.node, latest, true).await?;
         let mut lines = BufReader::new(child.stdout.take().ok_or("无法读取更新进度")?).lines();
         let mut done = false;
         let mut rollback_failed = false;

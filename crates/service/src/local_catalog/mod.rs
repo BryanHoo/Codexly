@@ -104,6 +104,28 @@ impl LocalCatalog {
         stores.insert(path.clone(), Arc::downgrade(&inner));
         Ok(Self { inner, path })
     }
+    /// 空闲停机只看可执行工作，不读会话正文。暂停的计划、编辑中的草稿不需要后台保活。
+    pub async fn has_pending_work(&self) -> Result<bool, CatalogError> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            store.with_database(|db| {
+                db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM managed_tasks WHERE status='active')
+                     OR EXISTS(SELECT 1 FROM native_acp_queues
+                               WHERE json_extract(records,'$[0].status')='queued')
+                     OR EXISTS(SELECT 1 FROM acp_plan_runs WHERE status='claimed')
+                     OR EXISTS(SELECT 1 FROM acp_plan_completions)
+                     OR EXISTS(SELECT 1 FROM acp_plan_state s JOIN visible_acp_plans i USING(source,schedule_id)
+                               WHERE i.enabled=1 AND s.next_run_at IS NOT NULL AND s.definition_revision=i.revision
+                               AND NOT EXISTS(SELECT 1 FROM acp_plan_runs r WHERE r.source=s.source
+                                   AND r.schedule_id=s.schedule_id AND r.status='unknown'))",
+                    [],
+                    |row| row.get(0),
+                ).map_err(db_error)
+            })
+        }).await.map_err(|_| CatalogError::StateUnavailable)?
+    }
+
     pub(crate) fn recover_interrupted_tasks(&self) -> Result<(), CatalogError> {
         self.with_database(|db| {
             // 早期桌面端曾把断连写成 failed。任务目录用 idle 表示可管理状态，回合失败由事件或历史记录表示。

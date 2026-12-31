@@ -14,6 +14,7 @@ export const binary = fileURLToPath(
 );
 
 export interface WebOptions {
+  idleTimeoutMs?: number;
   access?: { pairingCode: string; sessionTtlMs?: number };
   allowExternalFiles?: boolean;
   allowedHosts?: readonly string[];
@@ -61,6 +62,7 @@ export function registerFixtureAgents(
 
 function serverConfig(options: WebOptions, applicationDirectory: string, acpHostScript?: string) {
   return {
+    idleTimeoutMs: 3_000,
     ...options,
     applicationDirectory,
     standaloneCwd: options.standaloneCwd ?? options.workspaceRoots?.[0] ?? homedir(),
@@ -78,11 +80,12 @@ export function createRustWebServer(
   acpHostScript?: string,
 ): {
   close(): Promise<void>;
+  disconnect(): Promise<void>;
   stopped: AbortSignal;
   listen(options: { host: string; port: number }): Promise<string>;
 } {
   const stopped = new AbortController();
-  let stop: (() => Promise<void>) | undefined;
+  let stop: ((teardown: boolean) => Promise<void>) | undefined;
   return {
     stopped: stopped.signal,
     async listen({ host, port }: { host: string; port: number }) {
@@ -100,9 +103,10 @@ export function createRustWebServer(
           resolve();
         });
       });
-      stop = async () => {
+      stop = async (teardown) => {
         closing = true;
-        child.stdin.end();
+        // 仅显式清场才停止最后一个隔离实例。普通 EOF 与生产客户端退出一致。
+        child.stdin.end(teardown ? "teardown\n" : "");
         // Rust 最多等待请求收尾 2 秒、宿主退出 3 秒，还要给 SQLite 恢复中断任务留出时间。
         const timer = setTimeout(() => child.kill("SIGKILL"), 11_000);
         await closed;
@@ -145,12 +149,15 @@ export function createRustWebServer(
           );
         });
       } catch (error) {
-        await stop();
+        await stop(true);
         throw error;
       }
     },
     async close() {
-      await stop?.();
+      await stop?.(true);
+    },
+    async disconnect() {
+      await stop?.(false);
     },
   };
 }

@@ -152,7 +152,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         return Err(io::ErrorKind::BrokenPipe.into());
     }
     if host.as_ref().is_none_or(|h| h.worker.is_finished()) {
-        let config = &state.config;
+        let config = &state.bootstrap;
         // 设置页可能在首个任务前探测 Agent。其工作目录必须在启动宿主前存在。
         let directory = config.application_directory.join("engines/acp");
         tokio::fs::create_dir_all(&directory)

@@ -28,7 +28,8 @@ fn request_digest(bytes: &[u8]) -> [u8; 32] {
 
 type Entry = ([u8; 32], Arc<OnceCell<(Instant, StatusCode, Bytes)>>);
 #[derive(Default)]
-pub struct Receipts(Mutex<HashMap<(String, String, String), Entry>>);
+pub struct Receipts(Mutex<HashMap<Key, Entry>>);
+type Key = ([u8; 32], String, String, String);
 
 // 此层只安装在需要幂等的 JSON 写路由。先校验会话再查回执，避免未授权访问缓存。
 pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response {
@@ -52,7 +53,13 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         Some("/v1/projects/{id}/tasks" | "/v1/temporary/tasks") => req.uri().path().to_owned(),
         _ => req.uri().to_string(),
     };
-    let key = (req.method().to_string(), target, key.to_owned());
+    // 先隔离授权范围，防止受限入口用同一个键拿到高权限入口的响应。
+    let key = (
+        state.policy,
+        req.method().to_string(),
+        target,
+        key.to_owned(),
+    );
     let limit = if route
         .is_some_and(|path| path.ends_with("/git/commits") || path.ends_with("/git/commit-message"))
     {
@@ -109,7 +116,11 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         }
         cell.clone()
     };
+    let Some(lease) = state.activity.enter() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let work = async move {
+        let _lease = lease;
         let (_, status, body) = cell
             .get_or_init(|| async move {
                 let res = next

@@ -1679,7 +1679,7 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
   }
 });
 
-test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端可接管", { timeout: 20000 }, async () => {
+test("多端复用同一事件序列，先启动的客户端退出不重启宿主", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
   const host = join(directory, "host.mjs");
   await writeFile(
@@ -1726,6 +1726,7 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
     };
     const local = await watch(a),
       remote = await watch(b);
+    expect(remote[0]).toEqual(local[0]);
     const inspect = async (origin: string, engine: string) => {
       const res = await fetch(origin + "/v1/acp/agents/" + engine);
       expect(res.status).toBe(200);
@@ -1761,24 +1762,20 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
     expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\n");
     sockets[0]?.terminate();
     sockets[2]?.terminate();
-    await owner.close();
-    await expect
-      .poll(() => remote.at(-1), { timeout: 1500 })
-      .toMatchObject({ type: "resync.required" });
-    // 宿主失联只产生重同步缺口，不能多计一次事件发布和淘汰。
+    await owner.disconnect();
+    expect((await inspect(b, "acp-antigravity-acp")).pid).toBe(first.pid);
+    expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\n");
     expect(await (await fetch(b + "/v1/metrics/events")).json()).toMatchObject({
       projects: [
         {
           projectId: "temporary",
           providerEventsReceived: 2,
           publishedEvents: 2,
-          retainedEvents: 0,
-          retentionEvictions: 2,
+          retainedEvents: 2,
+          retentionEvictions: 0,
         },
       ],
     });
-    expect((await inspect(b, "acp-antigravity-acp")).pid).not.toBe(first.pid);
-    expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\nstarted\n");
   } finally {
     for (const socket of sockets) socket.terminate();
     await Promise.all([owner.close(), peer.close()]);
@@ -1946,7 +1943,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
   }
 });
 
-test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任务", { timeout: 15000 }, async () => {
+test("后台退出超时期间等待回收，强制退出后恢复中断任务", { timeout: 15000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-timeout-"));
   const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "host.mjs");
@@ -1989,9 +1986,12 @@ test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任�
     await expect
       .poll(() => readFile(join(directory, "closing"), "utf8").catch(() => ""), { timeout: 5000 })
       .toBe("ready");
-    const forwarded = await fetch((await peer.listen(listen)) + progress);
-    expect(forwarded.status).toBe(503);
+    // 旧进程仍在清理，新客户端等待锁交接；不能复用已关闭的宿主。
+    const reconnect = peer.listen(listen);
     expect(readTask(store, "task")).toMatchObject({ status: "active" });
+    const forwarded = await fetch((await reconnect) + progress);
+    expect(forwarded.status).toBe(200);
+    expect(await forwarded.json()).not.toMatchObject({ pid });
     await peer.close();
     await Promise.all([closing, pending]);
     expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));

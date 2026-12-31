@@ -13,7 +13,7 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
     pub(super) pairing_code: String,
@@ -348,7 +348,12 @@ pub async fn events(
         return invalid();
     }
     let mut events = state.events.subscribe();
+    // HTTP 升级后原连接 future 会结束，订阅要单独持有活跃凭证。
+    let Some(lease) = state.activity.enter() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     ws.max_message_size(65536).max_frame_size(65536).on_upgrade(move |mut socket| async move {
+        let _lease = lease;
         // 撤销和过期同样适用于长连接，发送受阻时也要优先停止交付。
         let revoked=async move {
             if let Some((deadline,mut rx))=session {

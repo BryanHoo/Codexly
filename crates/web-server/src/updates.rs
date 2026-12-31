@@ -147,9 +147,10 @@ async fn invoke(state: &Server, version: &str) -> Result<Value, Response> {
             "Package command failed",
         )
     };
-    let (_dir, mut child) = package_update::launch(&state.config.node, version, false)
-        .await
-        .map_err(|_| install_failure())?;
+    let (_dir, mut child) =
+        package_update::launch(&state.executable, &state.config.node, version, false)
+            .await
+            .map_err(|_| install_failure())?;
     let mut lines = BufReader::new(child.stdout.take().ok_or_else(install_failure)?).lines();
     let mut outcome = None;
     while let Some(line) = lines.next_line().await.map_err(|_| install_failure())? {

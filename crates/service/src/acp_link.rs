@@ -1,6 +1,7 @@
 //! 同一数据目录和协议代际内只允许一个 Rust 进程启动 ACP。对端只交换请求、响应和实时事件，
 //! 不转发宿主的反向目录操作，也不把正文写入 SQLite 变更日志。
 use crate::acp_transport::{CONTROL_REQUESTS, MAX_REQUESTS, is_control};
+use codexly_daemon_client::socket;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use serde_json::{Value, json};
 use std::{
@@ -22,7 +23,6 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-mod socket;
 
 const LIMIT: usize = 32 * 1024 * 1024;
 // 双方在转发业务帧前确认宿主实现、协议和数据库代际。

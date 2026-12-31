@@ -6,9 +6,11 @@ mod background;
 mod catalog;
 mod cli;
 mod compat;
+mod daemon;
 mod diagnostics;
 mod doctor;
 mod entry;
+mod gateway;
 mod generation;
 mod host;
 mod mutations;
@@ -53,11 +55,13 @@ use tower_http::{
     services::ServeDir,
 };
 
-#[derive(Deserialize)]
+#[derive(serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
     #[serde(skip)]
     cli: Option<cli::Cli>,
+    #[serde(default)]
+    idle_timeout_ms: Option<u64>,
     host: std::net::Ipv4Addr,
     port: u16,
     application_directory: PathBuf,
@@ -82,15 +86,31 @@ struct Config {
 type App = Arc<Server>;
 type Input = Result<Json<Value>, JsonRejection>;
 struct Server {
+    shared: Arc<Backend>,
+    config: Config,
+    temporary_cwd: PathBuf,
+    sessions: Mutex<access::Sessions>,
+    file_search: codexly_service::workspace::ProjectFileSearch,
+    executable: PathBuf,
+    policy: [u8; 32],
+}
+
+impl std::ops::Deref for Server {
+    type Target = Backend;
+    fn deref(&self) -> &Backend {
+        &self.shared
+    }
+}
+
+struct Backend {
+    activity: daemon::Activity,
+    teardown: tokio::sync::mpsc::Sender<codexly_daemon_client::Incoming>,
+    bootstrap: codexly_daemon_client::Bootstrap,
     settings_write: Mutex<()>,
     diagnostics: Arc<diagnostics::Diagnostics>,
     updates: updates::Updates,
-    file_search: codexly_service::workspace::ProjectFileSearch,
     receipts: mutations::Receipts,
-    config: Config,
-    temporary_cwd: PathBuf,
     catalog: LocalCatalog,
-    sessions: Mutex<access::Sessions>,
     events: broadcast::Sender<Value>,
     streams: Arc<codexly_service::events::Events>,
     link: Arc<codexly_service::acp_link::AcpLink>,
@@ -118,7 +138,13 @@ fn missing() -> Response {
 
 async fn assets(State(state): State<App>, mut req: Request) -> Response {
     let path = req.uri().path();
-    if path.starts_with("/v1/") {
+    // 嵌入端误把数据目录或祖先设为静态根时，不能公开 SQLite、IPC 凭据和历史附件。
+    if path.starts_with("/v1/")
+        || state
+            .config
+            .application_directory
+            .starts_with(&state.config.static_root)
+    {
         return missing();
     }
     if !path.starts_with("/assets/") && std::path::Path::new(path).extension().is_none() {
@@ -404,6 +430,9 @@ async fn run() -> entry::Result<()> {
         .as_deref()
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or_default();
+    if cmd == "--daemon" && args.len() == 0 {
+        return daemon::run().await;
+    }
     if cmd == "--cli" || cmd == "--autostart" || cmd == "autostart" {
         return entry::dispatch(cmd, args.collect()).await;
     }
@@ -436,7 +465,7 @@ async fn start(mut config: Config) -> entry::Result<()> {
     if let Some(cli) = &mut cli {
         cli.begin().await?;
     }
-    let result = serve(config, &mut cli).await;
+    let result = gateway::serve(config, &mut cli).await;
     if let Some(mut cli) = cli
         && let Err(err) = cli.finish(result.is_ok())
     {
@@ -450,172 +479,4 @@ fn read_config() -> Result<Config, Box<dyn std::error::Error>> {
     io::stdin().read_line(&mut line)?;
     // stdin 仅供嵌入调用及就绪探测，不能借此注入托管状态或写入自选日志路径。
     Ok(serde_json::from_str(&line)?)
-}
-
-async fn serve(
-    mut config: Config,
-    cli: &mut Option<cli::Cli>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if !config.host.is_loopback() && config.access.is_none() {
-        return Err("LAN requires authentication".into());
-    }
-    let mut port = config.port;
-    // 直接绑定以避免探测与监听之间的竞态。嵌入调用沿用单端口应答协议。
-    let listener = loop {
-        match TcpListener::bind((config.host, port)).await {
-            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
-                if cli.is_none() {
-                    println!("EADDRINUSE");
-                    return Ok(());
-                }
-                port = port
-                    .checked_add(1)
-                    .ok_or("AddrInUse: 端口 65535 已被占用")?;
-            }
-            result => break result?,
-        }
-    };
-    // 嵌入式调用默认不扫描用户主目录。迁移结束前不开放任何业务请求。
-    let root = config.application_directory.clone();
-    let sources = std::mem::take(&mut config.legacy_directories);
-    let _owner = tokio::task::spawn_blocking(move || {
-        codexly_service::app_data_migration::prepare(&root, &sources)
-    })
-    .await?
-    .inspect_err(|error| {
-        if let Some(cli) = cli {
-            cli.storage_failed(&config.application_directory, error);
-        }
-    })?;
-    let catalog = LocalCatalog::at(&config.application_directory)?;
-    // 正常启动与桌面使用一致的旧指令优先级；嵌入调用的自定义数据目录不扫描用户主目录。
-    if cli.is_some()
-        && let Some(home) = config.application_directory.parent()
-        && codexly_service::local_catalog::migrate_global_instructions(
-            &config.application_directory,
-            home,
-        )
-        .await
-        .is_err()
-    {
-        eprintln!("旧全局指令导入失败，原文件已保留");
-    }
-    // 首次提交直接写入 cwd，需与 ACP 创建任务使用的真实路径一致。保留配置原值以识别旧链接。
-    // 目录暂不可用时沿用原配置，交给具体接口处理，避免阻断其他项目启动。
-    let temporary_cwd = tokio::fs::canonicalize(&config.standalone_cwd)
-        .await
-        .map(|root| PathBuf::from(codexly_service::local_catalog::project_path(&root)))
-        .unwrap_or_else(|_| config.standalone_cwd.clone());
-    let state = Arc::new(Server {
-        temporary_cwd,
-        settings_write: Mutex::default(),
-        updates: Default::default(),
-        diagnostics: Arc::default(),
-        catalog,
-        file_search: Default::default(),
-        receipts: mutations::Receipts::default(),
-        config,
-        sessions: Mutex::default(),
-        events: broadcast::channel(128).0,
-        streams: Arc::default(),
-        link: Arc::default(),
-        host: host::Host::default(),
-        plan_wake: Default::default(),
-    });
-    let cursor = state
-        .catalog
-        .change_cursor()
-        .await
-        .map_err(|_| io::Error::other("Catalog unavailable"))?;
-    let catalog = state.catalog.clone();
-    let events = state.events.clone();
-    let ipc = host::start_link(&state).await?;
-    let watcher = tokio::spawn(async move {
-        catalog
-            .observe_changes(cursor, |change| {
-                let _ = events.send(change);
-            })
-            .await
-    });
-    let uploads = tokio::spawn(attachments::collect(state.clone()));
-    let result = serve_http(state.clone(), listener, cli).await;
-    uploads.abort();
-    watcher.abort();
-    // 启动失败和正常退出共用收尾路径。宿主退出、恢复中断任务后才能释放 IPC 持有的目录锁。
-    state.host.close().await;
-    ipc.abort();
-    let _ = ipc.await;
-    result
-}
-
-async fn serve_http(
-    state: App,
-    listener: TcpListener,
-    cli: &mut Option<cli::Cli>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if cli.as_ref().is_some_and(|cli| cli.stop.is_cancelled()) {
-        return Ok(());
-    }
-    // CLI 只在共享宿主真正响应后公布地址。沿用持锁进程的宿主，避免多实例各自启动。
-    if cli.is_some() {
-        let check = host::call(&state, "agents.progress", json!({}), Value::Null);
-        let result = tokio::time::timeout(std::time::Duration::from_secs(5), check).await;
-        if !matches!(result, Ok(Ok(ref progress)) if progress["operations"].is_array()) {
-            return Err("Web 启动失败，ACP 宿主未正常响应。请检查系统兼容性和执行权限，并重新安装 Codexly。".into());
-        }
-    }
-    let app = router(state.clone());
-    let stop = cli.as_ref().map(|cli| cli.stop.clone()).unwrap_or_default();
-    let port = listener.local_addr()?.port();
-    let shutdown = if let Some(cli) = cli {
-        let signal = cli::signal()?;
-        cli.ready(&state.config, port, stop.clone()).await?;
-        Some(signal)
-    } else {
-        // 测试和开发工具持有父进程管道，关闭 stdin 仍代表显式退出。
-        let closed = stop.clone();
-        std::thread::spawn(move || {
-            let _ = io::stdin().lock().read_line(&mut String::new());
-            closed.cancel();
-        });
-        println!("{port}");
-        None
-    };
-    let scheduler = tokio::spawn(plans::schedule(state.clone(), stop.clone()));
-    let server = axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(stop.clone().cancelled_owned())
-    .into_future();
-    tokio::pin!(server);
-    let mut reason = None;
-    let result = tokio::select! {
-        result = &mut server => Some(result),
-        _ = stop.cancelled() => None,
-        received = async { if let Some(signal) = shutdown { signal.await } else { std::future::pending().await } } => {
-            reason = Some(received);
-            None
-        }
-    };
-    stop.cancel();
-    if let Some(cli) = cli {
-        cli.stopping(reason);
-    }
-    // 给请求和调度器两秒收尾，避免长连接阻断宿主清理。
-    let drained = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        let result = match result {
-            Some(r) => r,
-            None => server.await,
-        };
-        (result, scheduler.await)
-    })
-    .await;
-    if let Ok((result, scheduled)) = drained {
-        result?;
-        scheduled??;
-    } else {
-        eprintln!("[警告] Web 请求或调度任务未及时结束，已停止服务。");
-    }
-    Ok(())
 }

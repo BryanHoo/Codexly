@@ -599,11 +599,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "codexly-daemon-client"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "codexly-service"
 version = "0.1.0"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",
+ "codexly-daemon-client",
  "dunce",
  "futures-util",
  "ignore",

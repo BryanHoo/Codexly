@@ -37,6 +37,7 @@ fn copy_files(source: &Path, target: &Path) -> io::Result<()> {
         // SQLite 必须通过连接读取其 WAL；旧锁、临时文件和符号链接不进入新业务目录。
         if text.contains(".sqlite3")
             || text.starts_with(".acp-")
+            || text.starts_with(".daemon-")
             || [
                 ".sqlite3",
                 ".sqlite3-wal",

@@ -62,5 +62,14 @@ impl Listener {
 }
 #[cfg(windows)]
 pub async fn connect(id: Uuid) -> io::Result<NamedPipeClient> {
-    ClientOptions::new().open(name(id))
+    let path = name(id);
+    loop {
+        match ClientOptions::new().open(&path) {
+            // 上一连接已被接受，下一管道实例尚未创建。外层握手统一限制总等待时间。
+            Err(error) if error.raw_os_error() == Some(231) => {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            result => return result,
+        }
+    }
 }

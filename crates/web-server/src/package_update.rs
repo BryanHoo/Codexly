@@ -55,13 +55,17 @@ fn private_dir() -> io::Result<TempDir> {
 }
 
 // 复制到安装目录外执行。父进程仅负责转发进度，工作进程独立持有备份和互斥锁。
-pub async fn launch(node: &Path, version: &str, terminal: bool) -> io::Result<(TempDir, Child)> {
-    let exe = std::env::current_exe()?;
+pub async fn launch(
+    exe: &Path,
+    node: &Path,
+    version: &str,
+    terminal: bool,
+) -> io::Result<(TempDir, Child)> {
     let dir = private_dir()?;
     let worker = dir
         .path()
         .join(format!("codexly-update{}", std::env::consts::EXE_SUFFIX));
-    tokio::fs::copy(&exe, &worker).await?;
+    tokio::fs::copy(exe, &worker).await?;
     let mut cmd = command(&worker);
     cmd.arg("--apply-update")
         .arg(exe)

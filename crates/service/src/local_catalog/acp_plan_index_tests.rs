@@ -9,6 +9,7 @@ async fn acp_plan_index_should_project_metadata_and_filter_due_and_busy() {
     .unwrap();
     definition["enabled"] = json!(true);
     store.call("acp.plan.set",json!({"source":"desktop","scheduleId":"p","definition":definition,"expectedRevision":0})).await.unwrap();
+    assert!(!store.has_pending_work().await.unwrap());
     let page = store
         .call("acp.plan.list", json!({"source":"desktop","limit":10}))
         .await
@@ -26,6 +27,7 @@ async fn acp_plan_index_should_project_metadata_and_filter_due_and_busy() {
         json!([])
     );
     store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"p","expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
+    assert!(store.has_pending_work().await.unwrap());
     assert_eq!(
         store
             .call(
@@ -65,6 +67,7 @@ async fn unsupported_engines_never_appear_in_plans_or_wake_the_scheduler() {
     store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"p","expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
     let db = Connection::open(&store.path).unwrap();
     db.execute("UPDATE acp_scheduled_plans SET definition_json=json_set(definition_json,'$.engine','unsupported')", []).unwrap();
+    assert!(!store.has_pending_work().await.unwrap());
     let query = json!({"source":"desktop","limit":10,"now":10,"scheduleId":"p"});
     assert_eq!(
         store.call("acp.plan.list", query.clone()).await.unwrap()["data"],
