@@ -4,7 +4,6 @@ import { UserInputQuestionnaire } from "./user-input-questionnaire.js";
 import { AcpPermissionRequest } from "./acp-permission-request.js";
 import type { PendingApprovalDecision, PendingRequest } from "@codexly/protocol";
 import { SubagentRequest } from "../agent/subagent-group.js";
-import { isVisibleElicitationStatus } from "./elicitation-request.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import {
@@ -26,7 +25,6 @@ import {
   FileSystemPermissionDetails,
   PermissionApprovalRequestCard,
 } from "./permission-approval-request.js";
-import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
 import {
   resolvePendingRequestAttempt,
   type PendingRequestResolutionAttempt,
@@ -36,7 +34,12 @@ import {
 export { resolvePendingRequestAttempt } from "./pending-request-context.js";
 export type { PendingRequestResolution } from "./pending-request-context.js";
 
-// 仅收到安装建议时加载插件详情和抽屉样式，普通对话无需加载。
+// 仅匹配到相应请求才加载表单或插件详情，普通对话不用下载问卷、弹窗与外链确认组件。
+const McpElicitationRequestCard = lazy(() =>
+  import("./mcp-elicitation-request.js").then((module) => ({
+    default: module.McpElicitationRequestCard,
+  })),
+);
 const PluginInstallSuggestionCard = lazy(() =>
   import("./plugin-install-suggestion-card.js").then((module) => ({
     default: module.PluginInstallSuggestionCard,
@@ -278,15 +281,21 @@ function UserInputRequestCard({
   );
 }
 
+function hasExternalStatus(request: PendingRequest) {
+  return (
+    request.type === "mcp_elicitation" &&
+    request.mode === "url" &&
+    request.externalStatus !== undefined
+  );
+}
+
 function RequestCard(props: PendingRequestCardProps) {
+  // 已处理的普通请求只留在快照里对账。外部授权和插件安装仍有后续状态需要展示。
   if (
-    props.request.type === "mcp_elicitation" &&
-    props.request.mode === "url" &&
-    props.request.externalStatus
-  )
-    return <McpElicitationRequestCard {...props} request={props.request} />;
-  // 已处理请求只保留在运行时快照中用于状态对账，不继续占用会话界面。
-  if (props.request.status === "resolved" && props.request.type !== "plugin_install_suggestion") {
+    props.request.status === "resolved" &&
+    props.request.type !== "plugin_install_suggestion" &&
+    !hasExternalStatus(props.request)
+  ) {
     return null;
   }
   if (props.request.type === "tool_approval" && props.request.acpOptions !== undefined) {
@@ -312,11 +321,9 @@ function RequestCard(props: PendingRequestCardProps) {
   }
   if (props.request.type === "mcp_elicitation") {
     return (
-      <McpElicitationRequestCard
-        interactive={props.interactive}
-        onResolve={props.onResolve}
-        request={props.request}
-      />
+      <Suspense fallback={null}>
+        <McpElicitationRequestCard {...props} request={props.request} />
+      </Suspense>
     );
   }
   if (props.request.type === "plugin_install_suggestion") {
@@ -405,7 +412,11 @@ export function createPendingRequestViews<Store>(
       if (
         request.status === "resolved" &&
         request.type !== "plugin_install_suggestion" &&
-        !isVisibleElicitationStatus(request, latestTurnId)
+        !(
+          hasExternalStatus(request) &&
+          latestTurnId !== undefined &&
+          request.turnId === latestTurnId
+        )
       )
         return [];
       return [request];

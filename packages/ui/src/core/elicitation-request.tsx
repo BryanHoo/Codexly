@@ -476,19 +476,3 @@ function AsyncQuestionCard(
     </Activity>
   );
 }
-
-export function isVisibleElicitationStatus(
-  request: { type: string },
-  latestTurnId: string | undefined,
-): boolean {
-  return (
-    latestTurnId !== undefined &&
-    "turnId" in request &&
-    request.turnId === latestTurnId &&
-    request.type === "mcp_elicitation" &&
-    "mode" in request &&
-    request.mode === "url" &&
-    "externalStatus" in request &&
-    request.externalStatus !== undefined
-  );
-}

@@ -1,5 +1,5 @@
 import type { PendingRequest } from "@codexly/protocol";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { PendingRequestCard, resolvePendingRequestAttempt } from "./pending-request.js";
@@ -224,7 +224,14 @@ describe("PendingRequestCard", () => {
     expect(markup).toContain('aria-valuemax="3"');
   });
 
-  it("renders MCP form fields and URL confirmation with accessible controls", () => {
+  it("renders MCP form fields and URL confirmation with accessible controls", async () => {
+    const renderCard = async (request: PendingRequest) => {
+      const stream = await renderToReadableStream(
+        <PendingRequestCard interactive onResolve={vi.fn()} request={request} />,
+      );
+      await stream.allReady;
+      return new Response(stream).text();
+    };
     const form = {
       ...identity,
       fields: [
@@ -264,9 +271,7 @@ describe("PendingRequestCard", () => {
       serverName: "deploy",
       type: "mcp_elicitation",
     } as unknown as PendingRequest;
-    const formMarkup = renderToStaticMarkup(
-      <PendingRequestCard interactive onResolve={vi.fn()} request={form} />,
-    );
+    const formMarkup = await renderCard(form);
     expect(formMarkup).toContain("配置部署");
     expect(formMarkup).toContain('type="checkbox"');
     expect(formMarkup).toContain("Staging");
@@ -280,9 +285,7 @@ describe("PendingRequestCard", () => {
       type: "mcp_elicitation",
       url: "https://github.com/login/oauth/authorize",
     } as unknown as PendingRequest;
-    const urlMarkup = renderToStaticMarkup(
-      <PendingRequestCard interactive onResolve={vi.fn()} request={url} />,
-    );
+    const urlMarkup = await renderCard(url);
     expect(urlMarkup).toContain("目标域名");
     expect(urlMarkup).toContain("https://github.com/login/oauth/authorize");
     expect(urlMarkup).not.toContain('href="https://');
