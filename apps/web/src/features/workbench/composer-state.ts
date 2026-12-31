@@ -5,7 +5,6 @@ import type {
   AgentTaskSettings,
   AgentTaskSnapshot,
 } from "@codexly/protocol";
-import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../i18n/i18n.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
@@ -41,18 +40,10 @@ export function resolveComposerPlaceholder(taskId: string | undefined): string {
     : i18n.t("composer.followUpPlaceholder", { ns: "workbench" });
 }
 
-export type IdempotencyAttempt = Readonly<{
-  fingerprint: string;
-  key: string;
-}>;
-
-export function resolveIdempotencyAttempt(
-  previous: IdempotencyAttempt | undefined,
-  fingerprint: string,
-  createKey: () => string = createUuid,
-): IdempotencyAttempt {
-  return previous?.fingerprint === fingerprint ? previous : { fingerprint, key: createKey() };
-}
+export {
+  resolveIdempotencyAttempt,
+  type IdempotencyAttempt,
+} from "@codexly/ui/core/idempotency-attempt";
 
 export function resolveReasoningEffort(
   model:

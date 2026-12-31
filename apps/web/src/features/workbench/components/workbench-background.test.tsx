@@ -1,8 +1,8 @@
+import { bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
-  createBingWallpaperUrl,
   getBackgroundToneFromPixels,
   getWorkbenchBackgroundBlurRadius,
   getMillisecondsUntilNextLocalDay,
@@ -13,7 +13,9 @@ describe("WorkbenchBackground", () => {
   it("creates a stable same-origin URL and refresh delay for the local day", () => {
     const now = new Date(2026, 7, 25, 23, 59, 59, 500);
 
-    expect(createBingWallpaperUrl(now)).toBe("/v1/workbench-background/bing?day=2026-08-25");
+    expect(bingWallpaperUrl(null, false, "", now)).toBe(
+      "/v1/workbench-background/bing?day=2026-08-25",
+    );
     expect(getMillisecondsUntilNextLocalDay(now)).toBe(1_500);
     expect(getWorkbenchBackgroundBlurRadius(0)).toBe(0);
     expect(getWorkbenchBackgroundBlurRadius(57)).toBe(12);

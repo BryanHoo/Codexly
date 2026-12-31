@@ -1,8 +1,11 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { v4 as createUuid } from "uuid";
 import type { AgentAttachment, AgentAttachmentUploadResponse } from "@codexly/protocol";
-import type { BrowserPromptInputAttachment } from "../agent/prompt-input-context.js";
-import { uploadOnce } from "@codexly/frontend-core/composer-submission";
+import type {
+  BrowserPromptInputAttachment,
+  PromptInputAttachment,
+} from "../agent/prompt-input-context.js";
+import { mapPromptAttachments, uploadOnce } from "@codexly/frontend-core/composer-submission";
 
 export function createPromptUploader(
   scope: {
@@ -106,4 +109,48 @@ export function beginTaskPrompt(scope: Scope) {
 
 export function useTaskPromptPending(projectId: string, taskId: string | undefined): boolean {
   return useTaskPromptSubmission(taskPromptScope(projectId, taskId))?.pending === true;
+}
+
+type ResolvedAttachment = AgentAttachment & Pick<PromptInputAttachment, "detail">;
+type UploadAttachment = (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>;
+
+export async function resolvePromptAttachment(
+  attachment: PromptInputAttachment,
+  upload: UploadAttachment,
+): Promise<ResolvedAttachment> {
+  const file = attachment.source === "host" ? attachment.attachment : await upload(attachment);
+  return file.kind === "image" && attachment.detail !== undefined
+    ? { ...file, detail: attachment.detail }
+    : file;
+}
+
+function hostedAttachment(file: ResolvedAttachment, url: string): PromptInputAttachment {
+  return {
+    ...file,
+    attachment: file,
+    previewUrl: file.kind === "image" ? url : "",
+    source: "host",
+  };
+}
+
+// 草稿持有项目范围的引用，提交后只能从任务附件端点读取。客户端不向智能体传递路径或媒体声明。
+export function createPromptAttachmentHelpers(
+  projectUrl: (projectId: string, id: string) => string,
+  taskUrl: (projectId: string, taskId: string, id: string) => string,
+) {
+  const persistPromptAttachments = (
+    projectId: string,
+    attachments: readonly PromptInputAttachment[],
+    upload: UploadAttachment,
+  ) =>
+    mapPromptAttachments(attachments, async (attachment) => {
+      const file = await resolvePromptAttachment(attachment, upload);
+      return hostedAttachment(file, projectUrl(projectId, file.id));
+    });
+  const createHostedPromptAttachments = (
+    projectId: string,
+    taskId: string,
+    files: readonly ResolvedAttachment[],
+  ) => files.map((file) => hostedAttachment(file, taskUrl(projectId, taskId, file.id)));
+  return { persistPromptAttachments, createHostedPromptAttachments };
 }

@@ -1,4 +1,4 @@
-import { mapPromptAttachments } from "@codexly/frontend-core/composer-submission";
+import { createPromptAttachmentHelpers } from "@codexly/ui/core/task-prompt-submission";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
@@ -7,7 +7,6 @@ import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-dr
 import type { QuotaClient } from "@codexly/ui/core/agent-quota-control";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import type {
-  AgentAttachment,
   AgentCapabilities,
   AgentGlobalSettings,
   AgentMessageAttachment,
@@ -35,10 +34,6 @@ import type { AcpDraftClient } from "@codexly/ui/core/use-acp-draft";
 import type { SubmitTaskResponse } from "@codexly/protocol";
 import type { AcpAvailableCommand, AgentCommand, AgentEngine } from "@codexly/protocol";
 
-import type {
-  BrowserPromptInputAttachment,
-  PromptInputAttachment,
-} from "../../../shared/components/agent/prompt-input.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { ComposerDraft } from "../composer-draft-context.js";
 import type { CodexlyMutationClient } from "../../projects/project-queries.js";
@@ -189,44 +184,9 @@ export type WorkbenchComposerProps = Readonly<{
   taskId?: string;
 }>;
 
-export async function resolvePromptAttachment(
-  attachment: PromptInputAttachment,
-  uploadBrowserAttachment: (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>,
-): Promise<AgentAttachment> {
-  if (attachment.source === "host") {
-    return attachment.attachment;
-  }
-  return uploadBrowserAttachment(attachment);
-}
-
-export async function persistPromptAttachments(
-  projectId: string,
-  attachments: readonly PromptInputAttachment[],
-  uploadBrowserAttachment: (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>,
-): Promise<readonly PromptInputAttachment[]> {
-  return mapPromptAttachments(attachments, async (attachment): Promise<PromptInputAttachment> => {
-    const resolved = await resolvePromptAttachment(attachment, uploadBrowserAttachment);
-    return {
-      attachment: resolved,
-      ...resolved,
-      previewUrl:
-        resolved.kind === "image" ? buildProjectAttachmentUrl("", projectId, resolved.id) : "",
-      source: "host",
-    };
-  });
-}
-
-export function createHostedPromptAttachments(
-  projectId: string,
-  taskId: string,
-  resolvedAttachments: readonly AgentAttachment[],
-): readonly PromptInputAttachment[] {
-  return resolvedAttachments.map((resolved) => ({
-    attachment: resolved,
-    ...resolved,
-    // 附件交给 Turn 后 Project 预览会失效，必须改用已提交附件端点。
-    previewUrl:
-      resolved.kind === "image" ? buildTaskAttachmentUrl("", projectId, taskId, resolved.id) : "",
-    source: "host",
-  }));
-}
+export { resolvePromptAttachment } from "@codexly/ui/core/task-prompt-submission";
+export const { persistPromptAttachments, createHostedPromptAttachments } =
+  createPromptAttachmentHelpers(
+    (projectId, id) => buildProjectAttachmentUrl("", projectId, id),
+    (projectId, taskId, id) => buildTaskAttachmentUrl("", projectId, taskId, id),
+  );

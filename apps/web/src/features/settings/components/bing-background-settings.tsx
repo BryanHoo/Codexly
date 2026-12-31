@@ -9,7 +9,7 @@ import { useProjectData } from "../../projects/project-context.js";
 
 import type { WorkbenchBackgroundPreference } from "../workbench-background-preference.js";
 import { WallpaperAction, WallpaperImageDialog } from "./wallpaper-controls.js";
-import { bingImageQuery, bingWallpaperUrl } from "./bing-wallpaper-queries.js";
+import { bingImageQuery, bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
 
 function BingWallpaperTile({
   image,

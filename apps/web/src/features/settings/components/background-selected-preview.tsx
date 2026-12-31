@@ -8,7 +8,7 @@ import type {
 } from "../workbench-background-preference.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { useCustomWallpaperSource } from "./wallpaper-controls.js";
-import { bingImageQuery } from "./bing-wallpaper-queries.js";
+import { bingImageQuery } from "@codexly/client/runtime/workbench-background";
 
 function Thumbnail({
   source,

@@ -2,14 +2,14 @@ import { createContext, useContext, type ComponentType, type ReactNode } from "r
 import { AgentLocaleProvider, type AgentTranslate } from "../agent/locale.js";
 import type { createAcpQuestionDismissals } from "./acp-question-dismissals.js";
 import type { PendingRequest, ResolvePendingRequestRequest } from "@codexly/protocol";
-import { v4 as createUuid } from "uuid";
 
 export type PendingRequestResolution = ResolvePendingRequestRequest["resolution"];
 
-export type PendingRequestResolutionAttempt = Readonly<{
-  fingerprint: string;
-  key: string;
-}>;
+import {
+  resolveIdempotencyAttempt,
+  type IdempotencyAttempt as PendingRequestResolutionAttempt,
+} from "./idempotency-attempt.js";
+export type { PendingRequestResolutionAttempt };
 
 export type PendingRequestResolveHandler = (
   request: PendingRequest,
@@ -20,10 +20,9 @@ export type PendingRequestResolveHandler = (
 export function resolvePendingRequestAttempt(
   attempt: PendingRequestResolutionAttempt | undefined,
   resolution: PendingRequestResolution,
-  createKey: () => string = createUuid,
+  createKey?: () => string,
 ): PendingRequestResolutionAttempt {
-  const fingerprint = JSON.stringify(resolution);
-  return attempt?.fingerprint === fingerprint ? attempt : { fingerprint, key: createKey() };
+  return resolveIdempotencyAttempt(attempt, JSON.stringify(resolution), createKey);
 }
 
 export interface PendingRequestActions {

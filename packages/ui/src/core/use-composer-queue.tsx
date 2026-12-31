@@ -1,3 +1,4 @@
+import { resolveIdempotencyAttempt, type IdempotencyAttempt } from "./idempotency-attempt.js";
 import { taskQueueQueryKey } from "@codexly/frontend-core/task-queries";
 import type { StartAgentQueuedSubmissionResponse } from "@codexly/protocol";
 import { subscribeToPromptDeliveries } from "@codexly/frontend-core/prompt-delivery";
@@ -129,7 +130,8 @@ export function useComposerQueue({
     serverPrompts.some((prompt) => prompt.status === "editing" && prompt.id === editing.id)
       ? editing.id
       : undefined;
-  const addAttempt = useRef<{ key: string; fingerprint: string } | undefined>(undefined);
+  const addAttempt = useRef<IdempotencyAttempt>(undefined);
+  const sendAttempt = useRef<IdempotencyAttempt>(undefined);
   const queuedPrompts = [
     ...serverPrompts.filter((prompt) => !awaitingIds.has(prompt.id)),
     ...currentAwaiting,
@@ -180,10 +182,7 @@ export function useComposerQueue({
     }
     if (editingId === undefined) {
       const fingerprint = JSON.stringify({ projectId, taskId, input });
-      const attempt =
-        addAttempt.current?.fingerprint === fingerprint
-          ? addAttempt.current
-          : { fingerprint, key: createUuid() };
+      const attempt = resolveIdempotencyAttempt(addAttempt.current, fingerprint);
       addAttempt.current = attempt;
       await mutateQueue(
         client.addQueuedSubmission(projectId, taskId, input, attempt.key, {
@@ -278,12 +277,19 @@ export function useComposerQueue({
     // 活动时绑定当前回合，附件与正文由服务端从原队列项读取。
     const before = runtime?.readSnapshot();
     const expectedTurnId = runtime?.activeTurnId;
+    // 同一消息的回执丢失时，重试只领取既有结果。切换任务或回合后不能复用上一次的授权。
+    const attempt = resolveIdempotencyAttempt(
+      sendAttempt.current,
+      JSON.stringify([projectId, taskId, queuedPrompt.id, expectedTurnId]),
+    );
+    sendAttempt.current = attempt;
     const response = await mutateQueue(
       client.startQueuedSubmission(projectId, taskId, queuedPrompt.id, {
-        idempotencyKey: createUuid(),
+        idempotencyKey: attempt.key,
         ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
       }),
     );
+    if (sendAttempt.current === attempt) sendAttempt.current = undefined;
     onSteerAccepted({
       files: withTaskAttachmentPreviews(queuedPrompt.files, (attachmentId) =>
         client.getTaskAttachmentUrl(projectId, taskId, attachmentId),
