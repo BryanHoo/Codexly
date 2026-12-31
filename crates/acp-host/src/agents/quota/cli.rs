@@ -1,5 +1,4 @@
 use super::*;
-use codexly_service::acp_transport::read_frame;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdout, Command},
@@ -41,63 +40,49 @@ async fn copilot_frame(reader: &mut BufReader<ChildStdout>) -> Result<Value> {
 }
 
 async fn query(engine: &str, child: &mut Child) -> Result<Value> {
-    let mut input = child.stdin.take().ok_or(FAILED)?;
-    let mut reader = BufReader::new(child.stdout.take().ok_or(FAILED)?);
     // 只交换账号控制帧，不创建会话，不发送提示词，不转发厂商日志。
-    let request = match engine {
-        COPILOT => {
-            let body = r#"{"jsonrpc":"2.0","id":2,"method":"account.getQuota","params":{}}"#;
-            format!("Content-Length: {}\r\n\r\n{body}", body.len())
+    let frame = if engine == COPILOT {
+        let mut input = child.stdin.take().ok_or(FAILED)?;
+        let mut reader = BufReader::new(child.stdout.take().ok_or(FAILED)?);
+        let body = r#"{"jsonrpc":"2.0","id":2,"method":"account.getQuota","params":{}}"#;
+        let request = format!("Content-Length: {}\r\n\r\n{body}", body.len());
+        input
+            .write_all(request.as_bytes())
+            .await
+            .map_err(|_| FAILED)?;
+        loop {
+            let frame = copilot_frame(&mut reader).await?;
+            if frame["id"] == 2 {
+                break frame;
+            }
         }
-        _ => format!(
-            "{}\n",
-            json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexly","version":"1"}}})
-        ),
+    } else {
+        let client = codex::Client::connect(child, LIMIT, |frame, _| {
+            // 只读连接不应出现需要用户决策的请求。
+            if frame.get("id").is_some() {
+                Err(FAILED)
+            } else {
+                Ok(())
+            }
+        })
+        .await?;
+        client.call("account/rateLimits/read", Value::Null).await?
     };
-    input
-        .write_all(request.as_bytes())
-        .await
-        .map_err(|_| FAILED)?;
-    let mut initialized = engine != "codex";
-    let mut line = Vec::new();
-    loop {
-        let frame = if engine == COPILOT {
-            copilot_frame(&mut reader).await?
-        } else {
-            read_frame(&mut reader, &mut line, LIMIT)
-                .await
-                .map_err(|_| FAILED)?
-        };
-        if !initialized {
-            if frame["id"] != 1 {
-                continue;
-            }
-            if !frame["error"].is_null() {
-                return Err(FAILED);
-            }
-            input.write_all(b"{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\"}\n").await.map_err(|_|FAILED)?;
-            initialized = true;
-            continue;
+    if !frame["error"].is_null() {
+        let message = frame["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if message.contains("authenticat") || message.contains("not logged in") {
+            return Ok(unavailable("LOGIN_REQUIRED"));
         }
-        if frame["id"] != 2 {
-            continue;
-        }
-        if !frame["error"].is_null() {
-            let message = frame["error"]["message"]
-                .as_str()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            if message.contains("authenticat") || message.contains("not logged in") {
-                return Ok(unavailable("LOGIN_REQUIRED"));
-            }
-            return Err(FAILED);
-        }
-        let data = &frame["result"];
-        if !data.is_object() {
-            return Err(FAILED);
-        }
-        return Ok(vendor::project(engine, data));
+        return Err(FAILED);
     }
+    let data = &frame["result"];
+    if !data.is_object() {
+        return Err(FAILED);
+    }
+    Ok(vendor::project(engine, data))
 }
 
 pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Value> {
@@ -127,12 +112,17 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
         if engine != "codex" {
             return Err(FAILED);
         }
-        let key = "CODEX_PATH";
-        let program = record["env"][key]
-            .as_str()
-            .map(String::from)
-            .or_else(|| std::env::var(key).ok())
-            .or_else(|| discovery::find(&[engine], &dirs).map(|p| p.0));
+        let program = if let Some(path) = native::variable(record, "CODEX_PATH") {
+            Some(PathBuf::from(path))
+        } else if let Some(revision) = record["managed"]["revision"].as_str() {
+            let root = cwd.join("agents/runtimes/codex").join(revision);
+            let entry = PathBuf::from(record["args"][0].as_str().ok_or(FAILED)?);
+            spawn_blocking(move || install::codex_program(&root, &entry, false))
+                .await
+                .map_err(|_| FAILED)?
+        } else {
+            discovery::find(&[engine], &dirs).map(|p| p.0.into())
+        };
         let Some(program) = program else {
             return Ok(unavailable("CLI_UNAVAILABLE"));
         };

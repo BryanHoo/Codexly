@@ -1,6 +1,7 @@
 mod archive;
 mod codefree;
 mod codefree_models;
+mod codex;
 mod connection;
 mod elicitation;
 mod goal;

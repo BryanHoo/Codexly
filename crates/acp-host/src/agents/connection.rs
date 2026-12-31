@@ -2025,20 +2025,13 @@ impl Catalog {
             .launch_record(host, engine, &mut stored, &cancel)
             .await?;
         if method == "agent.quota" {
-            // 取消覆盖整个查询，不能在用户取消标准查询后再启动原生 CLI。
             let query = async {
-                if engine != "acp-github-copilot-cli" {
-                    let saved = providers::load(cwd, engine).await?;
-                    let action = Action::Quota(watch::channel(None).0);
-                    let result = probe(engine, &record, cwd, action, &saved).await;
-                    if result.is_ok() || engine != "codex" {
-                        return result;
-                    }
+                if matches!(engine, "codex" | "acp-github-copilot-cli") {
+                    return quota::cli::read(engine, &record, cwd).await;
                 }
-                if stored["enabled"] != true || cancel.is_cancelled() {
-                    return Err(FAILED);
-                }
-                quota::cli::read(engine, &record, cwd).await
+                let saved = providers::load(cwd, engine).await?;
+                let action = Action::Quota(watch::channel(None).0);
+                probe(engine, &record, cwd, action, &saved).await
             };
             return tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED), result=query=>result};
         }

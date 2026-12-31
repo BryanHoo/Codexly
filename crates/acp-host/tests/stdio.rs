@@ -2852,13 +2852,24 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn quota_cancellation_does_not_launch_native_fallback() {
+async fn quota_cancellation_stops_the_only_native_request() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("宿主 data/agents");
     let mut registration = register_peer(&dir, "codex", "quota-wait", true);
-    let cli = root.path().join("fallback");
-    std::fs::write(&cli, "#!/bin/sh\necho called > \"$HOME/called\"\n").unwrap();
+    let cli = root.path().join("quota");
+    std::fs::write(
+        &cli,
+        r#"#!/bin/sh
+read -r init
+echo '{"id":1,"result":{}}'
+read -r ready
+read -r quota
+echo "$quota" > "$HOME/called"
+read -r extra
+"#,
+    )
+    .unwrap();
     std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
     registration["env"] = json!({"CODEX_PATH":cli});
     std::fs::write(dir.join("codex.json"), registration.to_string()).unwrap();
@@ -2866,9 +2877,9 @@ async fn quota_cancellation_does_not_launch_native_fallback() {
     peer.send(json!({"id":1,"method":"agent.quota","params":{"engine":"codex"}}))
         .await;
     timeout(Duration::from_secs(5), async {
-        while !std::fs::read_to_string(dir.join("methods"))
+        while !std::fs::read_to_string(root.path().join("called"))
             .unwrap_or_default()
-            .contains("quota/status")
+            .contains("account/rateLimits/read")
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -2878,7 +2889,7 @@ async fn quota_cancellation_does_not_launch_native_fallback() {
     peer.send(json!({"cancelId":1})).await;
     assert!(peer.read().await["error"].is_string());
     peer.finish(true).await;
-    assert!(!root.path().join("called").exists());
+    assert!(!dir.join("methods").exists());
 }
 
 #[cfg(unix)]
@@ -2905,7 +2916,13 @@ let ready=false;
 createInterface({input:process.stdin}).on('line',line=>{
  const q=JSON.parse(line);
  if(args[0]==='app-server'){
-   if(q.method==='initialize'){send({id:1,result:{}});return;}
+   if(q.method==='initialize'){
+     assert.equal(q.params.clientInfo.name,"codexly");
+     assert.equal(q.jsonrpc,undefined);
+     send({method:"account/updated",params:{}});
+     send({id:1,result:{}});
+     return;
+   }
    if(q.method==='initialized'){ready=true;return;}
    assert(ready);
    assert.deepEqual(q,{id:2,method:"account/rateLimits/read"});
@@ -2926,6 +2943,7 @@ createInterface({input:process.stdin}).on('line',line=>{
     let page = peer.agents(&db, "agent.quota", params.clone()).await;
     let view = &page["result"];
     assert_eq!(view["sevenDay"], 0, "{page}");
+    assert!(!dir.join("methods").exists());
     assert_eq!(view["sevenDayResetAt"], "2027-01-15T08:00:00.000Z");
     assert_eq!(
         view["meters"][0],

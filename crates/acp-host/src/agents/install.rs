@@ -73,17 +73,16 @@ fn is_executable(root: &Path, file: &Path) -> bool {
 }
 
 pub(super) fn codex_complete(root: &Path, entry: &Path, pinned: bool) -> bool {
-    let Some(cli) = dependency(root, entry, "@openai/codex") else {
-        return false;
-    };
-    let Some(data) = manifest(&cli) else {
-        return false;
-    };
-    let Some(version) = data["version"].as_str() else {
-        return false;
-    };
+    codex_program(root, entry, pinned).is_some()
+}
+
+// 旧安装的 CLI 可能嵌套在适配器内。解析与完整性检查使用同一条路径，不能意外切到 PATH 中的另一个版本。
+pub(super) fn codex_program(root: &Path, entry: &Path, pinned: bool) -> Option<PathBuf> {
+    let cli = dependency(root, entry, "@openai/codex")?;
+    let data = manifest(&cli)?;
+    let version = data["version"].as_str()?;
     if pinned && version != CLI {
-        return false;
+        return None;
     }
     let (platform, arch) = npm_target();
     let target = match std::env::consts::OS {
@@ -91,9 +90,7 @@ pub(super) fn codex_complete(root: &Path, entry: &Path, pinned: bool) -> bool {
         "windows" => "pc-windows-msvc",
         _ => "unknown-linux-musl",
     };
-    let Some(native) = dependency(root, &cli, &format!("@openai/codex-{platform}-{arch}")) else {
-        return false;
-    };
+    let native = dependency(root, &cli, &format!("@openai/codex-{platform}-{arch}"))?;
     let vendor = native
         .with_file_name("vendor")
         .join(format!("{}-{target}", std::env::consts::ARCH));
@@ -101,18 +98,18 @@ pub(super) fn codex_complete(root: &Path, entry: &Path, pinned: bool) -> bool {
         let file = vendor
             .join(sub)
             .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-        is_executable(root, &file)
+        is_executable(root, &file).then_some(file)
     };
     if version
         .strip_prefix("0.")
         .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
         .is_some_and(|v| v < 144)
     {
-        return executable("bin", "codex") || executable("codex", "codex");
+        return executable("bin", "codex").or_else(|| executable("codex", "codex"));
     }
+    executable("bin", "codex-code-mode-host")
+        .or_else(|| executable("codex-resources", "codex-code-mode-host"))?;
     executable("bin", "codex")
-        && (executable("bin", "codex-code-mode-host")
-            || executable("codex-resources", "codex-code-mode-host"))
 }
 
 fn verify(root: &Path, name: &str, version: &str, node: &Path) -> Result<Value> {
@@ -517,7 +514,10 @@ mod tests {
             #[cfg(unix)]
             fs::set_permissions(exe, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
         }
-        assert!(codex_complete(root.path(), &entry, true));
+        assert_eq!(
+            codex_program(root.path(), &entry, true),
+            Some(bin.join(format!("codex{}", std::env::consts::EXE_SUFFIX)))
+        );
         let nested = adapter.join("node_modules/@openai/codex");
         fs::create_dir_all(&nested).unwrap();
         fs::write(nested.join("package.json"), r#"{"version":"0.178.0"}"#).unwrap();
