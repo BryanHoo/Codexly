@@ -68,7 +68,9 @@ When Codex requests plan approval, review the plan in the **Plan approval** card
 
 When an agent provides multiple plans in one session, **Context** in the right inspector shows their descriptions and step progress together.
 
-**Fork a task** Select the fork action on a completed, non-background assistant reply. Codex requires a native fork. Other agents can use continuation context on the first send if they lack support for the selected fork point. If a native fork request fails, the app shows the error.
+**Fork a task** Select the fork action on a completed, non-background assistant reply. Codex uses native thread forks. A historical fork point must uniquely identify the last reply in a completed turn. Other agents can use continuation context on the first send if they lack support for the selected fork point. If a native fork request fails, the app shows the error.
+
+Codex can undo the most recent turn in an idle thread with paginated history and no background terminals. This changes the conversation only. File edits stay in the workspace.
 
 When an agent reports a native session rewind, Codexly reloads the session history. If the reload fails, Codexly keeps the local history and displays a warning.
 

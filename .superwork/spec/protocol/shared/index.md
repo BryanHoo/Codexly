@@ -43,13 +43,14 @@
 - `downloading` 仅在知道真实字节总量时提供 `total`，界面据此计算百分比。npm 安装进度使用宿主返回的下载信息，未知总量时显示不定量进度。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-catalog.browser.test.tsx`。
 - 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。桌面沿用字符串错误帧，Web 沿用 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-agent-picker.browser.test.tsx`。
 
-## ACP 原生用户交互
+## 智能体原生用户交互
 
-- 活动聊天连接单独声明 form 和 url，基于已绑定的 ACP 会话路由，工具范围保留原始工具归属。独立认证和配置连接目前采用已有交互流程。
-- 待办请求保留 `acp` 标记以分流回传，问卷答案只出现在原生 RPC 响应中。回合取消或连接中断时释放待办。URL 回应只携带动作，外部完成由同一连接的 `elicitation/complete` 更新。
-- 会话表单通过 `_meta.codex.delivery === "async"` 标识 Codex 异步问答，Web 和桌面用共用的逐题卡片展示可识别的问答字段。自由回答仍按 ACP 字段回传，回合结束后的投递时限由 Codex ACP 决定。
+- ACP 活动聊天连接单独声明 form 和 url，基于已绑定的 ACP 会话路由，工具范围保留原始工具归属。独立认证和配置连接目前采用已有交互流程。
+- ACP 待办请求保留 `acp` 标记以分流回传，问卷答案只出现在原生 RPC 响应中。回合取消或连接中断时释放待办。URL 回应只携带动作，外部完成由同一连接的 `elicitation/complete` 更新。
+- Codex 的 `item/tool/requestUserInput` 转为 `user_input`，按原问题 ID 和选项回复。Web 和桌面共用问答卡片，问题 ID 按不透明字符串处理。
+- 原生 `agentMessage` 的 `delivery: "async"` 没有 RPC 请求 ID，使用 `codexAsyncQuestion` 标记。用户可选一项或自填，宿主按原问题生成答案并发往原回合。关闭不发送，结束时未回答的卡片失效。仅旧 ACP 问卷把 `None of the above` 当作自填占位。
 - 两端共用问卷和 URL 卡片。打开前展示目标域名及完整地址，经用户点击后在独立浏览器上下文打开。匹配完成通知只改变该会话的交互状态。[ACP v1 Elicitation](https://agentclientprotocol.com/protocol/v1/elicitation)
-- 回归入口为 [ACP Provider 测试](../../../../crates/acp-host/tests/stdio.rs) 和 [桌面 URL 交互浏览器测试](../../../../desktop/src/features/workbench/components/mcp-elicitation-request.browser.test.tsx)。
+- 回归入口为 [Codex 宿主测试](../../../../crates/acp-host/tests/stdio/codex.rs)、[ACP Provider 测试](../../../../crates/acp-host/tests/stdio.rs) 和[桌面问答与 URL 交互测试](../../../../desktop/src/features/workbench/components/mcp-elicitation-request.browser.test.tsx)。
 
 ## ACP 停止原因
 
@@ -115,8 +116,8 @@
 
 ## ACP 子 Agent 会话
 
-- 聊天连接通过 ACP v1 的 `clientCapabilities.subagents` 声明支持。子会话由直接父会话登记，连接结束后销毁关联。原生会话 ID 用于条目、审批和问卷的归属，现有应用任务 ID 管理访问边界。
+- Codex 以 App Server 的原生线程 ID 和父子关系分派通知与审批。ACP 聊天连接通过 ACP v1 的 `clientCapabilities.subagents` 声明支持。子会话由直接父会话登记，连接结束后销毁关联。原生会话 ID 用于条目、审批和问卷的归属，现有应用任务 ID 管理访问边界。
 - Web、移动浏览器和桌面在右栏「上下文」列出子会话，点击后通过共用弹窗查看详情。主时间线排除子会话条目与适配器内部启动回执。弹窗按子会话的原生 ID 读取父任务内的前台及后台记录，仅可见条目订阅正文增量。后台段使用 `acp.background.updated` 登记时间信息，根回合状态和队列由原有回合事件管理。
 - 审批使用已登记的会话和原始工具 ID 定位，响应精确回传原始 `optionId`。父回合返回后仍能处理子会话请求，子会话结束或连接关闭时按实际归属清理。
 - 根会话发起 `session/load` 或 `session/resume` 时，子会话工作状态重新等待确认。`session/load` 成功响应前的公告保留在历史中。退订和空闲回收只依据当前连接已确认的实时工作状态，包含嵌套子会话。回归入口为 `crates/acp-host/tests/stdio.rs`。
-- 回归覆盖同名工具并发、未知会话、父回合结束后的审批、嵌套子会话回放，以及双端右栏弹窗、宽窄屏、子会话输出隔离和关闭时的焦点恢复。 [ACP v1 子会话](https://agentclientprotocol.com/protocol/v1/subagents) [Codex ACP 实现](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/subagent-sessions.md)
+- 回归覆盖同名工具并发、未知会话、父回合结束后的审批、嵌套子会话回放，以及双端右栏弹窗、宽窄屏、子会话输出隔离和关闭时的焦点恢复。 [ACP v1 子会话](https://agentclientprotocol.com/protocol/v1/subagents) [Codex 子线程处理](../../../../crates/acp-host/src/agents/connection/pool/direct/family.rs)

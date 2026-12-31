@@ -1,6 +1,6 @@
 # 本地目录、存储与任务
 
-Codexly 是项目目录、任务、定时计划与应用偏好的唯一权威数据源。Web 和桌面端均使用同机共享的 SQLite 仓储；各 ACP 智能体负责执行回合与维护自身原生会话上下文。
+Codexly 是项目目录、任务、定时计划与应用偏好的唯一权威数据源。Web 和桌面端均使用同机共享的 SQLite 仓储；各智能体负责执行回合与维护自身原生会话上下文。
 
 ## 数据目录与共享边界
 
@@ -17,25 +17,25 @@ Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平�
 目录布局：
 
 - `~/.codexly/state-v2.sqlite3`：主 SQLite 数据库，保存项目、任务、标题预览、队列、异步问题、项目待办、常用提示词、ACP 定时计划、应用偏好与跨进程存储租约。
-- `~/.codexly/engines/acp/`：ACP 运行时目录：
+- `~/.codexly/engines/acp/`：共享宿主运行时目录：
   - `agents/<engine>.json` 与 `agents/runtimes/<engine>/revision-<uuid>/`：各 Agent 原子注册记录与私有托管运行时。
-  - `history/`：可淘汰 ACP 历史正文缓存与内嵌正文附件（同机共享 **256 MiB** 容量目标）。
+  - `history/`：可淘汰历史正文缓存与内嵌正文附件（同机共享 **256 MiB** 容量目标）。
   - `settings/`：各 Agent 的默认会话配置、自定义 API 供应商路由及只读保留的旧配置快照。
   - `session-initialization/`：首轮会话初始化的冻结配置意图。
   - 启动配置缓存与设置快照 JSON（按凭据/配置摘要绑定，单项上限 2 MiB）。
 
 ## 核心表与权威归属
 
-| 数据                 | 权威位置                                    | 规则                                                     |
-| -------------------- | ------------------------------------------- | -------------------------------------------------------- |
-| 项目目录             | `managed_projects`                          | 独立 `project-<UUID>` 对应唯一规范化绝对路径（单文件夹） |
-| 任务管理元数据       | `managed_tasks`                             | 名称、项目归属、置顶、归档、更新时间和运行状态归应用管理 |
-| 任务首条消息预览     | `managed_task_previews`                     | 首次非空输入行（最多 1024 Unicode 字符），只写一次       |
-| 执行绑定             | 任务的 `provider`、`session_id`             | 新任务独立生成 ID，首次执行才绑定 ACP 原生会话           |
-| 对话正文与执行上下文 | 对应 ACP 智能体 + `~/.codexly/engines/acp/` | 通过 ACP 按需加载、重放、恢复和分支                      |
-| ACP 定时计划         | `acp_scheduled_plans`、`acp_plan_*`         | 计划定义、调度游标、运行记录、完成意图与独立二进制资源   |
-| 应用偏好             | `acp_application_preferences`               | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置    |
-| 迁移完成标记         | `managed_catalog_migration`                 | 与全部旧数据导入记录在同一事务提交                       |
+| 数据                 | 权威位置                               | 规则                                                     |
+| -------------------- | -------------------------------------- | -------------------------------------------------------- |
+| 项目目录             | `managed_projects`                     | 独立 `project-<UUID>` 对应唯一规范化绝对路径（单文件夹） |
+| 任务管理元数据       | `managed_tasks`                        | 名称、项目归属、置顶、归档、更新时间和运行状态归应用管理 |
+| 任务首条消息预览     | `managed_task_previews`                | 首次非空输入行（最多 1024 Unicode 字符），只写一次       |
+| 执行绑定             | 任务的 `provider`、`session_id`        | 新任务独立生成 ID，首次执行才绑定原生线程或会话          |
+| 对话正文与执行上下文 | 对应智能体 + `~/.codexly/engines/acp/` | 通过 Codex App Server 或 ACP 按需加载、重放、恢复和分支  |
+| ACP 定时计划         | `acp_scheduled_plans`、`acp_plan_*`    | 计划定义、调度游标、运行记录、完成意图与独立二进制资源   |
+| 应用偏好             | `acp_application_preferences`          | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置    |
+| 迁移完成标记         | `managed_catalog_migration`            | 与全部旧数据导入记录在同一事务提交                       |
 
 两端共用 `packages/protocol/src/sqlite-migrations.json` 的版本序列、`local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 和 5 秒 busy timeout。Web 与桌面均由 Rust 执行迁移和业务读写，业务连接使用 `synchronous=FULL`。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
 
@@ -45,7 +45,7 @@ Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平�
 - **项目顺序**。「聊天」固定在侧栏顶部。新添加的项目排在「聊天」下方的第一位，已有项目保留相对顺序。重复添加已有目录会沿用该项目的位置。
 - **任务标题优先级**：列表、置顶、详情与搜索按 **`正式名称（手动改名或自动生成） → 持久首条预览 → 新聊天`** 展示。宿主仅在新建空名称任务收到首轮 Agent 接受/响应后后台生成一次标题，并通过 SQLite `acp.title.claim` / `acp.title.finish` 保证手动改名、归档和删除始终优先。
 - Web 和桌面端左栏的项目任务、固定任务和时间线按设置中的 Agent 启用列表筛选。已启用 Agent 的任务在退出登录或连接失败期间仍可见，停用后重新启用即可恢复显示。
-- **后台辅助会话隔离**：提交信息、自动标题和提示词优化在发送前登记原生后台会话身份，聊天目录与 ACP 历史导入均自动排除后台会话。
+- **后台辅助会话隔离**：提交信息、自动标题和提示词优化使用 Codex 只读临时线程或已登记的 ACP 后台会话，避免混入聊天历史。
 - **归档、恢复与永久删除**：归档和恢复直接更新应用目录；永久删除已绑定任务时，先核对 Agent 是否公布 `sessionCapabilities.delete`，调用 `session/delete` 成功或确认会话不存在后，再清理应用历史、附件与任务记录。
 
 Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite。Web 的全局活动接口 `GET /v1/tasks/activity` 读取当前服务的活动快照。上述查询都无需创建项目运行时。执行操作达到 ACP 项目运行时容量时会显示通用提醒，Web 客户端同时收到可重试的 `503 ACP_PROJECT_CAPACITY`。

@@ -1,6 +1,6 @@
 # Rust 后端架构
 
-Web、移动浏览器和桌面端共用 Rust 服务与 ACP 宿主。浏览器访问运行 Web 服务的电脑。桌面通过 Tauri IPC 调用本机服务库，无需启动 HTTP 服务。
+Web、移动浏览器和桌面端共用 Rust 服务与[智能体宿主](agent-engines.md)。Codex 直接连接本机 App Server，其他智能体使用 ACP。浏览器访问运行 Web 服务的电脑。桌面通过 Tauri IPC 调用本机服务库，无需启动 HTTP 服务。
 
 ## 入口与职责
 
@@ -10,14 +10,14 @@ Web、移动浏览器和桌面端共用 Rust 服务与 ACP 宿主。浏览器访
 | [Web 服务](../../crates/web-server/src)             | 解析 CLI 选项，处理更新、自启动和进程管理。向浏览器提供静态资源、HTTP 与 WebSocket，在入口校验 Host、Origin 和局域网配对。 |
 | [桌面应用](../../desktop/src-tauri/src/application) | 按窗口权限分派原生命令，将服务事件交给 WebView。打包时将宿主作为 sidecar 分发。                                            |
 | [共享服务](../../crates/service/src)                | 负责 SQLite 迁移和目录、文件与 Git、调度、提交回执、事件和宿主连接。阻塞操作离开异步执行线程。                             |
-| [ACP 宿主](../../crates/acp-host/src)               | 发现、安装和启动智能体，维护会话、历史、工具调用和辅助生成。通过受限的反向调用访问共享目录。                               |
+| [智能体宿主](../../crates/acp-host/src)             | 发现、安装和启动智能体，维护会话、历史、工具调用和辅助生成。通过受限的反向调用访问共享目录。                               |
 | [CodeFree O 适配器](../../crates/codefree-o-acp)    | 将 CodeFree O 原生能力适配到 ACP，通过[独立 npm 包](../../packages/codefree-o-acp)分发。                                   |
 
 ## 两端共用的操作规则
 
 - 任务目录、置顶、看板和时间线使用[共享查询与缓存](../../packages/ui/src/core/project-task-cache.tsx)。[目录服务](../../crates/service/src/local_catalog/sidebar.rs)按项目推进已完成任务的游标。打开运行记录前后都会确认任务仍属于该项目且未归档。
 - 两端通过[同一服务](../../crates/service/src/acp_task_management.rs)过滤批量删除的候选任务。宿主在 SQLite 写事务中复核归档状态和截止时间。项目改名、模型配置、搜索和提示词的长度按 UTF-16 计数。
-- 目录标识取自规范化的项目路径，文件搜索和取消都按项目隔离。Web 校验配对、工作区范围和上传标识，桌面校验窗口权限和本地文件授权。授权后的附件使用[同一转换逻辑](../../crates/service/src/workspace/prompt.rs)交给 ACP。
+- 目录标识取自规范化的项目路径，文件搜索和取消都按项目隔离。Web 校验配对、工作区范围和上传标识，桌面校验窗口权限和本地文件授权。授权后的附件使用[同一转换逻辑](../../crates/service/src/workspace/prompt.rs)交给对应智能体。
 - 应用偏好共用旧配置读取和迁移顺序。定时计划的校验、预览、运行记录和执行状态共用服务。既有计划保留来源字段，领取和重试时沿用原提交身份，避免重复投递。
 
 ## 跨进程一致性

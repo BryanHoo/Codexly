@@ -1,5 +1,7 @@
 # ACP 协议接入覆盖
 
+Codex 使用单独的 [App Server 连接](agent-engines.md#codex-app-server)。以下范围仅适用于 ACP 智能体。
+
 面向维护 Web、移动浏览器和桌面端的开发者，说明 Codexly 对官方 ACP v1 协议的当前覆盖范围、有意保留的边界与验证入口。协议可选能力不等于不合规，Agent 是否支持某项能力均以实时握手协商为准；本文不是所有第三方 Agent 的实测兼容性认证。
 
 ## 协议基线与官方参考
@@ -13,25 +15,25 @@
 
 ## 已接入的 ACP 能力
 
-| 能力                                                                                                 | 当前实现与边界                                                                                                                                                                                                                                                               |
-| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v1 初始化、stdio 与协议版本校验                                                                      | `crates/acp-host/src/agents/connection.rs`；客户端只声明已实现能力                                                                                                                                                                                                           |
-| 新建、加载与续聊                                                                                     | [Rust 连接](../../crates/acp-host/src/agents/connection.rs)在 `session/new` 创建的连接上直接首发。需要回放时使用 `session/load`，仅恢复活动会话时可用 `session/resume`                                                                                                       |
-| 历史目录分页发现                                                                                     | [Rust 历史导入](../../crates/acp-host/src/agents/history.rs)按引擎查重，按 [session/list](https://agentclientprotocol.com/protocol/v1/session-list) 原样传递游标，保留循环检测和 Agent 返回量上限                                                                            |
-| 单会话关闭与原生删除                                                                                 | 按能力调用 `session/close` 和 [session/delete](https://agentclientprotocol.com/protocol/v1/session-delete)。这两种操作收到 `-32002` 时视为已完成，加载和恢复仍会返回错误                                                                                                     |
-| 任务分支（`session/fork`）                                                                           | [Rust 分支](../../crates/acp-host/src/task/history/fork.rs)只从已完成的非后台回复派生。直接使用原生分支返回的活动会话，历史分支必须有有效游标                                                                                                                                |
-| [会话回退兼容](https://github.com/agentclientprotocol/codex-acp/blob/v2.18.0/docs/session-rewind.md) | [Rust 回退逻辑](../../crates/acp-host/src/agents/connection/cursors.rs) 仅对声明 `rewind` 的游标请求末轮回退。Codex 协商 AIR 后直接使用 `_session/rewind`。旧版 v1 草案须核对 `session_rewound` 与响应。Agent 主动回退时通过 `session/load` 同步，失败时保留本地记录并提示。 |
-| 子 Agent 独立会话                                                                                    | [子会话路由](../../crates/acp-host/src/agents/connection/children.rs)按根会话隔离子 Agent 的消息和工作状态，拒绝跨任务复用会话 ID                                                                                                                                            |
-| 消息、思考、计划、工具与文件 diff                                                                    | [消息投影](../../crates/acp-host/src/task/history/replay/items.rs)和 `packages/ui/src/agent/acp-tool-content.tsx` 逐增量处理文本、资源和工具结果                                                                                                                             |
-| 会话通知与上下文压缩                                                                                 | 支持 `session.notices` 与 `session.compaction`；原位更新压缩状态，按需展开 Agent 摘要并支持历史重放                                                                                                                                                                          |
-| 权限请求、取消与原生问卷                                                                             | [Rust 连接](../../crates/acp-host/src/agents/connection.rs)保留原始 `optionId`，支持聊天与独立认证中的 URL 和表单交互                                                                                                                                                        |
-| 会话信息、配置选项与原生命令                                                                         | [会话设置](../../crates/acp-host/src/agents/settings.rs)处理 `configOptions`、`modes` 和提前到达的命令公告，缓存脱敏设置快照                                                                                                                                                 |
-| 图片输入、文件引用与上下文占用                                                                       | [前台回合](../../crates/acp-host/src/task/history/turn.rs)校验图片能力和预算，展示上下文占用                                                                                                                                                                                 |
-| 跨智能体接续与原生全局指令                                                                           | [跨智能体接续](../../crates/acp-host/src/task/history/continuation.rs)支持长对话摘录和完整 Markdown 附件。[全局指令](../../crates/acp-host/src/agents/instructions.rs)原子同步至各已启用 Agent                                                                               |
-| 账号额度与 CodeFree O 原生适配                                                                       | [账号额度](../../crates/acp-host/src/agents/quota.rs)支持第三方只读扩展 `_codexly/account/quota`。CodeFree O 独立包通过 stdio 对接宿主，管理 `codefree-o serve`                                                                                                              |
-| 运行中引导                                                                                           | [Rust 引导](../../crates/acp-host/src/task/history/turn/steering.rs)支持已协商引导的 Codex ACP 2.8.0+、内置 Antigravity ACP 1.5.0+ 正式版和 CodeFree O 适配器 0.1.6（CLI 1.13.0）                                                                                            |
+| 能力                              | 当前实现与边界                                                                                                                                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1 初始化、stdio 与协议版本校验   | `crates/acp-host/src/agents/connection.rs`；客户端只声明已实现能力                                                                                                                                                               |
+| 新建、加载与续聊                  | [Rust 连接](../../crates/acp-host/src/agents/connection.rs)在 `session/new` 创建的连接上直接首发。需要回放时使用 `session/load`，仅恢复活动会话时可用 `session/resume`                                                           |
+| 历史目录分页发现                  | [Rust 历史导入](../../crates/acp-host/src/agents/history.rs)按引擎查重，按 [session/list](https://agentclientprotocol.com/protocol/v1/session-list) 原样传递游标，保留循环检测和 Agent 返回量上限                                |
+| 单会话关闭与原生删除              | 按能力调用 `session/close` 和 [session/delete](https://agentclientprotocol.com/protocol/v1/session-delete)。这两种操作收到 `-32002` 时视为已完成，加载和恢复仍会返回错误                                                         |
+| 任务分支（`session/fork`）        | [Rust 分支](../../crates/acp-host/src/task/history/fork.rs)只从已完成的非后台回复派生。直接使用原生分支返回的活动会话，历史分支必须有有效游标                                                                                    |
+| 会话回退兼容                      | [Rust 回退逻辑](../../crates/acp-host/src/agents/connection/cursors.rs) 仅对声明 `rewind` 的游标请求末轮回退。v1 草案需要同时核对 `session_rewound` 与响应。Agent 主动回退时通过 `session/load` 同步，失败时保留本地记录并提示。 |
+| 子 Agent 独立会话                 | [子会话路由](../../crates/acp-host/src/agents/connection/children.rs)按根会话隔离子 Agent 的消息和工作状态，拒绝跨任务复用会话 ID                                                                                                |
+| 消息、思考、计划、工具与文件 diff | [消息投影](../../crates/acp-host/src/task/history/replay/items.rs)和 `packages/ui/src/agent/acp-tool-content.tsx` 逐增量处理文本、资源和工具结果                                                                                 |
+| 会话通知与上下文压缩              | 支持 `session.notices` 与 `session.compaction`；原位更新压缩状态，按需展开 Agent 摘要并支持历史重放                                                                                                                              |
+| 权限请求、取消与原生问卷          | [Rust 连接](../../crates/acp-host/src/agents/connection.rs)保留原始 `optionId`，支持聊天与独立认证中的 URL 和表单交互                                                                                                            |
+| 会话信息、配置选项与原生命令      | [会话设置](../../crates/acp-host/src/agents/settings.rs)处理 `configOptions`、`modes` 和提前到达的命令公告，缓存脱敏设置快照                                                                                                     |
+| 图片输入、文件引用与上下文占用    | [前台回合](../../crates/acp-host/src/task/history/turn.rs)校验图片能力和预算，展示上下文占用                                                                                                                                     |
+| 跨智能体接续与原生全局指令        | [跨智能体接续](../../crates/acp-host/src/task/history/continuation.rs)支持长对话摘录和完整 Markdown 附件。[全局指令](../../crates/acp-host/src/agents/instructions.rs)原子同步至各已启用 Agent                                   |
+| 账号额度与 CodeFree O 原生适配    | [账号额度](../../crates/acp-host/src/agents/quota.rs)支持第三方只读扩展 `_codexly/account/quota`。CodeFree O 独立包通过 stdio 对接宿主，管理 `codefree-o serve`                                                                  |
+| 运行中引导                        | [Rust 引导](../../crates/acp-host/src/task/history/turn/steering.rs)支持内置 Antigravity ACP 1.5.0+ 正式版和 CodeFree O 适配器 0.1.6（CLI 1.13.0）                                                                               |
 
-排队、全局搜索、ACP 定时计划、256 MiB 历史正文缓存与 SQLite 跨进程租约属于 Codexly 应用能力，不替代 ACP 原生能力声明。详见[ACP Agent 与连接参考](agent-engines.md)和[本地目录与任务](local-catalog.md)。
+排队、全局搜索、ACP 定时计划、256 MiB 历史正文缓存与 SQLite 跨进程租约属于 Codexly 应用能力。详见[ACP Agent 与连接参考](agent-engines.md)和[本地目录与任务](local-catalog.md)。
 
 ## 当前有意未接入或受限项
 

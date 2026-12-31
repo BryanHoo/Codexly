@@ -54,7 +54,7 @@ export function isEmptyAntigravityList(item: Extract<AgentItem, { type: "tool" }
   );
 }
 
-// Codex ACP 的等待工具没有 agent/wait 的结构化结果。只折叠无输出、无目标的
+// 旧版 Codex ACP 的等待工具没有 agent/wait 的结构化结果。只折叠无输出、无目标的
 // 协调记录，失败或携带实际结果时仍保留原始工具供排查。
 export function codexWaitSender(item: Extract<AgentItem, { type: "tool" }>) {
   const { input } = item;

@@ -2,7 +2,7 @@
 
 [用户指南](README.md) · [全部文档](../README.md) · [English](getting-started.en.md)
 
-目标：选择使用端，连接 ACP 智能体，用本机项目完成第一个任务。
+目标：选择使用端，连接智能体，用本机项目完成第一个任务。
 
 ## 选择使用端
 
@@ -17,6 +17,8 @@ npx --package @bryanhu/codexly@latest codexly start
 Web 和桌面端首次打开时会显示 Agent 检测进度。新发现的 Agent 默认关闭，检测时不会尝试登录或验证 API。可以在引导页直接安装助手，或连接已安装的助手。选择「稍后设置」后，如果下次打开时仍没有启用的助手，应用会再次显示引导。
 
 ## 连接 ACP 智能体
+
+Codex 直接使用本机 Codex CLI 的 App Server，其他智能体使用 ACP。两种连接都在同一设置页管理。
 
 1. 打开「设置 → ACP → 添加 Agent」，从内置添加目录安装所需智能体（Codex、Google Antigravity、CodeFree O），或直接选择已自动发现的本机智能体。
 2. 打开智能体的启用开关。首次使用时点击「设置连接」，按提示登录账号或配置自定义 API。打开开关不会发起连接检测。

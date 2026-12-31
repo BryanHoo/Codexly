@@ -92,7 +92,7 @@ export function createAcpCommandItems(
       return true;
     })
     .map(({ name, description, input }) => {
-      // Codex ACP 把 Skill 与命令一起公告，补全时使用 Codex 的 $name 调用语法。
+      // 宿主将启用的 Codex 技能与命令一并返回，补全时保留 $name 调用语法。
       const skill = codex && name.startsWith("$");
       const label = skill ? name : `/${name}`;
       const translated = codex && chinese ? codexCommandLabels.get(name) : undefined;

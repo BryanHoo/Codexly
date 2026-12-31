@@ -33,7 +33,7 @@ Codexly 把 AI 编程对话、多任务协作、项目文件与 Git 工作流整
 支持 macOS 14.5+（Apple Silicon / Intel）、Windows 10/11（x64）与 Ubuntu 24.04+（x64）。
 
 1. 从 [GitHub Releases](https://github.com/BryanHoo/Codexly/releases) 下载对应平台安装包（详见 [安装指南](docs/user/installation.md)）。
-2. 打开应用后，在「设置 → ACP」安装或选择本机智能体，打开启用开关，点击「设置连接」并按提示登录或配置 API。
+2. 打开应用后，在「设置 → ACP」安装或选择本机智能体，打开启用开关，点击「设置连接」并按提示登录或配置 API。Codex 直接使用本机 Codex App Server，其他智能体使用 ACP。
 3. 添加项目文件夹，新建任务即可开始编程。
 
 ### Web 端
