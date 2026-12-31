@@ -1,7 +1,7 @@
 import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { TooltipLabel } from "./tooltip.js";
 import { SettingsGroup } from "./settings-group.js";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   acpSettingsRefreshKey,
@@ -77,6 +77,7 @@ export function AcpAuthSettings({
     managed && !!client.getAcpSettingsSnapshot && !!client.refreshAcpSettingsSnapshot;
   const snapshotKey = acpSettingsSnapshotKey(engine);
   const refreshKey = acpSettingsRefreshKey(engine);
+  const routeChanged = useRef(false);
   const snapshot = useQuery({
     queryKey: snapshotKey,
     enabled: supportsSnapshots,
@@ -91,6 +92,7 @@ export function AcpAuthSettings({
           (previous !== undefined &&
             previous?.profile.connection?.baseUrl !== next?.profile.connection?.baseUrl))
       ) {
+        routeChanged.current = true;
         clearAcpConnectionCache(cache, engine);
       }
       return next;
@@ -100,7 +102,7 @@ export function AcpAuthSettings({
     staleTime: Infinity,
     retry: false,
   });
-  // 打开设置只读本地快照。没有快照也不自动启动 Agent，实时请求由设置连接、重新检测或提交触发。
+  // 空快照不启动 Agent。补读与手动检测共用同一个可取消请求。
   const live = useQuery({
     queryKey: refreshKey,
     enabled: false,
@@ -190,6 +192,19 @@ export function AcpAuthSettings({
       await providers.refetch({ cancelRefetch: false });
     return updated;
   };
+  const connected = hasAcpAgentConnection(profileData);
+  const editing = engine === "codex" && connected && dirty;
+  const showDefaults = connected && !editing;
+  const missingDefaults =
+    showDefaults && supportsSnapshots && engine === "codex" && !snapshot.data?.defaults;
+  const detect = () => refresh().catch(() => undefined);
+  // 侧栏可能先发起同一次读取。以设置页收到的首份本地结果为准，升级后缺少默认配置时只补读一次。
+  const loadDefaults = useEffectEvent(() => {
+    if (snapshot.isSuccess && missingDefaults && !routeChanged.current) void detect();
+  });
+  useEffect(() => {
+    if (snapshot.isFetchedAfterMount) loadDefaults();
+  }, [snapshot.isFetchedAfterMount]);
   const logout = async () => {
     if (!client.logoutAcpAgent) throw new Error("ACP logout unavailable");
     // 取消退出前启动的探测，避免继续用旧凭据的结果判断本次退出。
@@ -288,7 +303,7 @@ export function AcpAuthSettings({
               ? "点击「设置连接」读取本机配置，再按提示登录或配置自定义 API。"
               : "Load local settings, then sign in or configure a custom API if supported."}
           </p>
-          <Button type="button" onClick={() => void refresh().catch(() => undefined)}>
+          <Button type="button" onClick={() => void detect()}>
             {chinese ? "设置连接" : "Set up connection"}
           </Button>
         </div>
@@ -303,13 +318,7 @@ export function AcpAuthSettings({
               ? "无法读取连接配置，请检查智能体是否已安装并重试。"
               : "Cannot read connection settings. Check that the agent is installed and try again.")}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            void refresh().catch(() => undefined);
-          }}
-        >
+        <Button type="button" variant="ghost" onClick={() => void detect()}>
           {chinese ? "重试" : "Retry"}
         </Button>
       </div>
@@ -326,16 +335,7 @@ export function AcpAuthSettings({
         className="p-0"
       />
     );
-  const connected = hasAcpAgentConnection(profileData);
   const missingKey = engine === "codex" && profileData.connection?.hasCredentials === false;
-  const editing = engine === "codex" && connected && dirty;
-  const showDefaults = connected && !editing;
-  const missingDefaults =
-    showDefaults &&
-    supportsSnapshots &&
-    live.isSuccess &&
-    engine === "codex" &&
-    !snapshot.data?.defaults;
   const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
   // 仅从本机文件读取地址时还没有协商供应商能力，检测失败后不能开放无法保存的表单。
   const canRepair = failed && profileData.providerConfiguration && profileData.connection?.baseUrl;
@@ -391,7 +391,7 @@ export function AcpAuthSettings({
           setDirty={setDirty}
           submit={submit}
           logout={logout}
-          refresh={() => refresh().catch(() => undefined)}
+          refresh={detect}
         />
         {activeAttempt && client.acpAuthElicitation ? (
           <AcpAuthElicitation
@@ -404,7 +404,12 @@ export function AcpAuthSettings({
           />
         ) : null}
       </SettingsGroup>
-      {missingDefaults ? (
+      {missingDefaults && live.isFetching ? (
+        <LoadingSkeleton
+          variant="settings-fields"
+          label={chinese ? "正在读取会话默认配置…" : "Loading session defaults…"}
+        />
+      ) : missingDefaults && live.isSuccess ? (
         <p role="status" className="text-label text-muted-foreground">
           {chinese
             ? "未能读取 Codex 会话默认配置，请稍后重新检测模型列表。"

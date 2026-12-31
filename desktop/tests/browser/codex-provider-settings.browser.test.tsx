@@ -1,10 +1,69 @@
-import { warmAcpPreviews, readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
+import { acpSettingsSnapshotKey, warmAcpPreviews, readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { page, userEvent } from "vitest/browser";
 import { expect, it, vi } from "vitest";
 import type { AcpSettingsSnapshot } from "@codexly/protocol";
 import { fixture } from "./acp-auth-settings-fixture.js";
 
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform} 升级后仅有本机连接时自动补齐全局选项，并以 App Server 版本替换旧登记`, async () => {
+    const refresh = vi.fn<() => Promise<AcpSettingsSnapshot | null>>();
+    const f = await fixture(platform, "zh-CN", "native", refresh);
+    try {
+      await f.screen.getByRole("button", { name: "常规", exact: true }).click();
+      f.query.removeQueries({ queryKey: acpSettingsSnapshotKey("codex") });
+      const catalog = await f.client.getAcpAgentCatalog();
+      f.query.setQueryData(["acp-agent-catalog"], {
+        agents: catalog.agents.map((agent) => ({ ...agent, installedVersion: "2.14.1", args: ["codex-acp"] })),
+      });
+      const profile = await f.client.getAcpAgent("codex");
+      const defaults = await f.client.getAcpDefaults();
+      defaults.configOptions.push(
+        { id: "model", name: "Model", type: "select", currentValue: "sol", options: [{ value: "sol", name: "Sol" }] },
+        { id: "mode", name: "Mode", type: "select", currentValue: "agent", options: [{ value: "agent", name: "Agent" }] },
+      );
+      const complete = { profile: { ...profile, agentInfo: { name: "Codex", version: "0.180.0" } }, defaults };
+      f.client.getAcpSettingsSnapshot.mockResolvedValueOnce({
+        profile: { engine: "codex", protocolVersion: 1, authMethods: [], connection: profile.connection! },
+      }).mockResolvedValue(complete);
+      refresh.mockResolvedValue(complete);
+      await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
+      for (const name of ["模型", "推理强度", "权限模式"])
+        await expect.element(page.getByRole("combobox", { name, exact: true })).toBeVisible();
+      await expect.element(page.getByText("v0.180.0")).toBeVisible();
+      await f.screen.getByRole("button", { name: "常规", exact: true }).click();
+      f.query.removeQueries({ queryKey: ["acp-agent-profile", "codex"] });
+      await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
+      await expect.element(page.getByText("v0.180.0")).toBeVisible();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(f.client.setAcpDefaultConfig).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  it(`${platform} 设置页复用侧栏正在读取的 Codex 连接，补读失败时可重试`, async () => {
+    const refresh = vi.fn<() => Promise<AcpSettingsSnapshot | null>>().mockRejectedValueOnce(new Error("offline"));
+    const f = await fixture(platform, "zh-CN", "native", refresh);
+    try {
+      await f.screen.getByRole("button", { name: "常规", exact: true }).click();
+      const queryKey = acpSettingsSnapshotKey("codex");
+      f.query.removeQueries({ queryKey });
+      const local = Promise.withResolvers<AcpSettingsSnapshot>();
+      const reading = f.query.prefetchQuery({ queryKey, queryFn: () => local.promise });
+      await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
+      const profile = await f.client.getAcpAgent("codex");
+      local.resolve({ profile });
+      await reading;
+      await expect.element(page.getByText(/重新检测失败/u)).toBeVisible();
+      await expect.element(page.getByRole("textbox", { name: "API 地址" })).toHaveValue("https://global-custom.example/v1");
+      refresh.mockResolvedValueOnce({ profile, defaults: await f.client.getAcpDefaults() });
+      await page.getByRole("button", { name: "重新检测" }).click();
+      await expect.element(page.getByRole("combobox", { name: "推理强度" })).toBeVisible();
+    } finally {
+      await f.close();
+    }
+  });
+
   it(`${platform} 修改 Codex 供应商必须重新填写密钥，编辑时隐藏旧选项，取消后恢复`, async () => {
     const f = await fixture(platform);
     try {

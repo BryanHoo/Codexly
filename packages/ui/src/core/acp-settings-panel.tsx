@@ -5,13 +5,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
 import { AcpAgentMaintenance } from "./acp-agent-maintenance.js";
-import { clearAcpAgentCache } from "./acp-preview-cache.js";
+import { acpSettingsSnapshotKey, clearAcpAgentCache } from "./acp-preview-cache.js";
 import { SettingsGroup } from "./settings-group.js";
 import { useState, useRef, useContext, useEffect, useSyncExternalStore } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   isInstalledAcpAgent,
   type AcpAgentProfile,
+  type AcpSettingsSnapshot,
   type AgentEngine,
   type AcpAgentCatalogPage,
 } from "@codexly/protocol";
@@ -74,13 +75,25 @@ export function AcpSettingsPanel({
   const current = agents.find((agent) => agent.engine === selection) ?? agents[0];
   const engine = current?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
-  // 旧登记可能缺少版本，只复用已有身份数据，停用时不主动握手。
-  const { data: profile } = useQuery<AcpAgentProfile>({
-    queryKey: ["acp-agent-profile", engine],
+  // 与连接表单观察同一份身份，缓存命中或重新检测都能更新版本，停用时不主动握手。
+  const { data } = useQuery<AcpAgentProfile | AcpSettingsSnapshot | null>({
+    queryKey:
+      engine === "codex" &&
+      managed &&
+      client.getAcpSettingsSnapshot &&
+      client.refreshAcpSettingsSnapshot
+        ? acpSettingsSnapshotKey(engine)
+        : ["acp-agent-profile", engine],
     queryFn: skipToken,
     enabled: false,
   });
-  const version = selected?.installedVersion ?? profile?.agentInfo?.version;
+  const info = data && "profile" in data ? data.profile.agentInfo : data?.agentInfo;
+  // 目录可能早于首次启动修复。Codex 优先使用握手版本，旧适配器的登记版本不能作为回退。
+  const version =
+    engine === "codex"
+      ? (info?.version ??
+        (selected?.args?.[0] === "app-server" ? selected.installedVersion : undefined))
+      : (selected?.installedVersion ?? info?.version);
   const navigate = useSettingsNavigation();
   const enabled = useSelectedEngines();
   const chinese = language === "zh-CN";

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures/app-shell.js";
-import { mockAcpWorkspace } from "./fixtures/acp-defaults.js";
+import { mockAcpDefaults, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
 for (const width of [390, 1280]) {
   test(`ACP 连接表单显式保存与原生凭据 ${String(width)}px @cross-browser`, async ({ page }) => {
@@ -24,43 +24,37 @@ for (const width of [390, 1280]) {
       }),
     );
     await mockAcpWorkspace(page);
-    let source = "native",
+    let source: "native" | "application" = "native",
       baseUrl = "https://global-custom.example/v1",
       apiType = "openai",
       signedIn = false;
     const auth: { body: unknown; requestKey: string | undefined }[] = [],
       writes: unknown[] = [];
-    await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
-      route.fulfill({
-        json: {
-          profile: {
-            engine: "codex",
-            protocolVersion: 2,
-            providerConfiguration: true,
-            ...(baseUrl
-              ? {
-                  connection: {
-                    source,
-                    baseUrl,
-                    apiType,
-                    hasCredentials: true,
-                    providerId: "openai",
-                  },
-                }
-              : {}),
-            authStatus: signedIn
-              ? { kind: "account", label: "ChatGPT Pro", account: { email: "user@example.com" } }
-              : baseUrl
-                ? { kind: "gateway", label: "Custom model gateway" }
-                : { kind: "none", label: "未登录" },
-            authMethods: [
-              { id: "api-key", name: "API Key", description: null },
-              { id: "chat-gpt", name: "ChatGPT", description: null },
-            ],
-          },
-        },
-      }),
-    );
+    await mockAcpDefaults(page, () => ({
+      engine: "codex",
+      protocolVersion: 2,
+      providerConfiguration: true,
+      ...(baseUrl
+        ? {
+            connection: {
+              source,
+              baseUrl,
+              apiType,
+              hasCredentials: true,
+              providerId: "openai",
+            },
+          }
+        : {}),
+      authStatus: signedIn
+        ? { kind: "account", label: "ChatGPT Pro", account: { email: "user@example.com" } }
+        : baseUrl
+          ? { kind: "gateway", label: "Custom model gateway" }
+          : { kind: "none", label: "未登录" },
+      authMethods: [
+        { id: "api-key", name: "API Key", description: null },
+        { id: "chat-gpt", name: "ChatGPT", description: null },
+      ],
+    }));
     await page.route("**/v1/acp/agents/codex/logout", (route) => {
       signedIn = false;
       baseUrl = "";
