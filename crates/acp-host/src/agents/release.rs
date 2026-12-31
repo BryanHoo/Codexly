@@ -42,10 +42,14 @@ pub(super) fn stable(version: &str) -> Option<Version> {
         .filter(|v| v.pre.is_empty() && v.build.is_empty())
 }
 
-// 旧托管记录的版本号属于适配器，不能与 CLI 的 0.x 版本按大小比较。
+// 旧托管记录的版本号属于适配器，不能当作 CLI 版本展示或参与版本比较。
+pub(super) fn legacy_codex(record: &Value) -> bool {
+    record["engine"] == "codex" && record["args"][0] != "app-server"
+}
+
 pub(super) fn installed(record: &Value) -> Option<Version> {
     let version = stable(record["managed"]["version"].as_str()?)?;
-    if record["engine"] == "codex" && record["args"][0] != "app-server" {
+    if legacy_codex(record) {
         Some(Version::new(0, 0, 0))
     } else {
         Some(version)
@@ -118,8 +122,7 @@ pub(super) fn select(dir: &Path) -> Selected {
             continue;
         }
         // 2.x 记录只在内存中切到同一修订下已核实的 CLI，停用或回滚仍使用原登记。
-        if engine == "codex"
-            && original["args"][0] != "app-server"
+        if legacy_codex(&original)
             && let Some(binary) = repair::bundled(&runtime, &original)
             && let Some(entry) = metadata(engine)
         {

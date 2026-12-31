@@ -1836,6 +1836,18 @@ exec "$REAL_NODE" "$HOME/宿主 data/agents/app server.mjs" "$@"
     assert_eq!(recorded_path(), "missing");
     peer.finish(true).await;
     assert_eq!(std::fs::read_to_string(&file).unwrap(), legacy.to_string());
+    // 旧版没有可直接复用的 CLI 时，首次打开目录也不能显示适配器版本。
+    let binary = Path::new(row["command"].as_str().unwrap());
+    assert!(binary.starts_with(&dir));
+    std::fs::remove_file(binary).unwrap();
+    let mut peer = Peer::new(root.path());
+    let page = peer
+        .agents(&db, "agents.list", json!({"cached":true}))
+        .await;
+    let row = &page["result"]["agents"][0];
+    assert_eq!(row["args"], legacy["args"], "{row}");
+    assert!(row.get("installedVersion").is_none(), "{row}");
+    peer.finish(true).await;
     assert_eq!(
         std::fs::read_to_string(root.path().join("calls"))
             .unwrap()

@@ -160,7 +160,9 @@ fn list(
         if record["command"].is_string() {
             row["command"] = record["command"].clone();
             row["args"] = record["args"].clone();
-            if let Some(version) = record["managed"]["version"].as_str() {
+            if let Some(version) = record["managed"]["version"].as_str()
+                && !release::legacy_codex(&record)
+            {
                 row["installedVersion"] = json!(version);
             }
         }
