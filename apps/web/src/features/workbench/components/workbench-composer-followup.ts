@@ -5,10 +5,9 @@ import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import { createElement } from "react";
 import { PromptOptimizationButton } from "@codexly/ui/core/prompt-optimization-button";
 import {
-  createPromptSkillContent,
   serializePromptSkillContent,
-  recognizePromptSkillReferences,
-} from "./prompt-skill-content.js";
+  parsePromptReferenceText,
+} from "@codexly/frontend-core/prompt-content";
 import { createMessageEditDraftAction } from "@codexly/frontend-core/message-edit-draft";
 import type { AgentSkill } from "@codexly/protocol";
 import { createFollowupDraftAction } from "@codexly/frontend-core/followup-draft";
@@ -85,9 +84,7 @@ export function optimizeButton(
     replace: (text) => {
       session.closeCommandMenu();
       session.closeFileMenu();
-      session.replacePromptContent(
-        recognizePromptSkillReferences(createPromptSkillContent(text), skills),
-      );
+      session.replacePromptContent(parsePromptReferenceText(text, session.promptContent, skills));
       session.skillEditorRef.current?.focus();
     },
     onError: session.setMutationError,

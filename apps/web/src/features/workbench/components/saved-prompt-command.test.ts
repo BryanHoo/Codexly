@@ -1,7 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { getSavedPromptCommands } from "@codexly/frontend-core/saved-prompts";
 import { createComposerCommands } from "./workbench-composer-commands.js";
-import { serializePromptSkillContent, type PromptSkillContent } from "./prompt-skill-content.js";
+import {
+  serializePromptSkillContent,
+  type PromptSkillContent,
+} from "@codexly/frontend-core/prompt-content";
 
 it.each(["/", "#"])(
   "inserts saved text in a running composer without submitting or losing references",

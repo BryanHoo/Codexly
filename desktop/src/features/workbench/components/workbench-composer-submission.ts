@@ -24,11 +24,8 @@ import {
   type ComposerState,
 } from "../composer-state.js";
 import type { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
-import {
-  toPromptSkillSubmission,
-  type PromptSkillContent,
-  type PromptSkillEditorHandle,
-} from "./prompt-skill-editor.js";
+import { toPromptSkillSubmission, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
   createComposerTurnOptions,
   createHostedPromptAttachments,

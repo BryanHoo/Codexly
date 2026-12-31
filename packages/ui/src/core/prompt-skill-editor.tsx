@@ -1,4 +1,5 @@
-import { useRevealSplitComposer } from "@codexly/ui/core/split-composer";
+import { useRevealSplitComposer } from "./split-composer.js";
+import { useStableCallback } from "./use-stable-callback.js";
 import type { AgentSkill } from "@codexly/protocol";
 import {
   forwardRef,
@@ -9,18 +10,23 @@ import {
   type ComponentProps,
 } from "react";
 
+import { PromptInputTextarea } from "../agent/prompt-input-controls.js";
 import {
-  PromptInputTextarea,
   isPromptInputNewlineShortcut,
-} from "../../../shared/components/agent/prompt-input.js";
+  isPromptInputComposing,
+} from "../agent/prompt-input-context.js";
 import {
-  createPromptSkillContent,
-  recognizePromptSkillReferences,
+  parsePromptReferenceText,
   serializePromptSkillContent,
   type PromptSkillContent,
-} from "./prompt-skill-content.js";
+} from "@codexly/frontend-core/prompt-content";
 
-export * from "./prompt-skill-content.js";
+function resize(input: HTMLTextAreaElement) {
+  // 旧版 WebView 不支持 field-sizing，只有这些环境需要同步测量内容高度。
+  if (typeof CSS !== "undefined" && CSS.supports("field-sizing", "content")) return;
+  input.style.height = "auto";
+  input.style.height = String(input.scrollHeight) + "px";
+}
 
 export type PromptSkillEditorHandle = Readonly<{
   focus: (offset?: number) => void;
@@ -30,7 +36,7 @@ export type PromptSkillEditorHandle = Readonly<{
 
 type PromptSkillEditorProps = Omit<
   ComponentProps<typeof PromptInputTextarea>,
-  "content" | "onChange" | "value"
+  "children" | "defaultValue" | "content" | "onChange" | "value"
 > &
   Readonly<{
     content: PromptSkillContent;
@@ -47,12 +53,9 @@ export const PromptSkillEditor = forwardRef<PromptSkillEditorHandle, PromptSkill
     const revealComposer = useRevealSplitComposer();
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const contentRef = useRef(content);
-    const skillsRef = useRef(skills);
-    const onChangeRef = useRef(onChange);
+    const emitChange = useStableCallback(onChange);
     const previousScopeRef = useRef<string | undefined>(undefined);
     const skillsScopeRef = useRef<string | undefined>(undefined);
-    skillsRef.current = skills;
-    onChangeRef.current = onChange;
 
     const replace = useCallback((nextContent: PromptSkillContent, cursorOffset?: number) => {
       const input = inputRef.current;
@@ -62,26 +65,27 @@ export const PromptSkillEditor = forwardRef<PromptSkillEditorHandle, PromptSkill
       }
       const value = serializePromptSkillContent(nextContent);
       input.value = value;
+      resize(input);
       input.dataset["serializedValue"] = value;
       if (cursorOffset !== undefined) {
         input.setSelectionRange(cursorOffset, cursorOffset);
       }
     }, []);
 
-    const readCurrentContent = useCallback((input: HTMLTextAreaElement): PromptSkillContent => {
-      if (serializePromptSkillContent(contentRef.current) === input.value) {
-        return contentRef.current;
-      }
-      // 提交与输入事件都从可见文本重建引用，防止尚未同步的编辑发送旧 Skill。
-      const nextContent = recognizePromptSkillReferences(
-        createPromptSkillContent(input.value),
-        skillsRef.current,
-      );
-      contentRef.current = nextContent;
-      input.dataset["serializedValue"] = input.value;
-      onChangeRef.current(nextContent, input.value, input.selectionStart);
-      return nextContent;
-    }, []);
+    const readCurrentContent = useStableCallback(
+      (input: HTMLTextAreaElement): PromptSkillContent => {
+        if (serializePromptSkillContent(contentRef.current) === input.value) {
+          return contentRef.current;
+        }
+        // 提交与输入事件都从可见文本重建引用，防止尚未同步的编辑发送旧 Skill。
+        const nextContent = parsePromptReferenceText(input.value, contentRef.current, skills);
+        resize(input);
+        contentRef.current = nextContent;
+        input.dataset["serializedValue"] = input.value;
+        emitChange(nextContent, input.value, input.selectionStart);
+        return nextContent;
+      },
+    );
 
     useImperativeHandle(
       forwardedRef,
@@ -120,30 +124,34 @@ export const PromptSkillEditor = forwardRef<PromptSkillEditorHandle, PromptSkill
       if (input === null || skills.length === 0) {
         return;
       }
-      const recognized = recognizePromptSkillReferences(
-        createPromptSkillContent(input.value),
-        skills,
-      );
+      if (!input.value.includes("$")) return;
+      const recognized = parsePromptReferenceText(input.value, contentRef.current, skills);
       contentRef.current = recognized;
-      onChangeRef.current(recognized, input.value, input.selectionStart);
-    }, [scope, skills]);
+      emitChange(recognized, input.value, input.selectionStart);
+    }, [scope, skills, emitChange]);
 
-    const emitChange = (input: HTMLTextAreaElement) => {
-      readCurrentContent(input);
-    };
+    const serialized = serializePromptSkillContent(content);
 
     return (
       <PromptInputTextarea
         {...props}
         data-prompt-skill-editor=""
-        data-serialized-value={serializePromptSkillContent(content)}
-        defaultValue={serializePromptSkillContent(content)}
+        data-serialized-value={serialized}
+        defaultValue={serialized}
         onChange={(event) => {
-          emitChange(event.currentTarget);
+          readCurrentContent(event.currentTarget);
+        }}
+        onFocus={(event) => {
+          resize(event.currentTarget);
+          props.onFocus?.(event);
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event);
-          if (event.defaultPrevented || !isPromptInputNewlineShortcut(event)) {
+          if (
+            event.defaultPrevented ||
+            isPromptInputComposing(event.nativeEvent) ||
+            !isPromptInputNewlineShortcut(event)
+          ) {
             return;
           }
           event.preventDefault();
@@ -151,7 +159,7 @@ export const PromptSkillEditor = forwardRef<PromptSkillEditorHandle, PromptSkill
           const cursor = input.selectionStart + 1;
           input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
           input.setSelectionRange(cursor, cursor);
-          emitChange(input);
+          readCurrentContent(input);
         }}
         ref={inputRef}
       />

@@ -41,9 +41,9 @@ import {
 } from "../composer-state.js";
 import { movePromptCommandSelection } from "./prompt-command.js";
 import { WorkbenchComposerFooter } from "./workbench-composer-footer.js";
-import { shouldNavigatePromptHistory } from "./prompt-history.js";
-import { serializePromptSkillContent } from "./prompt-skill-content.js";
-import { PromptSkillEditor } from "./prompt-skill-editor.js";
+import { shouldNavigatePromptHistory } from "@codexly/client/runtime/prompt-history";
+import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import { PromptSkillEditor } from "@codexly/ui/core/prompt-skill-editor";
 import { ProjectRootSelector } from "./project-root-selector.js";
 import { ComposerCommandMenu } from "./workbench-composer-command-menu.js";
 import { ComposerFileMenu } from "@codexly/ui/core/workbench-composer-file-menu";

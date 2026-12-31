@@ -1,11 +1,10 @@
 import type { AgentItem, AgentSkill, AgentTurn } from "@codexly/protocol";
 
-import type { TaskStoreState } from "@codexly/client/runtime/task-store";
+import type { TaskStoreState } from "./task-store.js";
 import {
-  normalizePromptSkillContent,
+  createPromptSkillContentFromSubmission,
   type PromptSkillContent,
-  type PromptSkillContentPart,
-} from "./prompt-skill-content.js";
+} from "@codexly/frontend-core/prompt-content";
 
 export type PromptHistoryDirection = "next" | "previous";
 
@@ -69,22 +68,12 @@ function appendPromptHistoryEntry(
     return;
   }
 
-  const parts: PromptSkillContentPart[] = [];
-  for (const [index, skillReference] of skillReferences.entries()) {
-    const availableSkill = skillsByName.get(skillReference.name);
-    parts.push(
-      availableSkill === undefined
-        ? { text: `$${skillReference.name}`, type: "text" }
-        : { skill: availableSkill, type: "skill" },
-    );
-    if (index < skillReferences.length - 1 || item.text !== "") {
-      parts.push({ text: " ", type: "text" });
-    }
-  }
-  if (item.text !== "") {
-    parts.push({ text: item.text, type: "text" });
-  }
-  entries.push(normalizePromptSkillContent(parts));
+  entries.push(
+    createPromptSkillContentFromSubmission(
+      item.text,
+      skillReferences.map((ref) => skillsByName.get(ref.name) ?? { name: ref.name }),
+    ),
+  );
 }
 
 export function resolvePromptHistoryIndex(

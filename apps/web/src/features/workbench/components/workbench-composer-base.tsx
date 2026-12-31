@@ -15,9 +15,9 @@ import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer"
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
-import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
+import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
-import { useComposerQueue } from "../hooks/use-composer-queue.js";
+import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { createComposerCommands } from "./workbench-composer-commands.js";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";

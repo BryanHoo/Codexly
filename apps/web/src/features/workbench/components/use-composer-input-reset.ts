@@ -12,8 +12,8 @@ import type { createProjectTodoBinding } from "@codexly/ui/core/project-todo-bin
 import {
   isPromptSkillContentEmpty,
   type PromptSkillContent,
-  type PromptSkillEditorHandle,
-} from "./prompt-skill-editor.js";
+} from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 
 export function useComposerInputReset({
   binding,

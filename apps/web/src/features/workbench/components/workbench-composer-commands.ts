@@ -10,7 +10,7 @@ import {
   normalizePromptSkillContent,
   insertPromptSkill,
   removePromptSlashCommand,
-} from "./prompt-skill-editor.js";
+} from "@codexly/frontend-core/prompt-content";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import type { useComposerSession } from "./workbench-composer-session.js";
 import type { createComposerSubmission } from "./workbench-composer-submission.js";

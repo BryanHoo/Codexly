@@ -3,12 +3,12 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { PromptInput } from "../../../shared/components/agent/prompt-input.js";
-import { PromptSkillEditor, type PromptSkillEditorHandle } from "./prompt-skill-editor.js";
+import { PromptSkillEditor, type PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
   insertPromptFileReference,
   insertPromptSkill,
   toPromptSkillSubmission,
-} from "./prompt-skill-content.js";
+} from "@codexly/frontend-core/prompt-content";
 import { createRef } from "react";
 
 const skill = { id: "/skills/review/SKILL.md", name: "review", displayName: "Review" } as AgentSkill;

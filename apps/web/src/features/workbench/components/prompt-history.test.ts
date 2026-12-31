@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { snapshotResponse } from "../../projects/project-queries.test-support.js";
-import { serializePromptSkillContent } from "./prompt-skill-content.js";
+import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import {
   collectPromptHistoryEntries,
   collectPromptHistoryEntriesFromTaskStore,
   resolvePromptHistoryIndex,
   shouldNavigatePromptHistory,
-} from "./prompt-history.js";
+} from "@codexly/client/runtime/prompt-history";
 
 const skill: AgentSkill = {
   description: "审查界面",
@@ -70,6 +70,26 @@ describe("prompt history", () => {
       "$frontend-design $removed-skill 第二次输入",
     );
     expect(serializePromptSkillContent(entries[1] ?? [])).toBe("第一次输入");
+  });
+
+  it("保留已出现在正文里的引用，历史回填不重复", () => {
+    const text = "请 $frontend-design，继续";
+    const [entry] = collectPromptHistoryEntries(
+      [
+        createTurn("t", [
+          {
+            id: "u",
+            type: "message",
+            role: "user",
+            text,
+            skills: [{ name: "frontend-design" }],
+          },
+        ]),
+      ],
+      [skill],
+    );
+    expect(serializePromptSkillContent(entry ?? [])).toBe(text);
+    expect(entry).toContainEqual({ type: "skill", skill });
   });
 
   it("collects user inputs directly from normalized item stores", () => {

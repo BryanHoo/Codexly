@@ -6,12 +6,12 @@ import type { AgentSkill } from "@codexly/protocol";
 import {
   createPromptSkillContent,
   insertPromptSkill,
-  PromptSkillEditor,
-  recognizePromptSkillReferences,
+  parsePromptReferenceText,
   removePromptSlashCommand,
   serializePromptSkillContent,
   toPromptSkillSubmission,
-} from "./prompt-skill-editor.js";
+} from "@codexly/frontend-core/prompt-content";
+import { PromptSkillEditor } from "@codexly/ui/core/prompt-skill-editor";
 
 const securitySkill: AgentSkill = {
   description: "审查认证边界",
@@ -84,39 +84,35 @@ describe("prompt skill editor model", () => {
     );
     expect(toPromptSkillSubmission(withBoth)).toEqual({
       skills: [securitySkill, documentationSkill],
-      text: "之后",
+      text: "$review-security 之后 $documentation-writer",
     });
   });
 
-  it("recognizes typed Codex skill references and removes them from submission text", () => {
-    const recognized = recognizePromptSkillReferences(
-      createPromptSkillContent("$review-security 其他需求"),
+  it("recognizes typed Codex skill references without removing visible text", () => {
+    const recognized = parsePromptReferenceText(
+      "$review-security 其他需求",
+      [],
       [securitySkill, documentationSkill],
     );
 
     expect(serializePromptSkillContent(recognized)).toBe("$review-security 其他需求");
     expect(toPromptSkillSubmission(recognized)).toEqual({
       skills: [securitySkill],
-      text: "其他需求",
+      text: "$review-security 其他需求",
     });
-    expect(
-      recognizePromptSkillReferences(createPromptSkillContent("前缀$review-security $unknown"), [
-        securitySkill,
-      ]),
-    ).toEqual(createPromptSkillContent("前缀$review-security $unknown"));
+    expect(parsePromptReferenceText("前缀$review-security $unknown", [], [securitySkill])).toEqual(
+      createPromptSkillContent("前缀$review-security $unknown"),
+    );
   });
 
   it("treats partially edited references as text while retaining intact skills", () => {
     const visibleText = "$review-secur 修复 @/workspace/src/main.t 继续 $documentation-writer";
-    const content = recognizePromptSkillReferences(createPromptSkillContent(visibleText), [
-      securitySkill,
-      documentationSkill,
-    ]);
+    const content = parsePromptReferenceText(visibleText, [], [securitySkill, documentationSkill]);
 
     expect(serializePromptSkillContent(content)).toBe(visibleText);
     expect(toPromptSkillSubmission(content)).toEqual({
       skills: [documentationSkill],
-      text: "$review-secur 修复 @/workspace/src/main.t 继续",
+      text: visibleText,
     });
   });
 
@@ -125,8 +121,9 @@ describe("prompt skill editor model", () => {
     const once = insertPromptSkill(initial, { end: 9, start: 0 }, securitySkill);
     const duplicate = insertPromptSkill(once, { end: 29, start: 20 }, securitySkill);
     expect(serializePromptSkillContent(duplicate)).toBe("$review-security 说明 ");
-    const typed = recognizePromptSkillReferences(
-      createPromptSkillContent("$review-security $review-security $documentation-writer"),
+    const typed = parsePromptReferenceText(
+      "$review-security $review-security $documentation-writer",
+      [],
       [securitySkill, documentationSkill],
     );
     expect(serializePromptSkillContent(typed)).toBe(

@@ -36,21 +36,13 @@ import {
   resolvePromptFileMention,
   type PromptFileMention,
 } from "./prompt-command.js";
-import {
-  appendPromptFileReference,
-  fileReferencePlainText,
-  insertPromptFileReference,
-  isPromptTextRange,
-  serializePromptSkillContent,
-  toPromptSkillSubmission,
-  type PromptSkillContent,
-  type PromptSkillEditorHandle,
-} from "./prompt-skill-editor.js";
+import { appendPromptFileReference, fileReferencePlainText, insertPromptFileReference, isPromptTextRange, serializePromptSkillContent, toPromptSkillSubmission, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
   collectPromptHistoryEntriesFromTaskStore,
   resolvePromptHistoryIndex,
   type PromptHistoryDirection,
-} from "./prompt-history.js";
+} from "@codexly/client/runtime/prompt-history";
 import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { useComposerInputReset } from "./use-composer-input-reset.js";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";

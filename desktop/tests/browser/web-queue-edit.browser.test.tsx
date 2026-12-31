@@ -5,8 +5,8 @@ import { createRef, useImperativeHandle, useRef, useState } from "react";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
-import { useComposerQueue } from "../../../apps/web/src/features/workbench/hooks/use-composer-queue.js";
-import { serializePromptSkillContent } from "../../../apps/web/src/features/workbench/components/prompt-skill-content.js";
+import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
+import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
 
 const item = {
   id: "a",

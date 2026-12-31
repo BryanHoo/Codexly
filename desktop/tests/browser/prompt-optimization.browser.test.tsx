@@ -4,7 +4,7 @@ import type { ApplicationPreferences } from "@codexly/protocol/application-prefe
 import { useState } from "react";
 import { optimizeButton as webOptimizeButton } from "../../../apps/web/src/features/workbench/components/workbench-composer-followup.js";
 import { createComposerOptimizationButton as nativeOptimizeButton } from "../../src/features/workbench/components/workbench-composer-followup.js";
-import { createPromptSkillContent } from "../../../apps/web/src/features/workbench/components/prompt-skill-content.js";
+import { createPromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { PromptOptimizationButton } from "@codexly/ui/core/prompt-optimization-button";

@@ -4,7 +4,7 @@ import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { notifyActionSuccess } from "../../notifications/action-notifications.js";
 import { resolveIdempotencyAttempt, startTaskReview } from "../composer-state.js";
 import { getPromptCommandAvailability, type PromptCommandItem } from "./prompt-command.js";
-import { splitPromptSkillContent, normalizePromptSkillContent, createPromptSkillContent, insertPromptSkill, removePromptSlashCommand } from "./prompt-skill-editor.js";
+import { splitPromptSkillContent, normalizePromptSkillContent, createPromptSkillContent, insertPromptSkill, removePromptSlashCommand } from "@codexly/frontend-core/prompt-content";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import type { useComposerSession } from "./workbench-composer-session.js";
 import type { createComposerSubmission } from "./workbench-composer-submission.js";

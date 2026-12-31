@@ -3,11 +3,8 @@ import { useEffectEvent, useLayoutEffect, type Dispatch, type RefObject, type Se
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import { createProjectTodoBinding } from "@codexly/ui/core/project-todo-binding";
-import {
-  isPromptSkillContentEmpty,
-  type PromptSkillContent,
-  type PromptSkillEditorHandle,
-} from "./prompt-skill-editor.js";
+import { isPromptSkillContentEmpty, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 
 export function useComposerInputReset({
   binding,

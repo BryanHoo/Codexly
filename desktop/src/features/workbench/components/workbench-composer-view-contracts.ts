@@ -23,7 +23,8 @@ import type { QueuedComposerPrompt } from "../composer-queue-state.js";
 import type { ComposerState, ComposerSubmitAction } from "../composer-state.js";
 import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 import type { PromptCommandItem } from "./prompt-command.js";
-import type { PromptSkillContent, PromptSkillEditorHandle } from "./prompt-skill-editor.js";
+import type { PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;

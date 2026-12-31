@@ -13,9 +13,9 @@ import { ProjectTodoComposerGate, useProjectTodoEditing } from "@codexly/ui/core
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { resolveComposerSubmitAction } from "../composer-state.js";
 import { ComposerAttachmentPicker } from "./composer-attachment-picker.js";
-import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
+import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
-import { useComposerQueue } from "../hooks/use-composer-queue.js";
+import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { useComposerMenuDismiss } from "../hooks/use-composer-menu-dismiss.js";
 import { createComposerCommands } from "./workbench-composer-commands.js";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";

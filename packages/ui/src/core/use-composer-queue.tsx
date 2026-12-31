@@ -1,3 +1,10 @@
+import type { PromptInputAttachment } from "../agent/prompt-input-context.js";
+import type { PromptSkillEditorHandle } from "./prompt-skill-editor.js";
+import {
+  createPromptSkillContentFromSubmission,
+  serializePromptSkillContent,
+  type PromptSkillContent,
+} from "@codexly/frontend-core/prompt-content";
 import { resolveIdempotencyAttempt, type IdempotencyAttempt } from "./idempotency-attempt.js";
 import { taskQueueQueryKey } from "@codexly/frontend-core/task-queries";
 import type { StartAgentQueuedSubmissionResponse } from "@codexly/protocol";
@@ -65,7 +72,9 @@ interface QueueClient {
 
 type ComposerQueueOptions = Readonly<{
   client: QueueClient;
-  applyEdit: (prompt: Pick<QueuedComposerPrompt, "text" | "files" | "skills">) => void;
+  handleAttachmentsChange: (files: readonly PromptInputAttachment[]) => void;
+  replacePromptContent: (content: PromptSkillContent, cursorOffset?: number) => void;
+  skillEditorRef: { current: PromptSkillEditorHandle | null };
   projectId: string;
   routeScope: string;
   runtime:
@@ -86,7 +95,9 @@ type ComposerQueueOptions = Readonly<{
 
 export function useComposerQueue({
   client,
-  applyEdit,
+  handleAttachmentsChange,
+  replacePromptContent,
+  skillEditorRef,
   projectId,
   routeScope,
   runtime,
@@ -152,13 +163,16 @@ export function useComposerQueue({
   // 只有请求发出后缓存未变化时才使用响应快照。并发写入或后台刷新时重新读取最终队列。
   const mutateQueue = async <T extends { queue: AgentQueuedSubmissionList }>(
     request: Promise<T>,
+    retry = false,
   ) => {
     const filter = { queryKey, exact: true };
     const version = queryClient.getQueryState(queryKey)?.dataUpdateCount;
     try {
       const response = await request;
       const current = queryClient.getQueryState(queryKey);
+      // 幂等重试可能返回第一次写入时的快照。回执确认操作已完成，队列则读取当前版本。
       if (
+        !retry &&
         current?.dataUpdateCount === version &&
         current?.fetchStatus === "idle" &&
         !current.isInvalidated
@@ -180,12 +194,14 @@ export function useComposerQueue({
     }
     const fingerprint = JSON.stringify({ projectId, taskId, input, edit });
     const attempt = resolveIdempotencyAttempt(addAttempt.current, fingerprint);
+    const retry = addAttempt.current === attempt;
     addAttempt.current = attempt;
     if (!edit) {
       await mutateQueue(
         client.addQueuedSubmission(projectId, taskId, input, attempt.key, {
           idempotencyKey: attempt.key,
         }),
+        retry,
       );
     } else {
       try {
@@ -194,6 +210,7 @@ export function useComposerQueue({
             expectedRevision: edit.revision,
             idempotencyKey: attempt.key,
           }),
+          retry,
         );
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "QUEUE_CHANGED") {
@@ -259,7 +276,14 @@ export function useComposerQueue({
     }
     if (!beforeApply()) return;
     setEditing({ scope: routeScope, id: queuedPrompt.id, revision });
-    applyEdit(editablePrompt);
+    const content = createPromptSkillContentFromSubmission(
+      editablePrompt.text,
+      editablePrompt.skills,
+    );
+    const cursor = serializePromptSkillContent(content).length;
+    replacePromptContent(content, cursor);
+    handleAttachmentsChange(editablePrompt.files);
+    skillEditorRef.current?.focus(cursor);
   };
 
   const onSteerAccepted = (accepted: AcceptedSteerPrompt) => {
@@ -298,6 +322,7 @@ export function useComposerQueue({
       sendAttempt.current,
       JSON.stringify([projectId, taskId, queuedPrompt.id, queuedPrompt.revision, expectedTurnId]),
     );
+    const retry = sendAttempt.current === attempt;
     sendAttempt.current = attempt;
     const response = await mutateQueue(
       client.startQueuedSubmission(projectId, taskId, queuedPrompt.id, {
@@ -305,6 +330,7 @@ export function useComposerQueue({
         expectedRevision: queuedPrompt.revision ?? 1,
         ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
       }),
+      retry,
     );
     if (sendAttempt.current === attempt) sendAttempt.current = undefined;
     onSteerAccepted({

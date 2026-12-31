@@ -8,17 +8,12 @@ import {
   createResponse,
   eventEnvelope,
 } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
-import { useComposerQueue as useWebQueue } from "../../../apps/web/src/features/workbench/hooks/use-composer-queue.js";
-import { useComposerQueue as useDesktopQueue } from "../../src/features/workbench/hooks/use-composer-queue.js";
+import { useComposerQueue as useQueue } from "@codexly/ui/core/use-composer-queue";
 import { render } from "./render-component.js";
 
-type QueueOptions = Parameters<typeof useWebQueue>[0] & Parameters<typeof useDesktopQueue>[0];
+type QueueOptions = Parameters<typeof useQueue>[0];
 
-
-test.each([
-  ["Web", useWebQueue],
-  ["桌面", useDesktopQueue],
-] as const)("%s 正文增量不重渲染输入区，用户消息和回合失败仍清理等待项", async (_, useQueue) => {
+test("正文增量不重渲染输入区，用户消息和回合失败仍清理等待项", async () => {
   const identity = { projectId: "project-1", taskId: "task-1" };
   const store = createStore(identity, createResponse());
   const queryClient = new QueryClient();
@@ -28,7 +23,6 @@ test.each([
   function Harness() {
     const queue = useQueue({
       ...identity,
-      activeTurnId: turnId,
       client: {getProjectAttachmentUrl: vi.fn()} as unknown as QueueOptions["client"],
       handleAttachmentsChange: vi.fn(),
       replacePromptContent: vi.fn(),

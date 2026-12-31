@@ -34,6 +34,19 @@ describe("用户消息编辑草稿", () => {
     expect(replace).toHaveBeenCalledOnce();
   });
 
+  it("保留正文内的技能位置，旧消息中的引用不重复补入", () => {
+    const replace = vi.fn();
+    const edit = createMessageEditDraftAction({
+      disabled: false,
+      skills: [],
+      replace,
+      focus: vi.fn(),
+    });
+    const text = "先 $review, 再测试";
+    edit({ text, skills: [{ name: "review" }] });
+    expect(replace).toHaveBeenCalledExactlyOnceWith([{ type: "text", text }]);
+  });
+
   it("锁定时不回填，也不抢占焦点", () => {
     const replace = vi.fn();
     const focus = vi.fn();

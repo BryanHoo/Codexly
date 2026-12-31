@@ -38,8 +38,8 @@ import type { useWorkbenchComposerController } from "../hooks/use-workbench-comp
 import {
   toPromptSkillSubmission,
   type PromptSkillContent,
-  type PromptSkillEditorHandle,
-} from "./prompt-skill-editor.js";
+} from "@codexly/frontend-core/prompt-content";
+import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
   createHostedPromptAttachments,
   createComposerTurnOptions,

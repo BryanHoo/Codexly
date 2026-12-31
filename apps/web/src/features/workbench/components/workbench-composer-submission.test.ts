@@ -4,7 +4,7 @@ import type { AgentItem } from "@codexly/protocol";
 
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { retainAcceptedSteerPrompt } from "../composer-queue-state.js";
-import { createPromptSkillContent } from "./prompt-skill-content.js";
+import { createPromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
 
 type ComposerSubmissionOptions = Parameters<typeof createComposerSubmission>[0];

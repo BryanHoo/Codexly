@@ -6,7 +6,7 @@ import {
   type WorkbenchComposerHandle,
 } from "../workbench/components/workbench-composer.js";
 import type { useWorkbenchShellController } from "../workbench/components/workbench-shell-controller.js";
-import { createPromptSkillContent } from "../workbench/components/prompt-skill-content.js";
+import { createPromptSkillContent } from "@codexly/frontend-core/prompt-content";
 
 const noop = () => undefined;
 

@@ -5,8 +5,8 @@ import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import type { NativeMutationClient } from "../../projects/project-queries.js";
-import { useComposerQueue } from "./use-composer-queue.js";
-import { serializePromptSkillContent, type PromptSkillContent } from "../components/prompt-skill-content.js";
+import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
+import { serializePromptSkillContent, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
 
 const queuedSubmission: AgentQueuedSubmission = {
   attachments: [
@@ -36,14 +36,15 @@ const queuedSubmission: AgentQueuedSubmission = {
 test("queue add retries preserve identity and successful later submissions get a new identity", async () => {
   const onError = vi.fn();
   const addQueuedSubmission = vi.fn().mockRejectedValueOnce(new Error("response lost"))
-    .mockResolvedValue({ queue:{data: []} });
-  const client = { getProjectAttachmentUrl:vi.fn(), addQueuedSubmission, listQueuedSubmissions: async () => ({ data: [] }) } as unknown as NativeMutationClient;
+    .mockResolvedValue({ queue:{data: [{...queuedSubmission,text:"旧回执"}]} });
+  const client = { getProjectAttachmentUrl:vi.fn(), addQueuedSubmission, listQueuedSubmissions: async () => ({ data: [{...queuedSubmission,text:"其他端已编辑"}] }) } as unknown as NativeMutationClient;
   const input = { type: "prompt" as const, text: "same input", attachments: [], skills: [] };
   function Harness() {
     const queue = useComposerQueue({ client, handleAttachmentsChange: vi.fn(),
       projectId: "project-a", replacePromptContent: vi.fn(), routeScope: "project-a:task-a", runtime: undefined,
       skillEditorRef: { current: null }, skills: [], taskId: "task-a" });
-    return <button onClick={() => void queue.saveQueuedSubmission(input).catch(onError)}>排队</button>;
+    return <><button onClick={() => void queue.saveQueuedSubmission(input).catch(onError)}>排队</button>
+      <output>{queue.queuedPrompts[0]?.text}</output></>;
   }
   await using screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
   await screen.getByRole("button", { name: "排队", exact: true }).click();
@@ -51,6 +52,7 @@ test("queue add retries preserve identity and successful later submissions get a
   await screen.getByRole("button", { name: "排队", exact: true }).click();
   await vi.waitFor(() => expect(addQueuedSubmission).toHaveBeenCalledTimes(2));
   expect(addQueuedSubmission.mock.calls[1]).toEqual(addQueuedSubmission.mock.calls[0]);
+  await expect.element(screen.getByRole("status")).toHaveTextContent("其他端已编辑");
   await screen.getByRole("button", { name: "排队", exact: true }).click();
   await vi.waitFor(() => expect(addQueuedSubmission).toHaveBeenCalledTimes(3));
   expect(addQueuedSubmission.mock.calls[2]?.[4]).not.toEqual(addQueuedSubmission.mock.calls[1]?.[4]);
