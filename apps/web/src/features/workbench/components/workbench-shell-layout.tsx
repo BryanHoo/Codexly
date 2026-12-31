@@ -3,7 +3,7 @@ import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-f
 import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
 import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
 import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
@@ -14,7 +14,6 @@ import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-com
 import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
 import { inspectorWidthLimits, sidebarWidthLimits } from "./workbench-panel-layout.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { WorkbenchShellDialogs } from "./workbench-shell-dialogs.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
@@ -22,6 +21,12 @@ import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js"
 import { TaskBoardView } from "./task-board-view.js";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { ScheduledTasksView } from "./scheduled-tasks-view.js";
+
+const WorkbenchShellDialogs = lazy(() =>
+  import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({
+    default: WorkbenchShellDialogs,
+  })),
+);
 
 export function WorkbenchShellLayout({
   board,
@@ -399,11 +404,15 @@ export function WorkbenchShellLayout({
           />
         ) : null}
         {!embedded ? <WorkbenchPetLayer settings={globalSettings?.pet} /> : null}
-        <WorkbenchShellDialogs
-          context={context}
-          projectId={projectId}
-          {...(taskId === undefined ? {} : { taskId })}
-        />
+        {context.selectedSubagent !== null || context.taskRenameOpen ? (
+          <Suspense fallback={null}>
+            <WorkbenchShellDialogs
+              context={context}
+              projectId={projectId}
+              {...(taskId === undefined ? {} : { taskId })}
+            />
+          </Suspense>
+        ) : null}
       </div>
     </ComposerPromptProjectsContext>
   );

@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { petCatalogQueryKey } from "../pet-catalog-query.js";
 import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
-import { WorkbenchPetLayer, WorkbenchPetLayerView } from "./workbench-pet-layer.js";
+import { WorkbenchPetLayer } from "./workbench-pet-layer.js";
+import { WorkbenchPetLayerView } from "./workbench-pet-view.js";
 
 const pet: WorkbenchPetDescriptor = {
   animations: {
