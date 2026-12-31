@@ -20,16 +20,7 @@ import {
   MAX_AGENT_IMAGE_TOTAL_BYTES,
   MAX_AGENT_TEXT_BYTES,
 } from "@/protocol/index.js";
-import {
-  ArrowDown,
-  ArrowUp,
-  Folder,
-  LoaderCircle,
-  Pencil,
-  Save,
-  SendHorizontal,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Folder, LoaderCircle, Pencil, Save, SendHorizontal, X } from "lucide-react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { TerminalContext } from "../../terminal/components/terminal-context.js";
@@ -42,9 +33,7 @@ import {
   isPromptInputNewlineShortcut,
 } from "../../../shared/components/agent/prompt-input.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { Tooltip } from "../../../shared/components/core/tooltip.js";
-import { TooltipContent } from "../../../shared/components/core/tooltip.js";
-import { TooltipTrigger } from "../../../shared/components/core/tooltip.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/components/core/tooltip.js";
 import {
   LARGE_PASTE_CHARACTER_THRESHOLD,
   PASTED_TEXT_ATTACHMENT_NAME,

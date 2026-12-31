@@ -5,7 +5,7 @@ import {
 } from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsChinese } from "@codexly/frontend-core/composer-labels";
 import { engineChinese } from "@codexly/frontend-core/engine-labels";
-import { projectSourceChinese, textFileEditorChinese } from "@codexly/frontend-core/text-file-editor";
+import { projectSourceChinese, textFileEditorChinese } from "@codexly/frontend-core/text-file-editor-labels";
 import { splitWorkspaceChinese } from "@codexly/frontend-core/split-workspace-labels";
 import { gitCommit } from "./git-commit.js";
 import { newProject } from "@codexly/frontend-core/locales/zh-CN/new-project";

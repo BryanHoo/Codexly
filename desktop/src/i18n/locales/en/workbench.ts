@@ -5,7 +5,7 @@ import {
 } from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsEnglish } from "@codexly/frontend-core/composer-labels";
 import { engineEnglish } from "@codexly/frontend-core/engine-labels";
-import { projectSourceEnglish, textFileEditorEnglish } from "@codexly/frontend-core/text-file-editor";
+import { projectSourceEnglish, textFileEditorEnglish } from "@codexly/frontend-core/text-file-editor-labels";
 import { splitWorkspaceEnglish } from "@codexly/frontend-core/split-workspace-labels";
 import { gitCommit } from "./git-commit.js";
 import { newProject } from "./new-project.js";
