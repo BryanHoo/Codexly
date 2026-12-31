@@ -1,15 +1,9 @@
-import type { AgentSkill } from "@/protocol/index.js";
+import type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
+export type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
 
 import { Message, MessageContent } from "../../../shared/components/agent/message.js";
-import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { TurnProcessingTime } from "./task-timeline-status.js";
-
-export type PendingPrompt = Readonly<{
-  files: readonly PromptInputAttachment[];
-  skills: readonly AgentSkill[];
-  text: string;
-}>;
 
 export function PendingPromptDisplay({
   prompt,

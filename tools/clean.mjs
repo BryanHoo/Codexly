@@ -16,6 +16,7 @@ await Promise.all(
     "packages/protocol/tsconfig.tsbuildinfo",
     "packages/frontend-core/tsconfig.tsbuildinfo",
     "packages/ui/tsconfig.tsbuildinfo",
+    "packages/workbench/tsconfig.tsbuildinfo",
     "tests/tsconfig.tsbuildinfo",
   ].map((path) => rm(path, { force: true, recursive: true })),
 );

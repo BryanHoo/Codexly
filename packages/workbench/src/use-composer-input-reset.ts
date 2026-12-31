@@ -1,9 +1,18 @@
 import { useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
-import { useEffectEvent, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 
-import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import { createProjectTodoBinding } from "@codexly/ui/core/project-todo-binding";
-import { isPromptSkillContentEmpty, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import type { PromptInputAttachment } from "@codexly/ui/agent/prompt-input-context";
+import type { createProjectTodoBinding } from "@codexly/ui/core/project-todo-binding";
+import {
+  isPromptSkillContentEmpty,
+  type PromptSkillContent,
+} from "@codexly/frontend-core/prompt-content";
 import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 
 export function useComposerInputReset({
@@ -25,7 +34,27 @@ export function useComposerInputReset({
   setPromptContent: Dispatch<SetStateAction<PromptSkillContent>>;
   skillEditorRef: RefObject<PromptSkillEditorHandle | null>;
 }>) {
-  const clearComposerInput = () => {
+  const clearComposerInput = (
+    sent?: PromptSkillContent,
+    files?: readonly PromptInputAttachment[],
+  ) => {
+    if (sent !== undefined) {
+      // 请求闭包保留发送时的草稿绑定。切换任务或继续输入后，迟到的回执不能删除新的草稿。
+      // 读取编辑器时会同步尚未派发 input 事件的原生编辑，必须在读取缓存之前完成。
+      const visible = skillEditorRef.current?.getContent();
+      const current = binding.read();
+      if (
+        current.content !== sent ||
+        (files &&
+          (files.length !== current.attachments.length ||
+            files.some((file, i) => file.id !== current.attachments[i]?.id)))
+      )
+        return;
+      if (visible !== sent) {
+        binding.clear();
+        return;
+      }
+    }
     setPromptContent([]);
     setHistoryIndex(null);
     historyDraftRef.current = [];

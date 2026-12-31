@@ -313,7 +313,7 @@ jobs:
           install -m 755 "$RUNNER_TEMP"/web-native/codexly-web-server-* dist/
           # 分组结束后释放 Vitest 与原生模块进程，避免长套件在托管 runner 尾段崩溃。
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests apps/web
-          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/client packages/protocol packages/frontend-core packages/ui evals
+          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/client packages/protocol packages/frontend-core packages/ui packages/workbench evals
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests "$PWD"/src/*.test.ts "$PWD"/tests/*.test.ts --exclude packages/protocol/src/app-update.test.ts
           pnpm run test:release
           pnpm run test:highlight

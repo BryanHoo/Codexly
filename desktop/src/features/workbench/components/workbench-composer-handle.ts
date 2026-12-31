@@ -1,5 +1,5 @@
-import type { WorkbenchComposerHandle } from "./workbench-composer-contracts.js";
-import type { createComposerSubmission } from "./workbench-composer-submission.js";
+import type { WorkbenchComposerHandle } from "@codexly/workbench/workbench-composer-contracts";
+import type { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 
 export function createComposerHandle({
   editMessage = () => undefined, buildPlanPrompt, clearMode, disabled = false, referenceProjectPath, submitCurrent, submitPrompt, insertFollowup = () => undefined,

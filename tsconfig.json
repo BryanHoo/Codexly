@@ -17,6 +17,9 @@
       "path": "./packages/client"
     },
     {
+      "path": "./packages/workbench"
+    },
+    {
       "path": "./apps/web"
     },
     {

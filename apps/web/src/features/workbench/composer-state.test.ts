@@ -5,7 +5,7 @@ import {
   startPromptTurn,
   resolveComposerSubmitAction,
   resolveIdempotencyAttempt,
-} from "./composer-state.js";
+} from "@codexly/workbench/composer-state";
 
 describe("Composer state", () => {
   it("derives connection and submission states without React state", () => {

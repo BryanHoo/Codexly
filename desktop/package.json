@@ -54,6 +54,7 @@
     "@codexly/protocol": "workspace:*",
     "@codexly/frontend-core": "workspace:*",
     "@codexly/ui": "workspace:*",
+    "@codexly/workbench": "workspace:*",
     "@headless-tree/core": "catalog:",
     "@headless-tree/react": "catalog:",
     "@sinclair/typebox": "^0.34.52",

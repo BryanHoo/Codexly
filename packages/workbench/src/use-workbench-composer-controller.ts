@@ -1,10 +1,17 @@
-import type { AgentAttachment, AgentTask } from "@/protocol/index.js";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AgentAttachment, AgentTask } from "@codexly/protocol";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { notifyActionError } from "../../notifications/action-notifications.js";
-import type { PromptCommandAction } from "../components/prompt-command.js";
-import type { IdempotencyAttempt } from "../composer-state.js";
+import type { PromptCommandAction } from "./workbench-composer-contracts.js";
+import type { IdempotencyAttempt } from "./composer-state.js";
 
 export function isComposerControllerScopeCurrent(
   activeScope: string,
@@ -15,6 +22,7 @@ export function isComposerControllerScopeCurrent(
 
 export function useWorkbenchComposerController(
   routeScope: string,
+  notifyActionError: (error: Error) => void,
   onSubmissionStateChange?: (submitting: boolean) => void,
 ) {
   const [isSubmitting, setIsSubmittingState] = useState(false);
@@ -30,7 +38,9 @@ export function useWorkbenchComposerController(
   const routeScopeRef = useRef(routeScope);
   useLayoutEffect(() => {
     routeScopeRef.current = routeScope;
-    return () => { routeScopeRef.current = ""; };
+    return () => {
+      routeScopeRef.current = "";
+    };
   }, [routeScope]);
 
   const startTurnAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
@@ -46,11 +56,14 @@ export function useWorkbenchComposerController(
     return createAsyncActionLock();
   }, [routeScope]);
 
-  const setIsSubmitting = useCallback((submitting: boolean) => {
-    // 在请求边界同步通知计时占位；React 合并 true/false 渲染时也不能漏掉结束通知。
-    setIsSubmittingState(submitting);
-    onSubmissionStateChange?.(submitting);
-  }, [onSubmissionStateChange]);
+  const setIsSubmitting = useCallback(
+    (submitting: boolean) => {
+      // 在请求边界同步通知计时占位；React 合并 true/false 渲染时也不能漏掉结束通知。
+      setIsSubmittingState(submitting);
+      onSubmissionStateChange?.(submitting);
+    },
+    [onSubmissionStateChange],
+  );
 
   const notifySubmissionUnmount = useEffectEvent(() => {
     onSubmissionStateChange?.(false);
@@ -68,12 +81,15 @@ export function useWorkbenchComposerController(
     [],
   );
 
-  const setMutationError = useCallback((error: Error | null) => {
-    setMutationErrorState(error);
-    if (error !== null) {
-      notifyActionError(error);
-    }
-  }, []);
+  const setMutationError = useCallback(
+    (error: Error | null) => {
+      setMutationErrorState(error);
+      if (error !== null) {
+        notifyActionError(error);
+      }
+    },
+    [notifyActionError],
+  );
 
   const reset = useCallback(
     (clearTaskState: boolean) => {
@@ -96,7 +112,6 @@ export function useWorkbenchComposerController(
 
   return {
     actionLock,
-    attachmentUploadPromises,
     commandAttempts,
     interruptAttempt,
     isCurrentScope,
@@ -112,6 +127,7 @@ export function useWorkbenchComposerController(
     steerTurnAttempt,
     submittedTurnState,
     uploadAttempts,
+    attachmentUploadPromises,
     uploadedAttachments,
   } as const;
 }

@@ -7,7 +7,7 @@ import { WorkbenchComposer } from "../../src/features/workbench/components/workb
 import type {
   WorkbenchComposerProps,
   WorkbenchComposerHandle,
-} from "../../src/features/workbench/components/workbench-composer-contracts.js";
+} from "@codexly/workbench/workbench-composer-contracts";
 import { ProjectTodoProvider } from "../../src/features/workbench/project-todo-context.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";

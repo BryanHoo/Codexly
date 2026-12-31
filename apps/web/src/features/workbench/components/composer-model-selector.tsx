@@ -11,7 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
-import { resolveReasoningEffort } from "../composer-state.js";
+import { resolveReasoningEffort } from "@codexly/workbench/composer-state";
 
 type ComposerModelSelectorProps = Readonly<{
   control?: "model" | "reasoning";

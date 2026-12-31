@@ -10,9 +10,8 @@ import { createAcpCommandItems } from "@codexly/frontend-core/acp-command-items"
 
 import { getCurrentLanguage, i18n } from "../../../i18n/i18n.js";
 
-export type PromptCommandAction =
-  "saved-prompt" | "native" | "compact" | "fork" | "goal" | "initialize" | "plan" | "review";
-
+import type { PromptCommandAction } from "@codexly/workbench/workbench-composer-contracts";
+export type { PromptCommandAction } from "@codexly/workbench/workbench-composer-contracts";
 export type PromptCommandItem = Readonly<{
   action: PromptCommandAction;
   command?: string;

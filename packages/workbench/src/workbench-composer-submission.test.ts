@@ -3,7 +3,7 @@ import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AgentItem } from "@codexly/protocol";
 
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { retainAcceptedSteerPrompt } from "../composer-queue-state.js";
+import { retainAcceptedSteerPrompt } from "@codexly/ui/core/composer-queue-state";
 import { createPromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
 
@@ -99,7 +99,16 @@ function createHarness(overrides: Partial<ComposerSubmissionOptions> = {}) {
     canSubmit: true,
     clearComposerInput,
     activeUserMessageIds: [],
-    client: { submitTask, steerTurn, uploadAttachment },
+    client: {
+      submitTask,
+      steerTurn,
+      uploadAttachment,
+      getTaskAttachmentUrl: (project: string, taskId: string, id: string) =>
+        "/v1/projects/" + project + "/tasks/" + taskId + "/attachments/" + id,
+    },
+    isCurrentSubmissionTarget: () => true,
+    supportsSkills: false,
+    notifyActionError: vi.fn(),
     composerMode: undefined,
     controller,
     editingQueuedSubmission: false,
@@ -360,6 +369,57 @@ describe("createComposerSubmission", () => {
     expect(harness.saveQueuedSubmission).toHaveBeenCalledOnce();
     expect(harness.submitTask).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    "引导回执跨越草稿路由变化时仅清理原任务已发送的输入 (仍是同一任务 %s)",
+    async (sameTask) => {
+      const onSteerAccepted = vi.fn();
+      const harness = createHarness({
+        activeTaskId: "task-1",
+        activeTurnId: "turn-1",
+        canSteer: true,
+        followUpBehavior: "steer",
+        state: "running",
+        onSteerAccepted,
+        isCurrentSubmissionTarget: (projectId: string, taskId: string) =>
+          sameTask && projectId === "codexly" && taskId === "task-1",
+      });
+      harness.steerTurn.mockImplementationOnce(() => {
+        harness.controller.isCurrentScope.mockReturnValue(false);
+        return Promise.resolve({ status: "accepted", taskId: "task-1", turnId: "turn-1" });
+      });
+      await expect(harness.submit({ files: [], text: "提交内容" })).resolves.toBe(true);
+      expect(harness.clearComposerInput).toHaveBeenCalledTimes(sameTask ? 1 : 0);
+      expect(onSteerAccepted).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    "从旧草稿提交时按后台能力保留可见技能引用 (支持技能 %s)",
+    async (supportsSkills) => {
+      const skill = {
+        id: "review",
+        name: "review",
+        displayName: "Review",
+        description: "",
+        scope: "system" as const,
+      };
+      const harness = createHarness({
+        supportsSkills,
+        promptContent: [
+          { type: "skill", skill },
+          { type: "text", text: " 继续" },
+        ],
+      });
+      await expect(harness.submit({ files: [], text: "$review 继续" })).resolves.toBe(true);
+      expect(harness.submitTask.mock.calls[0]?.[1]).toMatchObject({
+        input: {
+          text: "$review 继续",
+          skills: supportsSkills ? [{ id: "review", name: "review" }] : [],
+        },
+      });
+    },
+  );
 
   it("tracks a directly accepted steer until its user message arrives", async () => {
     const onSteerAccepted = vi.fn();

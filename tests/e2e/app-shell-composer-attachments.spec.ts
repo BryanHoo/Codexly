@@ -447,7 +447,7 @@ test("submits host attachments, approval policy, model, and reasoning effort thr
         { id: "skill-security", name: "review-security" },
         { id: "skill-docs", name: "documentation-writer" },
       ],
-      text: "按截图完成改造",
+      text: "$review-security $documentation-writer 按截图完成改造",
       type: "prompt",
     },
     options: {

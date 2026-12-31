@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { createTodoTestStore } from "@codexly/ui/core/project-todo.test-support";
-import { createComposerTurnOptions } from "./workbench-composer-contracts.js";
+import { createComposerTurnOptions } from "@codexly/workbench/workbench-composer-contracts";
 import { useComposerSession } from "./workbench-composer-session.js";
 
 const settings: AgentTaskSettings = {
@@ -40,10 +40,10 @@ function Harness({ currentRuntime, onSend }: Readonly<{
 }>) {
   const session = useComposerSession({
     capabilities: undefined, composerDraftId: undefined, client,
-    editingProjectDraftId: undefined, gitStatus: undefined, models,
+    editingTodoId: undefined, gitStatus: undefined, models,
     initialDraft: undefined, onSubmissionStateChange: undefined,
     projectId: "project-a", projectPath: "/work", projectToolsEnabled: false,
-    projectDraftStore, runtime: currentRuntime, settings, skills: [], taskId: currentRuntime.metadata?.id,
+    projectTodos:projectDraftStore, runtime: currentRuntime, settings, skills: [], taskId: currentRuntime.metadata?.id,
   });
   return <>
     <output>{session.selectedModel?.id}:{session.selectedReasoningEffort}</output>

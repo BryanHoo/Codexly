@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "jsx":"react-jsx",
+    "emitDeclarationOnly": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "outDir": "../../.cache/types/workbench",
+    "rootDir": "src",
+    "tsBuildInfoFile": "../../.cache/types/workbench.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../frontend-core"
+    },
+    {
+      "path": "../client"
+    },
+    {
+      "path": "../ui"
+    }
+  ]
+}

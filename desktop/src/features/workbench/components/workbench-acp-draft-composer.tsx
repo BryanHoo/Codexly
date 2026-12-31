@@ -3,7 +3,7 @@ import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 
 export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
   const { t } = useTranslation("workbench");

@@ -1,14 +1,10 @@
-vi.mock("../../../platform/native-asset-url.js", () => ({
-  buildNativeProjectAttachmentUrl: vi.fn(),
-  buildNativeTaskAttachmentUrl: (project:string,task:string,id:string)=>`task-attachment://localhost/v1/projects/${project}/tasks/${task}/attachments/${id}`,
-}));
 import { findUnsupportedInputModality, toPromptSubmissionError } from "@codexly/frontend-core/composer-submission";
 import { describe, expect, it, vi } from "vitest";
 
 import { NativeCommandError } from "../../../platform/tauri/native-invoke.js";
 import {
   createComposerSubmission,
-} from "./workbench-composer-submission.js";
+} from "@codexly/workbench/workbench-composer-submission";
 
 const activeSettings = {
   approvalPolicy: "never" as const,
@@ -187,6 +183,7 @@ describe("createComposerSubmission", () => {
       } as never,
       fastMode: false,
       followUpBehavior: "queue",
+      editingQueuedSubmission:false, supportsSkills:false,notifyActionError:vi.fn(),
       isCurrentSubmissionTarget: () => true,
       onCaptureSubmission: undefined,
       onDirectSubmission,
@@ -293,7 +290,7 @@ describe("createComposerSubmission", () => {
       canSteer: true,
       canSubmit: true,
       clearComposerInput,
-      client: { steerTurn } as never,
+      client: { steerTurn,getTaskAttachmentUrl:(project:string,task:string,id:string)=>"task-attachment://localhost/v1/projects/"+project+"/tasks/"+task+"/attachments/"+id } as never,
       composerMode: undefined,
       controller: {
         actionLock: { run: async (action: () => Promise<unknown>) => action() },
@@ -312,6 +309,7 @@ describe("createComposerSubmission", () => {
       } as never,
       fastMode: false,
       followUpBehavior: "steer",
+      editingQueuedSubmission:false, supportsSkills:false,notifyActionError:vi.fn(),
       isCurrentSubmissionTarget: (projectId, taskId) =>
         projectId === "project-a" && taskId === "task-a",
       onCaptureSubmission: undefined,

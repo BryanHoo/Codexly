@@ -1,17 +1,16 @@
 import type { AgentReviewTarget, AgentSkill } from "@/protocol/index.js";
 
-import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { notifyActionSuccess } from "../../notifications/action-notifications.js";
-import { resolveIdempotencyAttempt, startTaskReview } from "../composer-state.js";
+import { resolveIdempotencyAttempt, startTaskReview } from "@codexly/workbench/composer-state";
 import { getPromptCommandAvailability, type PromptCommandItem } from "./prompt-command.js";
 import { splitPromptSkillContent, normalizePromptSkillContent, createPromptSkillContent, insertPromptSkill, removePromptSlashCommand } from "@codexly/frontend-core/prompt-content";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import type { useComposerSession } from "./workbench-composer-session.js";
-import type { createComposerSubmission } from "./workbench-composer-submission.js";
+import type { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 
 type ComposerCommandOptions = Readonly<{
   capabilities: WorkbenchComposerProps["capabilities"];
-  client: NativeMutationClient;
+  client: WorkbenchComposerProps["client"];
   onTaskCreated: WorkbenchComposerProps["onTaskCreated"];
   onTaskStarted: WorkbenchComposerProps["onTaskStarted"];
   projectId: string;

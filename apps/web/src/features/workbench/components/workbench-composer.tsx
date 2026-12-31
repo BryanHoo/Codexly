@@ -1,9 +1,9 @@
 import { Skeleton } from "@codexly/ui/core/skeleton";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { lazy, Suspense } from "react";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
-export * from "./workbench-composer-contracts.js";
-export * from "../composer-state.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+export * from "@codexly/workbench/workbench-composer-contracts";
+export * from "@codexly/workbench/composer-state";
 const AcpComposer = lazy(() =>
   import("./workbench-acp-composer.js").then((module) => ({
     default: module.WorkbenchAcpComposer,

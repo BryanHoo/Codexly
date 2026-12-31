@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage, i18n } from "../../../i18n/i18n.js";
 import {
   applyApprovalMode,
   createComposerTurnOptions,
@@ -20,8 +20,12 @@ import { task, model, turn } from "./workbench-composer.test-support.js";
 
 describe("WorkbenchComposer options", () => {
   it("uses concise placeholders for new and existing tasks", () => {
-    expect(resolveComposerPlaceholder(undefined)).toBe("告诉 Codexly 你想完成什么");
-    expect(resolveComposerPlaceholder("task-1")).toBe("输入后续要求");
+    expect(resolveComposerPlaceholder(undefined, i18n.getFixedT(null, "workbench"))).toBe(
+      "告诉 Codexly 你想完成什么",
+    );
+    expect(resolveComposerPlaceholder("task-1", i18n.getFixedT(null, "workbench"))).toBe(
+      "输入后续要求",
+    );
   });
 
   it("adds plan mode only to the active Turn options", () => {
@@ -59,10 +63,12 @@ describe("WorkbenchComposer options", () => {
   it("resolves Composer placeholders in English", async () => {
     await changeAppLanguage("en");
     try {
-      expect(resolveComposerPlaceholder(undefined)).toBe(
+      expect(resolveComposerPlaceholder(undefined, i18n.getFixedT(null, "workbench"))).toBe(
         "Tell Codexly what you want to accomplish",
       );
-      expect(resolveComposerPlaceholder("task-1")).toBe("Enter follow-up instructions");
+      expect(resolveComposerPlaceholder("task-1", i18n.getFixedT(null, "workbench"))).toBe(
+        "Enter follow-up instructions",
+      );
     } finally {
       await changeAppLanguage("zh-CN");
     }

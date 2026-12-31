@@ -18,9 +18,12 @@ function files(directory) {
 test("所有业务模态弹窗使用通用组件及本地化关闭入口", () => {
   // 遍历两端及共享业务组件，防止新增弹窗绕过统一关闭入口与提交保护。
   const failures = [];
-  for (const path of ["packages/ui/src", "apps/web/src", "desktop/src"].flatMap((dir) =>
-    files(join(root, dir)),
-  )) {
+  for (const path of [
+    "packages/ui/src",
+    "packages/workbench/src",
+    "apps/web/src",
+    "desktop/src",
+  ].flatMap((dir) => files(join(root, dir)))) {
     const source = ts.createSourceFile(
       path,
       readFileSync(path, "utf8"),

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { AgentTaskSettings } from "@/protocol/index.js";
-import { resolveThreadComposerSettings } from "./composer-state.js";
+import { resolveThreadComposerSettings } from "@codexly/workbench/composer-state";
 
 const settings: AgentTaskSettings = {
   model: "default-model", reasoningEffort: "low", approvalPolicy: "on-request",

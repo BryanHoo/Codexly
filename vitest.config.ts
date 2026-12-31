@@ -45,7 +45,7 @@ export default defineConfig({
         statements: 61,
         "**/*.ts": { branches: 72, functions: 78, lines: 81, statements: 79 },
         "**/*.tsx": { branches: 40, functions: 36, lines: 42, statements: 40 },
-        "apps/web/src/features/workbench/components/workbench-composer-submission.ts": {
+        "packages/workbench/src/workbench-composer-submission.ts": {
           branches: 40,
           functions: 60,
           lines: 60,

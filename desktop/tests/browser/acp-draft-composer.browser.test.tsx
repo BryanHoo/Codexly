@@ -13,8 +13,8 @@ import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/pr
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
-import type { WorkbenchComposerProps as WebProps } from "../../../apps/web/src/features/workbench/components/workbench-composer-contracts.js";
-import type { WorkbenchComposerProps as NativeProps } from "../../src/features/workbench/components/workbench-composer-contracts.js";
+import type { WorkbenchComposerProps as WebProps } from "@codexly/workbench/workbench-composer-contracts";
+import type { WorkbenchComposerProps as NativeProps } from "@codexly/workbench/workbench-composer-contracts";
 import type { AcpConfigPreview } from "@codexly/protocol";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import "../../src/shared/styles/globals.css";

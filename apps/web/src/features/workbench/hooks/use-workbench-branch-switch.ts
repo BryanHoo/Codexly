@@ -7,7 +7,7 @@ import {
   notifyActionError,
   notifyActionSuccess,
 } from "../../notifications/action-notifications.js";
-import type { WorkbenchComposerProps } from "../components/workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 
 const gitStatusQueryKey = (projectId: string, rootPath: string) =>
   ["projects", projectId, rootPath, "git-status"] as const;

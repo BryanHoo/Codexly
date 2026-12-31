@@ -2,7 +2,11 @@ import type { AgentSandboxMode, AgentTaskSettings } from "@codexly/protocol";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { CompactSelector } from "@codexly/ui/core/compact-selector";
-import { applyApprovalMode, deriveApprovalMode, type ApprovalMode } from "../composer-state.js";
+import {
+  applyApprovalMode,
+  deriveApprovalMode,
+  type ApprovalMode,
+} from "@codexly/workbench/composer-state";
 
 type ComposerApprovalControlsProps = Readonly<{
   control?: "approval" | "sandbox";

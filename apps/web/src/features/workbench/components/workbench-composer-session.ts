@@ -1,3 +1,4 @@
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import {
@@ -6,32 +7,21 @@ import {
 } from "@codexly/frontend-core/prompt-trigger";
 import { usePromptSuggestions } from "@codexly/ui/core/saved-prompts-store";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
-import type {
-  AgentCapabilities,
-  AgentModel,
-  AgentSkill,
-  AgentTaskSettings,
-  HostFileKind,
-  ProjectGitStatus,
-  ProjectFileSearchEntry,
-} from "@codexly/protocol";
+import type { AgentTaskSettings, HostFileKind, ProjectFileSearchEntry } from "@codexly/protocol";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import {
   createProjectTodoBinding,
   shouldRestoreComposerBinding,
 } from "@codexly/ui/core/project-todo-binding";
-import type { ProjectTodoStore } from "@codexly/ui/core/project-todo-store";
 import {
   deriveComposerActions,
   deriveComposerInputAvailability,
   deriveComposerState,
   resolveReasoningEffort,
   resolveThreadComposerSettings,
-} from "../composer-state.js";
-import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
+} from "@codexly/workbench/composer-state";
+import { useWorkbenchComposerController } from "@codexly/workbench/use-workbench-composer-controller";
 import { useProjectFileSearch } from "@codexly/ui/core/use-project-file-search";
 import {
   getPromptCommandItems,
@@ -53,29 +43,10 @@ import {
   resolvePromptHistoryIndex,
   type PromptHistoryDirection,
 } from "@codexly/client/runtime/prompt-history";
-import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
-import { useComposerInputReset } from "./use-composer-input-reset.js";
+import type { ComposerMode } from "@codexly/workbench/workbench-composer-contracts";
+import { useComposerInputReset } from "@codexly/workbench/use-composer-input-reset";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
-type ComposerSessionOptions = Readonly<{
-  acp?: WorkbenchComposerProps["acp"];
-  engineCommands?: WorkbenchComposerProps["engineCommands"];
-  capabilities: AgentCapabilities | undefined;
-  composerDraftId: string | undefined;
-  client: WorkbenchComposerProps["client"];
-  editingTodoId: string | undefined;
-  gitStatus: ProjectGitStatus | undefined;
-  models: readonly AgentModel[];
-  initialDraft: ComposerDraft | undefined;
-  onSubmissionStateChange: WorkbenchComposerProps["onSubmissionStateChange"];
-  projectId: string;
-  projectPath: string;
-  projectToolsEnabled: boolean;
-  projectTodos: ProjectTodoStore;
-  runtime: TaskRuntimeView | undefined;
-  settings: AgentTaskSettings | undefined;
-  skills: readonly AgentSkill[];
-  taskId: string | undefined;
-}>;
+import type { ComposerSessionOptions } from "@codexly/workbench/workbench-composer-contracts";
 const emptyProjectFileSearchResults: readonly ProjectFileSearchEntry[] = [];
 export function useComposerSession({
   acp,
@@ -136,7 +107,11 @@ export function useComposerSession({
   const [promptHistoryIndex, setPromptHistoryIndex] = useState<number | null>(null);
   const [composerModeState, setComposerModeState] =
     useState<Readonly<{ mode: ComposerMode; scope: string }>>();
-  const composerController = useWorkbenchComposerController(routeScope, onSubmissionStateChange);
+  const composerController = useWorkbenchComposerController(
+    routeScope,
+    notifyActionError,
+    onSubmissionStateChange,
+  );
   const {
     isSubmitting: localSubmitting,
     mutationError,
@@ -168,6 +143,12 @@ export function useComposerSession({
       ? submittedTurnId
       : undefined);
   const activeTaskId = taskId ?? pendingTask?.id;
+  const isCurrentSubmissionTarget = useStableCallback(
+    (project: string, task: string) =>
+      composerController.isCurrentScope(routeScope) &&
+      projectId === project &&
+      activeTaskId === task,
+  );
   const isSubmitting = useTaskPromptPending(projectId, activeTaskId) || localSubmitting;
   const { canInterrupt, canSubmit, canSteer } = deriveComposerActions(
     capabilities,
@@ -455,6 +436,7 @@ export function useComposerSession({
     fileSearchResults,
     handleAttachmentsChange,
     handlePromptChange: useStableCallback(handlePromptChange),
+    isCurrentSubmissionTarget,
     isSubmitting,
     menuItemCount,
     mutationError,

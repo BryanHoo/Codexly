@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createComposerSubmission } from "../workbench/components/workbench-composer-submission.js";
+import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 
 describe("scheduled task composer capture", () => {
   it("uploads attachments and captures the complete prompt options without starting a turn", async () => {
@@ -51,6 +51,7 @@ describe("scheduled task composer capture", () => {
       controller: controller as never,
       fastMode: true,
       followUpBehavior: "queue",
+      editingQueuedSubmission:false, supportsSkills:false,notifyActionError:vi.fn(),
       isCurrentSubmissionTarget: () => true,
       onCaptureSubmission: capture,
       onDirectSubmission: vi.fn(),

@@ -209,7 +209,7 @@ test("recognizes typed Codex skill references before submission", async ({ page 
   expect(turnRequest?.["input"]).toEqual({
     attachments: [],
     skills: [{ id: "skill-security", name: "review-security" }],
-    text: "其他需求",
+    text: "$review-security 其他需求",
     type: "prompt",
   });
 });

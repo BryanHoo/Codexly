@@ -9,6 +9,7 @@ import {
   resolveAcpAttempt,
   resolvePromptAttempt,
   createPromptUploader,
+  createHostedPromptAttachments,
   taskPromptScope,
 } from "@codexly/ui/core/task-prompt-submission";
 import type {
@@ -23,25 +24,22 @@ import type {
 import type { RefObject } from "react";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 
-import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
-import type { CodexlyMutationClient } from "../../projects/project-queries.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
-import type { AcceptedSteerPrompt } from "../composer-queue-state.js";
+import type { PromptInputMessage } from "@codexly/ui/agent/prompt-input-context";
+import type { AcceptedSteerPrompt } from "@codexly/ui/core/composer-queue-state";
 import {
   resolveComposerSubmitAction,
   resolveIdempotencyAttempt,
   startPromptTurn,
   steerPromptTurn,
   type ComposerState,
-} from "../composer-state.js";
-import type { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
+} from "./composer-state.js";
+import type { useWorkbenchComposerController } from "./use-workbench-composer-controller.js";
 import {
   toPromptSkillSubmission,
   type PromptSkillContent,
 } from "@codexly/frontend-core/prompt-content";
 import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
-  createHostedPromptAttachments,
   createComposerTurnOptions,
   resolvePromptAttachment,
   type ComposerMode,
@@ -56,13 +54,19 @@ type ComposerSubmissionOptions = Readonly<{
   activeTurnId: string | undefined;
   canSteer: boolean;
   canSubmit: boolean;
-  clearComposerInput: () => void;
+  clearComposerInput: (sent?: PromptSkillContent, files?: PromptInputMessage["files"]) => void;
   restoreComposerInput?: (
     content: PromptSkillContent,
     files: PromptInputMessage["files"],
     visible?: boolean,
   ) => void;
-  client: CodexlyMutationClient;
+  client: Pick<
+    WorkbenchComposerProps["client"],
+    "submitTask" | "startTurn" | "steerTurn" | "uploadAttachment" | "getTaskAttachmentUrl"
+  >;
+  supportsSkills: boolean;
+  notifyActionError: (error: Error) => void;
+  isCurrentSubmissionTarget: (project: string, task: string) => boolean;
   controller: ReturnType<typeof useWorkbenchComposerController>;
   followUpBehavior: AgentGlobalSettings["followUpBehavior"];
   editingQueuedSubmission: boolean;
@@ -70,7 +74,7 @@ type ComposerSubmissionOptions = Readonly<{
   onDirectSubmission: WorkbenchComposerProps["onDirectSubmission"];
   onSubmissionFailed?: WorkbenchComposerProps["onSubmissionFailed"];
   onCaptureSubmission?: WorkbenchComposerProps["onCaptureSubmission"];
-  onRequestNotificationPermission: () => void;
+  onRequestNotificationPermission?: WorkbenchComposerProps["onRequestNotificationPermission"];
   onTaskCreated: WorkbenchComposerProps["onTaskCreated"];
   onTaskStarted: WorkbenchComposerProps["onTaskStarted"];
   onTurnStarted: WorkbenchComposerProps["onTurnStarted"];
@@ -96,6 +100,9 @@ type ComposerSubmissionOptions = Readonly<{
 export function createComposerSubmission({
   acp,
   activeUserMessageIds,
+  isCurrentSubmissionTarget,
+  notifyActionError,
+  supportsSkills,
   activeSettings,
   activeTaskId,
   activeTurnId,
@@ -167,7 +174,8 @@ export function createComposerSubmission({
     const text = (livePromptSubmission?.text ?? message.text).trim();
     const requestedComposerMode =
       options.composerMode === null ? undefined : (options.composerMode ?? composerMode);
-    const skills = promptSkills ?? livePromptSubmission?.skills ?? [];
+    // 历史消息或待办中可能仍有结构化引用。后台未启用技能时只提交可见正文。
+    const skills = supportsSkills ? (promptSkills ?? livePromptSubmission?.skills ?? []) : [];
     const inputError = promptInputError(
       requestedComposerMode === "goal",
       text,
@@ -228,7 +236,7 @@ export function createComposerSubmission({
       );
     }
     // 捕获模式只保存配置，不应为尚未运行的任务申请通知权限。
-    if (!captureMode) onRequestNotificationPermission();
+    if (!captureMode) onRequestNotificationPermission?.();
     setIsSubmitting(true);
     setMutationError(null);
     const clearedForStart =
@@ -336,7 +344,7 @@ export function createComposerSubmission({
       try {
         const saved = await saveQueuedSubmission(input);
         if (saved && isCurrentScope(requestScope)) {
-          clearComposerInput();
+          clearComposerInput(livePromptContent, message.files);
           uploadedAttachments.current.clear();
           uploadAttempts.current.clear();
         }
@@ -347,9 +355,7 @@ export function createComposerSubmission({
         }
         return false;
       } finally {
-        if (isCurrentScope(requestScope)) {
-          setIsSubmitting(false);
-        }
+        if (isCurrentScope(requestScope)) setIsSubmitting(false);
       }
     }
 
@@ -371,8 +377,10 @@ export function createComposerSubmission({
           input,
           steerAttempt.key,
         );
-        if (isCurrentScope(requestScope)) {
+        const sameScope = isCurrentScope(requestScope);
+        if (sameScope) {
           const hostedFiles = createHostedPromptAttachments(
+            client,
             projectId,
             activeTaskId,
             messageAttachments,
@@ -385,12 +393,16 @@ export function createComposerSubmission({
             turnId: activeTurnId,
             userMessageIds: activeUserMessageIds,
           });
-          if (options.clearInputOnSuccess !== false) {
-            clearComposerInput();
-          }
           steerTurnAttempt.current = undefined;
           uploadedAttachments.current.clear();
           uploadAttempts.current.clear();
+        }
+        // 首发占位切换到正式任务会改变路由。只清除同一任务发出且未被修改的输入。
+        if (
+          options.clearInputOnSuccess !== false &&
+          isCurrentSubmissionTarget(projectId, activeTaskId)
+        ) {
+          clearComposerInput(livePromptContent, message.files);
         }
         return true;
       } catch (error) {
@@ -399,9 +411,7 @@ export function createComposerSubmission({
         }
         return false;
       } finally {
-        if (isCurrentScope(requestScope)) {
-          setIsSubmitting(false);
-        }
+        if (isCurrentScope(requestScope)) setIsSubmitting(false);
       }
     }
 
@@ -477,17 +487,8 @@ export function createComposerSubmission({
       if (isCurrentScope(requestScope)) setIsSubmitting(false);
     }
   };
-  return (
-    message: PromptInputMessage,
-    promptSkills?: readonly AgentSkill[],
-    options: Readonly<{
-      clearInputOnSuccess?: boolean;
-      forceAction?: "start" | "steer";
-      composerMode?: ComposerMode | null;
-      requestTimelineScroll?: boolean;
-    }> = {},
-  ): Promise<boolean> =>
+  return (...args: Parameters<typeof performPromptSubmission>) =>
     composerActionLock
-      .run(() => performPromptSubmission(message, promptSkills, options))
+      .run(() => performPromptSubmission(...args))
       .then((submitted) => submitted ?? false);
 }

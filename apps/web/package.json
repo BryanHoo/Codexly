@@ -13,6 +13,7 @@
     "@codexly/frontend-core": "workspace:*",
     "@codexly/protocol": "workspace:*",
     "@codexly/ui": "workspace:*",
+    "@codexly/workbench": "workspace:*",
     "@headless-tree/core": "catalog:",
     "@headless-tree/react": "catalog:",
     "@streamdown/mermaid": "catalog:",

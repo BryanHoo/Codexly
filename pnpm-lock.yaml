@@ -279,6 +279,9 @@ importers:
       '@codexly/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@codexly/workbench':
+        specifier: workspace:*
+        version: link:../../packages/workbench
       '@headless-tree/core':
         specifier: 'catalog:'
         version: 1.7.0
@@ -385,6 +388,9 @@ importers:
       '@codexly/ui':
         specifier: workspace:*
         version: link:../packages/ui
+      '@codexly/workbench':
+        specifier: workspace:*
+        version: link:../packages/workbench
       '@headless-tree/core':
         specifier: 'catalog:'
         version: 1.7.0
@@ -712,6 +718,28 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+
+  packages/workbench:
+    dependencies:
+      '@codexly/client':
+        specifier: workspace:*
+        version: link:../client
+      '@codexly/frontend-core':
+        specifier: workspace:*
+        version: link:../frontend-core
+      '@codexly/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@codexly/ui':
+        specifier: workspace:*
+        version: link:../ui
+      react:
+        specifier: 'catalog:'
+        version: 19.2.8
+    devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.18
 
 packages:
 

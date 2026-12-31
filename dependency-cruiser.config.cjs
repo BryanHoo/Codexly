@@ -22,21 +22,21 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/protocol/src" },
       to: {
-        path: "^(packages/(client|frontend-core|ui)|apps|desktop|src)/",
+        path: "^(packages/(client|frontend-core|ui|workbench)|apps|desktop|src)/",
       },
     },
     {
       name: "client-is-independent-from-server-runtime",
       severity: "error",
       from: { path: "^packages/client/src" },
-      to: { path: "^(crates|src)/" },
+      to: { path: "^(crates|src|apps|desktop|packages/(ui|workbench))/" },
     },
     {
       name: "frontend-core-is-platform-independent",
       severity: "error",
       from: { path: "^packages/frontend-core/src" },
       to: {
-        path: "^(apps|desktop|src|packages/client|crates)/",
+        path: "^(apps|desktop|src|packages/(client|workbench)|crates)/",
       },
     },
     {
@@ -44,14 +44,20 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/ui/src" },
       to: {
-        path: "^(apps|desktop|src|packages/client|crates)/",
+        path: "^(apps|desktop|src|packages/(client|workbench)|crates)/",
       },
+    },
+    {
+      name: "workbench-does-not-depend-on-application-shells",
+      severity: "error",
+      from: { path: "^packages/workbench/src" },
+      to: { path: "^(apps|desktop|src|crates)/" },
     },
     {
       name: "web-is-independent-from-server-runtime",
       severity: "error",
       from: { path: "^apps/web/src" },
-      to: { path: "^(crates|src)/" },
+      to: { path: "^(crates|src|desktop)/" },
     },
   ],
   options: {

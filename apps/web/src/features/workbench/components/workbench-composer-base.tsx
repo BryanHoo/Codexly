@@ -23,9 +23,9 @@ import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.j
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { createComposerCommands } from "./workbench-composer-commands.js";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { useComposerSession } from "./workbench-composer-session.js";
-import { createComposerSubmission } from "./workbench-composer-submission.js";
+import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
 export function WorkbenchComposerBase({
@@ -203,6 +203,9 @@ export function WorkbenchComposerBase({
   });
   const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
   const submitPrompt = createComposerSubmission({
+    isCurrentSubmissionTarget: session.isCurrentSubmissionTarget,
+    supportsSkills: capabilities?.skills.use === true,
+    notifyActionError,
     beginAcpStop: promptStop.begin,
     ...(acp ? { acp } : {}),
     activeUserMessageIds:

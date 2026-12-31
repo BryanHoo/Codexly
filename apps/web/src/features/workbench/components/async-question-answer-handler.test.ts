@@ -4,7 +4,7 @@ import type { AnswerAsyncQuestionResponse } from "@codexly/protocol";
 import { createAsyncQuestionAnswerHandler } from "@codexly/ui/core/async-question-answer-handler";
 import { questionTask } from "./async-question-test-fixtures.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
-import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
+import { useWorkbenchComposerController } from "@codexly/workbench/use-workbench-composer-controller";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskTimeline } from "./task-timeline.js";
 import {
@@ -86,6 +86,7 @@ test.each(["start", "steer"] as const)(
       const timer = useSubmissionStartedAt();
       const controller = useWorkbenchComposerController(
         "task-a",
+        vi.fn(),
         timer.handleSubmissionStateChange,
       );
       capture({ controller, timer });

@@ -7,7 +7,7 @@ import { MessageEditProvider, MessageEditAction } from "@codexly/ui/core/message
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposerBase as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer-base.js";
 import { WorkbenchComposerBase as DesktopComposer } from "../../src/features/workbench/components/workbench-composer-base.js";
-import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "../../../apps/web/src/features/workbench/components/workbench-composer-contracts.js";
+import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";

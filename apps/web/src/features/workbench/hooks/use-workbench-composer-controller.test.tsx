@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isComposerControllerScopeCurrent,
   useWorkbenchComposerController,
-} from "./use-workbench-composer-controller.js";
+} from "@codexly/workbench/use-workbench-composer-controller";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 
 describe("Workbench composer controller", () => {
@@ -19,10 +19,14 @@ describe("Workbench composer controller", () => {
       >();
     function Probe() {
       const timer = useSubmissionStartedAt();
-      const controller = useWorkbenchComposerController("project-1:task-1", (submitting) => {
-        onSubmissionStateChange(submitting);
-        timer.handleSubmissionStateChange(submitting);
-      });
+      const controller = useWorkbenchComposerController(
+        "project-1:task-1",
+        vi.fn(),
+        (submitting) => {
+          onSubmissionStateChange(submitting);
+          timer.handleSubmissionStateChange(submitting);
+        },
+      );
       capture({ controller, timer });
       return null;
     }

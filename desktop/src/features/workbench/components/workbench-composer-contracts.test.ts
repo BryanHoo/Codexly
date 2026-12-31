@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../platform/native-asset-url.js", () => ({
-  buildNativeProjectAttachmentUrl: (project:string, id: string) => `asset:${project}/${encodeURIComponent(id)}`,
-  buildNativeTaskAttachmentUrl:vi.fn(),
-}));
-
 import {
   persistPromptAttachments,
   resolvePromptAttachment,
-} from "./workbench-composer-contracts.js";
+} from "@codexly/ui/core/task-prompt-submission";
 
 describe("resolvePromptAttachment", () => {
   it("preserves automatic image detail after a browser upload", async () => {
@@ -73,6 +68,7 @@ describe("resolvePromptAttachment", () => {
     });
 
     const persisted = await persistPromptAttachments(
+      {getProjectAttachmentUrl:(project:string,id:string)=>"asset:"+project+"/"+encodeURIComponent(id)},
       "test-project",
       [
         {

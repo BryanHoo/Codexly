@@ -251,7 +251,7 @@ export function WorkbenchShellLayout({
                 client={client}
                 composerRef={composerRef}
                 followUpBehavior={globalSettings?.followUpBehavior ?? "queue"}
-                {...(draftId === undefined ? {} : { initialProjectDraftId: draftId })}
+                {...(draftId === undefined ? {} : { initialTodoId: draftId })}
                 fastModeAvailable={fastModeAvailable}
                 fastModeDefault={fastModeDefault}
                 models={models}

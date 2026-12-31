@@ -19,6 +19,7 @@
     { "path": "../../packages/protocol" },
     { "path": "../../packages/client" },
     { "path": "../../packages/frontend-core" },
-    { "path": "../../packages/ui" }
+    { "path": "../../packages/ui" },
+    { "path": "../../packages/workbench" }
   ]
 }

@@ -3,7 +3,7 @@ import type {
   PromptDocumentPart,
   AgentAttachmentUploadResponse,
 } from "@codexly/protocol";
-import { createPromptUploader, createPromptAttachmentHelpers } from "./task-prompt-submission.js";
+import { createPromptUploader, persistPromptAttachments } from "./task-prompt-submission.js";
 import type { PromptInputAttachment, PromptInputMessage } from "../agent/prompt-input-context.js";
 import type { AsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import type { ProjectTodoStore } from "./project-todo-store.js";
@@ -92,12 +92,9 @@ export function createProjectTodoComposerActions({
   uploadAttempts,
   uploadedAttachments,
 }: ProjectTodoComposerActionsOptions) {
-  const { persistPromptAttachments } = createPromptAttachmentHelpers(
-    (project, id) => projectTodos.client.getProjectAttachmentUrl(project, id),
-    (project, task, id) => projectTodos.client.getTaskAttachmentUrl(project, task, id),
-  );
   const persist = (files: readonly PromptInputAttachment[]) =>
     persistPromptAttachments(
+      projectTodos.client,
       projectId,
       files,
       createPromptUploader(

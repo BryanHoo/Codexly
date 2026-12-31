@@ -11,7 +11,7 @@ import {
   applyApprovalMode as applySharedApprovalMode,
   deriveApprovalMode as deriveSharedApprovalMode,
   type ApprovalMode as SharedApprovalMode,
-} from "../../../shared/approval-mode.js";
+} from "@codexly/frontend-core/approval-mode";
 
 export type ApprovalMode = SharedApprovalMode;
 

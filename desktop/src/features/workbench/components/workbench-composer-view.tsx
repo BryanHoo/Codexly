@@ -38,7 +38,7 @@ import {
   LARGE_PASTE_CHARACTER_THRESHOLD,
   PASTED_TEXT_ATTACHMENT_NAME,
   resolveComposerPlaceholder,
-} from "../composer-state.js";
+} from "@codexly/workbench/composer-state";
 import { movePromptCommandSelection } from "./prompt-command.js";
 import { WorkbenchComposerFooter } from "./workbench-composer-footer.js";
 import { shouldNavigatePromptHistory } from "@codexly/client/runtime/prompt-history";
@@ -437,7 +437,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                     }
                   }
                 }}
-                placeholder={resolveComposerPlaceholder(props.taskId)}
+                placeholder={resolveComposerPlaceholder(props.taskId,t)}
                 ref={props.skillEditorRef}
                 skills={props.skills}
                 scope={props.composerScope}

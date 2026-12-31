@@ -1,14 +1,10 @@
 import type { QuestionClient } from "@codexly/ui/core/use-async-questions";
-import { createPromptAttachmentHelpers } from "@codexly/ui/core/task-prompt-submission";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
 import type { AcpConfigOption } from "@codexly/protocol";
-import type { AcpSessionClient } from "@codexly/ui/core/use-acp-session";
-import type { AcpDraftClient } from "@codexly/ui/core/use-acp-draft";
-import type { CodexlyClient } from "@codexly/client";
-import type { SubmitTaskResponse } from "@codexly/protocol";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
+import type { QuotaClient } from "@codexly/ui/core/agent-quota-control";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import type {
   AgentCapabilities,
@@ -26,19 +22,26 @@ import type {
   ProjectGitStatus,
   ProjectFileSearchEntry,
   ProjectRoot,
-} from "@/protocol/index.js";
+} from "@codexly/protocol";
+import type { CodexlyClient } from "@codexly/client";
+import type { PromptInputAttachment } from "@codexly/ui/agent/prompt-input-context";
+import type { AcpProfileClient } from "@codexly/ui/core/acp-fast-mode-gate";
 import type { Ref, ReactNode } from "react";
+import type { AcpSessionClient } from "@codexly/ui/core/use-acp-session";
+import type { AcpDraftClient } from "@codexly/ui/core/use-acp-draft";
+import type { SubmitTaskResponse } from "@codexly/protocol";
 import type { AcpAvailableCommand, AgentCommand, AgentEngine } from "@codexly/protocol";
 
-import { buildNativeProjectAttachmentUrl,buildNativeTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
-import type { NativeMutationClient } from "../../projects/project-queries.js";
-import type { PendingPrompt } from "./pending-prompt.js";
-import type {
-  NativeGitMutationClient,
-  NativeProjectFileSearchClient,
-} from "../../projects/project-query-contracts.js";
+import type { ComposerDraft, ProjectTodoStore } from "@codexly/ui/core/project-todo-store";
+export type PendingPrompt = Readonly<{
+  files: readonly PromptInputAttachment[];
+  skills: readonly AgentSkill[];
+  text: string;
+}>;
+
+export type PromptCommandAction =
+  "saved-prompt" | "native" | "compact" | "fork" | "goal" | "initialize" | "plan" | "review";
 
 export type ComposerMode = "goal" | "plan";
 
@@ -78,7 +81,10 @@ export type WorkbenchComposerProps = Readonly<{
     quotaControl?: ReactNode;
     trailingControls?: ReactNode;
     isBusy: boolean;
-    capture?: (input: AgentPromptInput, attachments: readonly AgentMessageAttachment[]) => Promise<void>;
+    capture?: (
+      input: AgentPromptInput,
+      attachments: readonly AgentMessageAttachment[],
+    ) => Promise<void>;
     captureConfigChanged?: boolean;
     confirmContinuation?: () => Promise<boolean>;
     stop?: ((key: string) => Promise<unknown>) | undefined;
@@ -92,30 +98,54 @@ export type WorkbenchComposerProps = Readonly<{
   engineCommands?: readonly AgentCommand[];
   composerRef?: Ref<WorkbenchComposerHandle>;
   capabilities: AgentCapabilities | undefined;
-  client: QuestionClient & import("@codexly/ui/core/acp-fast-mode-gate").AcpProfileClient & import("@codexly/ui/core/agent-quota-control").QuotaClient & {
-    getApplicationPreferences?: (options?: { signal?: AbortSignal }) => Promise<
-      ApplicationPreferences
-    >;
-    optimizePrompt?: (
-      projectId: string,
-      text: string,
-      options?: Readonly<{ signal?: AbortSignal }>,
-    ) => Promise<{ text: string }>;
-  } & Partial<AcpSessionClient & AcpDraftClient & Pick<CodexlyClient, "stopAcpSubmission" | "readTask">> &
-    NativeMutationClient &
-    Pick<NativeGitMutationClient, "createProjectBranch" | "switchProjectBranch"> &
-    NativeProjectFileSearchClient &
+  client: QuestionClient &
+    QuotaClient & {
+      getApplicationPreferences?: (options?: {
+        signal?: AbortSignal;
+      }) => Promise<ApplicationPreferences>;
+      optimizePrompt?: (
+        projectId: string,
+        text: string,
+        options?: Readonly<{ signal?: AbortSignal }>,
+      ) => Promise<{ text: string }>;
+    } & Partial<AcpSessionClient & AcpDraftClient> &
+    AcpProfileClient &
+    Partial<Pick<CodexlyClient, "readTask" | "stopAcpSubmission">> &
+    Pick<
+      CodexlyClient,
+      | "submitTask"
+      | "addQueuedSubmission"
+      | "updateQueuedSubmission"
+      | "deleteQueuedSubmission"
+      | "listQueuedSubmissions"
+      | "startQueuedSubmission"
+      | "reorderQueuedSubmissions"
+      | "compactTask"
+      | "forkTask"
+      | "interruptTurn"
+      | "uploadAttachment"
+      | "listHostFiles"
+      | "importHostAttachment"
+      | "getProjectAttachmentUrl"
+      | "getTaskAttachmentUrl"
+      | "startTurn"
+      | "steerTurn"
+      | "searchProjectFiles"
+      | "stopProjectFileSearch"
+      | "createProjectBranch"
+      | "switchProjectBranch"
+    > &
     ComposerWorkspace["client"];
   fastModeAvailable: boolean;
   fastModeDefault: boolean;
   followUpBehavior: AgentGlobalSettings["followUpBehavior"];
-  initialProjectDraftId?: string;
-  initialDraft?: ComposerDraft;
   composerDraftId?: string;
   initialEngine?: AgentEngine;
+  initialDraft?: ComposerDraft;
   captureSubmitVisible?: boolean;
   captureSubmitLabel?: string;
   footerVisible?: boolean;
+  initialTodoId?: string;
   models: readonly AgentModel[];
   modelsError: Error | null;
   modelsPending: boolean;
@@ -125,6 +155,7 @@ export type WorkbenchComposerProps = Readonly<{
     fastMode: boolean,
   ) => Promise<void> | void;
   onFastModeChange: (enabled: boolean, settings: AgentTaskSettings) => Promise<void> | void;
+  onRequestNotificationPermission?: () => void;
   onOpenProjectPath: () => void;
   onProjectRootChange: (rootId: string) => void;
   workspace?: ComposerWorkspace;
@@ -136,7 +167,6 @@ export type WorkbenchComposerProps = Readonly<{
     options: AgentTurnOptions,
     messageAttachments: readonly AgentMessageAttachment[],
   ) => Promise<void>;
-  /** 向外层表单同步提示词、Skill 或附件是否已有可提交内容。 */
   onInputStateChange?: (hasInput: boolean) => void;
   onSubmissionStateChange?: (submitting: boolean) => void;
   onTaskCreated?: (task: AgentTask) => void;
@@ -155,7 +185,8 @@ export type WorkbenchComposerProps = Readonly<{
     acpSnapshot?: AgentTaskSnapshotResponse,
   ) => void;
   projectId: string;
-  projectName: string;
+  projectName?: string;
+  projectPathOpenAvailable?: boolean;
   projectPathOpenDisabled: boolean;
   projectPath: string;
   projectToolsEnabled?: boolean;
@@ -168,7 +199,25 @@ export type WorkbenchComposerProps = Readonly<{
   taskId?: string;
 }>;
 
-export {resolvePromptAttachment} from "@codexly/ui/core/task-prompt-submission";
-export const {persistPromptAttachments,createHostedPromptAttachments} = createPromptAttachmentHelpers(
-buildNativeProjectAttachmentUrl,buildNativeTaskAttachmentUrl,
-);
+export type ComposerSessionOptions = Readonly<{
+  acp?: WorkbenchComposerProps["acp"];
+  engineCommands?: WorkbenchComposerProps["engineCommands"];
+  capabilities: AgentCapabilities | undefined;
+  composerDraftId: string | undefined;
+  client: WorkbenchComposerProps["client"];
+  editingTodoId: string | undefined;
+  gitStatus: ProjectGitStatus | undefined;
+  models: readonly AgentModel[];
+  initialDraft: ComposerDraft | undefined;
+  onSubmissionStateChange: WorkbenchComposerProps["onSubmissionStateChange"];
+  projectId: string;
+  projectPath: string;
+  projectToolsEnabled: boolean;
+  projectTodos: ProjectTodoStore;
+  runtime: TaskRuntimeView | undefined;
+  settings: AgentTaskSettings | undefined;
+  skills: readonly AgentSkill[];
+  taskId: string | undefined;
+}>;
+
+export { resolvePromptAttachment } from "@codexly/ui/core/task-prompt-submission";

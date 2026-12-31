@@ -1,35 +1,28 @@
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { resolvePromptCommandTrigger, type PromptCommandTrigger } from "@codexly/frontend-core/prompt-trigger";
 import { usePromptSuggestions } from "@codexly/ui/core/saved-prompts-store";
 import type {
-  AgentCapabilities,
-  AgentModel,
-  AgentSkill,
   AgentTaskSettings,
   HostFileKind,
-  ProjectGitStatus,
   ProjectFileSearchEntry,
 } from "@/protocol/index.js";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
-import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import {
   createProjectTodoBinding,
   shouldRestoreComposerBinding,
 } from "@codexly/ui/core/project-todo-binding";
-import type { ProjectTodoStore } from "@codexly/ui/core/project-todo-store";
 import {
   deriveComposerActions,
   deriveComposerInputAvailability,
   deriveComposerState,
   resolveReasoningEffort,
   resolveThreadComposerSettings,
-} from "../composer-state.js";
-import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
-import { useCurrentSubmissionTarget } from "../hooks/use-current-submission-target.js";
+} from "@codexly/workbench/composer-state";
+import { useWorkbenchComposerController } from "@codexly/workbench/use-workbench-composer-controller";
 import { useProjectFileSearch } from "@codexly/ui/core/use-project-file-search";
 import {
   getPromptCommandItems,
@@ -43,30 +36,11 @@ import {
   resolvePromptHistoryIndex,
   type PromptHistoryDirection,
 } from "@codexly/client/runtime/prompt-history";
-import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
-import { useComposerInputReset } from "./use-composer-input-reset.js";
+import type { ComposerMode } from "@codexly/workbench/workbench-composer-contracts";
+import { useComposerInputReset } from "@codexly/workbench/use-composer-input-reset";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 
-type ComposerSessionOptions = Readonly<{
-  acp?: WorkbenchComposerProps["acp"];
-  engineCommands?: WorkbenchComposerProps["engineCommands"];
-  capabilities: AgentCapabilities | undefined;
-  composerDraftId: string | undefined;
-  client: WorkbenchComposerProps["client"];
-  editingProjectDraftId: string | undefined;
-  gitStatus: ProjectGitStatus | undefined;
-  models: readonly AgentModel[];
-  initialDraft: ComposerDraft | undefined;
-  onSubmissionStateChange: WorkbenchComposerProps["onSubmissionStateChange"];
-  projectId: string;
-  projectPath: string;
-  projectToolsEnabled: boolean;
-  projectDraftStore: ProjectTodoStore;
-  runtime: TaskRuntimeView | undefined;
-  settings: AgentTaskSettings | undefined;
-  skills: readonly AgentSkill[];
-  taskId: string | undefined;
-}>;
+import type {ComposerSessionOptions} from "@codexly/workbench/workbench-composer-contracts";
 const emptyProjectFileSearchResults: readonly ProjectFileSearchEntry[] = [];
 
 export function useComposerSession({
@@ -75,7 +49,7 @@ export function useComposerSession({
   capabilities,
   composerDraftId,
   client,
-  editingProjectDraftId,
+  editingTodoId,
   gitStatus,
   models,
   initialDraft,
@@ -83,7 +57,7 @@ export function useComposerSession({
   projectId,
   projectPath,
   projectToolsEnabled,
-  projectDraftStore,
+  projectTodos,
   runtime,
   settings,
   skills,
@@ -92,16 +66,16 @@ export function useComposerSession({
   // Git 与文件异步操作绑定当前根；切换根后旧请求不得更新新根的 Composer 状态。
   const engine = runtime?.metadata?.engine ?? "codex";
   const draftId = composerDraftId ?? taskId;
-  const routeScope = JSON.stringify([projectId, draftId, projectPath, engine, editingProjectDraftId]);
+  const routeScope = JSON.stringify([projectId, draftId, projectPath, engine, editingTodoId]);
   const composerDraftBinding = useMemo(
     () =>
       createProjectTodoBinding({
-        editingTodoId: editingProjectDraftId,
-        projectTodos: projectDraftStore,
+        editingTodoId,
+        projectTodos,
         projectId,
         taskId: draftId,
       }),
-    [draftId, editingProjectDraftId, projectDraftStore, projectId],
+    [draftId, editingTodoId, projectTodos, projectId],
   );
   const composerScope = composerDraftBinding.scope;
   const initialComposerDraft = initialDraft ?? composerDraftBinding.read();
@@ -127,7 +101,7 @@ export function useComposerSession({
   const [promptHistoryIndex, setPromptHistoryIndex] = useState<number | null>(null);
   const [composerModeState, setComposerModeState] =
     useState<Readonly<{ mode: ComposerMode; scope: string }>>();
-  const composerController = useWorkbenchComposerController(routeScope, onSubmissionStateChange);
+  const composerController = useWorkbenchComposerController(routeScope, notifyActionError, onSubmissionStateChange);
   const {
     isSubmitting: localSubmitting,
     mutationError,
@@ -159,8 +133,10 @@ export function useComposerSession({
       ? submittedTurnId
       : undefined);
   const activeTaskId = taskId ?? pendingTask?.id;
+  const isCurrentSubmissionTarget=useStableCallback((project:string,task:string)=>
+    composerController.isCurrentScope(routeScope) && projectId===project && activeTaskId===task
+  );
   const isSubmitting = useTaskPromptPending(projectId, activeTaskId) || localSubmitting;
-  const isCurrentSubmissionTarget = useCurrentSubmissionTarget({ projectId, taskId: activeTaskId });
   const { canInterrupt, canSubmit, canSteer } = deriveComposerActions(
     capabilities,
     activeTaskId !== undefined,

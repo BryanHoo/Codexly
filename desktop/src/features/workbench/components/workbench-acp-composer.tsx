@@ -10,7 +10,7 @@ import {
 } from "@codexly/ui/core/acp-model-selector";
 import { useAcpTaskContinuation } from "@codexly/ui/core/acp-task-continuation";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
 
 export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: string }) {

@@ -4,30 +4,41 @@ import type {
   AgentPromptInput,
   AgentTaskSettings,
   AgentTaskSnapshot,
-} from "@/protocol/index.js";
+} from "@codexly/protocol";
 
-import { i18n } from "../../i18n/i18n.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { NativeMutationClient } from "../projects/project-queries.js";
-import {
-  applyApprovalMode as applySharedApprovalMode,
-  deriveApprovalMode as deriveSharedApprovalMode,
-  type ApprovalMode as SharedApprovalMode,
-} from "../../shared/approval-mode.js";
-
+import type { CodexlyClient } from "@codexly/client";
+export {
+  applyApprovalMode,
+  deriveApprovalMode,
+  type ApprovalMode,
+} from "@codexly/frontend-core/approval-mode";
 export type ComposerState = "failed" | "idle" | "reconnecting" | "running" | "submitting";
-export type ApprovalMode = SharedApprovalMode;
+
+export function resolveThreadComposerSettings(
+  settings: AgentTaskSettings,
+  configuration: AgentTaskSnapshot["threadConfiguration"],
+  override?: AgentTaskSettings,
+): AgentTaskSettings {
+  if (override) return override;
+  const model = configuration?.model ?? settings.model;
+  const reasoningEffort = configuration?.reasoningEffort ?? settings.reasoningEffort;
+  return model === settings.model && reasoningEffort === settings.reasoningEffort
+    ? settings
+    : { ...settings, model, reasoningEffort };
+}
 
 export const LARGE_PASTE_CHARACTER_THRESHOLD = 1_000;
 export const PASTED_TEXT_ATTACHMENT_NAME = "Pasted text.txt";
 
-export function resolveComposerPlaceholder(taskId: string | undefined): string {
-  return taskId === undefined
-    ? i18n.t("composer.placeholder", { ns: "workbench" })
-    : i18n.t("composer.followUpPlaceholder", { ns: "workbench" });
+export function resolveComposerPlaceholder(taskId: string | undefined, t: (key: string) => string) {
+  return t(taskId === undefined ? "composer.placeholder" : "composer.followUpPlaceholder");
 }
 
-export {resolveIdempotencyAttempt,type IdempotencyAttempt} from "@codexly/ui/core/idempotency-attempt";
+export {
+  resolveIdempotencyAttempt,
+  type IdempotencyAttempt,
+} from "@codexly/ui/core/idempotency-attempt";
 
 export function resolveReasoningEffort(
   model:
@@ -46,32 +57,6 @@ export function resolveReasoningEffort(
     : model.defaultReasoningEffort;
 }
 
-export function resolveThreadComposerSettings(
-  settings: AgentTaskSettings,
-  configuration: AgentTaskSnapshot["threadConfiguration"],
-  override?: AgentTaskSettings,
-): AgentTaskSettings {
-  if (override) return override;
-  const model = configuration?.model ?? settings.model;
-  const reasoningEffort = configuration?.reasoningEffort ?? settings.reasoningEffort;
-  return model === settings.model && reasoningEffort === settings.reasoningEffort
-    ? settings
-    : { ...settings, model, reasoningEffort };
-}
-
-export function deriveApprovalMode(
-  settings: Pick<AgentTaskSettings, "approvalPolicy" | "approvalsReviewer">,
-): ApprovalMode {
-  return deriveSharedApprovalMode(settings);
-}
-
-export function applyApprovalMode(
-  settings: AgentTaskSettings,
-  mode: ApprovalMode,
-): AgentTaskSettings {
-  return applySharedApprovalMode(settings, mode);
-}
-
 export function deriveComposerActions(
   capabilities: AgentCapabilities | undefined,
   hasTask: boolean,
@@ -81,7 +66,9 @@ export function deriveComposerActions(
     canInterrupt: capabilities?.turns.interrupt ?? false,
     canSubmit: capabilities?.turns.start === true && (hasTask || capabilities.tasks.start),
     // ACP 的引导能力由活动会话声明，旧运行时沿用全局能力。
-    canSteer: hasTask && (capabilities?.runtime === "acp" ? acpCanSteer === true : capabilities?.turns.steer === true),
+    canSteer:
+      hasTask &&
+      (capabilities?.runtime === "acp" ? acpCanSteer === true : capabilities?.turns.steer === true),
   };
 }
 
@@ -146,12 +133,12 @@ export function resolveActiveTurnId(
 export { startPromptTurn, startTaskReview } from "@codexly/frontend-core/task-submission";
 
 export function steerPromptTurn(
-  client: Pick<NativeMutationClient, "steerTurn">,
+  client: Pick<CodexlyClient, "steerTurn">,
   projectId: string,
   taskId: string,
   turnId: string,
   input: AgentPromptInput,
   idempotencyKey: string,
-  ) {
+) {
   return client.steerTurn(projectId, taskId, turnId, input, { idempotencyKey });
 }

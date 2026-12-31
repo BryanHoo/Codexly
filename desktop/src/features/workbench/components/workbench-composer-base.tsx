@@ -11,7 +11,7 @@ import { notifyActionError,notifyActionSuccess } from "../../notifications/actio
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { ProjectTodoComposerGate, useProjectTodoEditing } from "@codexly/ui/core/project-todo-context";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
-import { resolveComposerSubmitAction } from "../composer-state.js";
+import { resolveComposerSubmitAction } from "@codexly/workbench/composer-state";
 import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
@@ -19,13 +19,13 @@ import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { useComposerMenuDismiss } from "../hooks/use-composer-menu-dismiss.js";
 import { createComposerCommands } from "./workbench-composer-commands.js";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
-import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { useComposerSession } from "./workbench-composer-session.js";
-import { createComposerSubmission } from "./workbench-composer-submission.js";
+import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 import { createComposerHandle } from "./workbench-composer-handle.js";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
-export * from "./workbench-composer-contracts.js";
-export * from "../composer-state.js";
+export * from "@codexly/workbench/workbench-composer-contracts";
+export * from "@codexly/workbench/composer-state";
 export function WorkbenchComposerBase({
   acp,
   engineControls,
@@ -41,7 +41,7 @@ export function WorkbenchComposerBase({
   followUpBehavior: preferredFollowUpBehavior,
   composerDraftId,
   initialDraft,
-  initialProjectDraftId,
+  initialTodoId,
   models,
   modelsError,
   modelsPending,
@@ -74,7 +74,7 @@ export function WorkbenchComposerBase({
   const promptOptimizationEnabled = useGenerationEnabled(client, "promptOptimizationEnabled");
   const { t, i18n } = useTranslation(["workbench", "settings"]);
   const { t:questionText }=useTranslation("conversation");
-  const todoEditing=useProjectTodoEditing(projectId,initialProjectDraftId);
+  const todoEditing=useProjectTodoEditing(projectId,initialTodoId);
   const {editingTodoId:editingProjectDraftId,projectTodos: projectDraftStore,todos:projectDrafts}=todoEditing;
   const session = useComposerSession({
     acp,
@@ -82,7 +82,7 @@ export function WorkbenchComposerBase({
     capabilities,
     client,
     composerDraftId,
-    editingProjectDraftId,
+    editingTodoId:editingProjectDraftId,
     gitStatus,
     models,
     initialDraft,
@@ -90,7 +90,7 @@ export function WorkbenchComposerBase({
     projectId,
     projectPath,
     projectToolsEnabled,
-    projectDraftStore,
+    projectTodos:projectDraftStore,
     runtime,
     settings,
     skills,
@@ -207,6 +207,8 @@ export function WorkbenchComposerBase({
   });
   const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
   const submitPrompt = createComposerSubmission({
+    supportsSkills:capabilities?.skills.use===true,
+    notifyActionError,
     beginAcpStop: promptStop.begin,
     ...(acp ? {acp} : {}),
     activeUserMessageIds:
@@ -431,7 +433,7 @@ export function WorkbenchComposerBase({
       projectToolsEnabled={projectToolsEnabled}
       projectDrafts={projectDrafts}
       projectId={projectId}
-      projectName={projectName}
+      projectName={projectName ?? projectId}
       promptContent={promptContent}
       queuedPrompts={composerQueue.queuedPrompts}
       removeQueuedPrompt={(queuedPromptId) => {
@@ -457,7 +459,7 @@ export function WorkbenchComposerBase({
   );
   return (
     <>
-      <ProjectTodoComposerGate t={t} active={initialProjectDraftId !== undefined} query={todoEditing.query}>
+      <ProjectTodoComposerGate t={t} active={initialTodoId !== undefined} query={todoEditing.query}>
         {composerView}
       </ProjectTodoComposerGate>
       {queuedEdit.dialog}

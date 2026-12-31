@@ -136,25 +136,26 @@ function hostedAttachment(file: ResolvedAttachment, url: string): PromptInputAtt
 }
 
 // 草稿持有项目范围的引用，提交后只能从任务附件端点读取。客户端不向智能体传递路径或媒体声明。
-export function createPromptAttachmentHelpers(
-  projectUrl: (projectId: string, id: string) => string,
-  taskUrl: (projectId: string, taskId: string, id: string) => string,
+export function persistPromptAttachments(
+  client: { getProjectAttachmentUrl(project: string, id: string): string },
+  projectId: string,
+  attachments: readonly PromptInputAttachment[],
+  upload: UploadAttachment,
 ) {
-  const persistPromptAttachments = (
-    projectId: string,
-    attachments: readonly PromptInputAttachment[],
-    upload: UploadAttachment,
-  ) =>
-    mapPromptAttachments(attachments, async (attachment) => {
-      const file = await resolvePromptAttachment(attachment, upload);
-      return hostedAttachment(file, projectUrl(projectId, file.id));
-    });
-  const createHostedPromptAttachments = (
-    projectId: string,
-    taskId: string,
-    files: readonly ResolvedAttachment[],
-  ) => files.map((file) => hostedAttachment(file, taskUrl(projectId, taskId, file.id)));
-  return { persistPromptAttachments, createHostedPromptAttachments };
+  return mapPromptAttachments(attachments, async (attachment) => {
+    const file = await resolvePromptAttachment(attachment, upload);
+    return hostedAttachment(file, client.getProjectAttachmentUrl(projectId, file.id));
+  });
+}
+export function createHostedPromptAttachments(
+  client: { getTaskAttachmentUrl(project: string, task: string, id: string): string },
+  projectId: string,
+  taskId: string,
+  files: readonly ResolvedAttachment[],
+) {
+  return files.map((file) =>
+    hostedAttachment(file, client.getTaskAttachmentUrl(projectId, taskId, file.id)),
+  );
 }
 
 /** 停止按钮在附件上传前就需要提交键。用草稿身份、配置值与附件标识比较本次意图，
