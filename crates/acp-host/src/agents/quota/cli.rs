@@ -113,9 +113,6 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
             return Err(FAILED);
         }
         let args = record["args"].as_array().ok_or(FAILED)?;
-        if !args.last().is_some_and(|v| v == "app-server") {
-            return Ok(unavailable("CLI_UNAVAILABLE"));
-        }
         let mut cmd = Command::new(record["command"].as_str().ok_or(FAILED)?);
         cmd.args(args.iter().filter_map(Value::as_str));
         cmd

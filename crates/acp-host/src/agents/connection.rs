@@ -72,14 +72,7 @@ struct Fork {
 enum Action<'a> {
     Rename(&'a str, &'a str),
     Delete(&'a str),
-    Load(
-        &'a str,
-        &'a Path,
-        ReplaySender,
-        &'a mut bool,
-        Vec<PathBuf>,
-        &'a OnceLock<String>,
-    ),
+    Load(&'a str, &'a Path, ReplaySender, &'a mut bool, Vec<PathBuf>),
     Pool(&'a mut pool::Process, &'a Host),
     Doctor,
     Settings(settings::Request<'a>),
@@ -191,6 +184,7 @@ fn steering(init: &InitializeResponse, engine: &str) -> Option<live::Steering> {
         return Some(live::Steering::Antigravity);
     }
     let meta = init.meta.as_ref()?;
+    // 仅为用户单独注册的第三方 ACP 引擎保留此前已验证的引导扩展。
     let codex = info.name == "@agentclientprotocol/codex-acp" && release >= (2, 8);
     let codefree =
         engine == CODEFREE && info.name == "CodeFree O" && meta.get("codexly.dev/codefree")? == 1;
@@ -221,18 +215,11 @@ fn initialize_session(
     updates.rewind.load = init.agent_capabilities.load_session;
     if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
         updates.goal.negotiate(meta);
-        let air = &meta["air"];
-        updates.rewind.air = engine == "codex"
-            && air["version"] == 1
-            && air["capabilities"]
-                .as_array()
-                .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
     }
     let _ = updates.state.capabilities.set(live::Capabilities {
         steering: steering(init, engine),
         // 共用后端时短时保留路由，避免重开已关闭的 ID 迫使共享进程分裂。
-        keep_detached: engine == "codex"
-            || across_projects
+        keep_detached: across_projects
             || init.agent_capabilities.session_capabilities.close.is_none()
             || (!init.agent_capabilities.load_session
                 && init
@@ -321,15 +308,6 @@ async fn exchange(
                 .url(ElicitationUrlCapabilities::new()),
         );
     }
-    // Codex 在 v1 通过 AIR 协商回退，标准回退方法仅用于 v2。
-    // Codex 还根据 AIR 选择子会话协议。冷回放必须与实时连接一致，否则会合并
-    // 不同轮次的委派、改写子会话 ID，并把子回复作为会话消息再次投到主对话。
-    if engine == "codex" && (cursors || matches!(action, Action::Resume(..) | Action::Load(..))) {
-        capabilities = capabilities.meta(serde_json::Map::from_iter([(
-            "jetbrains".into(),
-            json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),
-        )]));
-    }
     let request = InitializeRequest::new(ProtocolVersion::V1)
         .client_info(Implementation::new(
             "codexly",
@@ -343,7 +321,7 @@ async fn exchange(
             30
         }),
         async {
-            if cursors && engine != "codex" {
+            if cursors {
                 // Schema 1.26 移除了 v1 回退草案。旧 Agent 需看到该字段才会下发回退游标，
                 // 仅补充这个握手字段，响应仍由 SDK 按 v1 校验。
                 let mut message = request.to_untyped_message()?;
@@ -446,7 +424,7 @@ async fn exchange(
             }
             Ok(Value::Null)
         }
-        Action::Load(id, cwd, tx, replayable, roots, mismatch) => {
+        Action::Load(id, cwd, tx, replayable, roots) => {
             *replayable = caps.load_session;
             if !caps.load_session {
                 return Err(FAILED);
@@ -468,7 +446,7 @@ async fn exchange(
             )
             .await
             .map_err(|_| FAILED)?
-            .map_err(|e| settings::restore_error(e, id, mismatch))?;
+            .map_err(|e| settings::restore_error(e, id))?;
             tx.send(ReplayEvent::End).await.map_err(|_| FAILED)?;
             if caps.session_capabilities.close.is_some() {
                 close_session(&cx, id.to_owned().into()).await?;
@@ -544,7 +522,7 @@ async fn exchange(
             }
             Ok(page)
         }
-        Action::Quota(updates) => quota::read(&cx, engine, caps, updates).await,
+        Action::Quota(updates) => quota::read(&cx, caps, updates).await,
         Action::Providers(edit, restart) => {
             if !supported {
                 return Err(FAILED);
@@ -958,7 +936,6 @@ async fn probe_session(
             args = vec!["acp"];
         }
     }
-    let app_server = engine == "codex" && args.last() == Some(&"app-server");
     let mut command = Command::new(executable);
     command.args(args);
     let login = match &action {
@@ -979,20 +956,11 @@ async fn probe_session(
     if cancel.is_some_and(CancellationToken::is_cancelled) {
         return Err(FAILED);
     }
-    // 在旧供应商路由解析后只合并启动副本，避免改动用户配置或影响原生身份校验。
-    let start = |record: &Value| spawn(command, record, cwd, &paths, monitor);
-    let mut process = if engine == "codex"
-        && matches!(
-            action,
-            Action::Pool(..) | Action::Load(..) | Action::Resume(..) | Action::Create(_)
-        ) {
-        start(&native::session_record(record)?)
-    } else {
-        start(record)
-    }?;
+    let mut process = spawn(command, record, cwd, &paths, monitor)?;
     process.home = home;
     let child = process.child()?;
-    if app_server {
+    // 以引擎身份选择协议。自定义启动脚本和旧登记也绝不向 Codex 发送 ACP 握手。
+    if engine == "codex" {
         let group = match &action {
             Action::Pool(process, _) => Some(process.group.clone()),
             _ => None,
@@ -1730,7 +1698,7 @@ impl Catalog {
         let mut replayable = true;
         let mut restore = restore;
         let mut routed = None;
-        // 仅在 load/resume 明确报告供应商不匹配时重试一次。此时尚未提交配置或消息。
+        // 仅在原生恢复明确报告供应商不匹配时重试一次。此时尚未提交配置或消息。
         let result = loop {
             let mismatch = OnceLock::new();
             let action = match &mut restore {
@@ -1791,14 +1759,9 @@ impl Catalog {
                     }
                     return Ok((Value::String(session), None));
                 }
-                Restore::Replay(tx) => Action::Load(
-                    id,
-                    cwd,
-                    tx.clone(),
-                    &mut replayable,
-                    roots.clone(),
-                    &mismatch,
-                ),
+                Restore::Replay(tx) => {
+                    Action::Load(id, cwd, tx.clone(), &mut replayable, roots.clone())
+                }
                 Restore::Config {
                     change,
                     state,
@@ -2218,9 +2181,13 @@ pub async fn doctor() -> Result<()> {
         if record["enabled"] == true {
             let record = release::active(record, selected.get(engine).map(AsRef::as_ref));
             let record = if engine == "codex" {
-                repair::prepare(&dir.join("runtimes/codex"), record)
-                    .map_err(|_| DOCTOR)?
-                    .ok_or(DOCTOR)?
+                repair::prepare(
+                    &dir.join("runtimes/codex"),
+                    record,
+                    &discovery::directories().await,
+                )
+                .map_err(|_| DOCTOR)?
+                .ok_or(DOCTOR)?
             } else {
                 record
             };

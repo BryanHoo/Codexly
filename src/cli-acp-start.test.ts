@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import type { TaskSearchPage, SearchOccurrencesPage } from "@codexly/protocol";
 import { legacyDatabase, readTask, seedProject } from "./sqlite-fixture.js";
 
-it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断其他 Agent 的聊天、搜索和重启恢复", async ({
+it("Rust HTTP / SQLite 使用共享宿主，Codex 离线不阻断其他 Agent 的聊天、搜索和重启恢复", async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
@@ -108,7 +108,10 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断其他 Agent 的�
     expect(await request(historyPath)).toMatchObject({ snapshot: { engine: "acp-fixture" } });
     await rm(offline);
     expect(await request("/v1/acp/agents/codex/defaults")).toMatchObject({
-      configOptions: [expect.objectContaining({ id: "model" })],
+      configOptions: [
+        { id: "model", currentValue: "gpt-5.6-sol" },
+        { id: "mode", currentValue: "read-only" },
+      ],
     });
     const codexTask = (await request(`/v1/projects/${project.id}/tasks`, { engine: "codex" })) as {
       task: { id: string };

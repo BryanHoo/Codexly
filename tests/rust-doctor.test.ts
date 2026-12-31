@@ -20,12 +20,13 @@ it("doctor 通过编译宿主只握手已启用的精选 Agent，失败时不开
       import { appendFileSync } from "node:fs";
       import { createInterface } from "node:readline";
       createInterface({input:process.stdin}).on("line", line => {
-        const {id, method} = JSON.parse(line);
+        const {id, method,params} = JSON.parse(line);
         appendFileSync(process.argv[2], method + "\\n");
-        if (method !== "initialize" || process.env.CODEXLY_LAN_PASSWORD) process.exit(1);
-        console.log(JSON.stringify({ jsonrpc:"2.0", id, result:{
-          protocolVersion:1, agentInfo:{name:"fixture-acp",version:"1"},agentCapabilities:{},authMethods:[]
-        }}));
+        if (process.argv[3]!=="app-server" || process.env.CODEXLY_LAN_PASSWORD) process.exit(1);
+        if(method==="initialized")return;
+        if (method !== "initialize" || params.protocolVersion || !params.capabilities?.experimentalApi)process.exit(2);
+        const result=process.env.TEST_LEGACY ? {protocolVersion:1,agentCapabilities:{}} : {userAgent:"codexly/0.180.0 (fixture)"};
+        console.log(JSON.stringify({ id,result }));
       });
     `,
     );
@@ -40,11 +41,13 @@ it("doctor 通过编译宿主只握手已启用的精选 Agent，失败时不开
           enabled,
         }),
       );
-    const run = (node = process.versions.node) =>
+    const run = (node = process.versions.node, legacy = false) =>
       promisify(execFile)(binary, ["--doctor", node, compiledAcpHost(), root], {
         env: {
           ...process.env,
           HOME: home,
+          CODEX_PATH: undefined,
+          TEST_LEGACY: legacy ? "1" : undefined,
           USERPROFILE: home,
           CODEXLY_HOME: root,
           CODEXLY_LAN_PASSWORD: "private",
@@ -58,14 +61,19 @@ it("doctor 通过编译宿主只握手已启用的精选 Agent，失败时不开
     });
     await register("codex", true);
     await register("acp-fixture", true);
+    // 仅返回 ACP 初始化响应的同名可执行文件不能通过 Codex 原生探测。
+    await expect(run(process.versions.node, true)).rejects.toThrow("ACP");
+    await expect(readFile(join(root, "state-v2.sqlite3"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
     const { stdout } = await run();
-    expect(stdout).toContain("ACP codex 协议 v1 (fixture-acp)");
+    expect(stdout).toContain("Codex App Server 0.180.0 (stdio)");
     expect(stdout).not.toContain("ACP acp-fixture");
     expect(stdout).toContain("SQLite migration 35");
     expect(stdout).toContain("SQLite integrity_check ok");
     expect(stdout).toContain("SQLite journal_mode wal");
     expect(stdout).toContain("foreign_keys=ON synchronous=FULL busy_timeout=5000");
-    expect(await readFile(log, "utf8")).toBe("initialize\n");
+    expect(await readFile(log, "utf8")).toBe("initialize\ninitialize\ninitialized\n");
   } finally {
     await rm(home, { recursive: true, force: true });
   }

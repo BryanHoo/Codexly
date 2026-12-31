@@ -93,7 +93,60 @@ pub(super) fn bundled(runtime: &Path, record: &Value) -> Option<PathBuf> {
     install::codex_program(&root, path, !direct).filter(|bin| !direct || bin == path)
 }
 
-pub(super) fn prepare(runtime: &Path, mut active: Value) -> Result<Option<Value>> {
+fn old_adapter(arg: &str) -> bool {
+    let file = Path::new(arg).file_stem().and_then(|s| s.to_str());
+    file.is_some_and(|s| s.eq_ignore_ascii_case("codex-acp"))
+        || arg == "@agentclientprotocol/codex-acp"
+        || arg.starts_with("@agentclientprotocol/codex-acp@")
+        || Path::new(arg).ends_with("@agentclientprotocol/codex-acp/index.js")
+        || Path::new(arg).ends_with("@agentclientprotocol/codex-acp/dist/index.js")
+}
+
+// 只改启动副本，保留原登记的开关、环境和私有配置。历史手动登记可能直接运行
+// codex-acp、node 脚本或 npx 包，不能将这些入口当官方 CLI 执行或自动下载第三方包。
+fn manual_codex(active: &mut Value, paths: &[PathBuf]) -> Result<()> {
+    let command = active["command"].as_str().ok_or(FAILED)?;
+    let args = active["args"].as_array().ok_or(FAILED)?;
+    let legacy = old_adapter(command) || args.iter().filter_map(Value::as_str).any(old_adapter);
+    if legacy || command == "codex" {
+        let configured = active["env"]["PATH"].as_str().map(|path| {
+            std::env::split_paths(path)
+                .filter(|p| p.is_absolute())
+                .collect::<Vec<_>>()
+        });
+        let (cli, _) = discovery::find(&["codex"], configured.as_deref().unwrap_or(paths))
+            .ok_or("ACP_COMMAND_NOT_FOUND")?;
+        active["command"] = json!(cli);
+    }
+    if legacy {
+        active["args"] = json!(["app-server"]);
+        return Ok(());
+    }
+    let args = active["args"].as_array_mut().ok_or(FAILED)?;
+    args.retain(|a| a != "--acp");
+    // 所有读写均依赖受宿主管理的 stdin/stdout。不能因旧参数而启动网络监听或连接外部守护进程。
+    let mut subcommand = false;
+    for (i, arg) in args.iter().enumerate() {
+        match arg.as_str().ok_or(FAILED)? {
+            "app-server" if !subcommand => subcommand = true,
+            "app-server" => return Err(FAILED),
+            "--listen" if args.get(i + 1).is_none_or(|v| v != "stdio://") => return Err(FAILED),
+            v if v.starts_with("--listen=") && v != "--listen=stdio://" => return Err(FAILED),
+            "daemon" | "proxy" if subcommand => return Err(FAILED),
+            _ => (),
+        }
+    }
+    if !subcommand {
+        args.push(json!("app-server"));
+    }
+    Ok(())
+}
+
+pub(super) fn prepare(
+    runtime: &Path,
+    mut active: Value,
+    paths: &[PathBuf],
+) -> Result<Option<Value>> {
     let key = match active["engine"].as_str() {
         Some(codefree::ENGINE) if native_codefree(&active) => return Ok(None),
         Some(codefree::ENGINE) => "CODEFREE_O_PATH",
@@ -120,15 +173,20 @@ pub(super) fn prepare(runtime: &Path, mut active: Value) -> Result<Option<Value>
             None
         };
         if let Some(program) = program {
+            if !program.is_absolute() || old_adapter(program.to_str().ok_or(FAILED)?) {
+                return Err("ACP_COMMAND_NOT_FOUND");
+            }
             active["command"] = json!(codexly_service::local_catalog::project_path(&program));
             active["args"] = json!(["app-server"]);
+        } else {
+            manual_codex(&mut active, paths)?;
         }
     }
     Ok(Some(active))
 }
 
 pub(super) fn needed(runtime: &Path, record: &Value) -> Result<bool> {
-    Ok(prepare(runtime, record.clone())?.is_none())
+    Ok(prepare(runtime, record.clone(), &[])?.is_none())
 }
 
 impl Catalog {
@@ -143,9 +201,11 @@ impl Catalog {
         if !matches!(engine, "codex" | codefree::ENGINE) {
             return Ok(release::active(stored.clone(), selected));
         }
+        let paths = discovery::directories().await;
         let prepare_launch = |active: Value| {
+            let paths = paths.clone();
             let runtime = self.dir.join("runtimes").join(engine);
-            spawn_blocking(move || prepare(&runtime, active))
+            spawn_blocking(move || prepare(&runtime, active, &paths))
         };
         if let Some(launch) = prepare_launch(release::active(stored.clone(), selected))
             .await

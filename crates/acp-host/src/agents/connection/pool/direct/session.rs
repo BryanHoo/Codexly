@@ -210,6 +210,26 @@ impl Server {
     }
 }
 
+// CLI 旧格式只在首行返回诊断。完整匹配两种已知格式，禁止从普通错误的附加说明提取路由。
+fn legacy_provider(detail: &str) -> Option<&str> {
+    let line = detail.lines().next()?;
+    let line = line
+        .strip_prefix("failed to load configuration: ")
+        .unwrap_or(line);
+    if let Some(rest) = line.strip_prefix("Cannot change this thread's model provider from `") {
+        let (old, new) = rest.strip_suffix("` on resume.")?.split_once("` to `")?;
+        return (!new.is_empty() && !new.contains('`')).then_some(old);
+    }
+    let quoted = line
+        .strip_prefix("This chat uses model provider ")?
+        .split_once(", which is no longer configured.")?
+        .0;
+    quoted
+        .strip_prefix('“')
+        .and_then(|s| s.strip_suffix('”'))
+        .or_else(|| quoted.strip_prefix('"')?.strip_suffix('"'))
+}
+
 fn restore_error(error: &Value, thread: &str, mismatch: &OnceLock<String>) -> &'static str {
     let message = error["message"].as_str().unwrap_or_default();
     let data = &error["data"];
@@ -218,7 +238,7 @@ fn restore_error(error: &Value, thread: &str, mismatch: &OnceLock<String>) -> &'
             Some("modelProviderMismatch" | "modelProviderNotConfigured") => {
                 data["modelProvider"].as_str()
             }
-            None if data.get("reason").is_none() => settings::legacy_provider(message),
+            None if data.get("reason").is_none() => legacy_provider(message),
             _ => None,
         };
         if let Some(target) = provider.filter(|s| !s.is_empty() && s.chars().count() <= 128)

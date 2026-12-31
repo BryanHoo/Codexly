@@ -17,7 +17,9 @@ struct Agent {
     engine: String,
     name: String,
     #[serde(rename = "protocolVersion")]
-    version: u32,
+    version: Option<u32>,
+    #[serde(rename = "appServerVersion")]
+    app_server_version: Option<String>,
 }
 
 // 只接受宿主的一次性诊断帧，不能用安装进度推断实际握手成功。
@@ -39,7 +41,18 @@ async fn inspect(host: &Path) -> Result<Vec<Agent>, Error> {
     }
     let agents: Vec<Agent> = serde_json::from_value(report["agents"].take())?;
     if agents.iter().any(|a| {
-        a.version != 1
+        let valid = match (a.engine.as_str(), a.version, &a.app_server_version) {
+            ("codex", None, Some(version)) => {
+                !version.is_empty()
+                    && version.len() <= 64
+                    && version
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".+-".contains(&b))
+            }
+            (engine, Some(1), None) => engine != "codex",
+            _ => false,
+        };
+        !valid
             || [&a.engine, &a.name]
                 .iter()
                 .any(|s| s.is_empty() || s.chars().any(char::is_control))
@@ -94,10 +107,11 @@ pub async fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<(
         .await
         .map_err(|_| "ACP 握手超时")??
     {
-        println!(
-            "ACP {} 协议 v{} ({})",
-            agent.engine, agent.version, agent.name
-        );
+        if let Some(version) = agent.app_server_version {
+            println!("Codex App Server {version} (stdio)");
+        } else {
+            println!("ACP {} 协议 v1 ({})", agent.engine, agent.name);
+        }
     }
     let sources: Vec<PathBuf> = args.map(PathBuf::from).collect();
     let _owner = app_data_migration::prepare(&root, &sources)?;

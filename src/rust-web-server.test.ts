@@ -2033,7 +2033,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   const data = join(directory, "data");
   await mkdir(data);
   const store = legacyDatabase(join(data, "state-v2.sqlite3"));
-  // 使用真正的编译宿主，只替换外部 Agent。夹具仅声明 loadSession，续聊必须恢复原绑定。
+  // 使用真正的编译宿主，只替换外部 Agent。使用原生 thread/resume 续聊时必须恢复原绑定。
   const agents = join(data, "engines/acp/agents");
   await mkdir(agents, { recursive: true });
   await writeFile(

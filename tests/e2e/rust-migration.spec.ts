@@ -103,14 +103,14 @@ test("弱网上传响应丢失后恢复草稿，重试只发送一份附件", as
   await expect(page.getByText("弱网资料.txt", { exact: true })).toHaveCount(1);
 });
 
-test("新任务通过 ACP 工作区预览加载原生命令并提交首条消息", async ({ page }) => {
+test("新任务通过 Codex 工作区预览加载原生命令并提交首条消息", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/p/codexly");
   await page.getByRole("textbox", { name: "访问密码" }).fill(LAN_PAIRING_CODE);
   await page.getByRole("button", { name: "配对" }).click();
   const prompt = page.getByRole("textbox", { name: "任务输入" });
-  await prompt.fill("/fixture");
-  await expect(page.getByRole("option", { name: /\/fixture-check/u })).toBeVisible();
+  await prompt.fill("/review-comm");
+  await expect(page.getByRole("option", { name: /\/review-commit/u })).toBeVisible();
   await prompt.fill("/goal");
   await expect(page.getByRole("option", { name: /\/goal/u })).toBeVisible();
   await prompt.press("Enter");

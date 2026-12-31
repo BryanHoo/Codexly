@@ -119,7 +119,6 @@ pub(in crate::agents) struct Point {
 #[derive(Default)]
 pub(in crate::agents) struct Rewind {
     pub load: bool,
-    pub air: bool,
     pub working: bool,
     cursors: Cursors,
     pending: Option<String>,
@@ -187,7 +186,7 @@ pub(in crate::agents) async fn rewind(
     point: Point,
 ) -> Result<bool> {
     use agent_client_protocol::ErrorCode;
-    let (cursor, air) = {
+    let cursor = {
         let mut state = updates.lock().map_err(|_| FAILED)?;
         if state.goal.active() {
             return Ok(false);
@@ -198,15 +197,9 @@ pub(in crate::agents) async fn rewind(
         };
         r.pending = Some(cursor.clone());
         r.confirmed = None;
-        (cursor, r.air)
+        cursor
     };
-    // 每次回退只发一个请求。AIR 以响应中的布尔值确认，旧 v1 草案还要求同一游标的通知。
-    let method = if air {
-        "_session/rewind"
-    } else {
-        "session/rewind"
-    };
-    let request = UntypedMessage::new(method, json!({"sessionId":id,"cursorId":cursor}))
+    let request = UntypedMessage::new("session/rewind", json!({"sessionId":id,"cursorId":cursor}))
         .map_err(|_| FAILED)?;
     let result = timeout(
         Duration::from_secs(15),
@@ -217,16 +210,7 @@ pub(in crate::agents) async fn rewind(
     let r = &mut state.rewind;
     r.pending = None;
     match (result, r.confirmed) {
-        (Ok(Ok(response)), None) if air => {
-            let rewound = response["rewound"].as_bool().ok_or(FAILED)?;
-            if rewound {
-                r.cursors = Cursors::default();
-            }
-            Ok(rewound)
-        }
-        (Ok(Ok(response)), Some(true)) if !air && (response.is_object() || response.is_null()) => {
-            Ok(true)
-        }
+        (Ok(Ok(response)), Some(true)) if response.is_object() || response.is_null() => Ok(true),
         (Ok(Err(e)), None)
             if matches!(
                 e.code,

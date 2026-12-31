@@ -1105,81 +1105,17 @@ pub(super) struct Resume<'a> {
 
 pub(super) const MISSING: &str = "ACP_SESSION_MISSING";
 
-// 旧适配器只在首行返回诊断。完整匹配两种已知格式，禁止从普通错误的附加说明提取路由。
-pub(super) fn legacy_provider(detail: &str) -> Option<&str> {
-    let line = detail.lines().next()?;
-    let line = line
-        .strip_prefix("failed to load configuration: ")
-        .unwrap_or(line);
-    if let Some(rest) = line.strip_prefix("Cannot change this thread's model provider from `") {
-        let (old, new) = rest.strip_suffix("` on resume.")?.split_once("` to `")?;
-        return (!new.is_empty() && !new.contains('`')).then_some(old);
-    }
-    let quoted = line
-        .strip_prefix("This chat uses model provider ")?
-        .split_once(", which is no longer configured.")?
-        .0;
-    quoted
-        .strip_prefix('“')
-        .and_then(|s| s.strip_suffix('”'))
-        .or_else(|| quoted.strip_prefix('"')?.strip_suffix('"'))
-}
-
-// 只接受 ACP 规定的错误码或 Codex 适配器明确指向本会话的诊断，不能按模糊字符串重建。
-pub(super) fn restore_error(
-    error: agent_client_protocol::Error,
-    id: &str,
-    mismatch: &OnceLock<String>,
-) -> &'static str {
-    let detail = match i32::from(error.code) {
-        -32002 => return MISSING,
-        -32603 => error.data.as_ref().and_then(|d| d["details"].as_str()),
-        // 只接受明确指向本次恢复线程的占用报告，调用方还会核对引擎身份。
+pub(super) fn restore_error(error: agent_client_protocol::Error, id: &str) -> &'static str {
+    match i32::from(error.code) {
+        -32002 => MISSING,
         -32600
             if error.data.as_ref().is_some_and(|data| {
                 data["reason"] == "thread_active_writer" && data["threadId"] == id
             }) =>
         {
-            return EXTERNAL_WRITER;
+            EXTERNAL_WRITER
         }
-        -32600 => Some(error.message.as_str()),
-        1001 if error.message
-            == format!(
-                "Session {id} had no messages yet and was lost when the Codex app-server restarted. Start a new session."
-            ) =>
-        {
-            return MISSING;
-        }
-        _ => None,
-    };
-    let data = error.data.as_ref().unwrap_or(&Value::Null);
-    if matches!(i32::from(error.code), -32600 | -32603)
-        && data.get("sessionId").is_none_or(|s| s == id)
-    {
-        let target = match data.get("reason") {
-            Some(reason)
-                if matches!(
-                    reason.as_str(),
-                    Some("model_provider_mismatch" | "model_provider_not_configured")
-                ) =>
-            {
-                data["modelProvider"].as_str()
-            }
-            None => detail.and_then(legacy_provider),
-            _ => None,
-        };
-        if let Some(target) = target.filter(|v| v.chars().take(129).count() <= 128) {
-            let _ = mismatch.set(target.to_owned());
-            return FAILED;
-        }
-    }
-    if detail.is_some_and(|s| {
-        s == format!("no rollout found for thread id {id}")
-            || s == format!("thread not found: {id}")
-    }) {
-        MISSING
-    } else {
-        FAILED
+        _ => FAILED,
     }
 }
 
@@ -1193,7 +1129,7 @@ pub(super) async fn resume(
     agy: bool,
 ) -> Result<Value> {
     let Resume {
-        mismatch,
+        mismatch: _,
         overrides,
         observer,
         roots,
@@ -1234,7 +1170,7 @@ pub(super) async fn resume(
             .map_err(|_| FAILED)?
             .map(|s| (s.config_options, s.modes))
     }
-    .map_err(|e| restore_error(e, id.0.as_ref(), mismatch));
+    .map_err(|e| restore_error(e, id.0.as_ref()));
     let (options, modes) = match session {
         Ok(session) => session,
         Err(error) => {
@@ -1616,32 +1552,16 @@ pub(super) async fn run(
             ),
         };
     }
-    // Codex 在新会话内读取模型目录。仅连接检测可单独交付已核实的身份，
-    // 不重试可能已创建的会话，显式读取、保存及其他错误仍须向调用方报告。
-    let inspecting = engine == "codex" && req.method == "settings.snapshot.refresh";
     if let Some(group) = pool {
         group.reserve_preview()?;
     }
-    let session = match timeout(
+    let session = timeout(
         Duration::from_secs(30),
         cx.send_request(NewSessionRequest::new(cwd)).block_task(),
     )
     .await
-    {
-        Ok(Ok(session)) => session,
-        Err(_) if inspecting => return Ok(Value::Null),
-        Ok(Err(error))
-            if inspecting
-                && i32::from(error.code) == -32603
-                && error
-                    .data
-                    .as_ref()
-                    .is_some_and(|d| d["details"] == "Codex did not return any models") =>
-        {
-            return Ok(Value::Null);
-        }
-        _ => return Err(FAILED),
-    };
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED)?;
     if let Some(group) = pool {
         group.register_preview(session.session_id.0.as_ref())?;
     }

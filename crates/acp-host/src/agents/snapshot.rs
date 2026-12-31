@@ -345,6 +345,11 @@ impl Catalog {
         let app = self.application.clone();
         let selected = self.selected.get(engine).cloned();
         let workspace = workspace.map(Path::to_owned);
+        let paths = if engine == "codex" {
+            discovery::directories().await
+        } else {
+            Default::default()
+        };
         let id = engine.to_owned();
         spawn_blocking(move || {
             let cwd = dir.parent().ok_or(FAILED)?;
@@ -364,7 +369,8 @@ impl Catalog {
                 return Err(codefree::AUTH_REQUIRED);
             }
             let active = if id == "codex" {
-                repair::prepare(&dir.join("runtimes/codex"), active.clone())?.unwrap_or(active)
+                repair::prepare(&dir.join("runtimes/codex"), active.clone(), &paths)?
+                    .unwrap_or(active)
             } else {
                 active
             };

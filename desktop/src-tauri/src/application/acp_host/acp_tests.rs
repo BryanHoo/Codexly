@@ -5,45 +5,14 @@ async fn compiled_acp_host_should_read_defaults_and_generate_with_the_native_cat
     let Some(host) = std::env::var_os("CODEXLY_COMPILED_ACP_HOST") else {
         return;
     };
-    // 使用确定性的 ACP 对端验证整个宿主链路，测试无需网络或本机 Agent 配置。
-    let peer = r#"
-const { createInterface } = require("node:readline");
-const { randomUUID } = require("node:crypto");
-const send = (frame) => console.log(JSON.stringify({ jsonrpc: "2.0", ...frame }));
-createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params } = JSON.parse(line);
-  if (method === "initialize") {
-    send({ id, result: { protocolVersion: 1, agentCapabilities: {
-      sessionCapabilities: { close: {}, list: {} }, _meta: { authStatus: true },
-    } } });
-    send({ method: "_auth/status_update", params: { authStatus: { kind: "account", label: "Test" } } });
-  }
-  if (method === "session/new") {
-    const sessionId = randomUUID();
-    send({ method: "session/update", params: { sessionId, update: {
-      sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review" }],
-    } } });
-    send({ id, result: {
-    sessionId,
-    configOptions: [{ id: "model", name: "Model", category: "model", type: "select",
-      currentValue: "test", options: [{ value: "test", name: "Test" }] }],
-  } });
-  }
-  if (method === "session/list") send({ id, result: { sessions: [] } });
-  if (method === "session/prompt") {
-    const input = params.prompt.find((block) => block.type === "text").text;
-    const text = input.includes('{"title":') ? '{"title":"自动任务标题"}'
-      : input.includes("Conventional Commit") ? '{"message":"docs: update README"}'
-      : input.includes("Rewrite the supplied prompt") ? '{"message":"优化后的正文"}' : "聊天回复";
-    send({ method: "session/update", params: { sessionId: params.sessionId, update: {
-      sessionUpdate: "agent_message_chunk", content: { type: "text", text },
-    } } });
-    send({ id, result: { stopReason: "end_turn" } });
-  }
-  if (method === "session/close") send({ id, result: {} });
-});
-"#;
+    // 与 Web 使用同一份双协议夹具，只在子进程边界替换外部智能体。
     let root = tempfile::tempdir().unwrap();
+    let peer = root.path().join("agent.mjs");
+    std::fs::write(
+        &peer,
+        include_str!("../../../../../tests/fixtures/fake-acp-agent.mjs"),
+    )
+    .unwrap();
     let mut child = host_command(AcpRuntimePaths { host: host.into() }, root.path(), None)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -86,7 +55,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     let added = request(
         "agents.configure",
         json!({"registration":{
-            "engine":"codex","name":"Test","enabled":true,"command":"node","args":["-e",peer],
+            "engine":"codex","name":"Test","enabled":true,"command":"node","args":[peer,"codex","app-server"],"env":{"CODEX_HOME":root.path().join(".codex")},
         }}),
     )
     .await
@@ -103,7 +72,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     request(
         "agents.configure",
         json!({"registration":{
-            "engine":"codex","name":"Test","enabled":true,"command":"node","args":["-e",peer],
+            "engine":"codex","name":"Test","enabled":true,"command":"node","args":[peer,"codex","app-server"],"env":{"CODEX_HOME":root.path().join(".codex")},
         }}),
     )
     .await
@@ -118,7 +87,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         )
         .await
         .expect("历史目录读取成功后应返回会话默认配置");
-    assert_eq!(defaults["configOptions"][0]["currentValue"], "test");
+    assert_eq!(defaults["configOptions"][0]["currentValue"], "gpt-5.6-sol");
 
     let mut preferences = crate::infrastructure::local_catalog::application_preferences::contract()
         .unwrap()["defaults"]
@@ -145,7 +114,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     request("turn.start", json!({
         "taskId":task["id"],
         "input":{"text":"检查 README","files":[],"images":[],"skills":[],"textAttachments":[]},
-        "options":{"approvalPolicy":"never","approvalsReviewer":"user","model":"test","reasoningEffort":"","sandboxMode":"read-only"},
+        "options":{"approvalPolicy":"never","approvalsReviewer":"user","model":"gpt-5.6-sol","reasoningEffort":"","sandboxMode":"read-only"},
     })).await.expect("首发必须能写入预览并发送提示词");
     // 等待标题写入后的发布事件，避免用固定延时读取尚未提交的目录记录。
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -170,7 +139,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     let state = request("session.state.read", json!({"taskId":task["id"]}))
         .await
         .unwrap();
-    assert_eq!(state["availableCommands"][0]["name"], "review");
+    assert!(
+        state["availableCommands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["name"] == "review")
+    );
     // 关闭输入触发 EOF，保留读取端直到宿主退出，避免在途事件写入已关闭的管道。
     writer.abort();
     assert!(

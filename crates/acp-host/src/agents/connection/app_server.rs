@@ -66,8 +66,10 @@ pub(super) async fn exchange(
     .await
     .map_err(|_| FAILED)??;
     match action {
-        Action::Doctor => Ok(json!({"engine":"codex","name":"Codex","protocolVersion":1})),
-        Action::Load(id, _, tx, replayable, roots, _) => {
+        Action::Doctor => {
+            Ok(json!({"engine":"codex","name":"Codex","appServerVersion":client.version}))
+        }
+        Action::Load(id, _, tx, replayable, roots) => {
             *replayable = true;
             settings::verified_roots(roots).await?;
             replay::load(&client, id, tx).await

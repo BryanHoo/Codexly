@@ -224,7 +224,6 @@ enum Scope {
 }
 
 // 跨项目共享依赖适配器为每个线程单独传入 cwd。升级后须重新验证目录、审批和取消隔离。
-const SHARED_CODEX: &str = "2.18.0";
 const WORKSPACE_AGY: &str = "1.6.4";
 
 fn shared_codefree(init: &InitializeResponse) -> bool {
@@ -241,7 +240,7 @@ fn shared_codefree(init: &InitializeResponse) -> bool {
 }
 
 impl live::Binding {
-    // 仅给可识别的 ACP 启动器换工作目录。相对路径、自定义包装器和
+    // 原生线程显式传入项目目录，ACP 只给已验证的启动器换目录。相对路径和
     // 恢复历史供应商使用的隔离 HOME 都必须保留原有的启动语义。
     fn neutral(&self) -> bool {
         let Some(command) = self.record["command"].as_str().map(Path::new) else {
@@ -251,11 +250,7 @@ impl live::Binding {
             return false;
         }
         let args = &self.record["args"];
-        if self.engine == "codex"
-            && args
-                .as_array()
-                .is_some_and(|a| a.last().is_some_and(|v| v == "app-server"))
-        {
+        if self.engine == "codex" {
             return ["CODEX_PATH", "CODEX_HOME", "CODEX_SQLITE_HOME"]
                 .iter()
                 .all(|key| {
@@ -267,46 +262,31 @@ impl live::Binding {
                         .is_some_and(|s| Path::new(&s).is_absolute()));
         }
         let version = self.record["managed"].get("version");
-        let (entry, binary, paths) = match self.engine.as_str() {
-            CODEFREE => {
-                if let Some(v) = version
-                    && metadata(CODEFREE).is_none_or(|m| m["version"] != *v)
-                {
-                    return false;
-                }
-                (
-                    "@bryanhu/codefree-o-acp/dist/cli.js",
-                    "codefree-o-acp",
-                    &[
-                        "CODEFREE_O_PATH",
-                        "OPENCODE_CONFIG",
-                        "OPENCODE_CONFIG_DIR",
-                        "OPENCODE_DB",
-                        "OPENCODE_TEST_HOME",
-                        "HOME",
-                        "USERPROFILE",
-                    ][..],
-                )
-            }
-            "codex" if version.is_none_or(|v| v == SHARED_CODEX) => (
-                "@agentclientprotocol/codex-acp/dist/index.js",
-                "codex-acp",
-                &["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"][..],
-            ),
-            _ => return false,
-        };
+        if self.engine != CODEFREE
+            || version.is_some_and(|v| metadata(CODEFREE).is_none_or(|m| m["version"] != *v))
+        {
+            return false;
+        }
+        let paths = [
+            "CODEFREE_O_PATH",
+            "OPENCODE_CONFIG",
+            "OPENCODE_CONFIG_DIR",
+            "OPENCODE_DB",
+            "OPENCODE_TEST_HOME",
+            "HOME",
+            "USERPROFILE",
+        ];
         let Some(name) = command.file_name().and_then(|s| s.to_str()) else {
             return false;
         };
         let name = name.strip_suffix(".exe").unwrap_or(name);
         let launcher = if name == "node" {
-            (self.engine == "codex" || args.as_array().is_some_and(|a| a.len() == 1))
-                && args[0]
-                    .as_str()
-                    .map(Path::new)
-                    .is_some_and(|p| p.is_absolute() && p.ends_with(entry))
+            args.as_array().is_some_and(|a| a.len() == 1)
+                && args[0].as_str().map(Path::new).is_some_and(|p| {
+                    p.is_absolute() && p.ends_with("@bryanhu/codefree-o-acp/dist/cli.js")
+                })
         } else {
-            name == binary && (self.engine == "codex" || args.as_array().is_some_and(Vec::is_empty))
+            name == "codefree-o-acp" && args.as_array().is_some_and(Vec::is_empty)
         };
         launcher
             && paths.iter().all(|key| {
@@ -756,12 +736,7 @@ impl Process {
         let group = &*self.group.clone();
         let binding = &group.binding;
         let info = init.agent_info.as_ref();
-        let shared = match binding.engine.as_str() {
-            "codex" => info.is_some_and(|i| {
-                i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
-            }),
-            _ => codefree && shared_codefree(init),
-        };
+        let shared = codefree && shared_codefree(init);
         let scope = if shared && self.window.is_none() && binding.neutral() {
             Scope::Agent
         } else if codefree
@@ -799,7 +774,6 @@ impl Process {
             let binding = job.binding.clone();
             let native = job.native_model.as_deref();
             let mut active_id = binding.id.clone();
-            let mut provider_mismatch = false;
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates, scope == Scope::Agent)?;
                 if let Some(Startup::Create(initial)) = job.initial {
@@ -848,13 +822,8 @@ impl Process {
                         agy,
                         Some(config),
                     )?;
-                    if fork.point.is_some() {
-                        let closed = close && close_session(cx, fork.source.into()).await.is_ok();
-                        if !closed && binding.engine == "codex" {
-                            // 专用进程仍可能持有源写锁。保留分支 ID，子会话下次从原生历史恢复。
-                            let _ = fork.reply.send((child.to_owned(), false));
-                            return Ok(Value::Null);
-                        }
+                    if fork.point.is_some() && close {
+                        let _ = close_session(cx, fork.source.into()).await;
                     }
                     let _ = fork.reply.send((child.to_owned(), true));
                     let result = tokio::select! {
@@ -884,15 +853,11 @@ impl Process {
                     include_state: false,
                     live: Some((group, job.requests)),
                 };
-                let result = tokio::select! {
+                tokio::select! {
                     biased;
                     _ = job.stop.cancelled() => Err(FAILED),
                     result = settings::resume(cx, request, native, codefree, caps.resume.is_some(), close, agy) => result,
-                };
-                // 旧线程的供应商 ID 不匹配时，宿主会另开兼容连接重试。
-                // 当前连接没有接管该线程，不能因此退役其他项目正在共用的进程。
-                provider_mismatch = binding.engine == "codex" && state.mismatch.get().is_some();
-                result
+                }
             }
             .await;
             routes.finish(&active_id);
@@ -900,7 +865,6 @@ impl Process {
             // 取消、断流等无法确认原生状态的错误仍走整组退役流程。
             let abandoned = match result {
                 Ok(_) | Err(EXTERNAL_WRITER) => None,
-                Err(FAILED) if provider_mismatch => None,
                 Err(_) if active_id.is_empty() => {
                     // 原生创建结果不明确，不能接收新任务，也不能误关已有会话。
                     group.remaining.set(0);

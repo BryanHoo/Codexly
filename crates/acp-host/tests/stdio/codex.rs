@@ -367,6 +367,110 @@ for await(const line of lines){
     registration
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn manual_registration_uses_stdio_and_never_starts_a_legacy_adapter() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let mut record = register(&dir, "normal");
+    let file = dir.join("codex.json");
+    let bin = root.path().join("bin space");
+    std::fs::create_dir_all(&bin).unwrap();
+    let cli = bin.join("codex");
+    let trap = bin.join("codex-acp");
+    let entry = bin.join("node_modules/@agentclientprotocol/codex-acp/dist/index.js");
+    std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    std::fs::write(
+        &entry,
+        r#"require("fs").appendFileSync(process.env.TEST_LOG, "legacy\n");process.exit(73)"#,
+    )
+    .unwrap();
+    for program in [&trap, &bin.join("npx")] {
+        std::fs::write(
+            program,
+            "#!/bin/sh\necho legacy >> \"$TEST_LOG\"\nexit 73\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    std::fs::write(
+        &cli,
+        r#"#!/bin/sh
+echo launch >> "$TEST_LOG"
+[ "$#" = 1 ] && [ "$1" = app-server ] || exit 74
+exec "$TEST_NODE" "$TEST_SCRIPT" "$@"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+    record["env"]["TEST_NODE"] = json!(node_executable());
+    record["env"]["TEST_SCRIPT"] = record["args"][0].clone();
+    let mut peer = Peer::new(root.path());
+    for (command, args) in [
+        (json!("codex"), json!([])),
+        (json!(cli), json!([])),
+        (json!(cli), json!(["--acp"])),
+        (json!(cli), json!(["app-server"])),
+        (json!("codex-acp"), json!([])),
+        (json!(trap), json!([])),
+        (
+            json!("npx"),
+            json!(["-y", "@agentclientprotocol/codex-acp@2.18.0"]),
+        ),
+        (json!(node_executable()), json!([entry])),
+        (
+            json!(node_executable()),
+            json!([bin.join("node_modules/@agentclientprotocol/codex-acp/index.js")]),
+        ),
+        (
+            json!(node_executable()),
+            json!([record["env"]["TEST_SCRIPT"]]),
+        ),
+    ] {
+        record["command"] = command;
+        record["args"] = args;
+        let saved = record.to_string();
+        std::fs::write(&file, &saved).unwrap();
+        let page = peer
+            .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await;
+        assert_eq!(
+            page["result"]["authStatus"]["kind"], "account",
+            "{page} {record}"
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    }
+    let log = dir.join("methods");
+    let before = std::fs::read_to_string(&log).unwrap();
+    assert!(!before.contains("legacy"));
+    for args in [
+        json!(["app-server", "--listen", "ws://127.0.0.1:3000"]),
+        json!(["app-server", "--listen=unix://"]),
+        json!(["app-server", "app-server"]),
+    ] {
+        record["command"] = json!(cli);
+        record["args"] = args;
+        std::fs::write(&file, record.to_string()).unwrap();
+        let page = peer
+            .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await;
+        assert!(page.get("error").is_some(), "{page}");
+    }
+    // PATH 中没有独立 CLI 时必须提示安装，不能在工作区查找程序或回退到旧脚本。
+    record["env"]["PATH"] = json!(root.path().join("empty"));
+    record["command"] = json!(trap);
+    record["args"] = json!([]);
+    std::fs::write(&file, record.to_string()).unwrap();
+    let reply = peer
+        .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(reply["error"], "ACP_COMMAND_NOT_FOUND", "{reply}");
+    assert_eq!(std::fs::read_to_string(log).unwrap(), before);
+    peer.finish(true).await;
+}
+
 #[tokio::test]
 async fn identity_uses_app_server_and_never_returns_private_fields() {
     let root = tempfile::tempdir().unwrap();

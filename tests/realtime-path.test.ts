@@ -10,7 +10,7 @@ import { expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 
 it.each(["codex", "acp-fixture"] as const)(
-  "streams an ACP prompt from %s through the HTTP server and WebSocket",
+  "streams a prompt from %s through the HTTP server and WebSocket",
   async (engine) => {
     const root = await mkdtemp(join(tmpdir(), "codexly-realtime-"));
     const db = legacyDatabase(join(root, "state-v2.sqlite3"));
@@ -73,7 +73,7 @@ it.each(["codex", "acp-fixture"] as const)(
           }),
         });
         expect(prompt.status, await prompt.text()).toBe(201);
-        // ACP 子进程与真实 WebSocket 都需要调度，给并行运行的 CI 留出完成事件的等待时间。
+        // 智能体子进程与真实 WebSocket 都需要调度，给并行运行的 CI 留出完成事件的等待时间。
         await expect
           .poll(() => events.some(({ type }) => type === "turn.completed"), { timeout: 5_000 })
           .toBe(true);

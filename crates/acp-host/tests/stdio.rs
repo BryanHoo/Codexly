@@ -273,7 +273,11 @@ async fn registry_handshake(engine: &str) {
     let agents = report["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0]["engine"], engine);
-    assert_eq!(agents[0]["protocolVersion"], 1);
+    if engine == "codex" {
+        assert_eq!(agents[0]["appServerVersion"], record["managed"]["version"]);
+    } else {
+        assert_eq!(agents[0]["protocolVersion"], 1);
+    }
     assert!(agents[0]["name"].as_str().is_some_and(|s| !s.is_empty()));
     if engine == "acp-codefree-o" {
         assert_eq!(agents[0]["name"], "CodeFree O");
@@ -2814,7 +2818,7 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
         json!({"protocol":"codexly-acp-host/1","agents":[
-            {"engine":"codex","name":"Codex","protocolVersion":1},
+            {"engine":"codex","name":"Codex","appServerVersion":"0.180.0"},
             {"engine":"acp-codefree-o","name":"acp-codefree-o","protocolVersion":1}
         ]})
     );
@@ -2841,7 +2845,7 @@ async fn quota_cancellation_stops_the_only_native_request() {
         &cli,
         r#"#!/bin/sh
 read -r init
-echo '{"id":1,"result":{}}'
+echo '{"id":1,"result":{"userAgent":"codexly/0.180.0"}}'
 read -r ready
 read -r quota
 echo "$quota" > "$HOME/called"
@@ -2899,7 +2903,7 @@ createInterface({input:process.stdin}).on('line',line=>{
      assert.equal(q.params.clientInfo.name,"codexly");
      assert.equal(q.jsonrpc,undefined);
      send({method:"account/updated",params:{}});
-     send({id:1,result:{}});
+     send({id:1,result:{userAgent:"codexly/0.180.0"}});
      return;
    }
    if(q.method==='initialized'){ready=true;return;}
@@ -14131,25 +14135,28 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
 
 #[cfg(unix)]
 #[tokio::test]
-#[ignore = "需要 CODEXLY_TEST_CODEX_ACP 指向本机已安装的 codex-acp JS 入口"]
+#[ignore = "需要 CODEXLY_TEST_CODEX 指向本机已安装的 Codex CLI 可执行文件"]
 async fn local_codex_process_reuse_and_release() {
     use nix::{errno::Errno, sys::signal::kill, unistd::Pid};
-    let entry = std::fs::canonicalize(std::env::var_os("CODEXLY_TEST_CODEX_ACP").unwrap()).unwrap();
+    let entry = std::fs::canonicalize(std::env::var_os("CODEXLY_TEST_CODEX").unwrap()).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let data = root.join("宿主 data");
     let agents = data.join("agents");
     std::fs::create_dir_all(&agents).unwrap();
-    // 只记录适配器 PID，不代理协议流。使用真实适配器和它配套的 CLI，不继承用户凭据。
-    let hook = agents.join("pid.cjs");
+    use std::os::unix::fs::PermissionsExt;
+    // exec 后 PID 不变，直接对真实 CLI 检查跨项目复用和空闲回收。隔离 HOME，不继承用户凭据。
+    let hook = agents.join("codex");
     let log = agents.join("pids");
     std::fs::write(
         &hook,
-        r#"if (process.argv[1]?.endsWith("/codex-acp/dist/index.js")) require("node:fs").appendFileSync(__dirname+"/pids",process.pid+"\n")"#,
+        "#!/bin/sh\necho $$ >> \"$TEST_LOG\"\nexec \"$TEST_CODEX\" \"$@\"\n",
     )
     .unwrap();
-    let record = json!({"engine":"codex","enabled":true,"name":"Codex","command":node_executable(),"args":[entry]});
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let record = json!({"engine":"codex","enabled":true,"name":"Codex","command":hook,"args":[],
+        "env":{"TEST_CODEX":entry,"TEST_LOG":log}});
     std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
     let home = root.join(".codex");
     std::fs::create_dir(&home).unwrap();
@@ -14163,7 +14170,6 @@ async fn local_codex_process_reuse_and_release() {
         command
             .env_clear()
             .current_dir(root)
-            .env("NODE_OPTIONS", format!("--require \"{}\"", hook.display()))
             .env("HTTPS_PROXY", "http://127.0.0.1:1")
             .env("TMPDIR", root)
             .env("CODEXLY_HOME", root);
@@ -14239,7 +14245,7 @@ async fn local_codex_process_reuse_and_release() {
         );
     }
     let starts = std::fs::read_to_string(&log).unwrap();
-    // 重启前新建两次、重启后恢复两次，每代宿主各启动一个适配器。
+    // 重启前新建两次、重启后恢复两次，每代宿主各启动一个 App Server。
     assert_eq!(starts.lines().count(), 2);
     let pid = Pid::from_raw(starts.lines().last().unwrap().parse().unwrap());
     request(&mut peer, "a", "task.release").await;
@@ -14261,7 +14267,7 @@ async fn local_codex_process_reuse_and_release() {
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 3);
     request(&mut peer, "a", "project.release").await;
     request(&mut peer, "b", "project.release").await;
-    // 释放全部项目会先关闭原生会话。宿主继续运行，空闲适配器到期后应自行退出。
+    // 释放全部项目会先关闭原生会话。宿主继续运行，空闲 App Server 到期后应自行退出。
     assert!(kill(pid, None).is_ok());
     timeout(Duration::from_secs(40), async {
         while kill(pid, None) != Err(Errno::ESRCH) {

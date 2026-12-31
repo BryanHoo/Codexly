@@ -96,15 +96,17 @@ impl Client {
             // 附加工作目录和会话权限更新在配套 CLI 中需要实验能力。
             "capabilities":{"experimentalApi":true}
         })).await?;
-        if !init["result"].is_object() {
-            return Err(FAILED);
-        }
-        client.version = init["result"]["userAgent"]
+        // 两种协议都有 initialize。ACP 的响应也能解析成对象，必须确认原生握手的必填字段。
+        let agent = init["result"]["userAgent"]
             .as_str()
-            .and_then(|v| v.split_whitespace().next()?.split_once('/'))
+            .and_then(|v| v.split_whitespace().next())
+            .ok_or(FAILED)?;
+        client.version = agent
+            .split_once('/')
             .map(|(_, v)| v)
             .filter(|v| {
-                v.len() <= 64
+                !v.is_empty()
+                    && v.len() <= 64
                     && v.bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b".+-".contains(&b))
             })

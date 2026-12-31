@@ -300,16 +300,6 @@ pub(super) fn overrides(record: &Value) -> Result<serde_json::Map<String, Value>
     serde_json::from_str(&raw).map_err(|_| FAILED)
 }
 
-// 宿主已保留退订会话 30 秒。真正关闭时，codex-acp 只有收到会话级的数字 0 才会
-// 等待 thread/closed，否则旧进程仍持有写锁，另一进程立即恢复同一 ID 会被误判为外部占用。
-pub(super) fn session_record(record: &Value) -> Result<Value> {
-    let mut config = overrides(record)?;
-    config.insert("thread_unload_delay_secs".into(), json!(0));
-    let mut launch = record.clone();
-    launch["env"]["CODEX_CONFIG"] = Value::String(Value::Object(config).to_string());
-    Ok(launch)
-}
-
 async fn source(record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
     if ["MODEL_PROVIDER", "OPENAI_BASE_URL"]
         .iter()
@@ -416,7 +406,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
             .filter(|s| endpoint(s))
             .ok_or(FAILED)?;
         let mut provider = json!({"name":"Codexly","base_url":url,"wire_api":"responses","requires_openai_auth":false});
-        // ACP 会把 CODEX_CONFIG 展开为命令行参数，只传环境变量名，不传令牌或请求头原文。
+        // 原生线程配置可能进入诊断和历史，只传环境变量名，不传令牌或请求头原文。
         if let Some(token) = current.get("experimental_bearer_token") {
             if current.get("env_key").is_some() {
                 return Err(FAILED);
@@ -598,7 +588,7 @@ mod tests {
     #[test]
     fn session_launch_rejects_malformed_overrides_instead_of_discarding_them() {
         for raw in ["{", "[]", "null", "42"] {
-            assert!(session_record(&json!({"env":{"CODEX_CONFIG":raw}})).is_err());
+            assert!(overrides(&json!({"env":{"CODEX_CONFIG":raw}})).is_err());
         }
     }
 
