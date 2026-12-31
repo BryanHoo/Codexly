@@ -28,6 +28,7 @@ mod acp_plan_validation;
 #[cfg(test)]
 mod acp_task_titles_tests;
 pub mod application_preferences;
+mod legacy_drafts;
 mod legacy_preferences;
 mod plan_migration;
 pub use legacy_preferences::migrate_global_instructions;
@@ -335,6 +336,9 @@ pub(crate) fn initialize_native(conn: &mut Connection, schema: &Value) -> Result
         "CREATE TABLE IF NOT EXISTS native_project_defaults(
             project_id TEXT PRIMARY KEY REFERENCES managed_projects(id) ON DELETE CASCADE,
             settings TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS native_draft_imports(
+            project_id TEXT NOT NULL, draft_id TEXT NOT NULL, PRIMARY KEY(project_id,draft_id)
         ) STRICT;
         CREATE TABLE IF NOT EXISTS native_web_attachments(
             project_id TEXT NOT NULL, id TEXT NOT NULL, metadata TEXT NOT NULL,

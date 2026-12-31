@@ -155,6 +155,14 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             db.execute("UPDATE native_web_attachments SET expires_at=0 WHERE project_id=? AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?))",params![string(p,"projectId")?,p["attachments"].to_string()]).map_err(db_error)?;
             Ok(Value::Null)
         }
+        "todo.imported" => db
+            .query_row(
+                "SELECT json_group_object(draft_id,1) FROM native_draft_imports WHERE project_id=?",
+                [string(p, "projectId")?],
+                |r| r.get::<_, String>(0),
+            )
+            .map_err(db_error)
+            .and_then(|s| serde_json::from_str(&s).map_err(|_| CatalogError::StateUnavailable)),
         "todo.list" | "todo.create" | "todo.import" | "todo.update" | "todo.delete" => {
             super::todos::execute(db, op, p)
         }

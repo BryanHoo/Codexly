@@ -109,6 +109,7 @@ struct Backend {
     teardown: tokio::sync::mpsc::Sender<codexly_daemon_client::Incoming>,
     bootstrap: codexly_daemon_client::Bootstrap,
     settings_write: Mutex<()>,
+    legacy_drafts: tokio::sync::OnceCell<()>,
     legacy_questions: tokio::sync::OnceCell<codexly_service::local_catalog::questions::Legacy>,
     diagnostics: Arc<diagnostics::Diagnostics>,
     updates: updates::Updates,

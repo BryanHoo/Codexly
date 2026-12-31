@@ -10,6 +10,32 @@ fn unavailable() -> Response {
     )
 }
 
+// 用户第一次打开待办时才访问历史偏好。旧版 WebView 可能稍后才完成迁移，文件缺失时仍允许读取现有待办。
+async fn import_drafts(state: &Server) -> Result<(), Response> {
+    let imported = state
+        .legacy_drafts
+        .get_or_try_init(|| async {
+            // 不让受损的偏好文件阻断已入库的待办。初次读取和并发写入共享一次解析。
+            let Ok(Some(preferences)) = codexly_service::app_storage::read_existing_preferences(
+                &state.config.application_directory,
+            )
+            .await
+            else {
+                return Err(None);
+            };
+            state
+                .catalog
+                .import_project_drafts(preferences)
+                .await
+                .map_err(Some)
+        })
+        .await;
+    if let Err(Some(_)) = imported {
+        return Err(unavailable());
+    }
+    Ok(())
+}
+
 pub async fn list(
     State(state): State<App>,
     Path(project): Path<String>,
@@ -18,6 +44,7 @@ pub async fn list(
         return Err(missing());
     }
     submissions::project(&state, &project).await?;
+    import_drafts(&state).await?;
     Ok(Json(
         state
             .catalog
@@ -35,6 +62,7 @@ pub async fn write(
 ) -> Result<Response, Response> {
     let project = catalog::scope(&path).ok_or_else(missing)?;
     submissions::project(&state, project).await?;
+    import_drafts(&state).await?;
     let Json(body) = body.map_err(|_| invalid())?;
     let op = if method == Method::DELETE {
         "todo.delete"

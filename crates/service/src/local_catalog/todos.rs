@@ -1,7 +1,7 @@
 use super::*;
 use rusqlite::{TransactionBehavior, params};
 
-/// 兼容原 Web v28 数据表。这里不提前建表，旧版迁移器会在首次 Web 启动时执行原始迁移。
+/// 所有客户端共用 v28 的项目待办表。
 fn list(db: &Connection, project: &str) -> Result<Vec<Value>, CatalogError> {
     db.prepare_cached(
         "SELECT record_json FROM project_todos WHERE project_id=? ORDER BY updated_at DESC,id",
@@ -58,6 +58,16 @@ fn valid_part(part: &Value) -> bool {
     }
 }
 
+pub(super) fn valid_draft(draft: &Value) -> bool {
+    !(draft.as_object().is_none_or(|d| d.len() != 2)
+        || draft["content"]
+            .as_array()
+            .is_none_or(|parts| parts.len() > 2000 || !parts.iter().all(valid_part))
+        || draft["attachments"]
+            .as_array()
+            .is_none_or(|a| a.len() > crate::workspace::MAX_ATTACHMENT_REFS))
+}
+
 pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Value, CatalogError> {
     let project = string(input, "projectId")?;
     if op == "todo.list" {
@@ -65,15 +75,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Va
     }
     let id = string(input, "id")?;
     let draft = &input["draft"];
-    if op != "todo.delete"
-        && (draft.as_object().is_none_or(|d| d.len() != 2)
-            || draft["content"]
-                .as_array()
-                .is_none_or(|parts| parts.len() > 2000 || !parts.iter().all(valid_part))
-            || draft["attachments"]
-                .as_array()
-                .is_none_or(|a| a.len() > crate::workspace::MAX_ATTACHMENT_REFS))
-    {
+    if op != "todo.delete" && !valid_draft(draft) {
         return Err(CatalogError::InvalidMessage);
     }
     // 在写事务中复查项目和版本，避免项目删除或另一窗口更新后用过期内容覆盖。

@@ -854,6 +854,86 @@ test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
   }
 });
 
+test("桌面项目草稿由后台导入一次，保留未保存编辑、时间和附件归属", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-legacy-drafts-"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
+  const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  try {
+    const project = seedProject(store, "项目", directory);
+    const file = join(directory, "attachments", project.id, "file.txt");
+    await mkdir(join(directory, "attachments", project.id), { recursive: true });
+    await writeFile(file, "abc");
+    const attachment = {
+      id: file,
+      kind: "text",
+      mediaType: "text/plain",
+      name: "file.txt",
+      size: 3,
+    };
+    const id = "old";
+    const entry = { id, createdAt: 12, updatedAt: 34 };
+    const content = [{ type: "text", text: "未保存的编辑" }];
+    const workingDraft = {
+      content,
+      attachments: [{ ...attachment, attachment, source: "host", previewUrl: file }],
+    };
+    const old = JSON.stringify({
+      version: 1,
+      preferences: {
+        [`codeagent:project-drafts:v1:${project.id}`]: JSON.stringify({
+          drafts: [entry, { ...entry, id: "unsafe" }],
+        }),
+        [`codeagent:project-draft:v1:${project.id}:${id}`]: JSON.stringify({
+          ...entry,
+          draft: { content: [], attachments: [] },
+          workingDraft,
+        }),
+        [`codeagent:project-draft:v1:${project.id}:unsafe`]: JSON.stringify({
+          ...entry,
+          id: "unsafe",
+          draft: { content, attachments: [{ ...attachment, id: join(directory, "app.json") }] },
+        }),
+      },
+    });
+    await writeFile(join(directory, "app.json"), old);
+    const listen = async () =>
+      (await app.listen({ host: "127.0.0.1", port: 0 })) + "/v1/projects/" + project.id;
+    let url = await listen();
+    const list = async () =>
+      (await (await fetch(url + "/todos")).json()) as {
+        data: { draft: { attachments: { id: string }[] } }[];
+      };
+    const initial = await list();
+    expect(initial).toMatchObject({
+      data: [
+        { ...entry, version: 1, draft: { content, attachments: [{ name: "file.txt", size: 3 }] } },
+      ],
+    });
+    expect(JSON.stringify(initial)).not.toContain(directory);
+    const token = initial.data[0]?.draft.attachments[0]?.id ?? "";
+    expect(await (await fetch(url + "/attachments/" + token)).text()).toBe("abc");
+    await app.close();
+    url = await listen();
+    expect(await list()).toEqual(initial);
+    const removed = await fetch(url + "/todos/" + id, {
+      method: "DELETE",
+      headers: { "idempotency-key": crypto.randomUUID(), "content-type": "application/json" },
+      body: JSON.stringify({ expectedVersion: 1 }),
+    });
+    expect(removed.ok).toBe(true);
+    await app.close();
+    url = await listen();
+    expect(await list()).toEqual({ data: [] });
+    expect((await fetch(url + "/attachments/" + token)).status).toBe(404);
+    expect(await readFile(join(directory, "app.json"), "utf8")).toBe(old);
+    expect(await readFile(file, "utf8")).toBe("abc");
+  } finally {
+    await app.close();
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("待办导入去重、并发更新、变更通知与项目附件归属", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-todos-"));
   const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
