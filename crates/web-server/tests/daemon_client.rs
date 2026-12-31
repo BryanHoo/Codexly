@@ -200,3 +200,70 @@ async fn only_native_channels_can_migrate_os_preferences_and_subscribe_to_tray()
         json!({"data":[]})
     );
 }
+
+#[tokio::test]
+async fn idle_wake_preserves_only_the_current_gateways_live_lan_sessions() {
+    timeout(Duration::from_secs(20), async {
+        let temp = tempfile::tempdir().unwrap();
+        let endpoint = temp.path().join("data/.daemon-endpoint");
+        let (mut gateway, url) = web(temp.path()).await;
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .pool_max_idle_per_host(0)
+            .build()
+            .unwrap();
+        let pair = |code: &str| {
+            http.post(format!("{url}/access/pair"))
+                .header("content-type", "application/json")
+                .body(json!({"code":code}).to_string())
+                .send()
+        };
+        let login = || async {
+            let response = pair("local-test").await.unwrap();
+            response.headers()["set-cookie"]
+                .to_str()
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+        let live = login().await;
+        let revoked = login().await;
+        assert!(
+            http.post(format!("{url}/access/logout"))
+                .header("origin", url.strip_suffix("/v1").unwrap())
+                .header("cookie", &revoked)
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
+        for _ in 0..5 {
+            assert_eq!(pair("wrong").await.unwrap().status(), 403);
+        }
+        while endpoint.exists() {
+            sleep(Duration::from_millis(20)).await;
+        }
+        let projects = |url: &str, cookie: &str| {
+            http.get(format!("{url}/projects"))
+                .header("cookie", cookie)
+                .send()
+        };
+        assert_eq!(projects(&url, &live).await.unwrap().status(), 200);
+        assert_eq!(projects(&url, &revoked).await.unwrap().status(), 401);
+        assert_eq!(pair("local-test").await.unwrap().status(), 429);
+        let (mut other, second) = web(temp.path()).await;
+        assert_eq!(projects(&second, &live).await.unwrap().status(), 401);
+        for child in [&mut gateway, &mut other] {
+            drop(child.stdin.take());
+            assert!(child.wait().await.unwrap().success());
+        }
+        while endpoint.exists() {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}

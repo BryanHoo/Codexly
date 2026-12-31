@@ -135,16 +135,20 @@ impl Server {
 
 async fn register(
     shared: Arc<Backend>,
-    config: Config,
+    forwarded: gateway::Forwarded<Config>,
     executable: PathBuf,
     probe: bool,
-) -> io::Result<Router> {
+) -> io::Result<App> {
+    let gateway::Forwarded { config, resume } = forwarded;
     if config.application_directory != shared.bootstrap.application_directory
         || (!config.host.is_loopback() && config.access.is_none())
     {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let state = Server::attach(shared, config, executable).await;
+    if let (Some(access), Some(snapshot)) = (&state.config.access, resume) {
+        state.sessions.lock().await.restore(access, snapshot);
+    }
     if probe {
         let check = host::call(&state, "agents.progress", json!({}), Value::Null);
         if !matches!(timeout(Duration::from_secs(5), check).await, Ok(Ok(ref progress)) if progress["operations"].is_array())
@@ -154,7 +158,7 @@ async fn register(
             ));
         }
     }
-    Ok(router(state))
+    Ok(state)
 }
 
 async fn connection(
@@ -163,6 +167,7 @@ async fn connection(
     local: Router,
     endpoint: Endpoint,
     mut stream: Incoming,
+    stop: CancellationToken,
 ) -> io::Result<()> {
     let handshake = endpoint.accept(&mut stream).await?;
     let _lease = shared
@@ -179,12 +184,21 @@ async fn connection(
             let app = register(shared.clone(), *config, executable, probe).await;
             let result = app.as_ref().map(|_| ()).map_err(ToString::to_string);
             return if let Ok(app) = app {
-                gateways.lock().await.insert(id, app);
+                gateways.lock().await.insert(id, router(app.clone()));
                 // 启动器保留原端口以支持下次唤醒，空控制通道本身不算用户连接。
                 drop(_lease);
                 let wait = async {
                     ipc::write(&mut stream, &result).await?;
-                    stream.read_u8().await
+                    tokio::select! {
+                        signal = stream.read_u8() => signal,
+                        _ = stop.cancelled() => {
+                            if app.config.access.is_some() && shared.activity.0.borrow().is_none() {
+                                let snapshot = app.sessions.lock().await.snapshot();
+                                ipc::write(&mut stream, &snapshot).await?;
+                            }
+                            Ok(0)
+                        }
+                    }
                 }
                 .await;
                 let mut active = gateways.lock().await;
@@ -337,7 +351,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
             Some(_) = connections.join_next() => {}
             accepted = listener.socket.accept(), if connections.len() < 2048 => {
                 match accepted {
-                    Ok(stream) => { connections.spawn(connection(shared.clone(), gateways.clone(), local.clone(), listener.endpoint, stream)); }
+                    Ok(stream) => { connections.spawn(connection(shared.clone(), gateways.clone(), local.clone(), listener.endpoint, stream, stop.clone())); }
                     Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
                 }
             }
@@ -346,6 +360,17 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     // 先撤销入口，保留所有权直到在途计划、宿主与中断恢复完成。
     drop(listener);
     stop.cancel();
+    // 空闲时已停止接受连接，无在途业务。让原入口收完配对状态再释放所有权。
+    if shared.activity.0.borrow().is_none() {
+        let _ = timeout(Duration::from_secs(1), async {
+            while !gateways.lock().await.is_empty() {
+                if connections.join_next().await.is_none() {
+                    break;
+                }
+            }
+        })
+        .await;
+    }
     connections.shutdown().await;
     watcher.abort();
     uploads.abort();

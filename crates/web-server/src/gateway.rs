@@ -10,12 +10,21 @@ use tokio::{
 };
 use uuid::Uuid;
 
-pub type Handshake = ipc::Handshake<Config>;
+#[derive(serde::Serialize, Deserialize)]
+pub struct Forwarded<C> {
+    #[serde(flatten)]
+    pub config: C,
+    #[serde(default)]
+    pub resume: Option<access::Resume>,
+}
+
+pub type Handshake = ipc::Handshake<Forwarded<Config>>;
 
 struct Registration {
     endpoint: Endpoint,
     id: Uuid,
-    lease: Stream,
+    lease: tokio::io::WriteHalf<Stream>,
+    resume: tokio::sync::watch::Receiver<Option<access::Resume>>,
 }
 
 struct Gateway {
@@ -26,12 +35,28 @@ struct Gateway {
 }
 
 impl Gateway {
-    async fn register(&self, probe: bool) -> io::Result<Arc<Registration>> {
+    async fn register(
+        &self,
+        probe: bool,
+        previous: Option<&Registration>,
+    ) -> io::Result<Arc<Registration>> {
         let (endpoint, mut stream) = ipc::ensure(&self.binary, &self.bootstrap).await?;
+        let resume = if let Some(previous) = previous
+            && self.config.access.is_some()
+        {
+            let mut rx = previous.resume.clone();
+            let _ = timeout(Duration::from_millis(500), rx.changed()).await;
+            rx.borrow().clone()
+        } else {
+            None
+        };
         let id = Uuid::new_v4();
         let request = ipc::Handshake::Register {
             id,
-            config: Box::new(&self.config),
+            config: Box::new(Forwarded {
+                config: &self.config,
+                resume,
+            }),
             executable: self.binary.clone(),
             probe,
         };
@@ -39,10 +64,20 @@ impl Gateway {
         let result: Result<(), String> =
             timeout(Duration::from_secs(10), ipc::read(&mut stream)).await??;
         result.map_err(io::Error::other)?;
+        // 持续接收控制通道，避免较多配对会话时写满本机管道，阻塞后台退出。
+        let (mut read, lease) = tokio::io::split(stream);
+        let (tx, resume) = tokio::sync::watch::channel(None);
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = tx.closed() => {},
+                result = ipc::read(&mut read) => { tx.send_replace(result.ok()); }
+            }
+        });
         Ok(Arc::new(Registration {
             endpoint,
             id,
-            lease: stream,
+            lease,
+            resume,
         }))
     }
 
@@ -61,7 +96,7 @@ impl Gateway {
             {
                 live.clone()
             } else {
-                let registered = self.register(false).await?;
+                let registered = self.register(false, current.as_deref()).await?;
                 *slot = Some(registered.clone());
                 registered
             }
@@ -127,11 +162,14 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         config,
         current: Mutex::default(),
     });
-    let registration = gateway.register(cli.is_some()).await.inspect_err(|e| {
-        if let Some(cli) = cli {
-            cli.storage_failed(&gateway.config.application_directory, e);
-        }
-    })?;
+    let registration = gateway
+        .register(cli.is_some(), None)
+        .await
+        .inspect_err(|e| {
+            if let Some(cli) = cli {
+                cli.storage_failed(&gateway.config.application_directory, e);
+            }
+        })?;
     *gateway.current.lock().await = Some(registration);
     let stop = cli.as_ref().map(|cli| cli.stop.clone()).unwrap_or_default();
     let (teardown, closing) = tokio::sync::oneshot::channel();
@@ -186,7 +224,7 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
             .and_then(Arc::into_inner)
         && registration.lease.write_u8(1).await.is_ok()
     {
-        let _ = timeout(Duration::from_secs(9), registration.lease.read_u8()).await;
+        let _ = timeout(Duration::from_secs(9), registration.resume.changed()).await;
     }
     Ok(())
 }

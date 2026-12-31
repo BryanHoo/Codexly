@@ -23,7 +23,7 @@ pub struct Access {
 #[derive(Default)]
 pub struct Sessions {
     failures: HashMap<IpAddr, (Instant, u8)>,
-    active: HashMap<String, (Instant, Option<Instant>, watch::Sender<()>)>,
+    active: HashMap<[u8; 32], (Instant, Option<Instant>, watch::Sender<()>)>,
 }
 pub fn cookie(headers: &HeaderMap) -> Option<&str> {
     headers
@@ -34,9 +34,16 @@ pub fn cookie(headers: &HeaderMap) -> Option<&str> {
         .find_map(|s| s.trim().strip_prefix("codexly_session="))
 }
 
+mod resume;
+pub use resume::Resume;
+
+fn fingerprint(id: &str) -> [u8; 32] {
+    Sha256::digest(id.as_bytes()).into()
+}
+
 impl Sessions {
     fn session(&mut self, headers: &HeaderMap) -> Option<(Option<Instant>, watch::Receiver<()>)> {
-        let id = cookie(headers)?;
+        let id = &fingerprint(cookie(headers)?);
         let (_, deadline, tx) = self.active.get(id)?;
         if deadline.is_some_and(|d| d <= Instant::now()) {
             self.active.remove(id);
@@ -56,7 +63,7 @@ pub async fn info(State(state): State<App>, headers: HeaderMap) -> Response {
 }
 pub async fn logout(State(state): State<App>, headers: HeaderMap) -> Response {
     if let Some(id) = cookie(&headers) {
-        state.sessions.lock().await.active.remove(id);
+        state.sessions.lock().await.active.remove(&fingerprint(id));
     }
     let mut res = status(&state, false);
     res.headers_mut().insert(
@@ -121,7 +128,7 @@ pub async fn pair(
             .active
             .iter()
             .min_by_key(|(_, v)| v.0)
-            .map(|(id, _)| id.clone())
+            .map(|(id, _)| *id)
     {
         store.active.remove(&id);
     }
@@ -146,9 +153,10 @@ pub async fn pair(
     let Ok(value) = HeaderValue::from_str(&value) else {
         return invalid();
     };
-    store
-        .active
-        .insert(id, (now, ttl.map(|d| now + d), watch::channel(()).0));
+    store.active.insert(
+        fingerprint(&id),
+        (now, ttl.map(|d| now + d), watch::channel(()).0),
+    );
     let mut res = status(&state, true);
     res.headers_mut().insert(header::SET_COOKIE, value);
     res
