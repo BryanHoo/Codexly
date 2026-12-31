@@ -63,8 +63,8 @@ impl Server {
         .await
         .map_err(|_| FAILED)??;
         if let Some(e) = response.get("error") {
-            // 仅参数与权限在启动前被明确拒绝时撤销意图，超时与进程异常继续阻止重复建会话。
-            if matches!(e["code"].as_i64(), Some(-32602 | -32600)) {
+            // 仅请求或参数被拒绝、服务端明确未接收时撤销意图，超时与进程异常继续阻止重复建会话。
+            if matches!(e["code"].as_i64(), Some(-32602 | -32600 | -32001)) {
                 req.rejected(intent).await?;
             }
             return Err(FAILED);
@@ -214,21 +214,11 @@ fn restore_error(error: &Value, thread: &str, mismatch: &OnceLock<String>) -> &'
     let message = error["message"].as_str().unwrap_or_default();
     let data = &error["data"];
     if error["code"] == -32600 {
-        if message == format!("thread {thread} already has an active writer")
-            || (data["reason"] == "thread_active_writer" && data["threadId"] == thread)
-        {
-            return EXTERNAL_WRITER;
-        }
-        if message == format!("no rollout found for thread id {thread}")
-            || message == format!("thread not found: {thread}")
-        {
-            return settings::MISSING;
-        }
         let provider = match data["type"].as_str() {
             Some("modelProviderMismatch" | "modelProviderNotConfigured") => {
                 data["modelProvider"].as_str()
             }
-            None => settings::legacy_provider(message),
+            None if data.get("reason").is_none() => settings::legacy_provider(message),
             _ => None,
         };
         if let Some(target) = provider.filter(|s| !s.is_empty() && s.chars().count() <= 128)
@@ -237,7 +227,7 @@ fn restore_error(error: &Value, thread: &str, mismatch: &OnceLock<String>) -> &'
             let _ = mismatch.set(target.to_owned());
         }
     }
-    FAILED
+    app_server::thread_error(error, thread)
 }
 
 impl Thread<'_> {

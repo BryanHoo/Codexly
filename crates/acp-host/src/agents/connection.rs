@@ -1007,6 +1007,10 @@ async fn probe_session(
             group.begin_shutdown();
         }
         process.shutdown().await;
+        // 关闭期间仍持有会话写入权。取消必须等子进程退出，再阻止上层发布已失效的结果。
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err(FAILED);
+        }
         return result;
     }
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
@@ -1748,7 +1752,6 @@ impl Catalog {
                         record,
                         saved,
                     };
-                    let loaded_source = engine == "codex" && point.is_some();
                     let startup = live::Startup::Fork(Fork {
                         source: id.to_owned(),
                         mode: previous
@@ -1771,10 +1774,10 @@ impl Catalog {
                     )
                     .await;
                     let active = slot.as_mut().ok_or(FAILED)?;
-                    // 游标分支独占进程并实际加载了源会话。取消可中断加载，发出 fork 后则须
-                    // 接收已创建的 ID。源会话关闭失败时，等进程退出后再交还源任务的写入权。
+                    // 原生分支由发送方在只读查询期间响应取消。请求发出后仍要接收 ID 并落盘，
+                    // 否则取消与成功交错时，用户重试会在 Codex 中创建第二个分支。
                     let response = tokio::select! {
-                        _ = cancel.cancelled(), if !loaded_source => return Err(FAILED),
+                        _ = cancel.cancelled(), if engine != "codex" => return Err(FAILED),
                         result = rx => result,
                     };
                     let Ok((session, connected)) = response else {

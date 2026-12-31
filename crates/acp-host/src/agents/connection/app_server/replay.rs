@@ -30,10 +30,8 @@ pub(in crate::agents::connection) async fn read(client: &Client, thread: &str) -
     )
     .await
     .map_err(|_| FAILED)??;
-    if meta["error"]["code"] == -32600
-        && meta["error"]["message"] == format!("thread not loaded: {thread}")
-    {
-        return Err(settings::MISSING);
+    if let Some(error) = meta.get("error") {
+        return Err(thread_error(error, thread));
     }
     let info = meta["result"]["thread"].take();
     if id(&info["id"])? != thread {

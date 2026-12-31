@@ -129,20 +129,33 @@ impl Process {
                     // fork 已取得写权，直接复用返回的线程。后续设置探测失败也要交还已创建的 ID，
                     // 让任务层保留可恢复的分支，不会因一次重试在 Codex 创建第二个线程。
                     let ready = async {
-                        let inbox = server.router.attach(child)?;
-                        let mut state =
-                            settings::app_server::open(&server.client, &binding.cwd).await?;
-                        state.adopt(&opened).await?;
-                        if state.values()?["mode"] != fork.mode {
-                            return Err(FAILED);
-                        }
+                        let mut inbox = server.router.attach(child)?;
+                        let configure = async {
+                            let mut state =
+                                settings::app_server::open(&server.client, &binding.cwd).await?;
+                            state.adopt(&opened).await?;
+                            if state.values()?["mode"] != fork.mode {
+                                return Err(FAILED);
+                            }
+                            Ok(state)
+                        };
+                        let Ok(state) = configure.await else {
+                            // 只退订这个已确认归属的子线程。等 closed 后再开放恢复，避免误伤同进程的源线程。
+                            inbox.close(&server.client).await?;
+                            return Ok(None);
+                        };
                         server
                             .attached(inbox, state, job.updates, job.observer, &binding.cwd)
                             .await
+                            .map(Some)
                     }
                     .await;
-                    let _ = fork.reply.send((child.to_owned(), ready.is_ok()));
-                    let mut session = ready?;
+                    let _ = fork
+                        .reply
+                        .send((child.to_owned(), matches!(ready, Ok(Some(_)))));
+                    let Some(mut session) = ready? else {
+                        return Ok(Value::Null);
+                    };
                     return tokio::select! {
                         biased;
                         _=job.stop.cancelled()=>Err(FAILED),

@@ -1851,6 +1851,12 @@ fn node_executable() -> String {
 }
 
 fn register_peer(dir: &Path, engine: &str, mode: &str, enabled: bool) -> Value {
+    if engine == "codex" {
+        let native = codex::register(dir, mode);
+        let registration = json!({"engine":"codex","name":"local","command":native["command"],"args":[native["args"][0],mode,dir.join("methods"),"app-server"],"enabled":enabled});
+        std::fs::write(dir.join("codex.json"), registration.to_string()).unwrap();
+        return registration;
+    }
     std::fs::create_dir_all(dir).unwrap();
     let fixture = dir.join("v1 peer.mjs");
     std::fs::write(&fixture,r#"
@@ -1873,13 +1879,12 @@ function configOptions(){
 }
 let sequence=0;
 let heldResume,firstClear=true;
-let sourceLoaded=false;
 const goalMeta=goal=>({jetbrains:{air:{goal}}});
 function goalUpdate(status,sessionId="hidden-session"){
  const goal=status===null?null:{objective:"核对变更",status,createdAt:0,updatedAt:1234,tokenBudget:null,tokensUsed:12,timeUsedSeconds:2,private:"private"};
  send({method:"session/update",params:{sessionId,update:{sessionUpdate:"session_info_update",_meta:goalMeta(goal)}}});
 }
-let current=null,permissionDone=null,stopped=false,childDone=null,airChildren=false;
+let current=null,permissionDone=null,stopped=false,childDone=null;
 const send=msg=>console.log(JSON.stringify({jsonrpc:"2.0", ...msg}));
 function children(root){
  const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
@@ -1912,10 +1917,6 @@ function notices(notify){
  notify({sessionUpdate:"session_message",messageId:"m",content:[text("进度"),text("已同步")]});
 }
 const commands=createInterface({input:process.stdin});
-if(mode==="resume-drain")commands.once("close",()=>{
-  appendFileSync(log,"draining\n");
-  setTimeout(()=>appendFileSync(log,"released\n"),350);
-});
 commands.on("line",line=>{
  const {method,id,params,result,error}=JSON.parse(line);
  if(mode==="resume-agy-approval"){
@@ -2121,7 +2122,6 @@ commands.on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
- if(process.env.TEST_SOURCE_FAILURE && method==="$/cancel_request")return;
  if(mode.startsWith("resume-pool")){
    if(method==="initialize"){
      appendFileSync(log+".launch",process.cwd()+"\n");
@@ -2129,39 +2129,16 @@ commands.on("line",line=>{
      const sessionCapabilities={resume:{},options:{},additionalDirectories:{}};
      if(mode!=="resume-pool-no-close")sessionCapabilities.close={};
      const agy=mode.startsWith("resume-pool-agy");
-     const name=agy?"Antigravity ACP Server":mode==="resume-pool-codefree"?"CodeFree O":"@agentclientprotocol/codex-acp";
+     const name=agy?"Antigravity ACP Server":mode==="resume-pool-codefree"?"CodeFree O":"fixture";
      const old=mode.endsWith("-old");
      const version=agy?(old?"1.6.3":"1.6.4"):(old?"2.17.0":"2.18.0");
      const _meta=mode==="resume-pool-codefree"?{"codexly.dev/codefree":1,"codexly.dev/signedIn":true}:undefined;
      const ready=()=>send({id,result:{protocolVersion:1,_meta,agentInfo:{name,version},
        agentCapabilities:{sessionCapabilities,auth:{status:{},logout:{}}}}});
-     if(mode==="resume-pool-hold"){
-       const wait=setInterval(()=>{
-         try{readFileSync(log+".release");}catch{return;}
-         clearInterval(wait);
-         ready();
-       },10);
-     }else setTimeout(ready,100);
+     setTimeout(ready,100);
      return;
    }
    if(method==="session/new" || method==="session/resume"){
-     if(mode==="resume-pool-provider"){
-       const native=readFileSync(process.env.CODEX_HOME+"/config.toml","utf8");
-       const config=JSON.parse(process.env.CODEX_CONFIG??"{}");
-       const provider=process.env.MODEL_PROVIDER??native.match(/^model_provider = "([^"]+)"/m)?.[1];
-       if(params.sessionId==="old" && provider!=="OpenAI"){
-         send({id,error:{code:-32600,message:"mismatch",data:{reason:"model_provider_mismatch",sessionId:"old",modelProvider:"OpenAI"}}});return;
-       }
-       if(config.thread_unload_delay_secs!==0)process.exit(95);
-       if(method==="session/new" && (process.env.MODEL_PROVIDER || Object.keys(config).length!==1))process.exit(96);
-       if(provider==="OpenAI" && (config.model_provider!=="OpenAI" || !native.includes("current.example") ||
-           native.includes("other.example") || native.includes("secret") || process.env.CODEXLY_PROVIDER_TOKEN!=="current-secret"))process.exit(97);
-       if(provider==="OpenAI")appendFileSync(log+".homes",process.env.CODEX_HOME+"\n");
-       appendFileSync(log+".ids",provider+"\n");
-     }
-     if(mode==="resume-pool-duplicate" && method==="session/new"){
-       send({id,result:{sessionId:"active",configOptions:configOptions()}});return;
-     }
      const sessionId=params.sessionId??("new-"+process.pid+"-"+(++sequence));
      const name=params.cwd.endsWith("workspace")?"cache":readFileSync(params.cwd+"/marker","utf8");
      send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
@@ -2171,45 +2148,13 @@ commands.on("line",line=>{
    if(method==="session/options"){send({id,result:{configOptions:configOptions()}});return;}
    if(method==="session/close"){send({id,result:{}});return;}
  }
- if(mode==="resume-busy" && params?.sessionId==="sibling"){
-   if(method==="session/resume"){send({id,result:{configOptions:configOptions()}});return;}
-   if(method==="session/close"){send({id,result:{}});return;}
- }
  if(mode.startsWith("resume-deny-") && method==="session/resume"){
    const reason=mode==="resume-deny-policy"?"model_provider_policy_conflict":"model_provider_not_configured";
    const sessionId=mode==="resume-deny-other"?"other":params.sessionId;
    send({id,error:{code:-32600,message:"This chat uses model provider “previous”, which is no longer configured. Check your config.toml.",data:{reason,sessionId,modelProvider:"previous"}}});return;
  }
- if(mode==="resume-isolated" && method==="session/resume"){
-   const target=readFileSync(log+".target","utf8");
-   if(!process.env.MODEL_PROVIDER){
-     send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:target}}});return;
-   }
-   const home=process.env.CODEX_HOME,config=readFileSync(home+"/config.toml","utf8");
-   appendFileSync(log+".homes",home+"\n");
-   if(process.env.MODEL_PROVIDER!==target || config.includes("old.example") || config.includes("secret") || !config.includes("current.example") || readFileSync(home+"/sessions/history","utf8")!=="keep")process.exit(93);
-   if(target==="openai"){
-     if(process.env.CODEX_API_KEY || process.env.OPENAI_API_KEY || JSON.parse(readFileSync(home+"/auth.json","utf8")).OPENAI_API_KEY!=="secret-current")process.exit(94);
-   }else if(process.env.CODEXLY_PROVIDER_TOKEN!=="secret-current")process.exit(95);
- }
- if(mode==="resume-route" && ["session/load","session/resume","session/new"].includes(method)){
-   const config=JSON.parse(process.env.CODEX_CONFIG);
-   if(config.thread_unload_delay_secs!==0 || config.model_reasoning_effort!=="high")process.exit(95);
-   if(method==="session/new"){
-     if(process.env.MODEL_PROVIDER || Object.keys(config).length!==2)process.exit(96);
-     send({id,result:{sessionId:"fresh",configOptions:configOptions()}});return;
-   }
-   if(!process.env.MODEL_PROVIDER){
-     if(method==="session/load"){
-       send({id,error:{code:-32603,message:"Internal error",data:{details:"This chat uses model provider “previous”, which is no longer configured. Check your config.toml."}}});return;
-     }
-     send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:"previous"}}});return;
-   }
-   const p=config.model_providers.previous;
-   if(process.env.MODEL_PROVIDER!=="previous" || config.model_provider!=="previous" || p.base_url!=="https://current.example/v1" || p.requires_openai_auth || process.env.CODEX_CONFIG.includes("secret") || process.env[p.env_key]!=="secret-key" || process.env[p.env_http_headers["X-Test"]]!=="secret-header")process.exit(93);
- }
  if(mode.startsWith("resume-missing") && ["session/load","session/resume"].includes(method) && params.sessionId==="lost"){
-   const details=mode==="resume-missing-other"?"no rollout found for thread id other":"no rollout found for thread id lost";
+   const details="no rollout found for thread id lost";
    send({id,error:{code:-32603,message:"Internal error",data:{details}}});return;
  }
  if((mode==="resume-missing" || mode==="resume-evicted") && method==="session/prompt"){
@@ -2221,7 +2166,6 @@ commands.on("line",line=>{
  if(process.env.CODEXLY_LAN_PASSWORD)process.exit(1);
  if(method==="initialize"){
    const c=params.clientCapabilities;
-   airChildren=!!c.subagents && c._meta?.jetbrains?.air?.version===1;
    if(mode==="load-complex" && (!c.subagents || !c.plan || !c.session.notices || !c.session.compaction))process.exit(19);
    if(mode==="interactive" && (!c.elicitation?.form || !c.elicitation?.url))process.exit(18);
    if(params.protocolVersion!==1 || params.clientInfo.name!=="codexly" || !c.session.configOptions.boolean || c.terminal || c.fs?.readTextFile) process.exit(2);
@@ -2240,9 +2184,9 @@ commands.on("line",line=>{
    if(mode.startsWith("settings"))agentCapabilities.sessionCapabilities={close:{}};
    if(mode.startsWith("settings-options"))agentCapabilities.sessionCapabilities.options={};
    if(mode==="settings-history")agentCapabilities.sessionCapabilities.list={};
-   if(mode.startsWith("resume-rewind") || mode==="resume-busy-load")agentCapabilities.loadSession=true;
+   if(mode.startsWith("resume-rewind"))agentCapabilities.loadSession=true;
    if(mode==="resume-first" || mode==="resume-queue")agentCapabilities.promptCapabilities={image:true};
-   if(mode==="resume-route" || mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
+   if(mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
    if(mode.startsWith("load-")){agentCapabilities.loadSession=true;agentCapabilities.sessionCapabilities={close:{}};}
    if(mode.startsWith("resume"))agentCapabilities.sessionCapabilities={resume:{},close:{}};
    if(mode==="resume-rewind-load")delete agentCapabilities.sessionCapabilities.resume;
@@ -2267,12 +2211,7 @@ commands.on("line",line=>{
      },25).unref();
    }
    if(mode.startsWith("resume-cursor") && !c.session.cursors && !(mode==="resume-cursor-after" && c.plan))process.exit(63);
-   if(mode.startsWith("resume-rewind") && c.session.cursors){
-     const air=c._meta?.jetbrains?.air;
-     if(mode.startsWith("resume-rewind-air")){
-       if(c.session.rewind || air?.version!==1 || !air.capabilities.includes("sessionRewind"))process.exit(76);
-     }else if(!c.session.rewind)process.exit(76);
-   }
+   if(mode.startsWith("resume-rewind") && c.session.cursors && !c.session.rewind)process.exit(76);
    if(mode==="resume-management")agentCapabilities.sessionCapabilities={title:{},delete:{}};
    if(mode==="resume-fork" || mode.startsWith("resume-cursor")){agentCapabilities.sessionCapabilities.fork={};agentCapabilities.loadSession=true;}
    if(mode==="resume-fork" || mode==="resume-cursor-before")agentCapabilities.sessionCapabilities.options={};
@@ -2281,7 +2220,6 @@ commands.on("line",line=>{
     ...(mode.startsWith("resume-agy-")?{agentInfo:{name:"Antigravity ACP Server",version:mode==="resume-agy-steer"?"1.6.4":"1"}}:{}),
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
     ...(mode==="resume-steer-codefree"?{agentInfo:{name:"CodeFree O",version:"0.1.6"},_meta:{"codexly.dev/codefree":1,"codexly.dev/signedIn":true,steering:{supported:true}}}:{}),
-    ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
     ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
     authMethods:[...(mode==="gateway-login"?[{id:"gateway-login",name:"gateway"}]:[]),{id:"api-key",name:"key"},{id:"browser",name:"login",_meta:{secret:"private"}},{type:"terminal",id:"tty",name:"terminal",args:["private"]}]}});
    if(mode==="legacy")send({method:"_auth/status_update",params:{authStatus:{kind:"gateway",label:"Custom",token:"private",account:{email:"a@b",plan:"pro",id:"private"}}}});
@@ -2365,7 +2303,7 @@ commands.on("line",line=>{
      notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId:"2"},capabilities:{rewind:{}}});
      send({id,result:{configOptions:configOptions()}});return;
    }
-   if(mode==="resume-busy-load"){send({id,error:{code:-32600,message:"busy",data:{reason:"thread_active_writer",threadId:params.sessionId}}});return;}
+
    if(mode==="resume-fork" && params.sessionId==="forked"){
      for(const [sessionUpdate,messageId,text] of [["user_message_chunk","u","提问"],["agent_message_chunk","r","校准后的回复"]])
        send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
@@ -2375,22 +2313,6 @@ commands.on("line",line=>{
    if(params.sessionId!=="hidden-session" || params.cwd!==process.cwd())process.exit(30);
    const chunk=(sessionUpdate,messageId,text,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
    chunk("user_message_chunk","private","private","other-session");
-   if(mode==="load-codex-children"){
-     const emit=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
-     chunk("user_message_chunk","q","检查");
-     // codex-acp 2.18 的标准模式还会在根会话转发子回复，AIR 按委派轮次分配子会话。
-     if(!airChildren){
-       emit({sessionUpdate:"session_message",messageId:"amsg_1",content:[{type:"text",text:"子回复"}]});
-     }else{
-       for(const child of ["leaf","leaf:generation:2"]){
-         if(child!=="leaf")chunk("user_message_chunk","followup","继续");
-         emit({sessionUpdate:"subagent_spawned",subagentSessionId:child,name:"Leaf",task:"Delegated task for Leaf"});
-         chunk("agent_message_chunk","reply","子回复",child);
-         emit({sessionUpdate:"subagent_state_update",subagentSessionId:child,state:"completed"});
-       }
-     }
-     send({id,result:{}});return;
-   }
    if(mode==="resume-rewind-auto" || mode==="resume-rewind-missing"){
      chunk("user_message_chunk","1","第一");
      chunk("agent_message_chunk","1","回复1");
@@ -2398,13 +2320,6 @@ commands.on("line",line=>{
      send({id,result:{}});return;
    }
    if(mode.startsWith("resume-cursor")){
-     if(process.env.TEST_SOURCE_FAILURE){
-       sourceLoaded=true;
-       commands.once("close",()=>setTimeout(()=>appendFileSync(log,"source released\n"),100));
-       if(process.env.TEST_SOURCE_FAILURE==="cancel"){
-         appendFileSync(log,"loading source\n");return;
-       }
-     }
      const cursor=(cursorId,anchor,capabilities,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"cursor_update",cursorId,anchor,capabilities}}});
      const after={type:"agent_message",messageId:"first",position:"after"};
      chunk("user_message_chunk","u1","提问");
@@ -2510,12 +2425,11 @@ commands.on("line",line=>{
    }
    if(mode==="load-tool")send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"tool_call"}}});
    send(mode==="load-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{}});
- }else if(method==="session/rewind" || method==="_session/rewind"){
+ }else if(method==="session/rewind"){
    const {sessionId,cursorId}=params;
-   if(sessionId!=="hidden-session" || cursorId!==(mode.startsWith("resume-rewind-air")?"after":"before"))process.exit(76);
+   if(sessionId!=="hidden-session" || cursorId!==(mode.startsWith("resume-rewind-after")?"after":"before"))process.exit(76);
    const update=update=>send({method:"session/update",params:{sessionId,update}});
-   if(method==="_session/rewind"){send({id,result:{rewound:mode==="resume-rewind-air"}});return;}
-   if(mode.startsWith("resume-rewind-air")||mode.endsWith("-unsupported")){send({id,error:{code:-32601,message:"unsupported"}});return;}
+   if(mode.endsWith("-unsupported")){send({id,error:{code:-32601,message:"unsupported"}});return;}
    if(mode.endsWith("-reject")){send({id,error:{code:-32602,message:"invalid"}});return;}
    send({method:"session/update",params:{sessionId:"foreign",update:{sessionUpdate:"session_rewound",cursorId}}});
    // 同名元数据不能替代原生回退确认。
@@ -2542,7 +2456,7 @@ commands.on("line",line=>{
      if(text==="队列")send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"继续执行"}}}});
      return;
    }
-   if(mode==="resume-route" || mode==="resume-save" || mode==="resume-refresh"){
+   if(mode==="resume-save" || mode==="resume-refresh"){
      const text=params.prompt[0].text;
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
      if(mode==="resume-save" && text==="限流"){
@@ -2597,9 +2511,9 @@ commands.on("line",line=>{
      const messageId=String(++sequence);
      notify({sessionUpdate:"user_message_chunk",messageId,content:{type:"text",text:"private"}});
      notify({sessionUpdate:"agent_message_chunk",messageId,content:{type:"text",text:"回复"+messageId}});
-     if(sequence===1 && mode.startsWith("resume-rewind-air"))notify({sessionUpdate:"cursor_update",cursorId:"after",anchor:{type:"agent_message",position:"after",messageId},capabilities:{rewind:{}}});
-     if(sequence===2 && mode==="resume-rewind-air-withdraw")notify({sessionUpdate:"cursor_update",cursorId:"after",capabilities:null});
-     if(sequence===2 && mode!=="resume-rewind-load" && !mode.startsWith("resume-rewind-air")){
+     if(sequence===1 && mode.startsWith("resume-rewind-after"))notify({sessionUpdate:"cursor_update",cursorId:"after",anchor:{type:"agent_message",position:"after",messageId},capabilities:{rewind:{}}});
+     if(sequence===2 && mode==="resume-rewind-after-withdraw")notify({sessionUpdate:"cursor_update",cursorId:"after",capabilities:null});
+     if(sequence===2 && mode!=="resume-rewind-load" && !mode.startsWith("resume-rewind-after")){
        notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId},capabilities:{rewind:{}}});
        notify({sessionUpdate:"cursor_update",cursorId:"before",...(mode.endsWith("-revoke")?{capabilities:{fork:{}}}:{})});
      }
@@ -2724,8 +2638,7 @@ commands.on("line",line=>{
      options[1].options[0].options.pop();
      send({id,result:{configOptions:options}});return;
    }
-   const reopenChild=process.env.TEST_SOURCE_FAILURE==="close" && params.sessionId==="forked";
-   if((!reopenChild && mode!=="resume-cap" && mode!=="resume-fork" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if((mode!=="resume-cap" && mode!=="resume-fork" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
    if(mode.startsWith("resume-goal")){
      goalUpdate("limited");
      goalUpdate("bad");
@@ -2759,8 +2672,7 @@ commands.on("line",line=>{
        notice(params.sessionId," 空闲提醒 ");
      },10);
    }
-   if(mode.startsWith("resume-busy"))send({id,error:{code:-32600,message:"busy",data:{reason:"thread_active_writer",threadId:mode==="resume-busy"?params.sessionId:"other"}}});
-   else if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
+   if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
    else send({id,result:{configOptions:configOptions()}});
    if(mode==="resume-watch"){
      const push=sessionId=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
@@ -2808,13 +2720,10 @@ commands.on("line",line=>{
    }
    if(mode==="modes")send({id,result:{sessionId:"hidden-session",modes:{currentModeId:"ask",availableModes:[{id:"ask",name:"Ask"},{id:"plan",name:"Plan"}]}}});
    else if(mode.startsWith("settings"))send({id,result:{sessionId:"hidden-session",configOptions:configOptions()}});
-   else if(["signed-out","resume-auth","resume-missing-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
+   else if(["signed-out","resume-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:{id:"pro",name:"Pro"}}}}});
  }else if(method==="session/close"){
-   if(process.env.TEST_SOURCE_FAILURE==="close" && params.sessionId==="hidden-session" && sourceLoaded){
-     send({id,error:{code:-32603,message:"close failed"}});return;
-   }
-   if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && !(mode==="resume-fork" && params.sessionId.startsWith("extra-")) && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
+   if(mode!=="resume-cap" && !(mode==="resume-fork" && params.sessionId.startsWith("extra-")) && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-closed"){send({id,error:{code:-32002,message:"already closed"}});return;}
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
@@ -2905,7 +2814,7 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
         json!({"protocol":"codexly-acp-host/1","agents":[
-            {"engine":"codex","name":"fixture","protocolVersion":1},
+            {"engine":"codex","name":"Codex","protocolVersion":1},
             {"engine":"acp-codefree-o","name":"acp-codefree-o","protocolVersion":1}
         ]})
     );
@@ -2913,7 +2822,7 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
         std::fs::read_to_string(dir.join("methods")).unwrap(),
         "initialize\ninitialize\n"
     );
-    register_peer(&dir, "codex", "v2", true);
+    register_peer(&dir, "acp-codefree-o", "v2", true);
     let failed = command.output().await.unwrap();
     assert!(!failed.status.success());
     assert!(failed.stdout.is_empty());
@@ -3120,7 +3029,7 @@ async fn defaults_map_only_exact_legacy_modes_and_never_write_on_read() {
         let page = peer
             .agents(&db, "settings.read", json!({"engine":engine}))
             .await;
-        let current = if engine == "codex" { "ask" } else { "plan" };
+        let current = if engine == "codex" { "alpha" } else { "plan" };
         assert_eq!(
             page["result"]["configOptions"][0]["currentValue"], current,
             "{page}"
@@ -3354,9 +3263,9 @@ async fn inspection_preserves_notification_order_and_redacts_vendor_fields() {
 async fn unknown_standard_status_cannot_restore_legacy_account() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("宿主 data/agents");
-    register_peer(&dir, "codex", "unknown", true);
+    register_peer(&dir, "acp-custom", "unknown", true);
     let mut peer = Peer::new(root.path());
-    peer.send(json!({"id":1,"method":"agent.inspect","params":{"engine":"codex"}}))
+    peer.send(json!({"id":1,"method":"agent.inspect","params":{"engine":"acp-custom"}}))
         .await;
     // 标准状态未知时，宿主最多再等 5.5 秒确认通知。
     let mut line = String::new();
@@ -3365,7 +3274,7 @@ async fn unknown_standard_status_cannot_restore_legacy_account() {
         .unwrap()
         .unwrap();
     let frame: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(frame["result"]["engine"], "codex");
+    assert_eq!(frame["result"]["engine"], "acp-custom");
     assert!(frame["result"].get("authStatus").is_none(), "{frame}");
     peer.finish(true).await;
 }
@@ -3417,7 +3326,7 @@ async fn authentication_limits_method_and_engine_and_redacts_failures() {
     let calls = std::fs::read_to_string(dir.join("methods")).unwrap();
     assert_eq!(
         calls,
-        "initialize\ninitialize\ninitialize\nauthenticate\ninitialize\nauthenticate\ninitialize\nauth/status\nlogout\n"
+        "initialize\ninitialize\ninitialize\naccount/login/start\ninitialize\naccount/login/start\ninitialize\naccount/read\naccount/logout\n"
     );
     peer.finish(true).await;
 }
@@ -4621,7 +4530,7 @@ async fn codex_missing_gateway_key_hides_models_even_with_a_signed_in_account() 
     assert!(
         !std::fs::read_to_string(agents.join("methods"))
             .unwrap()
-            .contains("session/new")
+            .contains("model/list")
     );
     peer.finish(true).await;
 }
@@ -4632,7 +4541,7 @@ async fn snapshot_rechecks_native_files_after_probe_and_inside_storage_lock() {
     let db = LocalCatalog::at(root.path()).unwrap();
     let base = root.path().join("宿主 data");
     let dir = base.join("agents");
-    let mut record = register_peer(&dir, "codex", "settings", true);
+    let mut record = register_peer(&dir, "codex", "snapshot-edit", true);
     let home = root.path().join("isolated");
     std::fs::create_dir(&home).unwrap();
     record["env"] = json!({"CODEX_HOME":home});
@@ -4643,28 +4552,24 @@ async fn snapshot_rechecks_native_files_after_probe_and_inside_storage_lock() {
             json!({"id":id,"method":"settings.snapshot.refresh","params":{"engine":"codex"}}),
         )
         .await;
-        let frame = peer.read().await;
-        assert_eq!(frame["operation"], "acp.session.background", "{frame}");
-        if id == 1 {
-            std::fs::write(home.join("auth.json"), "{}").unwrap();
-        }
-        peer.send(db.acp_response(frame).await).await;
-        if id == 1 {
-            assert!(peer.read().await["error"].is_string());
-        } else {
-            for op in [
-                "acp.storage.read",
-                "acp.storage.claim",
-                "acp.storage.release",
-            ] {
-                let frame = peer.read().await;
-                assert_eq!(frame["operation"], op, "{frame}");
-                if op == "acp.storage.claim" {
+        let mut locked = false;
+        loop {
+            let frame = peer.read().await;
+            if frame["catalogId"].is_number() {
+                if frame["operation"] == "acp.storage.claim" {
+                    assert_eq!(id, 2);
+                    locked = true;
                     std::fs::write(home.join("config.toml"), "# edited").unwrap();
                 }
                 peer.send(db.acp_response(frame).await).await;
+            } else if id == 1 {
+                assert!(frame["error"].is_string(), "{frame}");
+                break;
+            } else {
+                assert!(locked);
+                assert_eq!(frame["result"]["profile"]["engine"], "codex");
+                break;
             }
-            assert_eq!(peer.read().await["result"]["profile"]["engine"], "codex");
         }
         assert!(!base.join("settings-cache/codex.json").exists());
     }
@@ -4683,7 +4588,7 @@ async fn snapshot_codex_model_failure_keeps_identity_without_caching_incomplete_
         .agents(&db, "settings.snapshot.refresh", params.clone())
         .await;
     assert_eq!(
-        page["result"]["profile"]["authStatus"]["label"], "current",
+        page["result"]["profile"]["authStatus"]["label"], "ChatGPT",
         "{page}"
     );
     assert!(page["result"].get("defaults").is_none());
@@ -4819,7 +4724,7 @@ async fn chat_menu_can_use_bound_settings_before_preview_finishes() {
     let menu = peer
         .agents(&db, "settings.cache.read", params.clone())
         .await;
-    assert_eq!(menu["result"]["values"]["pick"], "a", "{menu}");
+    assert_eq!(menu["result"]["values"]["model"], "alpha", "{menu}");
     assert_eq!(
         menu["result"]["configOptions"],
         page["result"]["defaults"]["configOptions"]
@@ -5845,11 +5750,31 @@ async fn codex_cancel_during_shutdown_waits_for_the_old_writer() {
     req["params"] = json!({"taskId":"chat"});
     peer.send(req).await;
     // 未订阅时读取走短连接。退订回执已到、子进程仍在退出，此时取消不能提前交还租约。
-    cancel_before_release(&mut peer, &db, &agents, "draining").await;
+    cancel_after_marker(&mut peer, &db, &agents, "draining").await;
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
+    loop {
+        let frame = peer.read().await;
+        if frame["event"]["type"] == "acp.session.updated" {
+            continue;
+        }
+        if frame["operation"] == "acp.storage.release"
+            && frame["payload"]["key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("history-cache:"))
+        {
+            assert!(log().contains("released"), "{}", log());
+        }
+        if frame.get("catalogId").is_none() {
+            assert!(frame["error"].is_string(), "{frame}");
+            assert!(log().contains("released"), "{}", log());
+            break;
+        }
+        peer.send(db.acp_response(frame).await).await;
+    }
     peer.finish(true).await;
 }
 
-async fn cancel_before_release(peer: &mut Peer, db: &LocalCatalog, agents: &Path, marker: &str) {
+async fn cancel_after_marker(peer: &mut Peer, db: &LocalCatalog, agents: &Path, marker: &str) {
     let log = || std::fs::read_to_string(agents.join("methods")).unwrap_or_default();
     timeout(Duration::from_secs(5), async {
         while !log().contains(marker) {
@@ -5867,25 +5792,6 @@ async fn cancel_before_release(peer: &mut Peer, db: &LocalCatalog, agents: &Path
     .await
     .unwrap();
     peer.send(json!({"cancelId":1})).await;
-    loop {
-        let frame = peer.read().await;
-        if frame["event"]["type"] == "acp.session.updated" {
-            continue;
-        }
-        if frame["operation"] == "acp.storage.release"
-            && frame["payload"]["key"].as_str().is_some_and(|key| {
-                key.starts_with("history-cache:") || key.starts_with("acp:task-fork:")
-            })
-        {
-            assert!(log().contains("released"), "{}", log());
-        }
-        if frame.get("catalogId").is_none() {
-            assert!(frame["error"].is_string(), "{frame}");
-            assert!(log().contains("released"), "{}", log());
-            break;
-        }
-        peer.send(db.acp_response(frame).await).await;
-    }
 }
 
 #[tokio::test]
@@ -5925,7 +5831,7 @@ async fn codex_external_writer_does_not_retire_sibling_session() {
         );
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(log.matches("session/resume").count(), 2, "{log}");
+    assert_eq!(log.matches("thread/resume").count(), 2, "{log}");
     peer.finish(true).await;
 }
 
@@ -6683,7 +6589,7 @@ async fn codex_history_keeps_live_subagent_sessions_for_followups() {
     register_peer(
         &root.join("宿主 data/agents"),
         "codex",
-        "load-codex-children",
+        "replay-followups",
         true,
     );
     db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
@@ -6691,7 +6597,7 @@ async fn codex_history_keeps_live_subagent_sessions_for_followups() {
     let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
     let turns = &page["result"]["turns"];
     assert_eq!(turns.as_array().unwrap().len(), 2, "{turns}");
-    for (index, session) in ["leaf", "leaf:generation:2"].iter().enumerate() {
+    for (index, session) in ["leaf", "leaf2"].iter().enumerate() {
         let items = &turns[index]["items"];
         assert_eq!(items[1]["sessionId"], *session);
         assert_eq!(items[1]["stopReason"], "completed");
@@ -7916,20 +7822,16 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         "reject",
         "unsupported",
         "revoke",
-        "air",
-        "air-withdraw",
-        "air-deny",
+        "after",
+        "after-withdraw",
+        "after-reject",
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let db = LocalCatalog::at(root).unwrap();
         let base = root.join("宿主 data");
         let agents = base.join("agents");
-        let engine = if suffix.starts_with("air") {
-            "codex"
-        } else {
-            "acp-custom"
-        };
+        let engine = "acp-custom";
         register_peer(&agents, engine, &format!("resume-rewind-{suffix}"), true);
         db.call("task.put",json!({"id":"rw","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回退","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let mut peer = Peer::new(root);
@@ -7997,7 +7899,7 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
             peer.finish(true).await;
             continue;
         }
-        let success = matches!(suffix, "load" | "ok" | "air");
+        let success = matches!(suffix, "load" | "ok" | "after");
         for (index, expected) in [(0, false), (1, success)] {
             let result = task_request(
                 &mut peer,
@@ -8064,12 +7966,8 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         let log = std::fs::read_to_string(agents.join("methods")).unwrap();
         assert_eq!(
             log.lines().filter(|m| *m == "session/rewind").count(),
-            usize::from(suffix != "revoke" && !suffix.starts_with("air")),
+            usize::from(!matches!(suffix, "revoke" | "after-withdraw")),
             "{suffix} {log}"
-        );
-        assert_eq!(
-            log.lines().filter(|m| *m == "_session/rewind").count(),
-            usize::from(matches!(suffix, "air" | "air-deny"))
         );
         task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
         peer.finish(true).await;
@@ -8686,18 +8584,18 @@ async fn session_config_pending_codex_keeps_unsent_settings_and_rejects_stale_de
     let journal = base.join("session-initialization");
     std::fs::create_dir_all(&journal).unwrap();
     let file = journal.join(format!("{key}.json"));
-    let mut record = json!({"version":1,"taskId":"first","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"pending","firstPromptUnsent":true,"settings":{"version":1,"configured":true,"values":{"pick":"gone"}}});
+    let mut record = json!({"version":1,"taskId":"first","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"pending","firstPromptUnsent":true,"settings":{"version":1,"configured":true,"values":{"model":"gone"}}});
     std::fs::write(&file, record.to_string()).unwrap();
     let params = json!({"taskId":"first"});
     let method = "session.config.read";
     let failed = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
     assert!(failed["error"].is_string(), "{failed}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), record.to_string());
-    record["settings"]["values"]["pick"] = json!("b");
+    record["settings"]["values"]["model"] = json!("beta");
     std::fs::write(&file, record.to_string()).unwrap();
     for _ in 0..2 {
         let page = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
-        assert_eq!(page["result"][1]["currentValue"], "b", "{page}");
+        assert_eq!(page["result"][0]["currentValue"], "beta", "{page}");
     }
     let done: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(done["phase"], "done");
@@ -10387,27 +10285,27 @@ async fn check_native_latest_fork(engine: &str) {
 
 #[tokio::test]
 async fn codex_task_fork_checks_child_ownership_without_blocking_source() {
-    check_codex_cursor_fork(None).await;
+    check_codex_fork(None).await;
 }
 
 #[tokio::test]
-async fn codex_fork_releases_source_on_close_failure_without_losing_the_child() {
-    check_codex_cursor_fork(Some("close")).await;
+async fn codex_fork_keeps_child_when_its_configuration_cannot_be_adopted() {
+    check_codex_fork(Some("config")).await;
 }
 
 #[tokio::test]
-async fn codex_fork_releases_source_on_cancel_during_load() {
-    check_codex_cursor_fork(Some("cancel")).await;
+async fn codex_fork_cancels_read_only_lookup_without_closing_source() {
+    check_codex_fork(Some("cancel")).await;
 }
 
-async fn check_codex_cursor_fork(failure: Option<&str>) {
+async fn check_codex_fork(failure: Option<&str>) {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let base = root.join("宿主 data");
     let agents = base.join("agents");
-    let mut record = register_peer(&agents, "codex", "resume-cursor-after", true);
+    let mut record = register_peer(&agents, "codex", "resume-branch", true);
     if let Some(failure) = failure {
         record["env"]["TEST_SOURCE_FAILURE"] = json!(failure);
         std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
@@ -10456,18 +10354,37 @@ async fn check_codex_cursor_fork(failure: Option<&str>) {
         request["method"] = json!("task.fork");
         request["params"] = params;
         peer.send(request).await;
-        cancel_before_release(&mut peer, &db, &agents, "loading source").await;
+        cancel_after_marker(&mut peer, &db, &agents, "loading source").await;
+        loop {
+            let frame = peer.read().await;
+            if frame["catalogId"].is_number() {
+                peer.send(db.acp_response(frame).await).await;
+            } else if frame["id"] == 1 {
+                assert!(frame["error"].is_string(), "{frame}");
+                break;
+            }
+        }
+        let state = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.state.read",
+            json!({"taskId":"src"}),
+        )
+        .await;
+        assert!(state["result"]["configOptions"].is_array(), "{state}");
         let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-        assert!(!log.contains("session/fork"), "{log}");
+        assert!(!log.contains("thread/fork"), "{log}");
+        assert!(!log.contains("thread/unsubscribe"), "{log}");
+        assert_eq!(log.matches("thread/resume").count(), 1, "{log}");
         peer.finish(true).await;
         return;
     }
     let fork = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
     assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
     let child = &fork["result"]["task"]["id"];
-    if failure == Some("close") {
-        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-        assert!(log.contains("source released"), "{log}");
+    if failure == Some("config") {
         assert_eq!(
             db.call("task.read", json!({"id":child})).await.unwrap()["sessionId"],
             "forked"
@@ -10497,7 +10414,8 @@ async fn check_codex_cursor_fork(failure: Option<&str>) {
             );
         }
         let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-        assert_eq!(log.matches("session/fork").count(), 1, "{log}");
+        assert_eq!(log.matches("thread/fork").count(), 1, "{log}");
+        assert_eq!(log.matches("thread/resume").count(), 2, "{log}");
         peer.finish(true).await;
         return;
     }
@@ -10512,10 +10430,11 @@ async fn check_codex_cursor_fork(failure: Option<&str>) {
     assert_eq!(page["result"]["writeAccess"], "writable", "{page}");
     assert!(page.to_string().contains("首条"));
     let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(methods.matches("session/load").count(), 1, "{methods}");
+    assert_eq!(methods.matches("thread/resume").count(), 1, "{methods}");
+    assert_eq!(methods.matches("initialize").count(), 1, "{methods}");
     peer.finish(true).await;
     let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(methods.matches("session/fork").count(), 1, "{methods}");
+    assert_eq!(methods.matches("thread/fork").count(), 1, "{methods}");
 }
 
 #[tokio::test]
@@ -11291,7 +11210,7 @@ async fn session_steering_targets_only_negotiated_running_prompt() {
             assert!(
                 !std::fs::read_to_string(agents.join("methods"))
                     .unwrap()
-                    .contains("_session/steering")
+                    .contains("turn/steer")
             );
             peer.finish(true).await;
             continue;
@@ -11315,7 +11234,7 @@ async fn session_steering_targets_only_negotiated_running_prompt() {
             assert!(
                 !std::fs::read_to_string(agents.join("methods"))
                     .unwrap()
-                    .contains("_session/steering")
+                    .contains("turn/steer")
             );
             peer.finish(true).await;
             continue;
@@ -12288,14 +12207,14 @@ async fn first_prompt(engine: &str) {
     std::fs::create_dir_all(&settings).unwrap();
     std::fs::write(
         settings.join(format!("{engine}.json")),
-        json!({"version":1,"configured":true,"values":{"pick":"b"}}).to_string(),
+        json!({"version":1,"configured":true,"values":if engine=="codex"{json!({"model":"beta"})}else{json!({"pick":"b"})}}).to_string(),
     )
     .unwrap();
     db.call("task.put",json!({"id":"t","provider":engine,"projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let mut peer = Peer::new(root);
     let mut request = start(root, 1, "temporary");
     request["method"] = json!("turn.start");
-    request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"b","reasoningEffort":"","sandboxMode":"workspace-write"}});
+    request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":if engine=="codex"{"beta"}else{"b"},"reasoningEffort":"","sandboxMode":"workspace-write"}});
     // 在附件归属校验未完成时发送。预览失败也不能让空闲任务拒绝正常提交。
     if engine == "codex" {
         let mut preview = start(root, 2, "temporary");
@@ -12333,16 +12252,37 @@ async fn first_prompt(engine: &str) {
         .await;
         assert_eq!(page["result"]["writeAccess"], "writable");
         assert_eq!(
-            page["result"]["acpSession"]["configOptions"][1]["currentValue"],
-            "b"
+            page["result"]["acpSession"]["configOptions"][0]["currentValue"],
+            "beta"
         );
     }
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert_eq!(log.matches("initialize").count(), 1, "{log}");
-    assert_eq!(log.matches("session/new").count(), 1, "{log}");
-    assert_eq!(log.matches("session/prompt").count(), 1, "{log}");
-    assert!(!log.contains("session/resume"), "{log}");
+    assert_eq!(
+        log.matches(if engine == "codex" {
+            "thread/start"
+        } else {
+            "session/new"
+        })
+        .count(),
+        1,
+        "{log}"
+    );
+    assert_eq!(
+        log.matches(if engine == "codex" {
+            "turn/start"
+        } else {
+            "session/prompt"
+        })
+        .count(),
+        1,
+        "{log}"
+    );
+    assert!(
+        !log.contains("session/resume") && !log.contains("thread/resume"),
+        "{log}"
+    );
 }
 
 #[tokio::test]
@@ -12355,6 +12295,9 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
         "pending-read",
         "race",
         "auth",
+        "auth-resume",
+        "overload",
+        "unknown",
         "reject",
         "lost-reply",
         "sent",
@@ -12373,6 +12316,9 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
             match fault {
                 "other" => "resume-missing-other",
                 "auth" => "resume-missing-auth",
+                "auth-resume" => "resume-missing-auth-resume",
+                "overload" => "resume-missing-overload",
+                "unknown" => "resume-missing-unknown",
                 _ => "resume-missing",
             },
             true,
@@ -12386,7 +12332,7 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
         let mut record = json!({"version":1,"taskId":"t","provider":"codex","projectId":null,"cwd":root,"sessionId":"lost","phase":"done"});
         if fault != "sent" {
             record["firstPromptUnsent"] = json!(true);
-            record["settings"] = json!({"version":1,"configured":true,"values":{"pick":"b"}});
+            record["settings"] = json!({"version":1,"configured":true,"values":{"model":"beta"}});
         }
         if fault == "pending-read" {
             record["phase"] = json!("pending");
@@ -12424,7 +12370,7 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
             )
             .await;
             if fault == "config" {
-                assert_eq!(reply["result"][1]["currentValue"], "b", "{reply}");
+                assert_eq!(reply["result"][0]["currentValue"], "beta", "{reply}");
             } else {
                 assert_eq!(reply["result"]["turns"], json!([]), "{reply}");
             }
@@ -12435,7 +12381,7 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
         }
         let mut request = start(root, 1, "temporary");
         request["method"] = json!("turn.start");
-        request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"b","reasoningEffort":"","sandboxMode":"workspace-write"}});
+        request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"beta","reasoningEffort":"","sandboxMode":"workspace-write"}});
         let mut attempts = 0;
         let mut completed = false;
         for attempt in 0..=1 {
@@ -12481,7 +12427,7 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
                 assert!(
                     !std::fs::read_to_string(agents.join("methods"))
                         .unwrap()
-                        .contains("session/prompt")
+                        .contains("turn/start")
                 );
                 peer.finish(true).await;
                 peer = Peer::new(root);
@@ -12497,12 +12443,15 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
         let log = std::fs::read_to_string(agents.join("methods")).unwrap_or_default();
         assert_eq!(completed, success, "{fault} {log}");
         assert_eq!(
-            log.matches("session/new").count(),
-            usize::from((success && fault != "pending-read") || matches!(fault, "race" | "auth")),
+            log.matches("thread/start").count(),
+            usize::from(
+                (success && fault != "pending-read")
+                    || matches!(fault, "race" | "auth" | "overload" | "unknown")
+            ),
             "{fault}"
         );
         assert_eq!(
-            log.matches("session/prompt").count(),
+            log.matches("turn/start").count(),
             usize::from(success),
             "{fault}"
         );
@@ -12525,6 +12474,9 @@ async fn codex_missing_unsent_session_rebinds_once_across_catalog_interruption()
         } else if fault == "race" {
             assert_eq!(saved["phase"], "pending");
             assert_eq!(saved["sessionId"], "hidden-session");
+        } else if fault == "unknown" {
+            assert_eq!(saved["phase"], "creating");
+            assert_eq!(saved["replacesSessionId"], "lost");
         } else {
             assert_eq!(saved, record);
         }
@@ -12878,12 +12830,12 @@ async fn native_revision_reopens_idle_session_and_rejects_change_before_prompt()
         )
         .await;
         assert!(page["result"].is_array(), "{page}");
-        assert_eq!(log().matches("session/resume").count(), n);
-        assert_eq!(log().matches("session/close").count(), n - 1);
+        assert_eq!(log().matches("thread/resume").count(), n);
+        assert_eq!(log().matches("thread/unsubscribe").count(), n - 1);
     }
     let mut request = start(root, 1, "temporary");
     request["method"] = json!("turn.start");
-    request["params"] = json!({"taskId":"t","input":{"text":"不要发送","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"a","reasoningEffort":"","sandboxMode":"workspace-write"}});
+    request["params"] = json!({"taskId":"t","input":{"text":"不要发送","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"alpha","reasoningEffort":"","sandboxMode":"workspace-write"}});
     peer.send(request).await;
     let mut changed = false;
     loop {
@@ -12899,7 +12851,7 @@ async fn native_revision_reopens_idle_session_and_rejects_change_before_prompt()
         peer.send(db.acp_response(frame).await).await;
     }
     assert!(changed);
-    assert!(!log().contains("session/prompt"));
+    assert!(!log().contains("turn/start"));
     let row = db.call("task.read", json!({"id":"t"})).await.unwrap();
     assert_eq!(row["status"], "idle");
     assert_eq!(row["sessionId"], "hidden-session");
@@ -13722,12 +13674,16 @@ async fn workspace_pool_shares_new_sessions_only_in_the_same_project() {
 fn register_agent_pool(root: &Path, engine: &str, mode: &str) {
     let agents = root.join("宿主 data/agents");
     std::fs::write(root.join("marker"), "temporary").unwrap();
+    if engine == "codex" {
+        register_peer(&agents, engine, mode, true);
+        return;
+    }
     #[cfg(unix)]
     if engine == "acp-antigravity-acp" {
         return register_agy_peer(&agents, mode);
     }
     let mut record = register_peer(&agents, engine, mode, true);
-    let entry = root.join("node_modules/@agentclientprotocol/codex-acp/dist/index.js");
+    let entry = root.join("fixture/dist/index.js");
     std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
     std::fs::write(entry.with_file_name("package.json"), r#"{"type":"module"}"#).unwrap();
     std::fs::copy(record["args"][0].as_str().unwrap(), &entry).unwrap();
@@ -13783,14 +13739,19 @@ async fn codex_pool_cancelling_first_creation_during_handshake_keeps_waiting_tas
         } else {
             assert_eq!(frame["id"], 2, "{frame}");
             assert_eq!(
-                frame["result"]["availableCommands"][0]["name"], "temporary",
+                frame["result"]["availableCommands"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap()["name"],
+                "$temporary",
                 "{frame}"
             );
             done[1] = true;
         }
     }
     assert!(db.call("task.read", json!({"id":"new-1"})).await.unwrap()["sessionId"].is_null());
-    assert_eq!(log().matches("session/new").count(), 1);
+    assert_eq!(log().matches("thread/start").count(), 1);
     assert_eq!(log().matches("initialize").count(), 1);
     peer.finish(true).await;
 }
@@ -13798,8 +13759,8 @@ async fn codex_pool_cancelling_first_creation_during_handshake_keeps_waiting_tas
 #[tokio::test]
 async fn process_pool_requires_verified_version_and_close_and_rejects_duplicate_ids() {
     for (engine, mode) in [
-        ("codex", "resume-pool-old"),
-        ("codex", "resume-pool-no-close"),
+        ("acp-custom", "resume-pool-old"),
+        ("acp-custom", "resume-pool-no-close"),
         ("codex", "resume-pool-duplicate"),
         #[cfg(unix)]
         ("acp-antigravity-acp", "resume-pool-agy-old"),
@@ -13837,7 +13798,12 @@ async fn process_pool_requires_verified_version_and_close_and_rejects_duplicate_
                 );
             } else {
                 assert_eq!(
-                    frame["result"]["availableCommands"][0]["name"], "temporary",
+                    frame["result"]["availableCommands"]
+                        .as_array()
+                        .unwrap()
+                        .last()
+                        .unwrap()["name"],
+                    if duplicate { "$temporary" } else { "temporary" },
                     "{frame}"
                 );
             }
@@ -13899,7 +13865,12 @@ experimental_bearer_token = "current-secret"
         )
         .await;
         assert_eq!(
-            frame["result"]["availableCommands"][0]["name"], "temporary",
+            frame["result"]["availableCommands"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["name"],
+            "$temporary",
             "{task} {frame}"
         );
         let ids = std::fs::read_to_string(agents.join("methods.ids")).unwrap();
@@ -14005,14 +13976,19 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
             .unwrap();
         let req = requests.remove(index);
         assert_eq!(
-            frame["result"]["availableCommands"][0]["name"], req["scope"]["id"],
+            frame["result"]["availableCommands"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["name"],
+            format!("${}", req["scope"]["id"].as_str().unwrap()),
             "{frame}"
         );
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert_eq!(log.matches("initialize").count(), 1, "{log}");
-    assert_eq!(log.matches("session/new").count(), 2, "{log}");
-    assert_eq!(log.matches("session/resume").count(), 2, "{log}");
+    assert_eq!(log.matches("thread/start").count(), 2, "{log}");
+    assert_eq!(log.matches("thread/resume").count(), 2, "{log}");
     let launch = std::fs::read_to_string(agents.join("methods.launch")).unwrap();
     for project in ["a", "b"] {
         assert_ne!(Path::new(launch.trim()), root.join(project));
@@ -14029,12 +14005,17 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
         json!({"engine":engine,"values":{}}),
     )
     .await;
-    assert_eq!(preview["result"]["values"]["pick"], "a", "{preview}");
+    assert_eq!(preview["result"]["values"]["model"], "alpha", "{preview}");
     let cache = peer
         .agents(&db, "settings.cache.refresh", json!({"engine":engine}))
         .await;
     assert_eq!(
-        cache["result"]["availableCommands"][0]["name"], "cache",
+        cache["result"]["availableCommands"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["name"],
+        "$cache",
         "{cache}"
     );
     // 临时预览的早到公告不能占满待绑定队列，后续聊天仍须收到自己的命令列表。
@@ -14050,7 +14031,12 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
         )
         .await;
         assert_eq!(
-            page["result"]["availableCommands"][0]["name"], "a",
+            page["result"]["availableCommands"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["name"],
+            "$a",
             "{page}"
         );
     }
@@ -14065,7 +14051,14 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
             json!({"taskId":format!("{project}-2")}),
         )
         .await;
-        assert_eq!(state["result"]["availableCommands"][0]["name"], project);
+        assert_eq!(
+            state["result"]["availableCommands"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["name"],
+            format!("${}", project)
+        );
         let released = task_request(
             &mut peer,
             &db,
@@ -14078,8 +14071,8 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
         assert_eq!(released["result"], project);
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(log.matches("session/close").count(), 5 + previews, "{log}");
-    assert_eq!(log.matches("session/options").count(), 1, "{log}");
+    assert_eq!(log.matches("thread/unsubscribe").count(), 4, "{log}");
+    assert_eq!(log.matches("thread/start").count(), 2, "{log}");
     assert_eq!(log.matches("initialize").count(), 1, "{log}");
     // 两个项目全部释放后，另一个新任务仍可使用已关闭所有原生会话的暖进程。
     let cwd = root.join("a");
@@ -14094,7 +14087,12 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
     )
     .await;
     assert_eq!(
-        state["result"]["availableCommands"][0]["name"], "a",
+        state["result"]["availableCommands"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["name"],
+        "$a",
         "{state}"
     );
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
@@ -14122,10 +14120,10 @@ async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
         json!({"engine":engine,"values":{}}),
     )
     .await;
-    assert_eq!(preview["result"]["values"]["pick"], "a", "{preview}");
+    assert_eq!(preview["result"]["values"]["model"], "alpha", "{preview}");
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert!(
-        log.ends_with("logout\ninitialize\nsession/options\n"),
+        log.contains("account/logout\ninitialize\nconfig/read\n"),
         "{log}"
     );
     peer.finish(true).await;
@@ -14457,8 +14455,8 @@ async fn prompt_after_host_exit_repairs_pending_history_without_resending() {
     assert_eq!(turns[0]["items"][0]["text"], "重复问题");
     assert_eq!(turns.last().unwrap()["items"][0]["text"], "第一条");
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(log.matches("session/prompt").count(), 2, "{log}");
-    assert!(!log.contains("session/new"));
+    assert_eq!(log.matches("turn/start").count(), 2, "{log}");
+    assert!(!log.contains("thread/start"));
     peer.finish(true).await;
 }
 
@@ -14515,8 +14513,8 @@ async fn codex_failed_prompt_allows_followups_without_repeating_or_losing_the_fa
     assert_eq!(page["result"]["turns"], json!(saved));
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(log.matches("session/prompt").count(), 3);
-    assert!(!log.contains("session/new"));
+    assert_eq!(log.matches("turn/start").count(), 3);
+    assert!(!log.contains("thread/start"));
 }
 
 #[tokio::test]
@@ -14800,10 +14798,10 @@ async fn codex_resume_routes_only_the_old_session_to_the_current_gateway() {
     assert!(fresh.get("result").is_some(), "{fresh}");
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
-    assert_eq!(log.matches("session/new").count(), 1, "{log}");
-    assert_eq!(log.matches("session/prompt").count(), 2);
-    assert_eq!(log.matches("session/load").count(), 2);
-    assert_eq!(log.matches("session/resume").count(), 4, "{log}");
+    assert_eq!(log.matches("thread/start").count(), 1, "{log}");
+    assert_eq!(log.matches("turn/start").count(), 2);
+    assert_eq!(log.matches("thread/read").count(), 2);
+    assert_eq!(log.matches("thread/resume").count(), 4, "{log}");
     assert_eq!(
         std::fs::read_to_string(home.join("config.toml")).unwrap(),
         config
@@ -14838,7 +14836,12 @@ async fn provider_retry_is_bound_to_the_engine_session_and_reason() {
         peer.finish(true).await;
         let log = std::fs::read_to_string(agents.join("methods")).unwrap();
         assert_eq!(
-            log.matches("session/resume").count(),
+            log.matches(if engine == "codex" {
+                "thread/resume"
+            } else {
+                "session/resume"
+            })
+            .count(),
             attempts,
             "{engine} {mode} {log}"
         );

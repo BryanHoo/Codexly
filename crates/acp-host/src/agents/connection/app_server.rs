@@ -5,6 +5,26 @@ use super::*;
 use codex::Client;
 use tokio::sync::mpsc;
 
+// 冷读与恢复共用错误语义。把占用误判为缺失会触发未发送任务重新绑定，必须核对错误中的线程 ID。
+pub(super) fn thread_error(error: &Value, thread: &str) -> &'static str {
+    let message = error["message"].as_str().unwrap_or_default();
+    let data = &error["data"];
+    if error["code"] == -32600 && data.get("threadId").is_none_or(|v| v == thread) {
+        if message == format!("thread {thread} already has an active writer")
+            || (data["reason"] == "thread_active_writer" && data["threadId"] == thread)
+        {
+            return EXTERNAL_WRITER;
+        }
+        if message == format!("no rollout found for thread id {thread}")
+            || message == format!("thread not found: {thread}")
+            || message == format!("thread not loaded: {thread}")
+        {
+            return settings::MISSING;
+        }
+    }
+    FAILED
+}
+
 pub(super) async fn exchange(
     child: &mut tokio::process::Child,
     record: &Value,

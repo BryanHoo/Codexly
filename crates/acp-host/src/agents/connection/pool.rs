@@ -199,7 +199,9 @@ impl Job {
     fn cancel(&self) -> &CancellationToken {
         match &self.initial {
             Some(Startup::Create(initial)) => &initial.cancel,
-            Some(Startup::Fork(fork)) if fork.point.is_some() => &fork.cancel,
+            Some(Startup::Fork(fork)) if self.binding.engine == "codex" || fork.point.is_some() => {
+                &fork.cancel
+            }
             _ => &self.stop,
         }
     }
@@ -570,7 +572,9 @@ impl Process {
                 }
             }
         }
-        if matches!(&job.initial, Some(Startup::Fork(f)) if f.point.is_some()) {
+        if b.engine != "codex"
+            && matches!(&job.initial, Some(Startup::Fork(f)) if f.point.is_some())
+        {
             return Some(Self::start(host, job));
         }
         let neutral = b.neutral();
@@ -646,6 +650,7 @@ impl Process {
         group.remember(&b.cwd, &b.revision);
         let window = match &job.initial {
             Some(Startup::Create(_)) => None,
+            Some(Startup::Fork(_)) if b.engine == "codex" => None,
             Some(Startup::Fork(fork)) => fork
                 .point
                 .as_ref()

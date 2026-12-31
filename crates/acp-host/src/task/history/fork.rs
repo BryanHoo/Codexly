@@ -262,7 +262,9 @@ async fn create(
     .ok()??;
     if stale {
         task["sessionId"].as_str()?;
-        view.close_session().await;
+        if !codex {
+            view.close_session().await;
+        }
         replay::load(host, scope, task, &key, &dir, cancel, (prior, None)).await?;
     }
     let params = p.clone();
@@ -277,7 +279,8 @@ async fn create(
         return None;
     }
     task["sessionId"].as_str()?;
-    if snapshot.point.is_some() {
+    // ACP 查游标要重新加载源会话。App Server 可在同一连接只读查询回合，保留现有写入权。
+    if !codex && snapshot.point.is_some() {
         view.close_session().await;
     }
     let mut live = None;

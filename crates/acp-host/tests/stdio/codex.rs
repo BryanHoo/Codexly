@@ -6,11 +6,17 @@ pub(super) fn register(dir: &Path, mode: &str) -> Value {
     let fixture = dir.join("app server.mjs");
     std::fs::write(&fixture,r#"
 import {createInterface} from 'node:readline';
-import {appendFileSync,existsSync} from 'node:fs';
-const {TEST_MODE:mode,TEST_LOG:log}=process.env;
+import {appendFileSync,existsSync,readFileSync} from 'node:fs';
+const [mode,log]=process.env.TEST_MODE?[process.env.TEST_MODE,process.env.TEST_LOG]:process.argv.slice(2);
+if(process.argv.at(-1)!=="app-server"||process.env.CODEXLY_LAN_PASSWORD)process.exit(88);
 const send=(msg)=>console.log(JSON.stringify(msg));
 let ready=false,n=0,current;
-for await(const line of createInterface({input:process.stdin})){
+const lines=createInterface({input:process.stdin});
+if(mode==="resume-drain")lines.once("close",()=>{
+   appendFileSync(log,"draining\n");
+   setTimeout(()=>appendFileSync(log,"released\n"),350);
+});
+for await(const line of lines){
  const {id,method,params}=JSON.parse(line);
  if(method===undefined&&mode==="live"){
    const {result,error}=JSON.parse(line);
@@ -34,14 +40,104 @@ for await(const line of createInterface({input:process.stdin})){
    continue;
  }
 
- appendFileSync(log,method+"\n");
+ if(method!=="initialized")appendFileSync(log,method+"\n");
  const ok=result=>send({id,result});
  const fail=()=>send({id,error:{code:-32603,message:"private test-key"}});
  if(method==="initialize"){
    if(params.protocolVersion || !params.capabilities?.experimentalApi) process.exit(1);
+   if(mode==="v2"){fail();continue}
+   if(mode==="hang"){appendFileSync(log+".pid",String(process.pid));continue;}
+   if(mode.startsWith("resume-pool"))appendFileSync(log+".launch",process.cwd()+"\n");
+   if(mode==="resume-pool-hold")while(!existsSync(log+".release"))await new Promise(r=>setTimeout(r,10));
    ok({userAgent:"codexly/0.180.0 (fixture)"});
  }else if(method==="initialized")ready=true;
  else if(!ready)process.exit(2);
+// 通过真实进程管道验证恢复错误分类、审批隔离和旧供应商路由。所有标识均使用 App Server 的字段。
+ else if(mode.startsWith("resume") && ["thread/resume","thread/start","thread/read"].includes(method)){
+   const creating=method==="thread/start",reading=method==="thread/read";
+   const threadId=creating?(mode==="resume-route"?"fresh":mode==="resume-pool-duplicate"?"active":mode.startsWith("resume-pool")?"new-"+process.pid+"-"+ ++n:"hidden-session"):params.threadId;
+   const invalid=(message,data)=>send({id,error:{code:-32600,message,data}});
+   const mismatch=provider=>invalid("mismatch",{type:"modelProviderMismatch",threadId,modelProvider:provider});
+   if(mode==="resume-fail"){fail();continue}
+
+   if(mode.startsWith("resume-busy")&&threadId!=="sibling"){
+     invalid("busy",{reason:"thread_active_writer",threadId:mode==="resume-busy-other"?"other":threadId});continue
+   }
+   if(mode.startsWith("resume-missing") && threadId==="lost"){
+     if(mode==="resume-missing-auth-resume")invalid("not signed in");
+     else invalid("no rollout found for thread id "+(mode==="resume-missing-other"?"other":threadId));
+     continue
+   }
+   if(mode.startsWith("resume-deny-")){
+     invalid("This chat uses model provider “previous”, which is no longer configured.",{type:mode==="resume-deny-policy"?"modelProviderPolicyConflict":"modelProviderNotConfigured",threadId:mode==="resume-deny-other"?"other":threadId,modelProvider:"previous"});continue
+   }
+   if(mode==="resume-missing-auth"&&creating){invalid("not signed in");continue}
+   if(mode==="resume-missing-overload"&&creating){send({id,error:{code:-32001,message:"Server overloaded; retry later."}});continue}
+   if(mode==="resume-missing-unknown"&&creating){fail();continue}
+   if(mode==="resume-branch"&&reading){
+     if(process.env.TEST_SOURCE_FAILURE==="cancel"){appendFileSync(log,"loading source\n");continue}
+     ok({thread:{id:threadId,historyMode:"paginated"}});
+     continue;
+   }
+   if(reading){
+     const items=["resume-evicted","resume-route"].includes(mode)?[{type:"userMessage",id:"old",content:[{type:"text",text:"重复问题"}]},{type:"agentMessage",text:"first",id:"r"}]:[];
+     ok({thread:{id:threadId,historyMode:"legacy",turns:params.includeTurns&&items.length?[{id:"prior",status:"completed",items}]:[]}});
+     continue;
+   }
+   const config=params.config;
+   if(config.thread_unload_delay_secs!==0 || params.runtimeWorkspaceRoots[0]!==params.cwd)process.exit(95);
+   if(mode==="resume-isolated"){
+     const target=readFileSync(log+".target","utf8");
+     if(!params.modelProvider){mismatch(target);continue;}
+     const home=process.env.CODEX_HOME,raw=readFileSync(home+"/config.toml","utf8");
+     appendFileSync(log+".homes",home+"\n");
+     if(params.modelProvider!==target||raw.includes("old.example")||raw.includes("secret")||!raw.includes("current.example")||readFileSync(home+"/sessions/history","utf8")!=="keep")process.exit(93);
+     if(target==="openai"){
+       if(process.env.CODEX_API_KEY||process.env.OPENAI_API_KEY||JSON.parse(readFileSync(home+"/auth.json","utf8")).OPENAI_API_KEY!=="secret-current")process.exit(94);
+     }else if(process.env.CODEXLY_PROVIDER_TOKEN!=="secret-current")process.exit(95);
+   }
+   if(mode==="resume-route"){
+     if(config.model_reasoning_effort!=="high")process.exit(95);
+     if(creating){
+       if(params.modelProvider||Object.keys(config).length!==2)process.exit(96);
+     }else{
+       if(!params.modelProvider){mismatch("previous");continue;}
+       const p=config.model_providers.previous;
+       if(params.modelProvider!=="previous"||config.model_provider!=="previous"||p.base_url!=="https://current.example/v1"||p.requires_openai_auth||JSON.stringify(config).includes("secret")||process.env[p.env_key]!=="secret-key"||process.env[p.env_http_headers["X-Test"]]!=="secret-header")process.exit(93);
+     }
+   }
+   if(mode==="resume-pool-provider"){
+     const home=process.env.CODEX_HOME,raw=readFileSync(home+"/config.toml","utf8");
+     const provider=params.modelProvider??raw.match(/^model_provider = "([^"]+)"/m)?.[1];
+     if(threadId==="old"&&provider!=="OpenAI"){mismatch("OpenAI");continue}
+     if(creating&&(params.modelProvider||Object.keys(config).length!==1))process.exit(96);
+     if(provider==="OpenAI"&&(config.model_provider!=="OpenAI"||!raw.includes("current.example")||raw.includes("other.example")||raw.includes("secret")||process.env.CODEXLY_PROVIDER_TOKEN!=="current-secret"))process.exit(97);
+     if(provider==="OpenAI")appendFileSync(log+".homes",home+"\n");
+     appendFileSync(log+".ids",provider+"\n");
+   }
+   if(mode==="resume-missing"&&creating&&params.model!=="beta")process.exit(86);
+   ok({thread:{id:threadId,cwd:params.cwd},model:params.model??"alpha",sandbox:{type:"readOnly"},activePermissionProfile:{id:params.permissions},reasoningEffort:"low"});
+ }
+ else if(method==="thread/turns/list"&&mode==="resume-branch"){
+   ok({data:[{id:"source-turn",itemsView:"full",status:"completed",items:[{type:"agentMessage",id:"first",text:"首条"}]}]});
+ }
+ else if(method==="thread/fork"&&mode==="resume-branch"){
+   if(params.threadId!=="hidden-session"||params.lastTurnId!=="source-turn"||params.permissions!==":read-only")process.exit(27);
+   const type=process.env.TEST_SOURCE_FAILURE==="config"?"workspaceWrite":"readOnly";
+   ok({thread:{id:"forked",forkedFromId:params.threadId,cwd:params.cwd},model:"alpha",sandbox:{type},reasoningEffort:"low"});
+ }
+ else if(method==="thread/settings/update"&&mode.startsWith("resume"))ok({});
+ else if(method==="turn/start"&&mode.startsWith("resume")){
+   const text=params.input[0].text,threadId=params.threadId,turnId="t-"+ ++n;
+   const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
+   if((mode==="resume-missing"||mode==="resume-evicted")&&(threadId!=="hidden-session"||text!=="第一条"))process.exit(86);
+   ok({turn:{id:turnId}});
+   event("item/completed",{item:{type:"userMessage",id:"user-"+text,content:params.input}});
+   event("item/completed",{item:{type:"agentMessage",id:"r-"+text,text}});
+   if(text==="first"||mode==="resume-steer-change")continue;
+   const failed=text==="限流";
+   event("turn/completed",{turn:{id:turnId,status:failed?"failed":"completed",error:failed?{message:"429 Too Many Requests"}:null}});
+ }
  else if(method==="thread/read"&&mode==="live"){
    ok({thread:{id:params.threadId,historyMode:"paginated",status:{type:"idle"}}});
  }
@@ -181,6 +277,10 @@ for await(const line of createInterface({input:process.stdin})){
  }
  else if(method==="turn/interrupt"&&mode==="generate-cancel")ok({});
  else if(method==="thread/read"&&mode.startsWith("replay")){
+   if(mode==="replay-followups"){
+     ok({thread:{id:params.threadId,historyMode:"paginated",parentThreadId:params.threadId==="hidden-session"?null:"hidden-session"}});
+     continue;
+   }
    if(mode==="replay-tree"){
      const parentThreadId=params.threadId==="leaf"?"replay-tree":"other";
      ok({thread:{id:params.threadId,parentThreadId,historyMode:"paginated",agentNickname:"审查员"}});
@@ -193,6 +293,13 @@ for await(const line of createInterface({input:process.stdin})){
  else if(method==="thread/turns/list"&&mode.startsWith("replay")){
    if(params.sortDirection!=="asc"||params.itemsView!=="full")process.exit(7);
    const user=(id,text)=>({type:"userMessage",id,content:[{type:"text",text}]});
+   if(mode==="replay-followups"){
+     const data=params.threadId==="hidden-session"?["leaf","leaf2"].map((agentThreadId,index)=>({
+       id:"turn-"+index,status:"completed",items:[user("u"+index,index?"继续":"检查"),
+         {type:"subAgentActivity",id:"notice-"+index,agentPath:"/root/check",kind:"completed",agentThreadId}]
+     })):[{id:"child",status:"completed",items:[{type:"agentMessage",id:"reply",text:"子回复"}]}];
+     ok({data});continue;
+   }
    if(mode==="replay-tree"){
      const items=params.threadId==="replay-tree"?[
        user("u1","首条消息"),
@@ -213,6 +320,7 @@ for await(const line of createInterface({input:process.stdin})){
    if(params.cursor&&mode==="replay-fail")fail();
    else ok({data:[params.cursor?second:first],nextCursor:params.cursor?null:"next"});
  }
+ else if(method==="thread/list"&&mode!=="normal"&&mode!=="settings")ok({data:[]});
  else if(method==="thread/list"){
    if(params.useStateDbOnly!==true || params.modelProviders.length!==0)process.exit(4);
    const a={id:"native",sessionId:"different",cwd:process.cwd(),name:"原生会话",source:"vscode",updatedAt:1678901234};
@@ -223,9 +331,16 @@ for await(const line of createInterface({input:process.stdin})){
  else if(method==="configRequirements/read")ok({requirements:{allowedSandboxModes:["read-only","workspace-write"],allowedApprovalsReviewers:["user"]}});
  else if(method==="permissionProfile/list")ok({data:[{id:":read-only",allowed:true},{id:":workspace",allowed:true},{id:":danger-full-access",allowed:false}]});
  else if(method==="collaborationMode/list")ok({data:[{mode:"plan",name:"Plan"},{mode:"default",name:"Default"}]});
+ else if(method==="model/list"&&mode==="settings-no-models")fail();
  else if(method==="model/list"){
+   if(mode==="snapshot-edit"&&!existsSync(process.env.CODEX_HOME+"/auth.json"))appendFileSync(process.env.CODEX_HOME+"/auth.json","{}");
    const name=params.cursor?"beta":"alpha",effort=params.cursor?"high":"low";
    ok({data:[{id:name,model:name,displayName:name,isDefault:!params.cursor,description:"fixture",supportedReasoningEfforts:[{reasoningEffort:effort,description:effort}],defaultReasoningEffort:effort}],nextCursor:params.cursor?null:"two"});
+ }
+ else if(method==="skills/list"&&mode.startsWith("resume-pool")){
+   const cwd=params.cwds[0];
+   const name=cwd.endsWith("workspace")?"cache":readFileSync(cwd+"/marker","utf8");
+   ok({data:[{cwd,skills:[{name,description:"test",enabled:true}]}]});
  }
  else if(method==="skills/list")ok({data:[{cwd:params.cwds[0],skills:[{name:"build",description:"Build",enabled:true,path:"private"},{name:"unused",description:"Disabled",enabled:false}]}]});
  else if(method==="account/read"&&mode==="device")ok({account:null,requiresOpenaiAuth:true});
