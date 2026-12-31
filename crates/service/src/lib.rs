@@ -1,5 +1,4 @@
 //! Web 与桌面共用的本地业务和存储层，禁止依赖传输协议与 Tauri 运行时。
-pub mod acp_link;
 pub mod acp_process;
 pub mod acp_records;
 pub mod acp_task_creation;

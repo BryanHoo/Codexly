@@ -1,3 +1,4 @@
+mod admission;
 use crate::local_catalog::LocalCatalog;
 use serde_json::Value;
 use std::time::Duration;
@@ -36,7 +37,7 @@ pub struct Outbound {
 }
 /// 请求、写入和断连共用同一个生命周期；短锁中不执行 I/O 或 await。
 pub struct Transport {
-    pub link: Arc<crate::acp_link::AcpLink>,
+    admission: admission::Admission,
     pub stopped: CancellationToken,
     pending: Mutex<HashMap<u64, Reply>>,
     next_id: AtomicU64,
@@ -49,7 +50,6 @@ pub struct Transport {
 
 impl Transport {
     pub fn new(
-        link: Arc<crate::acp_link::AcpLink>,
         max_frame: usize,
         queue_bytes: usize,
         report: fn(bool, &str, usize),
@@ -57,7 +57,7 @@ impl Transport {
         let (writer, receiver) = mpsc::channel(2 * (MAX_REQUESTS + CONTROL_REQUESTS) + 1);
         (
             Arc::new(Self {
-                link,
+                admission: admission::Admission::default(),
                 stopped: CancellationToken::new(),
                 pending: Mutex::default(),
                 next_id: AtomicU64::new(1),
@@ -136,7 +136,6 @@ impl Transport {
             return;
         }
         self.stopped.cancel();
-        self.link.disconnected();
         let pending_count = pending.len();
         for (_, sender) in pending.drain() {
             let _ = sender.send(Err(reason.to_owned()));
@@ -210,14 +209,14 @@ impl Transport {
         let _slot = tokio::select! {
             biased;
             _ = self.stopped.cancelled() => return Err("ACP host disconnected".into()),
-            slot = timeout_at(deadline, self.link.slot(&message)) => slot
+            slot = timeout_at(deadline, self.admission.slot(&message)) => slot
                 .map_err(|_| "ACP host request timed out")?
                 .map_err(|_| "ACP host closed")?,
         };
         // 每个可取消请求预留一个队列位置。控制帧只有数字 ID，不争用可能被大帧耗尽的字节额度。
         let cancel = if message["method"]
             .as_str()
-            .is_some_and(crate::acp_link::cancel_on_drop)
+            .is_some_and(admission::cancel_on_drop)
         {
             Some(tokio::select! {
                 biased;
@@ -426,7 +425,7 @@ mod tests {
     async fn stopped_catalog_worker_should_finish_accepted_write_and_skip_queued_write() {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
-        let (transport, _writes) = Transport::new(Arc::default(), 4096, 4096, |_, _, _| {});
+        let (transport, _writes) = Transport::new(4096, 4096, |_, _, _| {});
         let (sender, receiver) = mpsc::channel(2);
         for id in ["accepted", "queued"] {
             let frame = json!({
@@ -463,7 +462,7 @@ mod tests {
 
     #[tokio::test]
     async fn saturation_waits_and_keeps_interrupts_available() {
-        let (transport, mut writes) = Transport::new(Arc::default(), 16384, 16384, |_, _, _| {});
+        let (transport, mut writes) = Transport::new(16384, 16384, |_, _, _| {});
         let start = |method: &'static str| {
             let transport = transport.clone();
             tokio::spawn(async move {
@@ -502,7 +501,7 @@ mod tests {
 
     #[tokio::test]
     async fn oversized_frames_do_not_disconnect_unrelated_tasks() {
-        let (transport, mut writes) = Transport::new(Arc::default(), 128, 128, |_, _, _| {});
+        let (transport, mut writes) = Transport::new(128, 128, |_, _, _| {});
         let deadline = Instant::now() + Duration::from_secs(2);
         let body = "\n".repeat(90);
         assert!(
@@ -527,7 +526,7 @@ mod tests {
     async fn cancellation_survives_exhausted_write_budget() {
         let message = json!({"method":"task.read"});
         let limit = json!({"id":1,"method":"task.read"}).to_string().len() + 1;
-        let (transport, mut writes) = Transport::new(Arc::default(), limit, limit, |_, _, _| {});
+        let (transport, mut writes) = Transport::new(limit, limit, |_, _, _| {});
         let request = tokio::spawn(async move {
             transport
                 .request(message, Instant::now() + Duration::from_secs(5))

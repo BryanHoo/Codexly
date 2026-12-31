@@ -620,7 +620,6 @@ version = "0.1.0"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",
- "codexly-daemon-client",
  "dunce",
  "futures-util",
  "ignore",

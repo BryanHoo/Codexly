@@ -86,13 +86,35 @@ fn private_lock(root: &Path, name: &str) -> io::Result<File> {
 }
 
 /// 选主锁一直持有到宿主回收完成，端点文件仅用于发现，绝不能用 PID 或时间抢锁。
-pub fn claim(root: &Path) -> io::Result<File> {
+#[derive(Debug)]
+pub struct Ownership([File; 2]);
+
+impl Drop for Ownership {
+    fn drop(&mut self) {
+        // 并行启动的子进程可能短暂继承文件描述符，先显式释放旧宿主锁，最后交还后台锁。
+        for file in &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
+pub fn claim(root: &Path) -> io::Result<Ownership> {
     let owner = private_lock(root, ".daemon.lock")?;
     owner.try_lock().map_err(|error| match error {
         TryLockError::WouldBlock => io::Error::from(io::ErrorKind::AlreadyExists),
         TryLockError::Error(error) => error,
     })?;
-    Ok(owner)
+    // 旧桌面和 Web 各自选举 ACP 宿主。升级时继续占用同一锁，且必须先于目录迁移。
+    // 已有旧宿主时不能连接它或恢复 active 任务，否则可能重复投递。
+    let legacy = private_lock(root, ".acp-owner-rust-v1-db2")?;
+    legacy.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => io::Error::new(
+            io::ErrorKind::ResourceBusy,
+            "请先退出仍在运行的旧版 Codexly，避免同时投递历史计划",
+        ),
+        TryLockError::Error(error) => error,
+    })?;
+    Ok(Ownership([legacy, owner]))
 }
 
 pub struct Listener {
@@ -298,6 +320,21 @@ async fn spawn(binary: &Path, bootstrap: &Bootstrap) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ownership_excludes_previous_acp_host_before_opening_the_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let legacy = private_lock(root, ".acp-owner-rust-v1-db2").unwrap();
+        legacy.try_lock().unwrap();
+        // 新版要在任何迁移或中断恢复前拒绝旧宿主，不能先改动它仍在使用的任务。
+        assert_eq!(claim(root).unwrap_err().kind(), io::ErrorKind::ResourceBusy);
+        legacy.unlock().unwrap();
+        let owner = claim(root).unwrap();
+        assert!(matches!(legacy.try_lock(), Err(TryLockError::WouldBlock)));
+        drop(owner);
+        legacy.try_lock().unwrap();
+    }
 
     #[tokio::test]
     async fn exclusive_owner_replaces_stale_endpoint_and_rejects_wrong_credentials() {

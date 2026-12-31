@@ -127,16 +127,22 @@ impl LocalCatalog {
         }).await.map_err(|_| CatalogError::StateUnavailable)?
     }
 
-    pub(crate) fn recover_interrupted_tasks(&self) -> Result<(), CatalogError> {
-        self.with_database(|db| {
-            // 早期桌面端曾把断连写成 failed。任务目录用 idle 表示可管理状态，回合失败由事件或历史记录表示。
-            db.execute(
-                "UPDATE managed_tasks SET status='idle' WHERE status IN ('active','failed')",
-                [],
-            )
-            .map_err(db_error)?;
-            Ok(())
+    /// 只在后台已取得独占锁、旧宿主彻底退出时恢复。新宿主必须等此事务完成再接收请求。
+    pub async fn recover_interrupted_tasks(&self) -> Result<(), CatalogError> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            store.with_database(|db| {
+                // 早期桌面端曾把断连写成 failed。任务目录用 idle 表示可管理状态，回合失败由事件或历史记录表示。
+                db.execute(
+                    "UPDATE managed_tasks SET status='idle' WHERE status IN ('active','failed')",
+                    [],
+                )
+                .map_err(db_error)?;
+                Ok(())
+            })
         })
+        .await
+        .map_err(|_| CatalogError::StateUnavailable)?
     }
     /// 反向请求只开放宿主所需的目录操作。桌面与 Web 禁止通过宿主直接写项目、提交回执和计划。
     pub async fn acp_response(&self, mut message: Value) -> Value {

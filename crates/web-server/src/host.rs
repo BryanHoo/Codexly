@@ -1,7 +1,6 @@
 use super::*;
 use axum::extract::{Path, Query};
 use codexly_service::{
-    acp_link::Route,
     acp_process::ProcessGuard,
     acp_transport::{self, MAX_FRAME, Transport},
 };
@@ -26,11 +25,11 @@ pub struct Host {
 
 impl Host {
     pub async fn close(&self) {
-        // IPC 仍持锁并可能转发请求。先禁止新宿主启动，再停止读写让旧宿主收到 EOF。
+        // 后台仍持锁。先禁止新宿主启动，再停止读写让旧宿主收到 EOF。
         self.closing.cancel();
         let running = self.running.lock().await.take();
         if let Some(Running { transport, worker }) = running {
-            transport.close("Web server stopping");
+            transport.close("Daemon stopping");
             if let Err(err) = worker.await {
                 eprintln!("ACP host worker failed: {err}");
             }
@@ -50,7 +49,7 @@ async fn read_host(
     let result: Result<(), &'static str> = async {
         loop {
             let mut msg = acp_transport::read_frame(&mut reader, &mut frame, MAX_FRAME).await?;
-            if transport.link.dispatch(&mut msg) || observe(&state, &mut msg).await {
+            if observe(&state, &mut msg).await {
                 continue;
             }
             if msg["catalogId"].is_u64() {
@@ -112,37 +111,6 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
     }
     false
 }
-pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
-    let target = state.clone();
-    let source = state.clone();
-    state
-        .link
-        .start(
-            &state.config.application_directory,
-            move |message| {
-                let target = target.clone();
-                async move {
-                    ensure(&target)
-                        .await?
-                        .write(&message, Instant::now() + Duration::from_secs(45))
-                        .await
-                        .map_err(io::Error::other)
-                }
-            },
-            move |message| {
-                let source = source.clone();
-                async move {
-                    let Some(mut message) = message else {
-                        source.streams.invalidate().await;
-                        return Value::Null;
-                    };
-                    observe(&source.shared, &mut message).await;
-                    message
-                }
-            },
-        )
-        .await
-}
 
 async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
     let mut host = state.host.running.lock().await;
@@ -196,16 +164,12 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         let guard = guard.attach(&child).map_err(io::Error::other)?;
         let stdin = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-        let (transport, writes) = Transport::new(
-            state.link.clone(),
-            MAX_FRAME,
-            32 * 1024 * 1024,
-            |failed, reason, _| {
+        let (transport, writes) =
+            Transport::new(MAX_FRAME, 32 * 1024 * 1024, |failed, reason, _| {
                 if failed {
                     eprintln!("{reason}");
                 }
-            },
-        );
+            });
         let (catalog, requests) = mpsc::channel(64);
         let mut tasks = JoinSet::new();
         tasks.spawn(acp_transport::writer_loop(stdin, writes, transport.clone()));
@@ -227,8 +191,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
             supervisor
                 .supervise(tasks, catalog_worker, child, guard)
                 .await;
-            let link = &supervisor.link;
-            if let Err(err) = link.recover_host_exit(store).await {
+            if let Err(err) = store.recover_interrupted_tasks().await {
                 eprintln!("ACP host recovery failed: {err}");
             }
             streams.invalidate().await;
@@ -240,16 +203,15 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
 }
 
-// 只清理已启动的本机宿主或转交持锁端，不能因为移除空项目而启动宿主。
+// 只清理已启动的本机宿主，不能因为移除空项目而启动宿主。
 pub async fn release_project(state: &Server, id: &str) {
-    if state.link.is_owner()
-        && state
-            .host
-            .running
-            .lock()
-            .await
-            .as_ref()
-            .is_none_or(|h| h.worker.is_finished())
+    if state
+        .host
+        .running
+        .lock()
+        .await
+        .as_ref()
+        .is_none_or(|h| h.worker.is_finished())
     {
         return;
     }
@@ -292,14 +254,11 @@ pub async fn call(
     let deadline = Instant::now() + Duration::from_secs(360);
     let invoke = async {
         let msg = json!({"method":method,"scope":scope,"params":params});
-        match state.link.route(msg).await? {
-            Route::Reply(response) => Ok(response),
-            Route::Local(message) => ensure(state)
-                .await?
-                .request(message, deadline)
-                .await
-                .map_err(io::Error::other),
-        }
+        ensure(state)
+            .await?
+            .request(msg, deadline)
+            .await
+            .map_err(io::Error::other)
     };
     match tokio::time::timeout_at(deadline, invoke).await {
         Ok(Ok(mut msg)) if msg.get("result").is_some() => Ok(msg["result"].take()),

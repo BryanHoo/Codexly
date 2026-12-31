@@ -280,7 +280,6 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         events: broadcast::channel(128).0,
         native_events: broadcast::channel(128).0,
         streams: Arc::default(),
-        link: Arc::default(),
         host: Default::default(),
         plan_wake: Default::default(),
     });
@@ -296,10 +295,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     local_config.workspace_roots.clear();
     let local = Server::attach(shared.clone(), local_config, PathBuf::new()).await;
     let local = router(local.clone()).merge(native::routes(local));
-    let link = host::start_link(&state).await?;
-    if !state.link.is_owner() {
-        return Err("请先退出仍在运行的旧版 Codexly，避免同时投递历史计划".into());
-    }
+    catalog.recover_interrupted_tasks().await?;
     catalog.unify_plans()?;
     let events = shared.events.clone();
     let watcher = tokio::spawn(async move {
@@ -342,7 +338,5 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     uploads.abort();
     let _ = timeout(Duration::from_secs(2), scheduler).await;
     state.host.close().await;
-    link.abort();
-    let _ = link.await;
     Ok(())
 }

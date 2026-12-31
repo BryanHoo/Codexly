@@ -9,7 +9,6 @@ publish = false
 e2e = []
 
 [dependencies]
-codexly-daemon-client = { path = "../daemon-client" }
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "stream", "system-proxy"] }
 # 社区 Jiff 移植保留原有 RRULE 迭代算法，来源及兼容修改见 vendor/rrule/CODEXLY.md。
 rrule = { path = "../../desktop/src-tauri/vendor/rrule", version = "0.14.0" }

@@ -116,7 +116,6 @@ struct Backend {
     events: broadcast::Sender<Value>,
     native_events: broadcast::Sender<Value>,
     streams: Arc<codexly_service::events::Events>,
-    link: Arc<codexly_service::acp_link::AcpLink>,
     host: host::Host,
     plan_wake: tokio::sync::Notify,
 }
