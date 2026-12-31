@@ -151,7 +151,7 @@ test("后台收到另一端队列变化时只在页面重新可见后补读", as
     },
     target,
   );
-  const read = vi.fn(() => Promise.resolve({ data: [] }));
+  const read = vi.fn(() => Promise.resolve<{ data: string[] }>({ data: [] }));
   const observer = new QueryObserver(client, {
     queryKey: ["projects", "p", "tasks", "t", "queue"],
     queryFn: read,
@@ -175,6 +175,12 @@ test("后台收到另一端队列变化时只在页面重新可见后补读", as
     target.dispatchEvent(new Event("visibilitychange"));
     await vi.waitFor(() => {
       expect(read).toHaveBeenCalledTimes(2);
+    });
+    // 断线期间没有收到失效帧，重连不能只刷新已标记过期的数据。
+    read.mockResolvedValue({ data: ["peer"] });
+    notify({ type: "workbench.ready" });
+    await vi.waitFor(() => {
+      expect(observer.getCurrentResult().data).toEqual({ data: ["peer"] });
     });
   } finally {
     release();

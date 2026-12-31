@@ -1413,7 +1413,7 @@ test("另一端接入不能解除项目删除保护，持锁宿主退出时恢�
   }
 });
 
-test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识", async () => {
+test("两个入口复用同一个后台，另一端提交后只广播目录标识", async () => {
   const directory = await mkdtemp(join(tmpdir(), "catalog-sync-"));
   const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const project = seedProject(store, "private-name", directory);

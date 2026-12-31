@@ -34,7 +34,7 @@ export function installWorkbenchQuerySync(
       );
     });
   });
-  const refresh = (change: WorkbenchChange) => {
+  const refresh = (change: WorkbenchChange, visibilityOnly = false) => {
     if (change.type === "task-activity.changed") return;
     const predicate = ({ queryKey: key, state }: Query) => {
       if (change.type === "catalog.changed") return catalogQueryChanged(key, change);
@@ -49,12 +49,13 @@ export function installWorkbenchQuerySync(
           key[3] === "search-source" ||
           key[3] === "timeline-recent");
       if (change.type === "workbench.ready") {
-        // 后台只记失效标记，重新可见时补读这些缓存，不打断持续中的快照。
+        // WebSocket 握手不补发目录事件，断线期间队列、项目和偏好都可能改变。
+        // 单纯恢复可见性时可利用隐藏期间已收到的失效标记，任务流仍由检查点恢复。
         return (
           questions ||
           todos ||
           taskCatalog ||
-          (state.isInvalidated &&
+          ((!visibilityOnly || state.isInvalidated) &&
             catalogQueryChanged(key, {
               type: "catalog.changed",
               reset: true,
@@ -70,10 +71,8 @@ export function installWorkbenchQuerySync(
         return taskCatalog && key[1] === change.projectId;
       return questions && key[1] === change.projectId && key[2] === change.taskId;
     };
-    if (change.type !== "workbench.ready" && target.visibilityState === "visible") {
-      for (const query of queryClient.getQueryCache().findAll({ predicate })) {
-        if (query.state.fetchStatus === "fetching") followUps.add(query.queryHash);
-      }
+    for (const query of queryClient.getQueryCache().findAll({ predicate })) {
+      if (query.state.fetchStatus === "fetching") followUps.add(query.queryHash);
     }
     // 后台只标记缓存失效，不发送读取请求；可见后统一补读，保留跨设备最终一致性。
     void queryClient.invalidateQueries(
@@ -86,7 +85,7 @@ export function installWorkbenchQuerySync(
   };
   const unsubscribe = client.subscribeWorkbenchChanges(refresh);
   const onVisibilityChange = () => {
-    if (target.visibilityState === "visible") refresh({ type: "workbench.ready" });
+    if (target.visibilityState === "visible") refresh({ type: "workbench.ready" }, true);
   };
   // Provider 级只安装一个监听和连接，分屏及多个待办观察器共用 Query 的在途请求。
   target.addEventListener("visibilitychange", onVisibilityChange);
