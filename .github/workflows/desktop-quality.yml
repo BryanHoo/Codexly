@@ -10,6 +10,8 @@ on:
     paths:
       - "desktop/**"
       - "crates/service/**"
+      - "crates/daemon-client/**"
+      - "crates/web-server/**"
       - "crates/acp-host/**"
       - "crates/codefree-o-acp/**"
       - "crates/Cargo.toml"

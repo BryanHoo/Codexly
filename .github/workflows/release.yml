@@ -515,6 +515,7 @@ jobs:
           New-Item -ItemType Directory -Path $portableRoot -Force | Out-Null
           Copy-Item desktop/src-tauri/target/release/codexly.exe $portableRoot
           Copy-Item desktop/src-tauri/binaries/acp-host-x86_64-pc-windows-msvc.exe (Join-Path $portableRoot 'acp-host.exe')
+          Copy-Item desktop/src-tauri/binaries/codexly-daemon-x86_64-pc-windows-msvc.exe (Join-Path $portableRoot 'codexly-daemon.exe')
           Copy-Item desktop/src-tauri/resources/runtime (Join-Path $portableRoot 'runtime') -Recurse
           $archive = Join-Path $env:RUNNER_TEMP "Codexly_${version}_x64_portable.zip"
           Compress-Archive -Path "$portableRoot/*" -DestinationPath $archive -CompressionLevel Optimal

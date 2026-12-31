@@ -11,8 +11,8 @@ export function acpBuildTarget(triple, platform = process.platform, arch = proce
   };
 }
 
-export function acpSidecarName(target) {
+export function sidecarName(target, name) {
   const suffix = target.platform === "win32" ? ".exe" : "";
   const triple = `${target.arch === "arm64" ? "aarch64" : "x86_64"}-${target.platform === "darwin" ? "apple-darwin" : target.platform === "win32" ? "pc-windows-msvc" : "unknown-linux-gnu"}`;
-  return `acp-host-${triple}${suffix}`;
+  return `${name}-${triple}${suffix}`;
 }

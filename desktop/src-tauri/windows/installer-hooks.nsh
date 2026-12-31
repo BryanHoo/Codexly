@@ -57,6 +57,11 @@ Function ${prefix}CodexlyStopInstalledRuntimes
   Push $9
   System::Call 'kernel32::GetTickCount() i .r9'
   StrCpy $8 0
+  ; 新版后台仍在使用本次安装时，先终止升级，不能把它的宿主当成旧版残留进程杀掉。
+  !insertmacro CodexlyCheckRuntimeWritable "codexly-daemon.exe"
+  ${If} $8 <> 0
+    Goto cleanup_done
+  ${EndIf}
   System::Alloc 16384
   Pop $0
   ${If} $0 = 0

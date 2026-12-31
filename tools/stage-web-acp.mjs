@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { webTargets } from "../.pnpmfile.mjs";
-import { acpSidecarName } from "./acp-build-target.mjs";
+import { sidecarName } from "./acp-build-target.mjs";
 import { verifyAcpRuntime } from "./acp-runtime-layout.mjs";
 
 const { platform, arch } = process;
@@ -15,7 +15,7 @@ const { name, version, repository, license } = JSON.parse(await readFile("packag
 const runtime = process.argv[2] ?? "desktop/src-tauri/resources/runtime";
 const sidecar = process.argv[2]
   ? undefined
-  : join("desktop/src-tauri/binaries", acpSidecarName(process));
+  : join("desktop/src-tauri/binaries", sidecarName(process, "acp-host"));
 const { host } = await verifyAcpRuntime(runtime, process, sidecar);
 const binary = platform === "win32" ? "acp-host.exe" : "acp-host";
 await mkdir(output, { recursive: true });

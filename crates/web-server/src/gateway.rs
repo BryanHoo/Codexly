@@ -10,19 +10,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-#[derive(serde::Serialize, Deserialize)]
-pub enum Handshake {
-    Register {
-        id: Uuid,
-        config: Box<Config>,
-        executable: PathBuf,
-        probe: bool,
-    },
-    Http {
-        id: Uuid,
-        peer: SocketAddr,
-    },
-}
+pub type Handshake = ipc::Handshake<Config>;
 
 struct Registration {
     endpoint: Endpoint,
@@ -41,7 +29,12 @@ impl Gateway {
     async fn register(&self, probe: bool) -> io::Result<Arc<Registration>> {
         let (endpoint, mut stream) = ipc::ensure(&self.binary, &self.bootstrap).await?;
         let id = Uuid::new_v4();
-        let request = json!({"Register":{"id":id,"config":self.config,"executable":self.binary,"probe":probe}});
+        let request = ipc::Handshake::Register {
+            id,
+            config: Box::new(&self.config),
+            executable: self.binary.clone(),
+            probe,
+        };
         ipc::write(&mut stream, &request).await?;
         let result: Result<(), String> =
             timeout(Duration::from_secs(10), ipc::read(&mut stream)).await??;

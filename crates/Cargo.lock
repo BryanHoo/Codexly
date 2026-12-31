@@ -380,11 +380,16 @@ dependencies = [
 name = "codexly-daemon-client"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "serde",
  "serde_json",
  "subtle",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "uuid",
 ]
 

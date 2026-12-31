@@ -1,4 +1,6 @@
 //! Web 启动器和桌面原生桥共用的本机连接。此层不打开业务数据库，也不向 WebView 暴露凭据。
+#[cfg(feature = "local")]
+pub mod local;
 pub mod socket;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -43,6 +45,22 @@ pub struct Bootstrap {
     pub workspace_roots: Vec<PathBuf>,
     pub migrate_instructions: bool,
     pub idle_timeout_ms: Option<u64>,
+}
+
+/// 本地调用与端口转发只在凭据握手后分流。HTTP 请求无权指定入口或修改会话策略。
+#[derive(Serialize, Deserialize)]
+pub enum Handshake<C> {
+    Register {
+        id: Uuid,
+        config: Box<C>,
+        executable: PathBuf,
+        probe: bool,
+    },
+    Http {
+        id: Uuid,
+        peer: std::net::SocketAddr,
+    },
+    Local,
 }
 
 #[derive(Clone, Copy)]

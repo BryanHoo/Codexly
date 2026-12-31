@@ -16,6 +16,8 @@ on:
       - ".github/workflows/desktop-webview.yml"
       - "desktop/**"
       - "crates/service/**"
+      - "crates/daemon-client/**"
+      - "crates/web-server/**"
       - "crates/acp-host/**"
       - "crates/Cargo.toml"
       - "crates/Cargo.lock"

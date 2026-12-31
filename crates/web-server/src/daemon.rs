@@ -140,6 +140,7 @@ async fn register(
 async fn connection(
     shared: Arc<Backend>,
     gateways: Gateways,
+    local: Router,
     endpoint: Endpoint,
     mut stream: Incoming,
 ) -> io::Result<()> {
@@ -148,7 +149,7 @@ async fn connection(
         .activity
         .enter()
         .ok_or(io::ErrorKind::ConnectionAborted)?;
-    match handshake {
+    let (app, peer) = match handshake {
         Handshake::Register {
             id,
             config,
@@ -157,7 +158,7 @@ async fn connection(
         } => {
             let app = register(shared.clone(), *config, executable, probe).await;
             let result = app.as_ref().map(|_| ()).map_err(ToString::to_string);
-            if let Ok(app) = app {
+            return if let Ok(app) = app {
                 gateways.lock().await.insert(id, app);
                 // 启动器保留原端口以支持下次唤醒，空控制通道本身不算用户连接。
                 drop(_lease);
@@ -178,7 +179,7 @@ async fn connection(
                 Ok(())
             } else {
                 ipc::write(&mut stream, &result).await
-            }
+            };
         }
         Handshake::Http { id, peer } => {
             let app = gateways
@@ -187,18 +188,20 @@ async fn connection(
                 .get(&id)
                 .cloned()
                 .ok_or(io::ErrorKind::NotConnected)?;
-            stream.write_u8(1).await?;
-            let service = service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
-                req.extensions_mut().insert(ConnectInfo(peer));
-                app.clone().oneshot(req)
-            });
-            let _ = http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), service)
-                .with_upgrades()
-                .await;
-            Ok(())
+            (app, peer)
         }
-    }
+        Handshake::Local => (local, SocketAddr::from(([127, 0, 0, 1], 0))),
+    };
+    stream.write_u8(1).await?;
+    let service = service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req)
+    });
+    let _ = http1::Builder::new()
+        .serve_connection(TokioIo::new(stream), service)
+        .with_upgrades()
+        .await;
+    Ok(())
 }
 
 fn ready(status: Result<(), String>) -> io::Result<()> {
@@ -216,6 +219,29 @@ pub async fn run() -> entry::Result<()> {
         let _ = ready(Err(error.to_string()));
     }
     result
+}
+
+fn internal_config(bootstrap: &Bootstrap) -> Config {
+    let root = &bootstrap.application_directory;
+    Config {
+        cli: None,
+        host: std::net::Ipv4Addr::LOCALHOST,
+        port: 0,
+        application_directory: root.clone(),
+        legacy_directories: vec![],
+        static_root: PathBuf::new(),
+        standalone_cwd: bootstrap.standalone_cwd.clone(),
+        node: PathBuf::new(),
+        node_version: None,
+        managed_path: None,
+        acp_host: bootstrap.acp_host.clone(),
+        acp_host_script: None,
+        access: None,
+        allow_external_files: false,
+        allowed_hosts: vec![],
+        workspace_roots: bootstrap.workspace_roots.clone(),
+        idle_timeout_ms: None,
+    }
 }
 
 async fn serve(announced: &mut bool) -> entry::Result<()> {
@@ -240,25 +266,6 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     }
     let cursor = catalog.change_cursor().await?;
     let idle = Duration::from_millis(bootstrap.idle_timeout_ms.unwrap_or(120_000).max(100));
-    let config = Config {
-        cli: None,
-        host: std::net::Ipv4Addr::LOCALHOST,
-        port: 0,
-        application_directory: root.clone(),
-        legacy_directories: vec![],
-        static_root: PathBuf::new(),
-        standalone_cwd: bootstrap.standalone_cwd.clone(),
-        node: PathBuf::new(),
-        node_version: None,
-        managed_path: None,
-        acp_host: bootstrap.acp_host.clone(),
-        acp_host_script: None,
-        access: None,
-        allow_external_files: false,
-        allowed_hosts: vec![],
-        workspace_roots: bootstrap.workspace_roots.clone(),
-        idle_timeout_ms: None,
-    };
     let (teardown, mut teardown_rx) = tokio::sync::mpsc::channel(1);
     let shared = Arc::new(Backend {
         teardown,
@@ -275,7 +282,17 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         host: Default::default(),
         plan_wake: Default::default(),
     });
+    let config = internal_config(&shared.bootstrap);
     let state = Server::attach(shared.clone(), config, PathBuf::new()).await;
+    // 首次启动可能来自受限网关。私有入口使用本机授权，不能继承任意端口的目录和会话。
+    let mut local_config = internal_config(&shared.bootstrap);
+    local_config.standalone_cwd = local_config
+        .application_directory
+        .parent()
+        .ok_or("无效的后台数据目录")?
+        .to_owned();
+    local_config.workspace_roots.clear();
+    let local = router(Server::attach(shared.clone(), local_config, PathBuf::new()).await);
     let link = host::start_link(&state).await?;
     if !state.link.is_owner() {
         return Err("请先退出仍在运行的旧版 Codexly，避免同时投递历史计划".into());
@@ -308,7 +325,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
             Some(_) = connections.join_next() => {}
             accepted = listener.socket.accept(), if connections.len() < 2048 => {
                 match accepted {
-                    Ok(stream) => { connections.spawn(connection(shared.clone(), gateways.clone(), listener.endpoint, stream)); }
+                    Ok(stream) => { connections.spawn(connection(shared.clone(), gateways.clone(), local.clone(), listener.endpoint, stream)); }
                     Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
                 }
             }

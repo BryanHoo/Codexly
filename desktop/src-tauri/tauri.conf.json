@@ -63,7 +63,8 @@
       "resources/runtime/": "runtime/"
     },
     "externalBin": [
-      "binaries/acp-host"
+      "binaries/acp-host",
+      "binaries/codexly-daemon"
     ]
   },
   "plugins": {

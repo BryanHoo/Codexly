@@ -1,10 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acpBuildTarget, acpSidecarName } from "./acp-build-target.mjs";
-import { renameRuntimePath, runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
+import { acpBuildTarget, sidecarName } from "./acp-build-target.mjs";
+import {
+  publishExecutable,
+  renameRuntimePath,
+  runtimeInventory,
+  verifyAcpRuntime,
+} from "./acp-runtime-layout.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const target = acpBuildTarget(
@@ -13,7 +18,7 @@ const target = acpBuildTarget(
 const resources = join(root, "desktop/src-tauri/resources");
 const binaries = join(root, "desktop/src-tauri/binaries");
 const stage = join(resources, `.acp-runtime-${randomUUID()}`);
-const sidecar = join(binaries, acpSidecarName(target));
+const sidecar = join(binaries, sidecarName(target, "acp-host"));
 const temporarySidecar = `${sidecar}.${randomUUID()}.tmp`;
 await mkdir(resources, { recursive: true });
 await mkdir(binaries, { recursive: true });
@@ -26,6 +31,28 @@ try {
   });
   if (built.status !== 0) throw built.error ?? new Error("ACP runtime build failed");
   const manifest = await verifyAcpRuntime(stage, target);
+  // 两个启动器使用同一个服务端二进制。桌面只更换签名文件名，不需要 Node 或单独的网络端口。
+  const daemon = spawnSync(
+    "cargo",
+    [
+      "build",
+      "--locked",
+      "--release",
+      "--manifest-path",
+      "crates/Cargo.toml",
+      "-p",
+      "codexly-web-server",
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
+  if (daemon.status !== 0) throw daemon.error ?? new Error("Daemon compilation failed");
+  const executable = target.platform === "win32" ? "codexly-web-server.exe" : "codexly-web-server";
+  const source = resolve(
+    root,
+    process.env.CARGO_TARGET_DIR || "crates/target",
+    "release",
+    executable,
+  );
   await renameRuntimePath(join(stage, manifest.host.path), temporarySidecar);
   // 自建 Rust 宿主必须作为 Tauri sidecar 签名；原厂程序保留原布局和签名，不复制第二份宿主。
   manifest.host.placement = "sidecar";
@@ -35,6 +62,7 @@ try {
   await writeFile(join(stage, "manifest.json"), JSON.stringify(manifest) + "\n");
   await verifyAcpRuntime(stage, target, temporarySidecar);
   if (target.platform !== "win32") await chmod(temporarySidecar, 0o755);
+  await publishExecutable(source, join(binaries, sidecarName(target, "codexly-daemon")));
   await renameRuntimePath(temporarySidecar, sidecar);
   await rm(join(resources, "runtime"), { recursive: true, force: true, maxRetries: 8 });
   await renameRuntimePath(stage, join(resources, "runtime"));

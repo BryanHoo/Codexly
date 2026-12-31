@@ -56,7 +56,7 @@ void test("Windows updates and uninstalls release ACP and legacy runtimes only i
   const root = await mkdtemp(join(tmpdir(), "Codexly 更新测试 "));
   const installation = join(root, "installed");
   const other = await runningProcess(join(root, "other installation"));
-  let agent, app, host, otherHost;
+  let agent, app, host, otherHost, daemon;
   try {
     agent = await runningProcess(installation);
     host = await runningProcess(installation, "acp-host.exe");
@@ -102,6 +102,12 @@ SectionEnd
 `);
     await run(nsis, ["/V2", script]);
     // 主程序占用时静默安装应安全退出，不能先终止正在工作的运行时。
+    daemon = await runningProcess(installation, "codexly-daemon.exe");
+    await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
+    assert.equal(daemon.child.exitCode, null);
+    assert.equal(host.child.exitCode, null);
+    daemon.child.kill();
+    await once(daemon.child, "exit");
     app = await runningProcess(installation, "codexly.exe");
     await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
     assert.equal(agent.child.exitCode, null);
@@ -134,7 +140,7 @@ SectionEnd
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
   } finally {
-    for (const child of [app?.child, agent?.child, host?.child, other.child, otherHost?.child]) {
+    for (const child of [app?.child, agent?.child, daemon?.child, host?.child, other.child, otherHost?.child]) {
       if (child && child.exitCode === null) {
         child.kill();
         await Promise.race([once(child, "exit"), delay(2000)]);
