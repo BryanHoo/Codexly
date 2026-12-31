@@ -11,6 +11,7 @@ import { ProjectRootPathSchema } from "./project-root.js";
 
 import {
   GitSnapshotSchema,
+  GitPathSchema,
   GitChildRepositorySchema,
   GitBranchNameSchema,
   ProjectGitStatusSchema,
@@ -44,24 +45,24 @@ export const AgentFileChangeSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** Web 状态的单页大小，提交可以跨页选择。 */
+/** Git 状态的单页大小，提交可以跨页选择。 */
 export const MAX_WEB_GIT_STATUS_FILES = 1_000;
 
 const gitPathSelectionConstraints = {
   minItems: 1,
   uniqueItems: true,
 };
-const SelectedGitPathsSchema = Type.Array(ProjectRelativePathSchema, {
+const SelectedGitPathsSchema = Type.Array(GitPathSchema, {
   ...gitPathSelectionConstraints,
 });
 const CommitMessageSchema = Type.String({ maxLength: 10_000, minLength: 1, pattern: "\\S" });
 export const ProjectGitCommitSchema = Type.Object(
   {
     authoredAt: Type.String({ format: "date-time" }),
-    authorEmail: Type.String({ maxLength: 320, minLength: 1 }),
-    authorName: Type.String({ maxLength: 512, minLength: 1, pattern: "\\S" }),
+    authorEmail: Type.String({ maxLength: 320 }),
+    authorName: Type.String({ maxLength: 512 }),
     sha: Type.String({ maxLength: 64, minLength: 40, pattern: "^[a-f0-9]+$" }),
-    title: Type.String({ maxLength: 10_000, minLength: 1, pattern: "\\S" }),
+    title: Type.String({ maxLength: 10_000 }),
     // 缺少推送目标或本地远端引用时不返回此字段，避免把未知状态误报为未推送。
     unpushed: Type.Optional(Type.Boolean()),
   },
@@ -90,7 +91,7 @@ export const ProjectGitHistoryPageSchema = Type.Object(
     nextCursor: Type.Union([GitHistoryCursorSchema, Type.Null()]),
     repositories: Type.Array(ProjectRelativePathSchema, { maxItems: 256, uniqueItems: true }),
     repository: Type.Union([ProjectRelativePathSchema, Type.Null()]),
-    repositoryMode: Type.Union([Type.Literal("root"), Type.Literal("children")]),
+    repositoryMode: ProjectGitStatusSchema.properties.repositoryMode,
   },
   { additionalProperties: false },
 );
@@ -118,7 +119,7 @@ export type ProjectGitCommitFilesQuery = Readonly<Static<typeof ProjectGitCommit
 export const ProjectGitCommitFileSchema = Type.Object(
   {
     kind: Type.Union([Type.Literal("create"), Type.Literal("update"), Type.Literal("delete")]),
-    path: ProjectRelativePathSchema,
+    path: GitPathSchema,
   },
   { additionalProperties: false },
 );
@@ -136,7 +137,7 @@ export type ProjectGitCommitFilesPage = Readonly<Static<typeof ProjectGitCommitF
 export const ProjectGitCommitFileDiffQuerySchema = Type.Object(
   {
     cursor: Type.Optional(GitCommitFilesCursorSchema),
-    path: ProjectRelativePathSchema,
+    path: GitPathSchema,
     repository: Type.Optional(ProjectRelativePathSchema),
     rootPath: ProjectRootPathSchema,
     sha: GitCommitShaSchema,
@@ -261,7 +262,7 @@ export type GenerateCommitMessageRequest = Readonly<
 export const DiscardProjectChangesRequestSchema = /* @__PURE__ */ Type.Object(
   {
     expectedSnapshot: GitSnapshotSchema,
-    paths: Type.Array(ProjectRelativePathSchema, { ...gitPathSelectionConstraints, maxItems: 500 }),
+    paths: Type.Array(GitPathSchema, { ...gitPathSelectionConstraints, maxItems: 500 }),
     repository: Type.Optional(GitChildRepositorySchema),
   },
   { additionalProperties: false },

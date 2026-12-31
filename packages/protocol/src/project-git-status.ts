@@ -1,5 +1,4 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { ProjectRelativePathSchema } from "./project-files.js";
 import { ProjectRootPathSchema } from "./project-root.js";
 
 export const GitSnapshotSchema = Type.String({
@@ -13,6 +12,13 @@ export const GitChildRepositorySchema = Type.String({
   minLength: 1,
   pattern: "^(?!\\.{1,2}$)(?!.*[\\u0000\\r\\n])[^/\\\\]+$",
 });
+// Git 路径来自 NUL 协议：允许目录尾斜杠及原生特殊字符，遍历边界由 Rust 再次校验。
+export const GitPathSchema = Type.String({
+  minLength: 1,
+  pattern:
+    "^(?!/)(?![A-Za-z]:)(?![\\s\\S]*\\u0000)(?![\\s\\S]*//)(?![\\s\\S]*(?:^|/)\\.\\.?(?:/|$))[\\s\\S]+$",
+});
+
 const GitStatusCursorSchema = Type.String({ maxLength: 85, pattern: "^[a-f0-9]{64}:[0-9]+$" });
 const FileChangeStatsSchema = Type.Object(
   {
@@ -28,7 +34,7 @@ const ProjectGitFileChangeSchema = Type.Object(
     stats: Type.Optional(FileChangeStatsSchema),
     truncated: Type.Optional(Type.Boolean()),
     kind: Type.Union([Type.Literal("create"), Type.Literal("update"), Type.Literal("delete")]),
-    path: ProjectRelativePathSchema,
+    path: GitPathSchema,
   },
   { additionalProperties: false },
 );
@@ -58,7 +64,7 @@ export type ProjectGitStatus = Readonly<Static<typeof ProjectGitStatusSchema>>;
 export const ProjectGitStatusQuerySchema = Type.Object(
   {
     cursor: Type.Optional(Type.Union([GitStatusCursorSchema, Type.Literal("0")])),
-    diffPath: Type.Optional(ProjectRelativePathSchema),
+    diffPath: Type.Optional(GitPathSchema),
     diffStaged: Type.Optional(Type.Boolean()),
     includeDiff: Type.Optional(Type.Boolean()),
     paged: Type.Optional(Type.Boolean()),

@@ -369,7 +369,6 @@ async fn git(
             else {
                 return Err(invalid());
             };
-            // 旧客户端严格校验原有字段。只有显式请求分页或单文件时才返回统计和截断标志。
             match (
                 diff.unwrap_or(false),
                 paged.unwrap_or(false),
@@ -387,11 +386,11 @@ async fn git(
                         .await
                         .map_err(failure)?
                 ),
-                (diff, false, None, None, None) => web_status(json!(
+                (diff, false, None, None, None) => json!(
                     service::get_git_status(&root, repository, diff)
                         .await
                         .map_err(failure)?
-                )),
+                ),
                 _ => return Err(invalid()),
             }
         }
@@ -424,25 +423,6 @@ async fn git(
         _ => return Err(missing()),
     };
     Ok(Json(value))
-}
-
-fn web_status(mut status: Value) -> Value {
-    // 保持 Web 严格 Schema；桌面的分页与统计字段不能直接混入 Web 返回值。
-    if let Some(fields) = status.as_object_mut() {
-        for key in ["stats", "nextCursor", "totalChanges"] {
-            fields.remove(key);
-        }
-    }
-    for group in ["staged", "unstaged"] {
-        if let Some(changes) = status[group].as_array_mut() {
-            for change in changes.iter_mut().filter_map(Value::as_object_mut) {
-                change.remove("stats");
-                change.remove("truncated");
-            }
-        }
-    }
-
-    status
 }
 
 pub fn writes(mut app: Router<App>, prefix: &str) -> Router<App> {
@@ -607,11 +587,11 @@ async fn change_git(
             let history = service::get_git_history(&root, repo, None)
                 .await
                 .map_err(failure)?;
-            let status = web_status(json!(
+            let status = json!(
                 service::get_git_status(&root, repo, false)
                     .await
                     .map_err(failure)?
-            ));
+            );
             let result = json!({"branch":commit.branch,"commitSha":commit.commit_sha,"message":commit.message,"indexSyncError":commit.index_sync_error,"pushError":commit.push_error,"pushStatus":commit.push_status,"history":history,"status":status});
             return Ok((StatusCode::CREATED, Json(result)).into_response());
         }
@@ -621,7 +601,7 @@ async fn change_git(
     let status = service::get_git_status(&root, repo, false)
         .await
         .map_err(failure)?;
-    Ok(Json(web_status(json!(status))).into_response())
+    Ok(Json(json!(status)).into_response())
 }
 
 async fn push(
@@ -828,11 +808,11 @@ async fn worktree(
     let page = state.catalog.project_page().await.map_err(|_| missing())?;
     let mut result = json!({"project":project,"projects":page,"worktree":worktree,"worktrees":service::list_worktrees(&root,None).await.map_err(failure)?});
     if !switching {
-        result["status"] = web_status(json!(
+        result["status"] = json!(
             service::get_git_status(&root, None, false)
                 .await
                 .map_err(failure)?
-        ));
+        );
     }
     Ok(Json(result))
 }

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
-import { deriveInspectorGitChangeState } from "./workbench-inspector-git-status.js";
+import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 
 const appChange = {
   diff: "--- a/apps/web/src/app.tsx\n+++ b/apps/web/src/app.tsx\n@@ -1 +1,2 @@\n-old\n+new\n+next",

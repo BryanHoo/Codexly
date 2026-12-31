@@ -28,7 +28,7 @@ import type { SubagentContextEntry, SubagentSelection } from "./subagent.js";
 import { SubagentSection } from "./workbench-inspector-sections.js";
 import { InspectorSources } from "./workbench-inspector-sources.js";
 import { PlanSection } from "./workbench-inspector-plan.js";
-import { deriveInspectorGitChangeState } from "./workbench-inspector-git-status.js";
+import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
 import { GoalSection } from "./workbench-inspector-goal.js";
 import { RuntimeWarningsSection } from "./workbench-inspector-runtime-warnings.js";
