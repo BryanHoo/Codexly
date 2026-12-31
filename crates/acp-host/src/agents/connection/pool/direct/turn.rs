@@ -29,14 +29,14 @@ fn input(blocks: Vec<Value>) -> Result<Vec<Value>> {
 }
 
 #[derive(Default)]
-struct Stream {
+pub(super) struct Stream {
     partial: HashMap<String, String>,
     bytes: usize,
 }
 
 impl Stream {
     // completed 携带完整结果。对已发布的增量逐字校验，只补发未见后缀，也兼容完全没有 delta 的服务。
-    fn updates(&mut self, method: &str, p: &Value) -> Result<Vec<Value>> {
+    pub(super) fn updates(&mut self, method: &str, p: &Value) -> Result<Vec<Value>> {
         let update = match method {
             "item/agentMessage/delta" | "item/reasoning/summaryTextDelta" | "item/plan/delta" => {
                 let key = id(&p["itemId"])?;
@@ -158,7 +158,7 @@ impl Thread<'_> {
             let mut state = self.updates.lock().map_err(|_| FAILED)?;
             state.output = None;
             state.prompted = true;
-            state.rewind.working = false;
+            state.rewind.working = self.autonomous.is_some();
             state.publish_activity();
         }
         self.publish().await?;
@@ -170,6 +170,29 @@ impl Thread<'_> {
         prompt: Prompt,
         commands: &mut mpsc::Receiver<Request>,
     ) -> Result<Value> {
+        if prompt.command
+            && let Some(text) = prompt.blocks[0]["text"].as_str()
+        {
+            let mut split = text.trim().splitn(2, char::is_whitespace);
+            if split
+                .next()
+                .is_some_and(|name| name.eq_ignore_ascii_case("/goal"))
+            {
+                let argument = split.next().unwrap_or_default().trim();
+                let result = match argument.to_ascii_lowercase().as_str() {
+                    "clear" | "pause" | "resume" => {
+                        self.goal(&argument.to_ascii_lowercase(), None).await
+                    }
+                    "" => Err(FAILED),
+                    _ => self.goal("resume", Some(argument)).await,
+                };
+                return if result.is_ok() {
+                    Ok(json!("end_turn"))
+                } else {
+                    failure(&prompt.output,&json!({"message":"无法设置目标，请使用 /goal 目标内容、pause、resume 或 clear。"})).await
+                };
+            }
+        }
         let thread = self.inbox.id.clone();
         let client = &self.server.client;
         let mut params =
@@ -202,6 +225,7 @@ impl Thread<'_> {
                 Some(request)=commands.recv()=>{
                     let result=match request.command{
                         SessionCommand::ReadState=>self.snapshot(true),
+                        SessionCommand::Goal(action)=>self.goal(&action,None).await,
                         SessionCommand::Steer(_,blocks) if !prompt.interrupt.is_cancelled()=>self.steer(turn,blocks).await,
                         SessionCommand::Steer(..)=>Ok(Value::Bool(false)),
                         _=>Err(FAILED)
@@ -212,6 +236,16 @@ impl Thread<'_> {
                 event=self.inbox.events.recv()=>event.ok_or(FAILED)?,
             };
             let msg = &frame.message;
+            if self.goal_event(msg).await? {
+                continue;
+            }
+            if let Some((other, _)) = &self.autonomous
+                && other != turn
+                && (msg["params"]["turnId"] == *other || msg["params"]["turn"]["id"] == *other)
+            {
+                self.idle(msg).await?;
+                continue;
+            }
             if self
                 .inbox
                 .interaction(msg, turn, &prompt.output, None)

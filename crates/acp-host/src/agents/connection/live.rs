@@ -239,6 +239,7 @@ pub(crate) enum PromptEvent {
 }
 
 pub(crate) struct Prompt {
+    pub command: bool,
     pub blocks: Vec<Value>,
     pub output: mpsc::Sender<PromptEvent>,
     pub interrupt: CancellationToken,

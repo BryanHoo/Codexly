@@ -949,7 +949,9 @@ pub(in crate::task) async fn start<'a>(
         control.projection.borrow_mut().turn=turn;
         view.running=Some(control.clone());
         // 回合继续持有历史写锁、缓存租约和常驻连接。只让出视图锁供其他页面订阅和读快照。
-        let prompt=Prompt{blocks,output:tx,interrupt:control.interrupt.clone()};
+        // 文件、图片或接续历史里的斜杠文本不是用户命令，不能触发目标等本地操作。
+        let command=blocks.len()==1 && user.get("attachments").is_none() && blocks[0]["text"]==user["text"] && user["text"].as_str()?.trim_start().starts_with('/');
+        let prompt=Prompt{blocks,command,output:tx,interrupt:control.interrupt.clone()};
         let response=view.live.as_ref()?.prompt(prompt);
         drop(guard.take());
         let mut valid=true;

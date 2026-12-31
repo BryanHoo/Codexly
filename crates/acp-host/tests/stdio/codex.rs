@@ -39,6 +39,27 @@ for await(const line of createInterface({input:process.stdin})){
    if(method==="thread/resume"&&params.threadId!=="root")process.exit(8);
    ok({thread:{id:"root",sessionId:"different",cwd:params.cwd},model:"alpha",sandbox:{type:"readOnly"},reasoningEffort:"low"});
  }else if(method==="thread/settings/update"&&mode==="live")ok({});
+ else if(method==="thread/goal/get"&&mode==="live"){
+   ok({goal:{threadId:params.threadId,objective:"历史目标",status:"budgetLimited",createdAt:1700000000,updatedAt:1700000012,tokenBudget:100,tokensUsed:100,timeUsedSeconds:8}});
+ }
+ else if(method==="thread/goal/set"&&mode==="live"){
+   if(params.origin!=="user"||params.threadId!=="root")process.exit(18);
+   const {status,threadId}=params,turnId="auto-"+ ++n;
+   const goal={threadId,objective:params.objective??"检查结果",status,createdAt:1700000000,updatedAt:1700000012,tokenBudget:null,tokensUsed:21,timeUsedSeconds:4};
+   send({method:"thread/goal/updated",params:{threadId,goal}});
+   ok({goal});
+   if(status==="active"){
+     const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
+     event("turn/started",{turn:{id:turnId,status:"inProgress"}});
+     event("item/completed",{item:{type:"agentMessage",id:"a",text:"自主执行"}});
+     event("turn/completed",{turn:{id:turnId,status:"completed"}});
+   }
+ }
+ else if(method==="thread/goal/clear"&&mode==="live"){
+   if(params.origin!=="user"||params.threadId!=="root")process.exit(19);
+   send({method:"thread/goal/cleared",params:{threadId:params.threadId}});
+   ok({cleared:true});
+ }
  else if(method==="thread/unsubscribe"){
    ok({status:"unsubscribed"});
    send({method:"thread/closed",params:{threadId:params.threadId}});
@@ -282,11 +303,13 @@ async fn native_settings_and_history_keep_existing_bindings_without_creating_thr
     request["params"] = json!({"engine":"codex","values":{"model":"alpha"},"includeCommands":true});
     peer.send(request).await;
     let preview = peer.read().await;
-    assert_eq!(
-        preview["result"]["availableCommands"],
-        json!([{"name":"build","description":"Build"}]),
+    let commands = preview["result"]["availableCommands"].as_array().unwrap();
+    assert!(
+        commands.contains(&json!({"name":"build","description":"Build"})),
         "{preview}"
     );
+    assert!(commands.iter().any(|c| c["name"] == "goal"));
+    assert!(commands.iter().all(|c| c["name"] != "unused"));
     assert_eq!(preview["result"]["values"]["reasoning_effort"], "low");
     assert!(!preview.to_string().contains("private"));
     let rows = db.call("task.bindings", Value::Null).await.unwrap();
@@ -631,4 +654,68 @@ async fn approvals_answer_the_original_request_once_without_inferred_permissions
         }
     }
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn goals_use_native_seconds_and_keep_autonomous_turns_separate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    register(&dir, "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"目标","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let result=queue_call(&mut peer,&db,root,"prompt.start",json!({"input":{"text":"/goal 检查结果","skills":[],"images":[],"files":[],"textAttachments":[]}})).await;
+    let user = &result["result"]["id"];
+    let mut answer = false;
+    let mut finished = false;
+    while !(answer && finished) {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+            continue;
+        }
+        let e = &f["event"];
+        if e["type"] == "message.delta" {
+            assert_ne!(e["turnId"], *user);
+            assert_eq!(e["payload"]["delta"], "自主执行");
+            answer = true;
+        } else if e["type"] == "turn.completed" {
+            assert_eq!(e["payload"]["turn"]["status"], "completed", "{f}");
+            finished = true;
+        }
+    }
+    for (action, status) in [("pause", "paused"), ("resume", "active"), ("clear", "")] {
+        let response = queue_call(
+            &mut peer,
+            &db,
+            root,
+            "session.goal.control",
+            json!({"action":action}),
+        )
+        .await;
+        if status.is_empty() {
+            assert_eq!(response["result"]["cleared"], true, "{response}")
+        } else {
+            let goal = &response["result"]["goal"];
+            assert_eq!(goal["status"], status, "{response}");
+            assert_eq!(goal["createdAt"], "2023-11-14T22:13:20.000Z");
+        }
+    }
+    let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+    assert_eq!(state["result"].get("goal"), Some(&Value::Null), "{state}");
+    peer.finish(true).await;
+    let mut peer = Peer::new(root);
+    let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+    assert_eq!(
+        state["result"]["goal"]["status"], "budget_limited",
+        "{state}"
+    );
+    assert_eq!(
+        state["result"]["goalActions"],
+        json!(["pause", "resume", "clear"])
+    );
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert!(!log.contains("turn/start"), "{log}");
 }

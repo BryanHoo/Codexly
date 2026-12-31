@@ -87,9 +87,16 @@ impl Server {
         let mut session = Thread {
             server: self,
             inbox,
+            autonomous: None,
             state,
             updates,
         };
+        session
+            .updates
+            .lock()
+            .map_err(|_| FAILED)?
+            .goal
+            .set_native(thread, &Value::Null)?;
         let page = session.snapshot(req.include_state)?;
         if let Some(live) = req.live {
             let (task, pending) = req.bound.take().ok_or(FAILED)?;
@@ -153,9 +160,21 @@ impl Server {
         let mut session = Thread {
             server: self,
             inbox,
+            autonomous: None,
             state,
             updates: req.updates,
         };
+        // 所有设置探测均兼容关闭 goals 的 CLI，只有有效快照才对外展示操作。
+        if let Ok(result) = self
+            .client
+            .request("thread/goal/get", json!({"threadId":req.id}))
+            .await
+            && let Some(raw) = result.get("goal")
+        {
+            let mut state = session.updates.lock().map_err(|_| FAILED)?;
+            state.goal.set_native(req.id, raw)?;
+            state.publish_activity();
+        }
         if let Some((_, commands)) = req.live {
             session.serve(commands).await
         } else {
@@ -250,8 +269,7 @@ impl Thread<'_> {
             let request = tokio::select! {
                 frame=self.inbox.events.recv()=>{
                     let msg=frame.ok_or(FAILED)?.message;
-                    if msg["method"]=="thread/closed"{return Err(FAILED)}
-                    self.inbox.reject(&msg)?;
+                    self.idle(&msg).await?;
                     continue
                 }
                 cmd=commands.recv()=>match cmd{Some(cmd)=>cmd,None=>break},
@@ -264,7 +282,11 @@ impl Thread<'_> {
                     include_state,
                 } => self.configure(values, include_state).await,
                 SessionCommand::Steer(..) | SessionCommand::Rewind(_) => Ok(Value::Bool(false)),
-                SessionCommand::Goal(_) => Err(FAILED),
+                SessionCommand::Goal(action) => {
+                    let result = self.goal(&action, None).await;
+                    let _ = request.reply.send(result);
+                    continue;
+                }
                 SessionCommand::Prompt(prompt) => self.prompt(prompt, &mut commands).await,
             };
             let failed = result.is_err();

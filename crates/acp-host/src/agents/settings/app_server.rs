@@ -289,8 +289,10 @@ pub(in crate::agents) async fn commands(client: &Client, cwd: &Path) -> Value {
     else {
         return json!([]);
     };
-    let mut seen = BTreeSet::new();
-    let mut commands = Vec::new();
+    let mut seen = BTreeSet::from(["goal"]);
+    let mut commands = vec![
+        json!({"name":"goal","description":"Set or control a goal.","input":{"hint":"objective | pause | resume | clear"}}),
+    ];
     for entry in response["data"].as_array().into_iter().flatten() {
         if entry["cwd"].as_str().map(Path::new) != Some(cwd) {
             continue;

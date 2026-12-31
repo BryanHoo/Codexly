@@ -20,7 +20,7 @@ pub(super) struct Goal {
     resuming: Arc<AtomicBool>,
 }
 
-fn project(raw: &Value) -> Option<Value> {
+fn project(raw: &Value, seconds: bool) -> Option<Value> {
     if raw.is_null() {
         return Some(Value::Null);
     }
@@ -28,7 +28,8 @@ fn project(raw: &Value) -> Option<Value> {
         .as_str()
         .filter(|s| !s.is_empty() && s.chars().take(4001).count() <= 4000)?;
     let status = match raw["status"].as_str()? {
-        "limited" => "usage_limited",
+        "limited" | "usageLimited" => "usage_limited",
+        "budgetLimited" => "budget_limited",
         s @ ("active" | "paused" | "blocked" | "usage_limited" | "budget_limited" | "complete") => {
             s
         }
@@ -38,7 +39,11 @@ fn project(raw: &Value) -> Option<Value> {
     let time = |v: &Value| {
         Some(format!(
             "{:.3}",
-            jiff::Timestamp::from_millisecond(v.as_i64()?).ok()?
+            if seconds {
+                jiff::Timestamp::from_second(v.as_i64()?).ok()?
+            } else {
+                jiff::Timestamp::from_millisecond(v.as_i64()?).ok()?
+            }
         ))
     };
     let count = |v: &Value| v.as_u64().filter(|n| *n <= 9_007_199_254_740_991);
@@ -53,6 +58,22 @@ fn project(raw: &Value) -> Option<Value> {
 }
 
 impl Goal {
+    pub(super) fn set_native(&mut self, thread: &str, raw: &Value) -> Result<bool> {
+        // App Server 的时间戳为 Unix 秒，现有任务快照为 ISO 8601，旧协议输入为毫秒。
+        if !raw.is_null() && raw["threadId"] != thread {
+            return Err(FAILED);
+        }
+        let value = project(raw, true).ok_or(FAILED)?;
+        self.actions = ACTIONS.to_vec();
+        Ok(self.current.send_if_modified(|current| {
+            if current.as_ref() == Some(&value) {
+                return false;
+            }
+            *current = Some(value);
+            true
+        }))
+    }
+
     pub fn negotiate(&mut self, jetbrains: &Value) {
         let cap = &jetbrains["air"]["goal"];
         if cap["version"] == 1
@@ -78,7 +99,7 @@ impl Goal {
     pub fn notify(&self, update: &Value) -> bool {
         if !self.actions.is_empty()
             && let Some(raw) = update["_meta"]["jetbrains"]["air"].get("goal")
-            && let Some(goal) = project(raw)
+            && let Some(goal) = project(raw, false)
         {
             self.current.send_replace(Some(goal));
             return true;
@@ -159,7 +180,7 @@ impl Goal {
     }
 }
 
-fn confirmation(action: &str, goal: Value) -> Option<Value> {
+pub(super) fn confirmation(action: &str, goal: Value) -> Option<Value> {
     match action {
         "clear" if goal.is_null() => Some(json!({"cleared":true})),
         "pause" if goal["status"] == "paused" => Some(json!({"goal":goal})),
@@ -175,7 +196,7 @@ mod tests {
     #[test]
     fn session_goal_rejects_malformed_snapshots_and_unconfirmed_actions() {
         let raw = json!({"objective":"目标","status":"paused","tokenBudget":10,"tokensUsed":3,"timeUsedSeconds":2,"createdAt":0,"updatedAt":1});
-        let goal = project(&raw).unwrap();
+        let goal = project(&raw, false).unwrap();
         assert!(confirmation("resume", goal.clone()).is_none());
         assert!(confirmation("clear", goal).is_none());
         for (field, value) in [
@@ -188,7 +209,7 @@ mod tests {
         ] {
             let mut invalid = raw.clone();
             invalid[field] = value;
-            assert!(project(&invalid).is_none(), "{field}");
+            assert!(project(&invalid, false).is_none(), "{field}");
         }
         let mut state = Goal::default();
         state.negotiate(&json!({"air":{"goal":{"version":1,"controlMethod":METHOD,"actions":["pause","extra"]}}}));
