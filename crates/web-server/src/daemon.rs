@@ -277,6 +277,10 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     });
     let state = Server::attach(shared.clone(), config, PathBuf::new()).await;
     let link = host::start_link(&state).await?;
+    if !state.link.is_owner() {
+        return Err("请先退出仍在运行的旧版 Codexly，避免同时投递历史计划".into());
+    }
+    catalog.unify_plans()?;
     let events = shared.events.clone();
     let watcher = tokio::spawn(async move {
         catalog

@@ -669,7 +669,7 @@ test("Rust file and Git writes use the registered directory and reject stale sna
   }
 }, 20000);
 
-test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面计划", async () => {
+test("合并旧计划目录，同名计划与重名运行保留独立历史并核对双修订", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-plans-"));
   const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
@@ -684,7 +684,11 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
     // 冻结一条已领取但尚未完成的旧计划，由 Rust 启动恢复并回填索引。
     store.exec(planSql.schema + stateSql.schema);
     const insert = store.prepare(planSql.insert);
-    for (const source of ["web", "desktop"]) insert.run(source, "test", JSON.stringify(definition));
+    insert.run("web", "test", JSON.stringify(definition));
+    const previous = { ...definition, name: "旧桌面计划", enabled: true };
+    insert.run("desktop", "test", JSON.stringify(previous));
+    store.exec("INSERT INTO acp_plan_state VALUES('desktop','test',1,NULL,2)");
+    store.prepare(stateSql.claimInsert).run("recover", 11, "desktop", "test");
     insert.run("web", "unavailable", JSON.stringify({ ...definition, enabled: true }));
     store.exec("INSERT INTO acp_plan_state VALUES('web','unavailable',1,NULL,2)");
     store.prepare(stateSql.claimInsert).run("recover", 10, "web", "unavailable");
@@ -700,9 +704,22 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
       .toBe("failed");
     const recovered = await fetch(url + "/unavailable/history");
     expect(await recovered.text()).not.toContain('"definition":');
+    const all = (await (await fetch(url)).json()) as {
+      data: { name: string; scheduleId: string }[];
+    };
+    expect(all.data).toHaveLength(3);
+    const migrated = all.data.find((row) => row.name === previous.name)?.scheduleId;
+    expect(migrated).toBeTruthy();
+    expect(migrated).not.toBe("test");
+    const old = url + "/" + encodeURIComponent(String(migrated));
+    await expect
+      .poll(async () => (await fetch(old + "/history")).json())
+      .toMatchObject({
+        data: [{ status: "failed", claimedAt: 11 }],
+      });
     expect(await (await fetch(url + "?limit=1")).json()).toMatchObject({
-      data: [{ name: definition.name, source: "web" }],
-      nextCursor: "test",
+      data: [all.data[0]],
+      nextCursor: all.data[0]?.scheduleId,
     });
     for (const query of ["limit=0", "limit=101", "limit=01", "limit=false"])
       expect((await fetch(url + "?" + query)).status).toBe(400);
@@ -747,9 +764,15 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
     await expect.poll(() => messages.map((frames) => frames.length)).toEqual([3, 3]);
     expect(new Set(messages.flat())).toEqual(new Set(['{"type":"acp-plans.changed"}']));
     expect((await fetch(url + "/test")).status).toBe(404);
-    expect(
-      JSON.parse(String(store.prepare(planSql.read).get("desktop", "test")?.["definition_json"])),
-    ).toEqual(definition);
+    expect(await (await fetch(old)).json()).toMatchObject({ definition: previous });
+    for (const socket of sockets) socket.terminate();
+    await app.close();
+    const next = await app.listen({ host: "127.0.0.1", port: 0 });
+    expect(await (await fetch(old.replace(origin, next))).json()).toMatchObject({
+      definition: previous,
+      scheduleId: migrated,
+    });
+    expect(store.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally {
     for (const socket of sockets) socket.terminate();
     await app.close();

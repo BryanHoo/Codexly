@@ -29,6 +29,7 @@ mod acp_plan_validation;
 mod acp_task_titles_tests;
 pub mod application_preferences;
 mod legacy_preferences;
+mod plan_migration;
 pub use legacy_preferences::migrate_global_instructions;
 #[cfg(test)]
 mod application_preferences_tests;

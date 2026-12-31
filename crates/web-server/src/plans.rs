@@ -243,9 +243,13 @@ async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, Pl
     if run["status"] != "unknown" {
         return Ok(run);
     }
-    if owned {
-        changed(state)
-    }
+    // unknown 只核对账本，不因每分钟的恢复扫描延长后台寿命。已领取的投递必须等到回执落盘。
+    let _delivery = if owned {
+        changed(state);
+        Some(state.activity.enter().ok_or(PlanError::RequestCancelled)?)
+    } else {
+        None
+    };
     let definition = &run["definition"];
     let project = definition["projectId"]
         .as_str()
@@ -265,10 +269,10 @@ async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, Pl
     if intent.is_null() {
         let mut phase = store.call("acp.submission.read", identity.clone()).await?;
         // 恢复只核对持久回执。已有任务或未决提交都不能再次启动外部 Agent。
-        if owned
+        let submitting = owned
             && phase["status"] == "available"
-            && store.call("task.read", json!({"id":task})).await?.is_null()
-        {
+            && store.call("task.read", json!({"id":task})).await?.is_null();
+        if submitting {
             let plan = json!({"source":"web","scheduleId":id,"revision":run["definitionRevision"],"definition":definition});
             let restored = acp_plan_resources::restore(
                 directory,
@@ -293,15 +297,23 @@ async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, Pl
             intent["status"] = json!("started");
             intent["taskId"] = json!(task);
             intent["error"] = Value::Null;
-        } else if owned
-            && phase["status"] == "available"
-            && store.call("task.read", json!({"id":task})).await?.is_null()
-        {
-            intent["status"] = json!("failed");
-            intent["taskId"] = Value::Null;
-            intent["error"] = json!("Could not prepare ACP plan");
         } else {
-            return Ok(run);
+            let created = !store.call("task.read", json!({"id":task})).await?.is_null();
+            intent["taskId"] = json!(created.then_some(&task));
+            if submitting && phase["status"] == "available" {
+                // 只接受宿主明确的未提交结果，保留已经创建的任务以供检查。
+                intent["status"] = json!("failed");
+                intent["error"] = json!("Could not submit ACP plan");
+            } else if created && run["taskId"].is_null() {
+                intent["status"] = json!("unknown");
+                intent["error"] = run["error"].clone();
+                intent["expectedStatus"] = json!("unknown");
+                let updated = store.call("acp.plan.finish", intent).await?;
+                changed(state);
+                return Ok(updated);
+            } else {
+                return Ok(run);
+            }
         }
         intent = store.call("acp.plan.completion.put", intent).await?;
         if intent.is_null() {
@@ -309,7 +321,7 @@ async fn execute(state: &Server, id: String, run_id: String) -> Result<Value, Pl
         }
     }
     // 完成意图先于清理落盘。重启后能继续清理，不能二次投递。
-    acp_plan_resources::discard_task(directory, &task).await?;
+    acp_plan_resources::discard_task(directory, intent["taskId"].as_str().unwrap_or(&task)).await?;
     intent["expectedStatus"] = json!("unknown");
     let result = store.call("acp.plan.finish", intent).await?;
     if !result.is_null() {
