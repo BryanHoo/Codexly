@@ -3,7 +3,7 @@ import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
-import { PendingRequestDock } from "./pending-request-dock.js";
+import { PendingRequestDock } from "./pending-request.js";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
 import type {

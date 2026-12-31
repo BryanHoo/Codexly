@@ -2,7 +2,7 @@ import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTaskDeletion } from "./use-task-deletion.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 
 const task = vi.hoisted(() => ({ projectId: "project", id: "deleted", title: "待删除任务" }));
 const mocks = vi.hoisted(() => ({

@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 
-import type { AsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import type { AsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectActions, useProjectData } from "../../projects/project-context.js";
 import {

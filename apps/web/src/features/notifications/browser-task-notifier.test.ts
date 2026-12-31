@@ -81,6 +81,33 @@ function createPendingRequestEvent(type: PendingRequest["type"]): AgentEvent {
         type,
       };
       break;
+    case "terminal_input_approval":
+      request = {
+        ...common,
+        type,
+        availableDecisions: ["allow", "deny"],
+        approvalId: "approval",
+        cwd: "/tmp",
+        processId: "42",
+        stdin: "yes",
+        reason: null,
+      };
+      break;
+    case "plugin_install_suggestion":
+      request = {
+        ...common,
+        type,
+        connectorCount: 0,
+        installUrl: null,
+        pluginName: "plugin",
+        remoteMarketplaceName: "sample",
+        remotePluginId: null,
+        suggestionId: null,
+        suggestReason: "插件建议",
+        toolId: "test",
+        toolType: "plugin",
+      };
+      break;
     case "command_approval":
       request = {
         ...common,
@@ -291,6 +318,8 @@ describe("browser task notifier", () => {
   });
 
   it.each([
+    ["terminal_input_approval", "Task 等待审批"],
+    ["plugin_install_suggestion", "Task 等待审批"],
     ["command_approval", "Task 等待审批"],
     ["file_change_approval", "Task 等待审批"],
     ["permissions_approval", "Task 等待审批"],

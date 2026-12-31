@@ -270,3 +270,13 @@ export function deriveTaskRuntimePending(
   // 已水合 Store 立即承担展示，后台 Snapshot 仅负责静默校准最新状态。
   return input.snapshotPending || !input.hasActiveRuntime;
 }
+
+export function usePendingRequestState(store: TaskStore) {
+  return useStore(
+    store,
+    useShallow(
+      (state) =>
+        [state.pendingRequestIds, state.pendingRequestsById, state.turnIds.at(-1)] as const,
+    ),
+  );
+}

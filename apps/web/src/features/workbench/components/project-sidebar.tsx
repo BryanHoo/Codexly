@@ -7,7 +7,7 @@ import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { getPinnedTasks } from "../../projects/project-data.js";
 import {

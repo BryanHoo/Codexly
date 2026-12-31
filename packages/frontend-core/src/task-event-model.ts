@@ -9,7 +9,7 @@ interface TurnOutputRateEvent {
   payload: { delta: string };
 }
 
-type StoreEventType = AgentEvent["type"] | "message.skills_updated";
+type StoreEventType = AgentEvent["type"];
 type StoreEventWithPayload<Item> =
   | {
       type: "item.started" | "item.completed";

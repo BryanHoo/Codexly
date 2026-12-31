@@ -267,6 +267,7 @@ export const conversation = {
         command: "Command",
         file_change: "File change",
         mcp_tool_call: "MCP tool",
+        terminal_input: "Terminal input",
         network_access: "Network access",
         permissions: "Permission request",
       },

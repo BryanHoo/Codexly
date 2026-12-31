@@ -24,11 +24,7 @@ type RebindEvent<Event, Item, Turn, Request, Reasoning> = Event extends {
           ? Omit<Event, "payload"> & { payload: Reasoning }
           : Event;
 
-/**
- * 两端消费同一事件判别联合，只替换确有平台差异的实体载荷。
- * 从公开 AgentEvent 派生，新增公共事件会自动进入消费模型；不另建线缆协议或复制运行时数据。
- * 桌面可以保留公开推理摘要、终端审批及附件扩展，Web 保留完整的字段区分。
- */
+/** 从协议事件派生 Store 的载荷类型，保留事件和状态之间的约束。 */
 export type TaskEventModel<
   Item = AgentItem,
   Turn = Omit<AgentTurn, "items">,

@@ -1,32 +1,12 @@
 import type { McpElicitationResolution, PendingRequest } from "@codexly/protocol";
-import { createAcpQuestionDismissals } from "@codexly/ui/core/acp-question-dismissals";
-import { ElicitationRequestCard } from "@codexly/ui/core/elicitation-request";
+import { ElicitationRequestCard } from "./elicitation-request.js";
 import { useRef } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { usePendingRequestActions } from "./pending-request-context.js";
 import {
   resolvePendingRequestAttempt,
   type PendingRequestResolutionAttempt,
   type PendingRequestResolveHandler,
-} from "./pending-request-resolution.js";
-
-function openExternalUrl(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-export const acpQuestionDismissals = createAcpQuestionDismissals(
-  (key) => window.localStorage.getItem(key),
-  (key, value) => {
-    window.localStorage.setItem(key, value);
-  },
-);
-
-const LocalizedCard = /* @__PURE__ */ withAgentLocale(ElicitationRequestCard);
-
+} from "./pending-request-context.js";
 export function McpElicitationRequestCard({
   interactive,
   onResolve,
@@ -36,8 +16,9 @@ export function McpElicitationRequestCard({
   onResolve: PendingRequestResolveHandler;
   request: Extract<PendingRequest, { type: "mcp_elicitation" }>;
 }>) {
-  const { t } = useTranslation("workbench");
-  const { t: qt } = useTranslation("conversation");
+  const { t, notifyActionError, notifyActionSuccess, openExternalUrl, acpQuestionDismissals } =
+    usePendingRequestActions();
+  const { qt } = usePendingRequestActions();
   const attempt = useRef<PendingRequestResolutionAttempt>(undefined);
   const hasDismissed = acpQuestionDismissals.useHasDismissed();
   if (hasDismissed(request)) return null;
@@ -47,7 +28,7 @@ export function McpElicitationRequestCard({
         server: request.serverName,
       });
   return (
-    <LocalizedCard
+    <ElicitationRequestCard
       key={request.requestId}
       interactive={interactive}
       request={request}
@@ -79,7 +60,7 @@ export function McpElicitationRequestCard({
         answer: (question) => qt("asyncQuestions.answer", { question }),
         collapse: qt("asyncQuestions.collapse"),
         expand: qt("asyncQuestions.expand"),
-        close: qt("asyncQuestions.close"),
+        close: qt("asyncQuestions.dismiss"),
       }}
       labels={{
         title,

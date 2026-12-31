@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AgentItem } from "@codexly/protocol";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { retainAcceptedSteerPrompt } from "../composer-queue-state.js";
 import { createPromptSkillContent } from "./prompt-skill-content.js";
 import { createComposerSubmission } from "./workbench-composer-submission.js";

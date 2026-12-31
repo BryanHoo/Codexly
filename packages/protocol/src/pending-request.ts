@@ -1,4 +1,4 @@
-import { Type, type Static } from "@sinclair/typebox";
+import { Type, type Static, type TProperties } from "@sinclair/typebox";
 
 import { AcpSubagentIdentitySchema } from "./acp-subagent.js";
 import { DateTimeSchema, NullableDateTimeSchema } from "./project-files.js";
@@ -290,6 +290,38 @@ export const ToolApprovalPendingRequestSchema = Type.Object(
   { additionalProperties: false },
 );
 
+// 旧记录里的终端输入与插件建议也可能出现在过期和已解决事件中。只按原始类型读取，不能降级成普通命令授权。
+export const TerminalInputApprovalPendingRequestSchema = Type.Object(
+  {
+    ...PendingRequestIdentityProperties,
+    approvalId: Type.String({ minLength: 1 }),
+    availableDecisions: Type.Array(PendingApprovalDecisionSchema, { minItems: 1 }),
+    cwd: Type.String({ minLength: 1 }),
+    processId: Type.String({ minLength: 1 }),
+    reason: Type.Union([Type.String(), Type.Null()]),
+    stdin: Type.String(),
+    type: Type.Literal("terminal_input_approval"),
+  },
+  { additionalProperties: false },
+);
+
+export const PluginInstallSuggestionPendingRequestSchema = Type.Object(
+  {
+    ...PendingRequestIdentityProperties,
+    connectorCount: Type.Integer({ minimum: 0 }),
+    installUrl: Type.Union([Type.String(), Type.Null()]),
+    pluginName: Type.String({ minLength: 1 }),
+    remoteMarketplaceName: Type.String({ minLength: 1 }),
+    remotePluginId: Type.Union([Type.String(), Type.Null()]),
+    suggestReason: Type.String({ minLength: 1 }),
+    suggestionId: Type.Union([Type.String(), Type.Null()]),
+    toolId: Type.String({ minLength: 1 }),
+    toolType: Type.Union([Type.Literal("plugin"), Type.Literal("connector")]),
+    type: Type.Literal("plugin_install_suggestion"),
+  },
+  { additionalProperties: false },
+);
+
 export const PendingRequestSchema = Type.Union([
   ToolApprovalPendingRequestSchema,
   CommandApprovalPendingRequestSchema,
@@ -297,44 +329,31 @@ export const PendingRequestSchema = Type.Union([
   PermissionApprovalPendingRequestSchema,
   UserInputPendingRequestSchema,
   McpElicitationPendingRequestSchema,
+  TerminalInputApprovalPendingRequestSchema,
+  PluginInstallSuggestionPendingRequestSchema,
 ]);
 
 function createPendingRequestStatusSchema<TStatus extends "expired" | "pending" | "resolved">(
   status: TStatus,
 ) {
+  function withStatus<Props extends TProperties>(properties: Props) {
+    const { status: _status, ...fields } = properties;
+    return Type.Object(
+      { ...fields, status: Type.Literal(status) },
+      { additionalProperties: false },
+    );
+  }
   return Type.Union([
-    Type.Object(
-      { ...ToolApprovalPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...CommandApprovalPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...FileChangeApprovalPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...PermissionApprovalPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...UserInputPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...McpFormElicitationPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...McpUrlElicitationPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
-    Type.Object(
-      { ...McpUnsupportedElicitationPendingRequestSchema.properties, status: Type.Literal(status) },
-      { additionalProperties: false },
-    ),
+    withStatus(ToolApprovalPendingRequestSchema.properties),
+    withStatus(CommandApprovalPendingRequestSchema.properties),
+    withStatus(FileChangeApprovalPendingRequestSchema.properties),
+    withStatus(PermissionApprovalPendingRequestSchema.properties),
+    withStatus(UserInputPendingRequestSchema.properties),
+    withStatus(McpFormElicitationPendingRequestSchema.properties),
+    withStatus(McpUrlElicitationPendingRequestSchema.properties),
+    withStatus(McpUnsupportedElicitationPendingRequestSchema.properties),
+    withStatus(TerminalInputApprovalPendingRequestSchema.properties),
+    withStatus(PluginInstallSuggestionPendingRequestSchema.properties),
   ]);
 }
 
@@ -421,6 +440,33 @@ export const ResolvePendingRequestRequestSchema = Type.Union([
       ...PendingRequestResolutionIdentityProperties,
       resolution: McpElicitationResolutionSchema,
       type: Type.Literal("mcp_elicitation"),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      ...PendingRequestResolutionIdentityProperties,
+      resolution: ApprovalResolutionSchema,
+      type: Type.Literal("terminal_input_approval"),
+    },
+    { additionalProperties: false },
+  ),
+
+  Type.Object(
+    {
+      ...PendingRequestResolutionIdentityProperties,
+      resolution: Type.Object(
+        {
+          action: Type.Union([
+            Type.Literal("accept"),
+            Type.Literal("decline"),
+            Type.Literal("cancel"),
+          ]),
+          suppressFuture: Type.Optional(Type.Boolean()),
+        },
+        { additionalProperties: false },
+      ),
+      type: Type.Literal("plugin_install_suggestion"),
     },
     { additionalProperties: false },
   ),

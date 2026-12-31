@@ -21,7 +21,7 @@ import type {
 
 type FileChangeEvent<Item> = Extract<TaskEventModel<Item>, { type: "file_change.updated" }>;
 
-/** 每个平台只注入实体构造和原生权威策略；事件分派与身份合并保持唯一实现。 */
+/** SDK 注入实体构造和保留策略，事件分派与身份合并保持唯一实现。 */
 export function createTaskEventReducer<
   Item extends TaskEventItem,
   Request extends TaskEventRequest,
@@ -120,7 +120,21 @@ export function createTaskEventReducer<
     const snapshotMetadata = state.snapshotMetadata;
     if (snapshotMetadata === null) return {};
     const checkpoint = { sequence: event.sequence, sessionId: event.sessionId };
+    const updated = () => ({
+      checkpoint,
+      snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
+    });
     switch (event.type) {
+      case "message.skills_updated": {
+        const store = state.itemStoresByKey.get(createTaskItemKey(event.turnId, event.itemId));
+        const item = store?.read();
+        if (store && item?.type === "message" && item.role === "user") {
+          // 回放旧技能事件只补丁正文和技能，保留原附件、消息身份和时间线位置。
+          store.replace({ ...item, ...event.payload });
+          changedItemStores.add(store);
+        }
+        return updated();
+      }
       case "acp.write_access.updated":
         return {
           checkpoint,
@@ -190,10 +204,7 @@ export function createTaskEventReducer<
       case "command.output_delta": {
         const currentTurn = state.turnsById[event.turnId];
         if (currentTurn === undefined) {
-          return {
-            checkpoint,
-            snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
-          };
+          return updated();
         }
         // 新输出证明可重试故障已经恢复；已失败 Turn 的确认错误继续保留。
         const turnsById =
@@ -237,10 +248,7 @@ export function createTaskEventReducer<
         const itemKey = createTaskItemKey(event.turnId, event.itemId);
         const currentItemStore = state.itemStoresByKey.get(itemKey);
         if (currentItemStore === undefined) {
-          return {
-            checkpoint,
-            snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
-          };
+          return updated();
         }
         const currentItem = currentItemStore.read();
         if (currentItem.type !== "tool") {
@@ -248,10 +256,7 @@ export function createTaskEventReducer<
         }
         currentItemStore.replace({ ...currentItem, progress: event.payload.message });
         changedItemStores.add(currentItemStore);
-        return {
-          checkpoint,
-          snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
-        };
+        return updated();
       }
       case "file_change.updated": {
         const itemKey = createTaskItemKey(event.turnId, event.itemId);
@@ -267,10 +272,7 @@ export function createTaskEventReducer<
             status: "running",
           });
           changedItemStores.add(currentItemStore);
-          return {
-            checkpoint,
-            snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
-          };
+          return updated();
         }
         if (state.turnsById[event.turnId] === undefined) {
           return { checkpoint };
@@ -344,10 +346,7 @@ export function createTaskEventReducer<
       case "item.completed": {
         const currentTurn = state.turnsById[event.turnId];
         if (currentTurn === undefined) {
-          return {
-            checkpoint,
-            snapshotMetadata: { ...snapshotMetadata, updatedAt: event.timestamp },
-          };
+          return updated();
         }
         const itemKey = createTaskItemKey(event.turnId, event.itemId);
         const currentItemStore = state.itemStoresByKey.get(itemKey);

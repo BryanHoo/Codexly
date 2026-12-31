@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { PendingRequestCard, resolvePendingRequestAttempt } from "./pending-request.js";
-import { createPermissionApprovalResolution } from "./permission-approval-request.js";
+import { createPermissionApprovalResolution } from "@codexly/ui/core/permission-approval-request";
 
 const identity = {
   createdAt: "2026-07-23T00:00:00.000Z",

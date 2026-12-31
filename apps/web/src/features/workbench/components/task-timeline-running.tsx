@@ -1,3 +1,4 @@
+import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { RunningReplyStatus as SharedRunningReplyStatus } from "@codexly/ui/agent/running-reply-status";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 
@@ -81,6 +82,9 @@ export function ApprovalReviewItem({
             ns: "conversation",
           })}
         </TaskItem>
+        {item.action.type === "terminal_input" ? (
+          <TaskItem>{`${item.action.processId} · ${formatDisplayPath(item.action.cwd)}`}</TaskItem>
+        ) : null}
         {item.riskLevel === undefined ? null : (
           <TaskItem>
             {i18n.t("timeline.approvalReview.risk", {

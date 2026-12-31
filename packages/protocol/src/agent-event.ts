@@ -1,5 +1,6 @@
 import { Type, type Static, type TProperties, type TSchema } from "@sinclair/typebox";
 
+import { AgentMessageSkillSchema } from "./agent-attachments.js";
 import { AcpSessionUpdatedEventSchema } from "./acp-session.js";
 import { TaskWriteAccessResultSchema } from "./agent-runtime.js";
 import { EventCheckpointSchema } from "./event-checkpoint.js";
@@ -88,6 +89,19 @@ export const ReasoningDeltaEventSchema = createEventSchema({
   ),
   turnId: Type.String({ minLength: 1 }),
   type: Type.Literal("reasoning.delta"),
+});
+
+export const MessageSkillsUpdatedEventSchema = createEventSchema({
+  itemId: Type.String({ minLength: 1, maxLength: 1_024 }),
+  payload: Type.Object(
+    {
+      text: Type.String({ maxLength: 1_100_000 }),
+      skills: Type.Array(AgentMessageSkillSchema, { maxItems: 128 }),
+    },
+    { additionalProperties: false },
+  ),
+  turnId: Type.String({ minLength: 1 }),
+  type: Type.Literal("message.skills_updated"),
 });
 
 export const FileChangeUpdatedEventSchema = createEventSchema({
@@ -218,6 +232,7 @@ export const AgentEventSchema = Type.Union([
   AcpWriteAccessUpdatedEventSchema,
   TurnStartedEventSchema,
   MessageDeltaEventSchema,
+  MessageSkillsUpdatedEventSchema,
   CompactionSummaryDeltaEventSchema,
   ReasoningDeltaEventSchema,
   CommandOutputDeltaEventSchema,

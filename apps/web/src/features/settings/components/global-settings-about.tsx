@@ -13,7 +13,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { SettingsField, type SettingsSectionId } from "./global-settings-fields.js";
 
 const APP_UPDATE_PROGRESS_TRANSLATION_KEYS = {

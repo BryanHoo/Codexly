@@ -5,7 +5,7 @@ import type {
   PromptInputAttachment,
   PromptInputMessage,
 } from "../../../shared/components/agent/prompt-input.js";
-import type { AsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import type { AsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import type { CodexlyMutationClient } from "../../projects/project-queries.js";
 import type { ProjectTodoStore } from "../project-todo-store.js";
 import { persistPromptAttachments } from "./workbench-composer-contracts.js";

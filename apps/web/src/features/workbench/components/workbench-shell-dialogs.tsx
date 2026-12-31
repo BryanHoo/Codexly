@@ -1,4 +1,4 @@
-import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { focusSubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { lazy, Suspense } from "react";
 import { TaskRenameDialog } from "./task-rename-dialog.js";

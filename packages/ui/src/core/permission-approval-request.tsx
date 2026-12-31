@@ -5,9 +5,12 @@ import type {
   ResolvePendingRequestRequest,
 } from "@codexly/protocol";
 import { useEffect, useRef, useState } from "react";
-import { v4 as createUuid } from "uuid";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import {
+  usePendingRequestActions,
+  resolvePendingRequestAttempt,
+  type PendingRequestResolutionAttempt,
+} from "./pending-request-context.js";
 import {
   Confirmation,
   ConfirmationAction,
@@ -16,13 +19,9 @@ import {
   ConfirmationRequest,
   ConfirmationTitle,
   type ConfirmationState,
-} from "../../../shared/components/agent/confirmation.js";
-import { Checkbox } from "../../../shared/components/core/checkbox.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+} from "../agent/confirmation.js";
+import { Checkbox } from "./checkbox.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 
 type PermissionRequest = Extract<PendingRequest, { type: "permissions_approval" }>;
 type PermissionCategory = PermissionApprovalResolution["grantedPermissions"][number];
@@ -70,7 +69,7 @@ function PermissionPath({
 }: Readonly<{
   path: NonNullable<PermissionRequest["permissions"]["fileSystem"]>["entries"][number]["path"];
 }>) {
-  const { t } = useTranslation("workbench");
+  const { t } = usePendingRequestActions();
   if (path.type === "path" || path.type === "glob") return formatDisplayPath(path.value);
   const label =
     path.kind === "root"
@@ -92,7 +91,7 @@ export function FileSystemPermissionDetails({
 }: Readonly<{
   permissions: NonNullable<PermissionRequest["permissions"]["fileSystem"]>;
 }>) {
-  const { t } = useTranslation("workbench");
+  const { t } = usePendingRequestActions();
   const rows = [
     ...(permissions.read ?? []).map((path) => ({ access: "read" as const, path })),
     ...(permissions.write ?? []).map((path) => ({ access: "write" as const, path })),
@@ -129,13 +128,13 @@ export function PermissionApprovalRequestCard({
   onResolve,
   request,
 }: PermissionApprovalRequestCardProps) {
-  const { t } = useTranslation("workbench");
+  const { t, notifyActionError, notifyActionSuccess } = usePendingRequestActions();
   const available = requestedCategories(request);
   const [selected, setSelected] = useState<ReadonlySet<PermissionCategory>>(
     () => new Set(available),
   );
   const [submitting, setSubmitting] = useState(false);
-  const [attempt, setAttempt] = useState<Readonly<{ fingerprint: string; key: string }>>();
+  const [attempt, setAttempt] = useState<PendingRequestResolutionAttempt>();
   const allowButtonRef = useRef<HTMLButtonElement>(null);
   const resolutionLockRef = useRef(createAsyncActionLock());
   const canSubmit = interactive && request.status === "pending" && !submitting;
@@ -153,9 +152,7 @@ export function PermissionApprovalRequestCard({
         scope === "deny" ? "turn" : scope,
       );
       // 固定权限类别顺序，确保同一授权子集重试时复用相同幂等指纹。
-      const fingerprint = JSON.stringify(resolution);
-      const nextAttempt =
-        attempt?.fingerprint === fingerprint ? attempt : { fingerprint, key: createUuid() };
+      const nextAttempt = resolvePendingRequestAttempt(attempt, resolution);
       setAttempt(nextAttempt);
       setSubmitting(true);
       try {

@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import type { PromptCommandAction } from "../components/prompt-command.js";
 import type { IdempotencyAttempt } from "../composer-state.js";

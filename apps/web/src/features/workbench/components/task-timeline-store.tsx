@@ -1,11 +1,11 @@
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
-import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
-import { StorePendingRequestList } from "./task-timeline-pending-requests.js";
-export { StorePendingRequestList } from "./task-timeline-pending-requests.js";
+import { StorePendingRequestList } from "./pending-request.js";
+export { StorePendingRequestList } from "./pending-request.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 import {

@@ -1,0 +1,26 @@
+.plugin-install-suggestion {
+  border-left: 3px solid #0f766e;
+}
+.plugin-install-suggestion__request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plugin-install-suggestion__facts {
+  flex: 0 0 auto;
+  gap: 5px;
+}
+
+.plugin-install-suggestion__sheet-footer {
+  border-top: 1px solid var(--ui-color-separator);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  width: 100%;
+}
+
+.plugin-install-suggestion__sheet-footer button {
+  width: 100%;
+  min-width: 0;
+}

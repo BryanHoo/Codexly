@@ -28,7 +28,7 @@ import { useRef, useState } from "react";
 import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   notifyActionError,
   notifyActionSuccess,

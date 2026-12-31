@@ -2,7 +2,7 @@ import type { ProjectGitStatus } from "@codexly/protocol";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   notifyActionError,
   notifyActionSuccess,

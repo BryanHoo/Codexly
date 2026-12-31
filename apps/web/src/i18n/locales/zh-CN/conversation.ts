@@ -267,6 +267,7 @@ export const conversation = {
         command: "命令",
         file_change: "文件变更",
         mcp_tool_call: "MCP 工具",
+        terminal_input: "终端输入",
         network_access: "网络访问",
         permissions: "权限请求",
       },
