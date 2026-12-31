@@ -129,17 +129,6 @@ export function getTaskStoreUserMessageIds(
   );
 }
 
-export function hasQueuedPromptReceivedUserMessage(
-  prompt: QueuedComposerPrompt,
-  currentUserMessageIds: readonly string[],
-): boolean {
-  if (prompt.status !== "awaiting-response") {
-    return false;
-  }
-  const previousUserMessageIds = new Set(prompt.userMessageIds);
-  return currentUserMessageIds.some((id) => !previousUserMessageIds.has(id));
-}
-
 function isAwaitingSteerFinished(
   prompt: Extract<QueuedComposerPrompt, { status: "awaiting-response" }>,
   items: readonly AgentItem[],

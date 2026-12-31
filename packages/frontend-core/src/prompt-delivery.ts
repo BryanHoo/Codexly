@@ -54,16 +54,16 @@ export function hasPromptDeliveryFinished(
     // 历史快照可能换用原生 ID；旧消息的别名也不能被当成本次新回执。
     if (previousIds.has(item.id) || item.identityAliases?.some((id) => previousIds.has(id)))
       return false;
-    // ACP 事件携带应用分配的引导消息 ID，附件改用历史 ID 时仍可确认投递。
-    if (
-      prompt.messageId !== undefined &&
-      (item.id === prompt.messageId || item.identityAliases?.includes(prompt.messageId))
-    ) {
-      return true;
+    if (prompt.messageId !== undefined) {
+      // 历史快照可能把引导 ID 移到别名里。只要能识别发送身份，就不能用同文消息兜底。
+      if (item.id === prompt.messageId || item.identityAliases?.includes(prompt.messageId))
+        return true;
+      if (
+        item.id.startsWith(ACP_STEERING_MESSAGE_ID_PREFIX) ||
+        item.identityAliases?.some((id) => id.startsWith(ACP_STEERING_MESSAGE_ID_PREFIX))
+      )
+        return false;
     }
-    // 兼容旧运行时的回执，同时避免用另一条具有明确身份的引导确认当前发送。
-    if (prompt.messageId !== undefined && item.id.startsWith(ACP_STEERING_MESSAGE_ID_PREFIX))
-      return false;
     return (
       item.text.trim() === prompt.text.trim() &&
       sameValues(

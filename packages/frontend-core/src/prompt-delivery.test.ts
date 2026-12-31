@@ -65,3 +65,13 @@ test("图文引导凭用户消息身份结束等待，历史图片 ID 可以与�
     ),
   ).toBe(true);
 });
+
+test("同文引导换用历史 ID 后，其他发送的别名不能确认本次投递", () => {
+  const messageId = acpSteeringMessageId("turn", "direct", "send-2");
+  const otherId = acpSteeringMessageId("turn", "queue", "send-1");
+  const delivery = { ...prompt, messageId };
+  const history = { ...item, identityAliases: ["native", otherId] };
+  expect(hasPromptDeliveryFinished([], [history], "running", delivery)).toBe(false);
+  expect(hasPromptDeliveryFinished([], [history], "interrupted", delivery)).toBe(true);
+  expect(hasPromptDeliveryFinished([], [item], "running", delivery)).toBe(true);
+});
