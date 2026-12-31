@@ -32,6 +32,7 @@ fn input(blocks: Vec<Value>) -> Result<Vec<Value>> {
 pub(super) struct Stream {
     partial: HashMap<String, String>,
     bytes: usize,
+    review: Option<Value>,
 }
 
 impl Stream {
@@ -63,6 +64,14 @@ impl Stream {
                 let item = &p["item"];
                 let done = method == "item/completed";
                 let mut updates = project(item, done)?;
+                // 新版 CLI 还会以 agentMessage 再送一份审查结果，旧版仅在结束事件携带正文。
+                if done && item["type"] == "exitedReviewMode" {
+                    self.review = updates.pop();
+                    return Ok(vec![]);
+                }
+                if done && item["type"] == "agentMessage" {
+                    self.review = None;
+                }
                 if done && let Some(previous) = self.partial.remove(id(&item["id"])?) {
                     self.bytes -= previous.len();
                     if let Some(first) = updates.first_mut()
@@ -170,41 +179,35 @@ impl Thread<'_> {
         prompt: Prompt,
         commands: &mut mpsc::Receiver<Request>,
     ) -> Result<Value> {
-        if prompt.command
-            && let Some(text) = prompt.blocks[0]["text"].as_str()
-        {
-            let mut split = text.trim().splitn(2, char::is_whitespace);
-            if split
-                .next()
-                .is_some_and(|name| name.eq_ignore_ascii_case("/goal"))
-            {
-                let argument = split.next().unwrap_or_default().trim();
-                let result = match argument.to_ascii_lowercase().as_str() {
-                    "clear" | "pause" | "resume" => {
-                        self.goal(&argument.to_ascii_lowercase(), None).await
-                    }
-                    "" => Err(FAILED),
-                    _ => self.goal("resume", Some(argument)).await,
-                };
-                return if result.is_ok() {
-                    Ok(json!("end_turn"))
-                } else {
-                    failure(&prompt.output,&json!({"message":"无法设置目标，请使用 /goal 目标内容、pause、resume 或 clear。"})).await
-                };
+        let command = match self.command(&prompt).await {
+            Ok(commands::Command::Done) => return Ok(json!("end_turn")),
+            Ok(commands::Command::Turn(id)) => Some(id),
+            Ok(commands::Command::Prompt) => None,
+            Err(_) => {
+                return failure(
+                    &prompt.output,
+                    &json!({"message":"Codex 命令执行失败，请检查命令参数和当前会话状态。"}),
+                )
+                .await;
             }
-        }
+        };
         let thread = self.inbox.id.clone();
         let client = &self.server.client;
-        let mut params =
-            json!({"threadId":thread,"clientUserMessageId":Uuid::new_v4().to_string()});
-        params["input"] = Value::Array(input(prompt.blocks)?);
-        let start = timeout(Duration::from_secs(30), client.call("turn/start", params))
-            .await
-            .map_err(|_| FAILED)??;
-        if let Some(error) = start.get("error") {
-            return failure(&prompt.output, error).await;
-        }
-        let turn = id(&start["result"]["turn"]["id"])?;
+        let turn_id = if let Some(id) = command {
+            id
+        } else {
+            let mut params =
+                json!({"threadId":thread,"clientUserMessageId":Uuid::new_v4().to_string()});
+            params["input"] = Value::Array(input(prompt.blocks)?);
+            let start = timeout(Duration::from_secs(30), client.call("turn/start", params))
+                .await
+                .map_err(|_| FAILED)??;
+            if let Some(error) = start.get("error") {
+                return failure(&prompt.output, error).await;
+            }
+            id(&start["result"]["turn"]["id"])?.to_owned()
+        };
+        let turn = turn_id.as_str();
         let mut stream = Stream::default();
         let interrupt = async {
             prompt.interrupt.cancelled().await;
@@ -226,7 +229,11 @@ impl Thread<'_> {
                     let result=match request.command{
                         SessionCommand::ReadState=>self.snapshot(true),
                         SessionCommand::Goal(action)=>self.goal(&action,None).await,
-                        SessionCommand::Steer(_,blocks) if !prompt.interrupt.is_cancelled()=>self.steer(turn,blocks).await,
+                        SessionCommand::Steer(_,blocks) if !prompt.interrupt.is_cancelled()=>tokio::select!{
+                            biased;
+                            _=prompt.interrupt.cancelled()=>Err(FAILED),
+                            result=self.steer(turn,blocks)=>result,
+                        },
                         SessionCommand::Steer(..)=>Ok(Value::Bool(false)),
                         _=>Err(FAILED)
                     };
@@ -264,6 +271,13 @@ impl Thread<'_> {
                 continue;
             }
             if method == "turn/completed" && p["turn"]["id"] == turn {
+                if let Some(review) = stream.review.take() {
+                    prompt
+                        .output
+                        .send(PromptEvent::Update(review))
+                        .await
+                        .map_err(|_| FAILED)?;
+                }
                 return match p["turn"]["status"].as_str() {
                     Some("completed") if p["turn"]["error"].is_null() => Ok(json!("end_turn")),
                     Some("interrupted") => Ok(json!("cancelled")),

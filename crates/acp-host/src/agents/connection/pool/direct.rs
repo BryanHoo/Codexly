@@ -1,5 +1,6 @@
 //! 一个 App Server 进程可以同时持有多个线程。复用宿主的进程配额、任务租约和回收机制。
 mod autonomous;
+mod commands;
 mod interaction;
 mod router;
 mod session;

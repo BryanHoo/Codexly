@@ -23,7 +23,7 @@ pub(crate) struct SessionState {
     pub(super) mismatch: OnceLock<String>,
     pub(super) capabilities: OnceLock<Capabilities>,
     pub(super) retire: CancellationToken,
-    usage: std::sync::Mutex<Value>,
+    pub(super) usage: std::sync::Mutex<Value>,
 }
 impl SessionState {
     fn steering(&self) -> Option<Steering> {

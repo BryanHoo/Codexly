@@ -153,7 +153,7 @@ pub(in crate::agents) fn project(item: &Value, done: bool) -> Result<Vec<Value>>
             }
             message("agent_thought_chunk", key, &summary)
         }
-        "enteredReviewMode" | "exitedReviewMode" if done => message(
+        "exitedReviewMode" if done => message(
             "agent_message_chunk",
             key,
             item["review"].as_str().ok_or(FAILED)?,

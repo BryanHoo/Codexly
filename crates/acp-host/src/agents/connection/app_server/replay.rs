@@ -98,6 +98,11 @@ pub(super) async fn load(client: &Client, thread: &str, tx: ReplaySender) -> Res
         }
         let items = turn["items"].as_array().ok_or(FAILED)?;
         for item in items {
+            if item["type"] == "exitedReviewMode"
+                && items.iter().any(|i| i["type"] == "agentMessage")
+            {
+                continue;
+            }
             for mut update in project(item, true)? {
                 if update["sessionUpdate"] == "user_message_chunk" {
                     update["nativeTurn"] = json!({

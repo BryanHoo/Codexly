@@ -14,7 +14,11 @@ fn select(id: &str, name: &str, category: &str, current: &str, items: Vec<Value>
 }
 
 // 模型和权限目录都允许分页。限制响应总量，同时拒绝重复游标。
-async fn list(client: &Client, method: &str, mut params: Value) -> Result<Vec<Value>> {
+pub(in crate::agents) async fn list(
+    client: &Client,
+    method: &str,
+    mut params: Value,
+) -> Result<Vec<Value>> {
     let mut seen = BTreeSet::new();
     let mut items = Vec::new();
     let mut budget = 4 * 1024 * 1024usize;
@@ -281,18 +285,48 @@ pub(in crate::agents) async fn open(client: &Client, cwd: &Path) -> Result<Sessi
 }
 
 pub(in crate::agents) async fn commands(client: &Client, cwd: &Path) -> Value {
+    let builtins = [
+        ("plan", "Toggle plan mode.", None),
+        ("mcp", "List MCP servers or reconnect.", Some("[reconnect]")),
+        ("skills", "List available skills.", None),
+        ("status", "Show model, permissions and token usage.", None),
+        (
+            "review",
+            "Review changes or follow custom instructions.",
+            Some("instructions"),
+        ),
+        (
+            "review-branch",
+            "Review changes against a branch.",
+            Some("base branch"),
+        ),
+        ("review-commit", "Review a commit.", Some("commit SHA")),
+        ("compact", "Compact the conversation.", None),
+        (
+            "goal",
+            "Set or control a goal.",
+            Some("objective | pause | resume | clear"),
+        ),
+        ("logout", "Sign out of Codex.", None),
+    ];
+    let mut commands = Vec::new();
+    for (name, description, hint) in builtins {
+        let mut command = json!({"name":name,"description":description});
+        if let Some(hint) = hint {
+            command["input"] = json!({"hint":hint});
+        }
+        commands.push(command);
+    }
+    let fallback = commands.clone();
     let Ok(Ok(response)) = timeout(
         Duration::from_secs(5),
         client.request("skills/list", json!({"cwds":[cwd]})),
     )
     .await
     else {
-        return json!([]);
+        return Value::Array(commands);
     };
-    let mut seen = BTreeSet::from(["goal"]);
-    let mut commands = vec![
-        json!({"name":"goal","description":"Set or control a goal.","input":{"hint":"objective | pause | resume | clear"}}),
-    ];
+    let mut seen = BTreeSet::new();
     for entry in response["data"].as_array().into_iter().flatten() {
         if entry["cwd"].as_str().map(Path::new) != Some(cwd) {
             continue;
@@ -303,12 +337,12 @@ pub(in crate::agents) async fn commands(client: &Client, cwd: &Path) -> Value {
                 && seen.insert(name)
             {
                 commands.push(
-                    json!({"name":name,"description":text(&skill["description"]).unwrap_or(name)}),
+                    json!({"name":format!("${name}"),"description":text(&skill["shortDescription"]).or_else(||text(&skill["description"])).unwrap_or(name)}),
                 );
             }
         }
     }
-    preview::project_commands(&Value::Array(commands)).unwrap_or_else(|| json!([]))
+    preview::project_commands(&Value::Array(commands)).unwrap_or(Value::Array(fallback))
 }
 
 pub(in crate::agents) async fn run(

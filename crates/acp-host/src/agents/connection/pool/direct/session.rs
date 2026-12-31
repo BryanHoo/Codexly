@@ -241,7 +241,7 @@ impl Thread<'_> {
             .map_err(|_| FAILED)
     }
 
-    async fn configure(&mut self, values: Option<Value>, full: bool) -> Result<Value> {
+    pub(super) async fn configure(&mut self, values: Option<Value>, full: bool) -> Result<Value> {
         if let Some(values) = values {
             let previous = self.state.options.clone();
             let change = async {

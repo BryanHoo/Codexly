@@ -39,6 +39,26 @@ for await(const line of createInterface({input:process.stdin})){
    if(method==="thread/resume"&&params.threadId!=="root")process.exit(8);
    ok({thread:{id:"root",sessionId:"different",cwd:params.cwd},model:"alpha",sandbox:{type:"readOnly"},reasoningEffort:"low"});
  }else if(method==="thread/settings/update"&&mode==="live")ok({});
+ else if((method==="thread/compact/start"||method==="review/start")&&mode==="live"){
+   const threadId=params.threadId,turnId="command"+ ++n;
+   const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
+   const turn={id:turnId,status:"inProgress"};
+   if(method==="review/start"){
+     if(params.delivery!=="inline"||params.target.type!=="baseBranch"||params.target.branch!=="main")process.exit(23);
+     ok({turn,reviewThreadId:threadId});
+     event("item/completed",{item:{type:"enteredReviewMode",id:"before",review:"main"}});
+     event("item/completed",{item:{type:"exitedReviewMode",id:"after",review:"审查完成"}});
+     event("item/completed",{item:{type:"agentMessage",id:"message",text:"审查完成"}});
+   } else {
+     event("turn/started",{turn});
+     ok({});
+     event("item/started",{item:{type:"contextCompaction",id:"c"}});
+     event("item/completed",{item:{type:"contextCompaction",id:"c"}});
+   }
+   event("turn/completed",{turn:{id:turnId,status:"completed"}});
+ }
+ else if(method==="mcpServerStatus/list")ok({data:[{name:"test",authStatus:"oauth",httpUrl:"private"}]});
+ else if(method==="config/mcpServer/reload")ok({});
  else if(method==="thread/goal/get"&&mode==="live"){
    ok({goal:{threadId:params.threadId,objective:"历史目标",status:"budgetLimited",createdAt:1700000000,updatedAt:1700000012,tokenBudget:100,tokensUsed:100,timeUsedSeconds:8}});
  }
@@ -305,7 +325,7 @@ async fn native_settings_and_history_keep_existing_bindings_without_creating_thr
     let preview = peer.read().await;
     let commands = preview["result"]["availableCommands"].as_array().unwrap();
     assert!(
-        commands.contains(&json!({"name":"build","description":"Build"})),
+        commands.contains(&json!({"name":"$build","description":"Build"})),
         "{preview}"
     );
     assert!(commands.iter().any(|c| c["name"] == "goal"));
@@ -718,4 +738,83 @@ async fn goals_use_native_seconds_and_keep_autonomous_turns_separate() {
     peer.finish(true).await;
     let log = std::fs::read_to_string(dir.join("methods")).unwrap();
     assert!(!log.contains("turn/start"), "{log}");
+}
+
+#[tokio::test]
+async fn commands_do_not_send_duplicate_turns_or_expose_server_configuration() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    register(&dir, "live");
+    db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"命令","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    for (text, expected) in [
+        ("/review-branch main", "审查完成"),
+        ("/compact", ""),
+        ("/plan", ""),
+        ("/status", "alpha"),
+        ("/mcp reconnect", "oauth"),
+        ("/skills", "$build"),
+        ("$build", "收到$build"),
+        ("/logout invalid", "不接受参数"),
+    ] {
+        let result = queue_call(
+            &mut peer,
+            &db,
+            root,
+            "prompt.start",
+            json!({"input":{"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]}}),
+        )
+        .await;
+        assert!(result["result"]["id"].is_string(), "{result}");
+        loop {
+            let f = peer.read().await;
+            if f.get("catalogId").is_some() {
+                peer.send(db.acp_response(f).await).await;
+                continue;
+            }
+            let e = &f["event"];
+            if e["type"] == "turn.completed" {
+                let t = &e["payload"]["turn"];
+                assert_eq!(t["status"], "completed", "{text} {t}");
+                let replies = t["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|i| i["role"] == "assistant")
+                    .collect::<Vec<_>>();
+                if !expected.is_empty() {
+                    assert_eq!(replies.len(), 1, "{t}");
+                    assert!(
+                        replies[0]["text"].as_str().unwrap().contains(expected),
+                        "{t}"
+                    );
+                    assert!(!replies[0].to_string().contains("private"));
+                }
+                if text == "/compact" {
+                    assert!(
+                        t["items"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|i| i["type"] == "compaction"),
+                        "{t}"
+                    );
+                }
+                break;
+            }
+        }
+    }
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    for method in [
+        "review/start",
+        "thread/compact/start",
+        "turn/start",
+        "config/mcpServer/reload",
+    ] {
+        assert_eq!(log.matches(method).count(), 1, "{log}");
+    }
+    assert!(!log.contains("account/logout"));
 }
