@@ -1,4 +1,5 @@
 //! Codex 账户和供应商只使用 CLI 的当前身份。对外沿用已有的设置数据结构。
+mod replay;
 use super::*;
 use codex::Client;
 use tokio::sync::mpsc;
@@ -11,10 +12,15 @@ pub(super) async fn exchange(
 ) -> Result<Value> {
     // 登录回执可以早于 start 响应，先启动接收再发送请求，严格按 loginId 筛选。
     let generating = matches!(&action,Action::Settings(req) if req.generation.is_some());
+    let limit = if matches!(action, Action::Load(..)) {
+        64 * 1024 * 1024
+    } else {
+        8 * 1024 * 1024
+    };
     let (tx, mut events) = mpsc::channel(16);
     let client = timeout(
         Duration::from_secs(30),
-        Client::connect(child, 8 * 1024 * 1024, move |mut frame, _| {
+        Client::connect(child, limit, move |mut frame, _| {
             if frame.get("id").is_some() {
                 return Err(FAILED);
             }
@@ -34,6 +40,11 @@ pub(super) async fn exchange(
     .map_err(|_| FAILED)??;
     match action {
         Action::Doctor => Ok(json!({"engine":"codex","name":"Codex","protocolVersion":1})),
+        Action::Load(id, _, tx, replayable, roots, _) => {
+            *replayable = true;
+            settings::verified_roots(roots).await?;
+            replay::load(&client, id, tx).await
+        }
         Action::Import(host) => {
             history::threads(host, &client, history::Trigger::Manual).await?;
             Ok(Value::Null)

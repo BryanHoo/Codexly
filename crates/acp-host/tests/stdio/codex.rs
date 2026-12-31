@@ -35,6 +35,24 @@ for await(const line of createInterface({input:process.stdin})){
    send({method:"turn/completed",params:{threadId:"temp",turn:{id:"run",status:mode==="generate-fail"?"failed":"completed"}}});
  }
  else if(method==="turn/interrupt"&&mode==="generate-cancel")ok({});
+ else if(method==="thread/read"&&mode.startsWith("replay")){
+   const user={id:"u",type:"userMessage",content:[{type:"text",text:"首条消息"}]};
+   const done={id:"legacy-reply",type:"agentMessage",text:"旧回答"};
+   ok({thread:{id:params.threadId,historyMode:mode==="replay-legacy"?"legacy":"paginated",turns:params.includeTurns?[{id:"t",items:[user,done]}]:[]}});
+ }
+ else if(method==="thread/turns/list"&&mode.startsWith("replay")){
+   if(params.sortDirection!=="asc"||params.itemsView!=="full")process.exit(7);
+   const user=(id,text)=>({type:"userMessage",id,content:[{type:"text",text}]});
+   const first={id:"t1",itemsView:"full",status:"completed",startedAt:1700000000,items:[
+     user("u1","首条消息"),{type:"reasoning",id:"r",summary:["摘要"],content:["private"]},
+     {type:"commandExecution",id:"tool",command:"echo ok",cwd:process.cwd(),aggregatedOutput:"ok",status:"completed"},
+     {type:"fileChange",id:"patch",changes:[{path:"test.rs",kind:{type:"add"},diff:"fn f() {}"}],status:"completed"},
+     {type:"agentMessage",id:"reply",text:"回答"}
+   ]};
+   const second={id:"t2",itemsView:"full",status:"interrupted",items:[user("u2","第二条消息")]};
+   if(params.cursor&&mode==="replay-fail")fail();
+   else ok({data:[params.cursor?second:first],nextCursor:params.cursor?null:"next"});
+ }
  else if(method==="thread/list"){
    if(params.useStateDbOnly!==true || params.modelProviders.length!==0)process.exit(4);
    const a={id:"native",sessionId:"different",cwd:process.cwd(),name:"原生会话",source:"vscode",updatedAt:1678901234};
@@ -277,6 +295,57 @@ async fn native_generation_uses_only_ephemeral_threads_and_matches_completed_tur
         std::fs::read_to_string(dir.join("methods"))
             .unwrap()
             .ends_with("turn/interrupt\n")
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn native_replay_reads_both_formats_and_never_publishes_partial_pages() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let db = LocalCatalog::at(path).unwrap();
+    let dir = path.join("宿主 data/agents");
+    let mut peer = Peer::new(path);
+    for mode in ["replay-fail", "replay", "replay-legacy"] {
+        register(&dir, mode);
+        db.call("task.put",json!({"id":mode,"provider":"codex","projectId":null,"cwd":path,"sessionId":mode,"title":"历史","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let page = read_history(&mut peer, &db, path, "temporary", json!({"taskId":mode})).await;
+        let turns = &page["result"]["turns"];
+        match mode {
+            "replay-fail" => {
+                assert!(page.get("error").is_some(), "{page}");
+                let local = read_history(
+                    &mut peer,
+                    &db,
+                    path,
+                    "temporary",
+                    json!({"taskId":mode,"localOnly":true}),
+                )
+                .await;
+                assert_eq!(local["result"]["turns"], json!([]));
+            }
+            "replay" => {
+                assert_eq!(turns[0]["id"], "acp:history:u1", "{page}");
+                assert_eq!(turns[0]["startedAt"], "2023-11-14T22:13:20Z");
+                assert_eq!(turns[0]["items"][1]["summary"], "摘要");
+                assert_eq!(turns[0]["items"][2]["output"], "ok");
+                assert!(
+                    turns[0]["items"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v["changes"][0]["kind"] == "create")
+                );
+                assert_eq!(turns[1]["status"], "interrupted");
+                assert!(!page.to_string().contains("\"private\""));
+            }
+            _ => assert_eq!(turns[0]["items"][1]["text"], "旧回答", "{page}"),
+        }
+    }
+    assert!(
+        !std::fs::read_to_string(dir.join("methods"))
+            .unwrap()
+            .contains("thread/resume")
     );
     peer.finish(true).await;
 }

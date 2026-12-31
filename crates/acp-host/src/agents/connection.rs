@@ -992,7 +992,12 @@ async fn probe_session(
     process.home = home;
     let child = process.child()?;
     if app_server {
-        let result = app_server::exchange(child, record, action, saved).await;
+        let exchange = app_server::exchange(child, record, action, saved);
+        let result = if let Some(cancel) = cancel {
+            tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED),result=exchange=>result}
+        } else {
+            exchange.await
+        };
         process.shutdown().await;
         return result;
     }

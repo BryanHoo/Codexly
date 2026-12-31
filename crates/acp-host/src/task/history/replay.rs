@@ -41,6 +41,7 @@ fn visible(text: &str) -> Option<&str> {
 #[derive(Default)]
 struct Turn {
     user_id: Option<String>,
+    native: Option<Value>,
     user: String,
     media: media::Budget,
     user_files: Vec<(usize, &'static str, Value)>,
@@ -98,6 +99,28 @@ impl Turn {
         let mut items = self.items.finish();
         let fingerprint = overflow.materialize(&mut items, pending, self.user_id.is_some())?;
         let mut turn = json!({"id":id,"startedAt":null,"completedAt":null,"status":"completed","error":null,"stopReason":"end_turn"});
+        if let Some(native) = self.native {
+            for key in ["startedAt", "completedAt"] {
+                if let Some(t) = native[key]
+                    .as_i64()
+                    .and_then(|v| jiff::Timestamp::from_second(v).ok())
+                {
+                    turn[key] = json!(t.to_string());
+                }
+            }
+            match native["status"].as_str() {
+                Some("interrupted") => {
+                    turn["status"] = json!("interrupted");
+                    turn["stopReason"] = json!("cancelled");
+                }
+                Some("failed") => {
+                    turn["status"] = json!("failed");
+                    turn["error"] = json!("Codex 回合执行失败");
+                    turn.as_object_mut()?.remove("stopReason");
+                }
+                _ => (),
+            }
+        }
         if number == 0 {
             turn["acpBackground"] = Value::Bool(true);
         }
@@ -183,6 +206,7 @@ fn stage(
     mut rx: mpsc::Receiver<ReplayEvent>,
 ) -> Option<Staged> {
     let (prior, repair) = plan;
+    let codex = provider == "codex";
     // 原生分支可重分配消息标识，来源快照不能参与新会话的回放对齐。
     let mut previous = if prior.is_null() || prior["forkSnapshot"] == true {
         None
@@ -226,6 +250,13 @@ fn stage(
             ReplayEvent::Update(_) | ReplayEvent::Child(..) => continue,
             ReplayEvent::End => break,
         };
+        // 原生压缩、目标执行或工具结果可能先于保留的第一条用户消息，按后台前缀保存。
+        if codex && current.is_none() && update["sessionUpdate"] != "user_message_chunk" {
+            current = Some(Turn {
+                replied: true,
+                ..Default::default()
+            });
+        }
         let kind = match update["sessionUpdate"].as_str()? {
             "user_message_chunk" => "user",
             "agent_message_chunk" => "assistant",
@@ -281,6 +312,11 @@ fn stage(
                 number += 1;
                 current = Some(Turn {
                     user_id: id.map(str::to_owned),
+                    native: if codex {
+                        update.get("nativeTurn").cloned()
+                    } else {
+                        None
+                    },
                     ..Turn::default()
                 });
             }

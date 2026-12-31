@@ -344,7 +344,13 @@ impl Items {
                 };
                 (
                     patch(path, old, block["newText"].as_str()?),
-                    if old.is_none() { "create" } else { "update" },
+                    if old.is_none() {
+                        "create"
+                    } else if block["_meta"]["codexly.dev/deleted"] == true {
+                        "delete"
+                    } else {
+                        "update"
+                    },
                 )
             } else {
                 let text = block["content"]["text"].as_str()?;
