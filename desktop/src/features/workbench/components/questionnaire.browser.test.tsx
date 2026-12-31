@@ -42,12 +42,12 @@ import type { PendingRequest } from "@/protocol/index.js";
 
 const identity = { createdAt: "2026-10-27T00:00:00Z", expiresAt: null, itemId: "input-1", projectId: "p", requestId: "request-1", status: "pending", taskId: "task", turnId: "turn" } as const;
 
-test("用户输入问卷保留多选与自定义答案，密码字段遮蔽并在失败后允许重试", async () => {
+test("用户输入按原生问题 ID 保留多选与自定义答案，密码字段遮蔽并在失败后允许重试", async () => {
   const onResolve = vi.fn().mockRejectedValueOnce(new Error("retry")).mockResolvedValue(undefined);
   const request: Extract<PendingRequest, { type: "user_input" }> = { ...identity, type: "user_input", questions: [
-    { id: "scope", header: "范围", prompt: "选择检查内容", type: "choice", multiSelect: true, isOther: true, isSecret: false,
+    { id: "__proto__", header: "范围", prompt: "选择检查内容", type: "choice", multiSelect: true, isOther: true, isSecret: false,
       options: [{ label: "源码", description: "检查实现" }, { label: "测试", description: "检查用例" }] },
-    { id: "token", header: "令牌", prompt: "输入访问令牌", type: "short_text", isOther: false, isSecret: true, options: [] },
+    { id: "constructor", header: "令牌", prompt: "输入访问令牌", type: "short_text", isOther: false, isSecret: true, options: [] },
   ] };
   await using screen = await render(<PendingRequestCard request={request} interactive onResolve={onResolve} />);
   await screen.getByRole("checkbox", {name:/源码/u}).click();
@@ -65,7 +65,7 @@ test("用户输入问卷保留多选与自定义答案，密码字段遮蔽并�
   await expect.element(screen.getByRole("button", {name:/提交回答|Submit answers/u})).toBeEnabled();
   await screen.getByRole("button", {name:/提交回答|Submit answers/u}).click();
   expect(onResolve).toHaveBeenCalledTimes(2);
-  expect(onResolve.mock.calls[1]?.[1]).toEqual({answers:{scope:["源码","测试","文档"],token:["private-token"]}});
+  expect(onResolve.mock.calls[1]?.[1]).toEqual({answers:{["__proto__"]:["源码","测试","文档"],constructor:["private-token"]}});
   expect(onResolve.mock.calls[0]?.[2]).toBe(onResolve.mock.calls[1]?.[2]);
 });
 

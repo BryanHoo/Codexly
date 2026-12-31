@@ -1,5 +1,5 @@
 import type { PendingRequest } from "@codexly/protocol";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Input } from "./input.js";
 import { AsyncQuestionnaireCard } from "./async-questionnaire-card.js";
 import { Questionnaire, type QuestionnaireLabels } from "./questionnaire.js";
@@ -7,13 +7,9 @@ import { QuestionnaireChoice } from "./questionnaire-choice.js";
 
 type Question = Extract<PendingRequest, { type: "user_input" }>["questions"][number];
 
-/** 两端只传入草稿与回调；提交锁、失败提示和幂等 Key 始终由业务层负责。 */
+/** 两端共用问卷草稿和答案校验，提交锁、失败提示和幂等 Key 由业务层负责。 */
 export function UserInputQuestionnaire({
   questions,
-  answers,
-  multipleAnswers,
-  onAnswerChange,
-  onMultipleChange,
   disabled,
   submitting,
   onSubmit,
@@ -26,13 +22,9 @@ export function UserInputQuestionnaire({
   feedback,
 }: Readonly<{
   questions: readonly Question[];
-  answers: Readonly<Record<string, string>>;
-  multipleAnswers: Readonly<Record<string, string[]>>;
-  onAnswerChange: (id: string, value: string) => void;
-  onMultipleChange: (id: string, value: string[]) => void;
   disabled: boolean;
   submitting: boolean;
-  onSubmit: () => void;
+  onSubmit: (answers: Record<string, string[]>) => void;
   submitLabel: string;
   title: string;
   labels: QuestionnaireLabels;
@@ -42,10 +34,15 @@ export function UserInputQuestionnaire({
   feedback?: ReactNode;
 }>) {
   const prefix = useId();
+  // 问题 ID 由智能体提供，可能与 constructor 等原型属性同名。草稿按原 ID 索引，仅在提交时转为协议对象。
+  const [answers, setAnswers] = useState(() => new Map<string, string[]>());
   const items = questions.map((question) => {
     const multiple = question.type === "choice" && question.multiSelect === true;
-    const selected = multipleAnswers[question.id] ?? [];
-    const value = answers[question.id] ?? "";
+    const selected = answers.get(question.id) ?? [];
+    const value = selected[0] ?? "";
+    const update = (next: string[]) => {
+      setAnswers((current) => new Map(current).set(question.id, next));
+    };
     const fixed = question.options.some((option) => option.label === value);
     const custom = multiple
       ? (selected.find((entry) => !question.options.some((option) => option.label === entry)) ?? "")
@@ -54,6 +51,7 @@ export function UserInputQuestionnaire({
         : value;
     return {
       id: question.id,
+      answer: multiple || fixed ? selected : [value.trim()],
       title: question.prompt,
       description: question.header,
       complete: multiple ? selected.some((entry) => entry.trim() !== "") : value.trim() !== "",
@@ -69,13 +67,12 @@ export function UserInputQuestionnaire({
               checked={multiple ? selected.includes(option.label) : value === option.label}
               onChange={(event) => {
                 if (multiple)
-                  onMultipleChange(
-                    question.id,
+                  update(
                     event.target.checked
                       ? [...selected, option.label]
                       : selected.filter((entry) => entry !== option.label),
                   );
-                else onAnswerChange(question.id, option.label);
+                else update([option.label]);
               }}
             >
               {option.label}
@@ -97,13 +94,13 @@ export function UserInputQuestionnaire({
               className="h-7"
               onChange={(event) => {
                 if (multiple)
-                  onMultipleChange(question.id, [
+                  update([
                     ...selected.filter((entry) =>
                       question.options.some((option) => option.label === entry),
                     ),
                     ...(event.target.value ? [event.target.value] : []),
                   ]);
-                else onAnswerChange(question.id, event.target.value);
+                else update([event.target.value]);
               }}
             />
           ) : null}
@@ -118,7 +115,9 @@ export function UserInputQuestionnaire({
         labels={labels}
         disabled={disabled}
         submitting={submitting}
-        onSubmit={onSubmit}
+        onSubmit={() => {
+          onSubmit(Object.fromEntries(items.map(({ id, answer }) => [id, answer])));
+        }}
         submitLabel={submitLabel}
         submitDisabled={items.some((item) => !item.complete)}
         feedback={feedback}

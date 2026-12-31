@@ -196,8 +196,6 @@ function ApprovalRequestCard({
   );
 }
 
-type Answers = Record<string, string>;
-
 function UserInputRequestCard({
   interactive,
   onResolve,
@@ -205,31 +203,14 @@ function UserInputRequestCard({
 }: Omit<PendingRequestCardProps, "request"> & { request: UserInputRequest }) {
   const { t } = useTranslation("workbench");
   const { t: qt } = useTranslation("conversation");
-  const [answers, setAnswers] = useState<Answers>({});
   const [submitting, setSubmitting] = useState(false);
   const [attempt, setAttempt] = useState<PendingRequestResolutionAttempt>();
   const resolutionLockRef = useRef(createAsyncActionLock());
-  const [multipleAnswers, setMultipleAnswers] = useState<Record<string, string[]>>({});
-  const complete = request.questions.every((question) =>
-    question.type === "choice" && question.multiSelect
-      ? (multipleAnswers[question.id]?.length ?? 0) > 0
-      : (answers[question.id] ?? "").trim() !== "",
-  );
-  const canSubmit = interactive && request.status === "pending" && complete && !submitting;
-
-  const submit = () =>
+  const submit = (answers: Record<string, string[]>) =>
     resolutionLockRef.current.run(async () => {
-      if (!canSubmit) return;
+      if (!interactive || request.status !== "pending" || submitting) return;
       setSubmitting(true);
-      const mappedAnswers = Object.fromEntries(
-        request.questions.map((question) => [
-          question.id,
-          question.type === "choice" && question.multiSelect
-            ? (multipleAnswers[question.id] ?? [])
-            : [(answers[question.id] ?? "").trim()],
-        ]),
-      );
-      const resolution = { answers: mappedAnswers };
+      const resolution = { answers };
       const nextAttempt = resolvePendingRequestAttempt(attempt, resolution);
       setAttempt(nextAttempt);
       try {
@@ -251,19 +232,12 @@ function UserInputRequestCard({
 
   return (
     <UserInputQuestionnaire
+      key={request.requestId}
       questions={request.questions}
-      answers={answers}
-      multipleAnswers={multipleAnswers}
-      onAnswerChange={(id, value) => {
-        setAnswers((current) => ({ ...current, [id]: value }));
-      }}
-      onMultipleChange={(id, value) => {
-        setMultipleAnswers((current) => ({ ...current, [id]: value }));
-      }}
       disabled={!interactive}
       submitting={submitting}
-      onSubmit={() => {
-        void submit();
+      onSubmit={(answers) => {
+        void submit(answers);
       }}
       title={t("pending.inputRequired")}
       collapse={qt("asyncQuestions.collapse")}
