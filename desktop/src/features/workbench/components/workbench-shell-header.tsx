@@ -43,8 +43,8 @@ export function WorkbenchShellHeader({
     inspectorOpen,
     navigate,
     projectOpenCapabilitiesQuery,
-    projectPathOpenLockRef,
-    projectPathOpenMutation,
+    openProjectPath,
+    projectOpenPending,
     closeInspector,
     setSidebarOpen,
     setTaskRenameOpen,
@@ -141,14 +141,8 @@ export function WorkbenchShellHeader({
               : { defaultOpenAppId: projectOpenCapabilitiesQuery.data?.apps.find(app => app.id === globalSettings.defaultOpenAppId)?.id ?? null })}
             hidden={false}
             isDetecting={projectOpenCapabilitiesQuery.isPending}
-            // 新聊天尚未分配任务工作目录时保留入口，待任务建立后启用。
-            isPending={projectPathOpenMutation.isPending || (temporary && taskId === undefined)}
-            onSelect={(appId) => {
-              projectPathOpenMutation.reset();
-              void projectPathOpenLockRef.current
-                .run(() => projectPathOpenMutation.mutateAsync({ appId, path: undefined }))
-                .catch(() => undefined);
-            }}
+            isPending={projectOpenPending}
+            onSelect={openProjectPath}
           />
         ) : null}
         {utilityView || !inspectorOpen ? null : (

@@ -32,7 +32,7 @@ import {
   getProjectOpenAppsForTarget,
   getProjectTargetName,
   type ProjectOpenContextMenuTarget,
-} from "./project-open-menu-model.js";
+} from "@codexly/frontend-core/project-open-menu-model";
 
 export {
   ProjectOpenDropdownMenu,
@@ -43,7 +43,7 @@ export {
   getProjectOpenAppsForTarget,
   getProjectTargetAbsolutePath,
   type ProjectOpenContextMenuTarget,
-} from "./project-open-menu-model.js";
+} from "@codexly/frontend-core/project-open-menu-model";
 
 type ProjectQuickOpenMenuProps = Readonly<{
   remote?: RemoteRepositoryTarget | undefined;

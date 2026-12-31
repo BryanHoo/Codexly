@@ -15,7 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import { classifyMessageAttachment } from "../project-file-reference.js";
+import { classifyMessageAttachment } from "@codexly/frontend-core/project-file-reference";
 import { WorkbenchInspectorIncrementalList } from "@codexly/ui/core/workbench-inspector-incremental-list";
 
 type InspectorSource = Readonly<{

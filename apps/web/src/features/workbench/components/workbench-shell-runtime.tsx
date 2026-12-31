@@ -6,7 +6,6 @@ import { useComposerWorkspaceSelection } from "@codexly/ui/core/composer-workspa
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
-import type { ProjectOpenAppId } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -39,7 +38,8 @@ import { openProjectPath } from "../open-project-path.js";
 import { useProjectGitStatusRefresh } from "../hooks/use-project-git-status-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { deriveProjectSidebarConnectionState } from "./project-sidebar.js";
-import { getProjectFileManagerApp } from "./project-open-menu.js";
+import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
+import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
@@ -179,24 +179,24 @@ export function useWorkbenchShellRuntime({
     // 聊天同样支持打开宿主工作目录，沿用按作用域缓存的应用探测。
     projectOpenCapabilitiesQueryOptions(projectId, client),
   );
-  const projectPathOpenMutation = useMutation({
-    // 由打开操作展示路径和恢复入口，避免全局通知重复报错。
-    meta: { actionNotification: false },
+  const fileActions = useWorkbenchFileActions({
+    client,
+    projectId,
+    taskId,
+    temporary,
+    selectedRootPath,
+    workspacePath: draftWorkspace.path ?? reportedWorkspacePath,
+    store: runtime.store,
+    apps: projectOpenCapabilitiesQuery.data?.apps,
+    openInspectorDocument,
+    openPopup: openProjectFileInNewWindow,
     onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
-    mutationFn: ({
-      appId,
-      // 已有聊天优先打开它的实际工作目录，新聊天回退到服务端独立目录。
-      path = temporary ? (draftWorkspace.path ?? reportedWorkspacePath) : undefined,
-    }: Readonly<{ appId: ProjectOpenAppId; path: string | undefined }>) =>
+    open: (rootPath, request) =>
       openProjectPath(client, {
         isLanAccess: access.status?.mode === "lan",
         projectId,
-        ...(selectedRootPath === undefined ? {} : { rootPath: selectedRootPath }),
-        request: {
-          appId,
-          ...(path === undefined ? {} : { path }),
-          ...(taskId === undefined ? {} : { taskId }),
-        },
+        ...(rootPath === undefined ? {} : { rootPath }),
+        request,
       }),
   });
   const taskAttachmentOpenMutation = useMutation({
@@ -204,22 +204,6 @@ export function useWorkbenchShellRuntime({
     mutationFn: ({ attachmentId, taskId }: Readonly<{ attachmentId: string; taskId: string }>) =>
       client.openTaskAttachment(projectId, taskId, attachmentId),
   });
-  const projectPathOpenMutationRef = useRef(projectPathOpenMutation);
-  projectPathOpenMutationRef.current = projectPathOpenMutation;
-  const projectPathOpenLockRef = useRef(createAsyncActionLock());
-  const projectFileManagerApp = getProjectFileManagerApp(
-    projectOpenCapabilitiesQuery.data?.apps ?? [],
-  );
-  const openProjectFolder = useCallback(() => {
-    if (projectFileManagerApp === undefined) {
-      return;
-    }
-    const mutation = projectPathOpenMutationRef.current;
-    mutation.reset();
-    void projectPathOpenLockRef.current
-      .run(() => mutation.mutateAsync({ appId: projectFileManagerApp.id, path: undefined }))
-      .catch(() => undefined);
-  }, [projectFileManagerApp, projectPathOpenLockRef, projectPathOpenMutationRef]);
   const skillsQuery = useQuery({
     ...skillsQueryOptions(projectId, client),
     enabled: codexEnabled && capabilities?.skills.list === true,
@@ -389,7 +373,7 @@ export function useWorkbenchShellRuntime({
     modelsQuery,
     navigate,
     newChatSubmissionStartedAt,
-    openProjectFolder,
+    ...fileActions,
     pendingTaskSelection,
     projectDefaultsMutation,
     projectDefaultsQuery,
@@ -397,13 +381,7 @@ export function useWorkbenchShellRuntime({
     projectRoots,
     projectOpenCapabilitiesQuery,
     providerConnectionQuery,
-    projectFolderOpenAvailable: projectFileManagerApp !== undefined,
-    projectFolderOpenDisabled:
-      projectFileManagerApp === undefined || projectPathOpenMutation.isPending,
     projectPath,
-    projectPathOpenLockRef,
-    projectPathOpenMutation,
-    projectPathOpenMutationRef,
     taskAttachmentOpenMutation,
     projectRuntime,
     projectTaskState,
@@ -419,7 +397,6 @@ export function useWorkbenchShellRuntime({
     openInspectorDocument,
     removeInspectorDocument,
     selectedRootId: activeRootId,
-    chatRootPath: temporary ? undefined : (reportedWorkspacePath ?? selectedRootPath),
     selectedRootPath,
     openSubagent,
     selectedSubagent,

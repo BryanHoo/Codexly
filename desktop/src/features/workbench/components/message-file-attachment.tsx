@@ -6,7 +6,7 @@ import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import {
   classifyMessageAttachment,
   MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES,
-} from "../project-file-reference.js";
+} from "@codexly/frontend-core/project-file-reference";
 import type { AgentMessageAttachment } from "@/protocol/index.js";
 import type { ReactNode } from "react";
 

@@ -1,4 +1,4 @@
-import { getProjectTargetAbsolutePath } from "./project-open-menu-model.js";
+import { getProjectTargetAbsolutePath } from "@codexly/frontend-core/project-open-menu-model";
 import { fileReferencePlainText as referenceText } from "./prompt-skill-content.js";
 import type { AgentSkill, ProjectFileSearchEntry } from "@/protocol/index.js";
 import { describe, expect, it } from "vitest";

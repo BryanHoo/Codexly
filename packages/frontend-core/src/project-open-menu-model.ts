@@ -1,6 +1,6 @@
-import { joinHostPath } from "@codexly/frontend-core/host-path";
+import { joinHostPath } from "./host-path.js";
 import type { ProjectFileSearchEntry, ProjectOpenApp } from "@codexly/protocol";
-import { writeClipboardText } from "@codexly/frontend-core/clipboard";
+import { writeClipboardText } from "./clipboard.js";
 
 type ProjectOpenTargetType = "directory" | "file";
 

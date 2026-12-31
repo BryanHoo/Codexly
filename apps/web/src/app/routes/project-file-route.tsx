@@ -1,7 +1,7 @@
 import { createRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
-import { parseProjectFilePopupSearch } from "../../features/workbench/project-file-popup.js";
+import { parseProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup";
 import { rootRoute } from "./root-route.js";
 
 export const projectFileRoute = createRoute({

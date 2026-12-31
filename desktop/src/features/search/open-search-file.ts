@@ -2,7 +2,7 @@ import { projectSourceQueryKey } from "@codexly/frontend-core/project-source-pag
 import type { QueryClient } from "@tanstack/react-query";
 import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
 import type { SearchFile } from "./search-files.js";
-import { classifyProjectFileReference } from "../workbench/project-file-reference.js";
+import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
 
 export async function prepareSearchFile(
   client: Pick<

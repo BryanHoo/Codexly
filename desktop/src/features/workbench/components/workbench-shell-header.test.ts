@@ -9,7 +9,7 @@ const context = {
   inspectorOpen: false,
   sidebarOpen: false,
   projectOpenCapabilitiesQuery: { isPending: false, data: { apps: [{ id: "finder", kind: "file-manager", name: "Finder" }] } },
-  projectPathOpenMutation: { isPending: false },
+  projectOpenPending: false,
   t: (key: string) => key,
   title: "当前任务",
 } as unknown as Parameters<typeof WorkbenchShellHeader>[0]["context"];

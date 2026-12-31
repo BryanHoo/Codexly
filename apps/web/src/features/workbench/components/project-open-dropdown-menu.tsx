@@ -33,7 +33,7 @@ import {
   getProjectOpenAppsForTarget,
   getProjectTargetName,
   type ProjectOpenContextMenuTarget,
-} from "./project-open-menu-model.js";
+} from "@codexly/frontend-core/project-open-menu-model";
 
 type ProjectOpenDropdownMenuProps = Readonly<{
   remote?: RemoteRepositoryTarget | undefined;

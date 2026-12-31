@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildProjectFilePopupUrl,
-  openProjectFileInNewWindow,
   parseProjectFilePopupSearch,
-} from "./project-file-popup.js";
+} from "@codexly/ui/core/project-file-popup";
+import { openProjectFileInNewWindow } from "./project-file-popup.js";
 
 describe("project file popup", () => {
   afterEach(() => {

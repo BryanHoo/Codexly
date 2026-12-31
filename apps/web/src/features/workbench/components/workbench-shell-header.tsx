@@ -40,8 +40,8 @@ export function WorkbenchShellHeader({
     inspectorOpen,
     navigate,
     projectOpenCapabilitiesQuery,
-    projectPathOpenLockRef,
-    projectPathOpenMutation,
+    openProjectPath,
+    projectOpenPending,
     closeInspector,
     setInspectorOpen,
     setSidebarOpen,
@@ -145,13 +145,8 @@ export function WorkbenchShellHeader({
                 })}
             hidden={false}
             isDetecting={projectOpenCapabilitiesQuery.isPending}
-            isPending={projectPathOpenMutation.isPending}
-            onSelect={(appId) => {
-              projectPathOpenMutation.reset();
-              void projectPathOpenLockRef.current
-                .run(() => projectPathOpenMutation.mutateAsync({ appId, path: undefined }))
-                .catch(() => undefined);
-            }}
+            isPending={projectOpenPending}
+            onSelect={openProjectPath}
           />
           <WorkbenchInspectorToggle
             className={inspectorOpen ? undefined : "workbench:hidden"}

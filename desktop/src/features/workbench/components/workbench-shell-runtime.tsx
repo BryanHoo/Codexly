@@ -46,7 +46,8 @@ import {
 } from "../../projects/project-queries.js";
 import { useProjectGitStatusRouteRefresh } from "../hooks/use-project-git-status-route-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
-import { getProjectFileManagerApp } from "./project-open-menu.js";
+import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
+import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
@@ -59,7 +60,6 @@ import {
 import { shouldEnableWorkbenchSkills } from "../workbench-query-availability.js";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
-import { createProjectOpenRequest, type ProjectPathOpenInput } from "../project-file-reference.js";
 export { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 const emptyExpandedFileTreePaths = new Set<string>();
 import { createTaskLaunchSnapshot, taskLaunchQueryKey, type TaskLaunchState } from "./workbench-task-launch.js";
@@ -158,34 +158,20 @@ export function useWorkbenchShellRuntime({
   const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
   const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
   const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(projectId, client));
-  const projectPathOpenMutation = useMutation({
-    // 由打开操作展示路径和恢复入口，避免全局通知重复报错。
-    meta: { actionNotification: false },
-    onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
-    mutationFn: (input: ProjectPathOpenInput) =>
-      client.openProject(projectId, selectedRootPath, createProjectOpenRequest(input, taskId)),
+  const fileActions=useWorkbenchFileActions({
+    client,projectId,taskId,temporary,selectedRootPath,
+    workspacePath: draftWorkspace.path ?? reportedWorkspacePath,
+    store:runtime.store,
+    apps:projectOpenCapabilitiesQuery.data?.apps,
+    openInspectorDocument, openPopup:openProjectFileInNewWindow,
+    onError:projectOpenErrorHandler(selectedRootPath,i18n.language,actionErrorMessage),
+    open:(rootPath, request)=>client.openProject(projectId, rootPath, request),
   });
   const taskAttachmentOpenMutation = useMutation({
     meta: { actionNotification: { successMessage: false } },
     mutationFn: ({ attachmentId, taskId }: Readonly<{ attachmentId: string; taskId: string }>) =>
       client.openTaskAttachment(projectId, taskId, attachmentId),
   });
-  const projectPathOpenMutationRef = useRef(projectPathOpenMutation);
-  projectPathOpenMutationRef.current = projectPathOpenMutation;
-  const projectPathOpenLockRef = useRef(createAsyncActionLock());
-  const projectFileManagerApp = getProjectFileManagerApp(
-    projectOpenCapabilitiesQuery.data?.apps ?? [],
-  );
-  const openProjectFolder = useCallback(() => {
-    if (projectFileManagerApp === undefined) {
-      return;
-    }
-    const mutation = projectPathOpenMutationRef.current;
-    mutation.reset();
-    void projectPathOpenLockRef.current
-      .run(() => mutation.mutateAsync({ appId: projectFileManagerApp.id, path: undefined }))
-      .catch(() => undefined);
-  }, [projectFileManagerApp, projectPathOpenLockRef, projectPathOpenMutationRef]);
   const skillsQuery = useQuery({
     ...skillsQueryOptions(projectId, client),
     enabled: codexEnabled && shouldEnableWorkbenchSkills(capabilities?.skills.list === true, temporary),
@@ -344,7 +330,7 @@ export function useWorkbenchShellRuntime({
     modelsQuery,
     navigate,
     newChatSubmissionStartedAt,
-    openProjectFolder,
+    ...fileActions,
     pendingTaskSelection,
     projectDefaultsMutation,
     projectDefaultsQuery,
@@ -352,12 +338,7 @@ export function useWorkbenchShellRuntime({
     projectRoots,
     projectOpenCapabilitiesQuery,
     providerConnectionQuery,
-    projectFolderOpenDisabled:
-      projectFileManagerApp === undefined || projectPathOpenMutation.isPending,
     projectPath,
-    projectPathOpenLockRef,
-    projectPathOpenMutation,
-    projectPathOpenMutationRef,
     taskAttachmentOpenMutation,
     projectRuntime,
     projectTaskState,
@@ -372,7 +353,6 @@ export function useWorkbenchShellRuntime({
     openInspectorDocument,
     removeInspectorDocument,
     selectedRootId: activeRootId,
-    chatRootPath: temporary ? undefined : reportedWorkspacePath ?? selectedRootPath,
     selectedRootPath,
     openSubagent,
     selectedSubagent,

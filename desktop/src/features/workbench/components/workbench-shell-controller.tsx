@@ -15,9 +15,7 @@ import {
   type EventCheckpoint,
 } from "@/protocol/index.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  classifyProjectFileReference,
-} from "../project-file-reference.js";
+
 
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
@@ -38,7 +36,6 @@ import {
   type useWorkbenchShellRuntime,
 } from "./workbench-shell-runtime.js";
 import { inspectorOverlayQuery, sidebarOverlayQuery } from "./workbench-panel-layout.js";
-import { useMessageFileReference } from "./use-message-file-reference.js";
 
 type WorkbenchShellControllerOptions = Readonly<{
   projectId: string;
@@ -80,8 +77,6 @@ export function useWorkbenchShellController(
     projectDefaultsMutation,
     projectDefaultsQuery,
     providerConnectionQuery,
-    projectPathOpenLockRef,
-    projectPathOpenMutationRef,
     queryClient,
     renameMutation,
     runtime,
@@ -131,28 +126,6 @@ export function useWorkbenchShellController(
         });
     },
     [loadProjectFileDiff, openInspectorDocument],
-  );
-  const openMessageFileReference = useMessageFileReference(shell, projectId, taskId);
-  const openProjectFile = useCallback(
-    (path: string, change?: AgentFileChange) => {
-      const kind = classifyProjectFileReference(path);
-      if (kind === "system") {
-        const mutation = projectPathOpenMutationRef.current;
-        mutation.reset();
-        void projectPathOpenLockRef.current
-          .run(() => mutation.mutateAsync({ appId: "system-default", path }))
-          .catch(() => undefined);
-        return;
-      }
-
-      openInspectorDocument({
-        id: fileDocumentId(kind, path),
-        ...(change === undefined ? {} : { change }),
-        kind,
-        reference: { lineNumber: null, path },
-      });
-    },
-    [openInspectorDocument, projectPathOpenLockRef, projectPathOpenMutationRef],
   );
   const openFileReview = useCallback(
     (changes: readonly AgentFileChange[]) => {
@@ -404,8 +377,6 @@ export function useWorkbenchShellController(
     openFileDiff,
     openProjectFileDiff,
     openFileReview,
-    openMessageFileReference,
-    openProjectFile,
     renameActiveTask,
     updateDraftSettings,
     updateProjectTaskDefaults,

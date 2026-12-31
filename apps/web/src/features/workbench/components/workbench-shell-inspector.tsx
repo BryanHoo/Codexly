@@ -39,8 +39,8 @@ export function WorkbenchShellInspector({
     projectName,
     projectOpenCapabilitiesQuery,
     projectPath,
-    projectPathOpenLockRef,
-    projectPathOpenMutation,
+    openProjectPath,
+    projectOpenPending,
     taskAttachmentOpenMutation,
     refreshProjectGitStatus,
     runtime,
@@ -116,12 +116,7 @@ export function WorkbenchShellInspector({
       }
 
       onOpenFileDiff={openFileDiff}
-      onOpenProjectPath={(appId, path) => {
-        projectPathOpenMutation.reset();
-        void projectPathOpenLockRef.current
-          .run(() => projectPathOpenMutation.mutateAsync({ appId, path }))
-          .catch(() => undefined);
-      }}
+      onOpenProjectPath={openProjectPath}
       onOpenProjectFile={openProjectFile}
       onOpenTaskAttachment={(attachmentId) => {
         if (taskId !== undefined) {
@@ -155,7 +150,7 @@ export function WorkbenchShellInspector({
       projectName={projectName}
       projectId={projectId}
       projectOpenApps={projectOpenCapabilitiesQuery.data?.apps ?? []}
-      projectOpenPending={projectPathOpenMutation.isPending}
+      projectOpenPending={projectOpenPending}
       projectPath={projectPath}
       projectRootId={selectedRootId ?? ""}
       {...(selectedRootPath === undefined ? {} : { sourceRootPath: selectedRootPath })}

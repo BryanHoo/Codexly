@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { TauriApplicationClient } from "../../../platform/tauri/application-client.js";
-import type { ProjectFilePopupSearch } from "../project-file-popup.js";
+import type { ProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
 const projectFileClient = new TauriApplicationClient();
