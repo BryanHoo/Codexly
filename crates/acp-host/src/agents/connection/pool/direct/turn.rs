@@ -243,7 +243,7 @@ impl Thread<'_> {
                 event=self.inbox.events.recv()=>event.ok_or(FAILED)?,
             };
             let msg = &frame.message;
-            if self.child(msg).await? || self.goal_event(msg).await? {
+            if self.reverted(msg)? || self.child(msg).await? || self.goal_event(msg).await? {
                 continue;
             }
             if let Some((other, _)) = &self.autonomous

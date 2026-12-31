@@ -63,6 +63,7 @@ pub(crate) enum SessionEdit<'a> {
 
 struct Fork {
     source: String,
+    mode: Value,
     point: Option<(String, bool)>,
     cancel: CancellationToken,
     reply: tokio::sync::oneshot::Sender<(String, bool)>,
@@ -1750,6 +1751,11 @@ impl Catalog {
                     let loaded_source = engine == "codex" && point.is_some();
                     let startup = live::Startup::Fork(Fork {
                         source: id.to_owned(),
+                        mode: previous
+                            .as_ref()
+                            .and_then(|r| r["configuration"].get("mode"))
+                            .cloned()
+                            .unwrap_or_else(|| json!("read-only")),
                         point: point.take(),
                         cancel: cancel.clone(),
                         reply,

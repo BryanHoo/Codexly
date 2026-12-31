@@ -74,7 +74,7 @@ impl Thread<'_> {
     pub(super) async fn idle(&mut self, msg: &Value) -> Result<()> {
         let p = &msg["params"];
         let method = msg["method"].as_str().ok_or(FAILED)?;
-        if self.child(msg).await? {
+        if self.reverted(msg)? || self.child(msg).await? {
             return Ok(());
         }
         if method == "thread/closed" {

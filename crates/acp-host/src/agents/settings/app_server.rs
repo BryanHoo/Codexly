@@ -392,22 +392,7 @@ impl Session<'_> {
                 &response["serviceTier"],
             )?;
         }
-        let reviewer = response["approvalsReviewer"] == "auto_review";
-        let preset = match text(&response["activePermissionProfile"]["id"])
-            .or_else(|| text(&response["sandbox"]["type"]))
-        {
-            Some("readOnly" | ":read-only") => "read-only".to_owned(),
-            Some("workspaceWrite" | ":workspace") if reviewer => "agent".to_owned(),
-            Some("workspaceWrite" | ":workspace") => "workspace-write".to_owned(),
-            Some("dangerFullAccess" | ":danger-full-access") => "agent-full-access".to_owned(),
-            Some(custom)
-                if !custom.starts_with(':')
-                    && !response["activePermissionProfile"]["id"].is_null() =>
-            {
-                format!("permission-profile:{custom}")
-            }
-            _ => return Err(FAILED),
-        };
+        let preset = permission_mode(response)?;
         self.apply(&json!({"mode":preset}), None).await
     }
 
@@ -436,6 +421,27 @@ impl Session<'_> {
         client.request("thread/settings/update", params).await?;
         Ok(())
     }
+}
+
+pub(in crate::agents) fn permission_mode(response: &Value) -> Result<String> {
+    let reviewer = response["approvalsReviewer"] == "auto_review";
+    Ok(
+        match text(&response["activePermissionProfile"]["id"])
+            .or_else(|| text(&response["sandbox"]["type"]))
+        {
+            Some("readOnly" | ":read-only") => "read-only".to_owned(),
+            Some("workspaceWrite" | ":workspace") if reviewer => "agent".to_owned(),
+            Some("workspaceWrite" | ":workspace") => "workspace-write".to_owned(),
+            Some("dangerFullAccess" | ":danger-full-access") => "agent-full-access".to_owned(),
+            Some(custom)
+                if !custom.starts_with(':')
+                    && !response["activePermissionProfile"]["id"].is_null() =>
+            {
+                format!("permission-profile:{custom}")
+            }
+            _ => return Err(FAILED),
+        },
+    )
 }
 
 pub(in crate::agents) fn permissions(params: &mut Value, mode: &Value) -> Result<()> {

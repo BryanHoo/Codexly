@@ -25,7 +25,7 @@ fn setup(
 }
 
 impl Server {
-    fn params(&self, cwd: &Path, roots: Vec<PathBuf>) -> Value {
+    pub(super) fn params(&self, cwd: &Path, roots: Vec<PathBuf>) -> Value {
         #[cfg(windows)]
         let cwd = dunce::simplified(cwd);
         let mut dirs = vec![cwd.to_owned()];
@@ -74,7 +74,8 @@ impl Server {
         let updates = req.register(thread)?;
         let inbox = self.router.attach(thread)?;
         req.commit(intent, thread).await?;
-        if opened["model"] != values["model"] {
+        if opened["model"] != values["model"] || values["mode"] != options::permission_mode(opened)?
+        {
             return Err(FAILED);
         }
         state.sync(&self.client, thread, false).await?;
@@ -118,6 +119,13 @@ impl Server {
         let mut params = self.params(req.cwd, settings::verified_roots(req.roots).await?);
         params["threadId"] = json!(req.id);
         params["excludeTurns"] = json!(true);
+        // 原生恢复默认会重新读取全局权限。必须在恢复前指定会话权限，避免自主回合先按更宽的权限执行。
+        let mode = req
+            .values
+            .and_then(|v| v.get("mode"))
+            .cloned()
+            .unwrap_or_else(|| json!("read-only"));
+        options::permissions(&mut params, &mode)?;
         let inbox = self.router.attach(req.id)?;
         let frame = timeout(
             Duration::from_secs(60),
@@ -141,6 +149,9 @@ impl Server {
         let mut state = options::open(&self.client, req.cwd).await?;
         state.adopt(opened).await?;
         let before = state.values()?;
+        if before["mode"] != mode {
+            return Err(FAILED);
+        }
         state
             .restore_options(req.frozen, req.overrides, req.values, None)
             .await?;
@@ -153,35 +164,49 @@ impl Server {
                 .sync(&self.client, req.id, before["mode"] != values["mode"])
                 .await?;
         }
-        setup(
-            &req.updates,
-            req.observer,
-            options::commands(&self.client, req.cwd).await,
-        )?;
-        let mut session = Thread {
-            server: self,
-            inbox,
-            autonomous: None,
-            family: Default::default(),
-            state,
-            updates: req.updates,
-        };
-        // 所有设置探测均兼容关闭 goals 的 CLI，只有有效快照才对外展示操作。
-        if let Ok(result) = self
-            .client
-            .request("thread/goal/get", json!({"threadId":req.id}))
-            .await
-            && let Some(raw) = result.get("goal")
-        {
-            let mut state = session.updates.lock().map_err(|_| FAILED)?;
-            state.goal.set_native(req.id, raw)?;
-            state.publish_activity();
-        }
+        let mut session = self
+            .attached(inbox, state, req.updates, req.observer, req.cwd)
+            .await?;
         if let Some((_, commands)) = req.live {
             session.serve(commands).await
         } else {
             session.snapshot(req.include_state)
         }
+    }
+
+    pub(super) async fn attached(
+        &self,
+        inbox: Inbox,
+        state: settings::Session<'static>,
+        updates: SharedUpdates,
+        observer: Option<snapshot::Observer>,
+        cwd: &Path,
+    ) -> Result<Thread<'_>> {
+        setup(
+            &updates,
+            observer,
+            options::commands(&self.client, cwd).await,
+        )?;
+        let session = Thread {
+            server: self,
+            inbox,
+            autonomous: None,
+            family: Default::default(),
+            state,
+            updates,
+        };
+        // 所有设置探测均兼容关闭 goals 的 CLI，只有有效快照才对外展示操作。
+        if let Ok(result) = self
+            .client
+            .request("thread/goal/get", json!({"threadId":session.inbox.id}))
+            .await
+            && let Some(raw) = result.get("goal")
+        {
+            let mut state = session.updates.lock().map_err(|_| FAILED)?;
+            state.goal.set_native(&session.inbox.id, raw)?;
+            state.publish_activity();
+        }
+        Ok(session)
     }
 }
 
@@ -283,7 +308,8 @@ impl Thread<'_> {
                     values,
                     include_state,
                 } => self.configure(values, include_state).await,
-                SessionCommand::Steer(..) | SessionCommand::Rewind(_) => Ok(Value::Bool(false)),
+                SessionCommand::Steer(..) => Ok(Value::Bool(false)),
+                SessionCommand::Rewind(point) => self.rewind(point).await,
                 SessionCommand::Goal(action) => {
                     let result = self.goal(&action, None).await;
                     let _ = request.reply.send(result);

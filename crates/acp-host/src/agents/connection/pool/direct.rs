@@ -1,5 +1,6 @@
 //! 一个 App Server 进程可以同时持有多个线程。复用宿主的进程配额、任务租约和回收机制。
 mod autonomous;
+mod branches;
 mod commands;
 mod family;
 mod interaction;
@@ -120,8 +121,33 @@ impl Process {
                     };
                     return server.create(request, &binding.saved).await;
                 }
-                if let Some(Startup::Fork(_)) = job.initial {
-                    return Err(FAILED);
+                if let Some(Startup::Fork(fork)) = job.initial {
+                    let opened = server.fork(&fork, &binding.cwd, job.roots).await?;
+                    let child = id(&opened["thread"]["id"])?;
+                    group.routes.open(child, &job.updates)?;
+                    active = child.to_owned();
+                    // fork 已取得写权，直接复用返回的线程。后续设置探测失败也要交还已创建的 ID，
+                    // 让任务层保留可恢复的分支，不会因一次重试在 Codex 创建第二个线程。
+                    let ready = async {
+                        let inbox = server.router.attach(child)?;
+                        let mut state =
+                            settings::app_server::open(&server.client, &binding.cwd).await?;
+                        state.adopt(&opened).await?;
+                        if state.values()?["mode"] != fork.mode {
+                            return Err(FAILED);
+                        }
+                        server
+                            .attached(inbox, state, job.updates, job.observer, &binding.cwd)
+                            .await
+                    }
+                    .await;
+                    let _ = fork.reply.send((child.to_owned(), ready.is_ok()));
+                    let mut session = ready?;
+                    return tokio::select! {
+                        biased;
+                        _=job.stop.cancelled()=>Err(FAILED),
+                        result=session.serve(job.requests)=>result,
+                    };
                 }
                 let state = job.updates.lock().map_err(|_| FAILED)?.state.clone();
                 let request = settings::Resume {

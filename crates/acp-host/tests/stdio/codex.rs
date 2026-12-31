@@ -6,7 +6,7 @@ fn register(dir: &Path, mode: &str) -> Value {
     let fixture = dir.join("app server.mjs");
     std::fs::write(&fixture,r#"
 import {createInterface} from 'node:readline';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync,existsSync} from 'node:fs';
 const {TEST_MODE:mode,TEST_LOG:log}=process.env;
 const send=(msg)=>console.log(JSON.stringify(msg));
 let ready=false,n=0,current;
@@ -42,6 +42,29 @@ for await(const line of createInterface({input:process.stdin})){
    ok({userAgent:"codexly/0.180.0 (fixture)"});
  }else if(method==="initialized")ready=true;
  else if(!ready)process.exit(2);
+ else if(method==="thread/read"&&mode==="live"){
+   ok({thread:{id:params.threadId,historyMode:"paginated",status:{type:"idle"}}});
+ }
+ else if(method==="thread/turns/list"&&mode==="live"){
+   if(params.threadId!=="root"||params.itemsView!=="full"||params.sortDirection!=="desc")process.exit(24);
+   const data=["二","一"].map((text,index)=>({id:"turn"+(2-index),itemsView:"full",status:"completed",items:[
+     {type:"userMessage",id:"user-"+text,content:[{type:"text",text}]},
+     {type:"agentMessage",id:"msg-"+text,text:"收到"+text}
+   ]}));
+   if(existsSync(log+".newer"))data.unshift({id:"turn3",items:[{type:"userMessage",id:"different"}]});
+   if(existsSync(log+".duplicate"))data.push({...data[1],id:"other"});
+   ok({data});
+ }
+ else if(method==="thread/backgroundTerminals/list"&&mode==="live")ok({data:existsSync(log+".busy")?[{id:"x"}]:[]});
+ else if(method==="thread/revert"&&mode==="live"){
+   if(params.threadId!=="root"||params.beforeTurnId!=="turn2")process.exit(25);
+   send({method:"thread/reverted",params:{threadId:params.threadId}});
+   ok({thread:{id:"root",status:{type:"idle"}}});
+ }
+ else if(method==="thread/fork"&&mode==="live"){
+   if(params.threadId!=="root"||!params.excludeTurns||!params.deferGoalContinuation||params.permissions!==":read-only"||params.lastTurnId!=="turn1"||params.runtimeWorkspaceRoots[0]!==params.cwd)process.exit(26);
+   ok({thread:{id:"branch",forkedFromId:"root",cwd:params.cwd},model:"alpha",sandbox:{type:"readOnly"},reasoningEffort:"low"});
+ }
  else if((method==="thread/start"||method==="thread/resume")&&mode==="live"){
    if(params.config?.thread_unload_delay_secs!==0||params.runtimeWorkspaceRoots[0]!==params.cwd)process.exit(7);
    if(method==="thread/resume"&&params.threadId!=="root")process.exit(8);
@@ -93,7 +116,7 @@ for await(const line of createInterface({input:process.stdin})){
    send({method:"thread/closed",params:{threadId:params.threadId}});
  }
  else if(method==="turn/start"&&mode==="live"){
-   if(params.threadId!=="root"||!params.clientUserMessageId)process.exit(9);
+   if(!["root","branch"].includes(params.threadId)||!params.clientUserMessageId)process.exit(9);
    const text=params.input[0].text,turnId="turn"+ ++n,threadId=params.threadId;
    current={turnId,threadId};
    const event=(method,p)=>send({method,params:{threadId,turnId,...p}});
@@ -944,4 +967,143 @@ async fn native_child_routes_only_owned_turns_and_approvals() {
     assert!(!turns[0].to_string().contains("private"));
     assert_native_child(&turns[1]);
     peer.finish(true).await;
+}
+
+async fn native_prompt(
+    peer: &mut Peer,
+    db: &LocalCatalog,
+    root: &Path,
+    task: &str,
+    text: &str,
+) -> Value {
+    let mut req = start(root, 91, "temporary");
+    req["method"] = json!("prompt.start");
+    req["params"] = json!({"taskId":task,"input":{"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]}});
+    peer.send(req).await;
+    loop {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+            continue;
+        }
+        assert!(f.get("error").is_none(), "{f}");
+        if f["event"]["type"] == "turn.completed" {
+            let turn = &f["event"]["payload"]["turn"];
+            assert_eq!(turn["status"], "completed", "{turn}");
+            return turn.clone();
+        }
+    }
+}
+
+#[tokio::test]
+async fn fork_and_rewind_only_move_verified_native_turn_boundaries() {
+    for fork in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let dir = root.join("宿主 data/agents");
+        register(&dir, "live");
+        db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"边界","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            json!({"taskId":"q","leaseId":"v"}),
+        )
+        .await;
+        let a = native_prompt(&mut peer, &db, root, "q", "一").await;
+        let b = native_prompt(&mut peer, &db, root, "q", "二").await;
+        let mut target = "q".to_owned();
+        if fork {
+            let params = json!({"taskId":"q","lastTurnId":a["id"],"lastItemId":a["items"][1]["id"],"idempotencyKey":"one"});
+            let duplicate = dir.join("methods.duplicate");
+            std::fs::write(&duplicate, []).unwrap();
+            let refused = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.fork",
+                params.clone(),
+            )
+            .await;
+            assert!(refused.get("error").is_some(), "{refused}");
+            std::fs::remove_file(duplicate).unwrap();
+            for _ in 0..2 {
+                let result = task_request(
+                    &mut peer,
+                    &db,
+                    root,
+                    "temporary",
+                    "task.fork",
+                    params.clone(),
+                )
+                .await;
+                let child = &result["result"]["task"]["id"];
+                target = child
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{result}"))
+                    .to_owned();
+                assert_eq!(
+                    db.call("task.read", json!({"id":child})).await.unwrap()["sessionId"],
+                    "branch"
+                );
+            }
+        } else {
+            for (id, allowed, flag) in [
+                (&a["id"], false, None),
+                (&b["id"], false, Some("busy")),
+                (&b["id"], false, Some("newer")),
+                (&b["id"], true, None),
+            ] {
+                let path = flag.map(|name| dir.join(format!("methods.{name}")));
+                if let Some(path) = &path {
+                    std::fs::write(path, []).unwrap()
+                }
+
+                let result = task_request(
+                    &mut peer,
+                    &db,
+                    root,
+                    "temporary",
+                    "session.rewind",
+                    json!({"taskId":"q","expectedTurnId":id}),
+                )
+                .await;
+                assert_eq!(result["result"] == json!({}), allowed, "{result}");
+                if let Some(path) = path {
+                    std::fs::remove_file(path).unwrap()
+                }
+            }
+        }
+        let page = read_history(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            json!({"taskId":target,"localOnly":true}),
+        )
+        .await;
+        let turns = &page["result"]["turns"];
+        assert_eq!(turns.as_array().unwrap().len(), 1, "{page}");
+        assert_eq!(turns[0]["id"], a["id"]);
+        let sent = native_prompt(&mut peer, &db, root, &target, "三").await;
+        assert_eq!(sent["items"][1]["text"], "收到三");
+        peer.finish(true).await;
+        let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+        assert_eq!(
+            log.matches("thread/fork").count(),
+            usize::from(fork),
+            "{log}"
+        );
+        assert_eq!(
+            log.matches("thread/revert").count(),
+            usize::from(!fork),
+            "{log}"
+        );
+        assert!(!log.contains("thread/resume"), "{log}");
+    }
 }
