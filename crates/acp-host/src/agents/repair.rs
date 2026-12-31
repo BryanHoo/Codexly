@@ -102,6 +102,30 @@ fn old_adapter(arg: &str) -> bool {
         || Path::new(arg).ends_with("@agentclientprotocol/codex-acp/dist/index.js")
 }
 
+fn codex_program(active: &Value, name: &str, paths: &[PathBuf]) -> Result<String> {
+    if old_adapter(name) {
+        return Err("ACP_COMMAND_NOT_FOUND");
+    }
+    let program = Path::new(name);
+    if program.is_absolute() {
+        return Ok(codexly_service::local_catalog::project_path(program));
+    }
+    // 旧 CODEX_PATH 也可能是命令名。只从绝对 PATH 目录解析，避免随任务的工作目录切换程序。
+    if program.file_name().is_none_or(|file| file != name) {
+        return Err("ACP_COMMAND_NOT_FOUND");
+    }
+    let configured = active["env"]["PATH"].as_str().map(|path| {
+        std::env::split_paths(path)
+            .filter(|p| p.is_absolute())
+            .collect::<Vec<_>>()
+    });
+    #[cfg(windows)]
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    discovery::find(&[name], configured.as_deref().unwrap_or(paths))
+        .map(|(path, _)| path)
+        .ok_or("ACP_COMMAND_NOT_FOUND")
+}
+
 // 只改启动副本，保留原登记的开关、环境和私有配置。历史手动登记可能直接运行
 // codex-acp、node 脚本或 npx 包，不能将这些入口当官方 CLI 执行或自动下载第三方包。
 fn manual_codex(active: &mut Value, paths: &[PathBuf]) -> Result<()> {
@@ -109,14 +133,7 @@ fn manual_codex(active: &mut Value, paths: &[PathBuf]) -> Result<()> {
     let args = active["args"].as_array().ok_or(FAILED)?;
     let legacy = old_adapter(command) || args.iter().filter_map(Value::as_str).any(old_adapter);
     if legacy || command == "codex" {
-        let configured = active["env"]["PATH"].as_str().map(|path| {
-            std::env::split_paths(path)
-                .filter(|p| p.is_absolute())
-                .collect::<Vec<_>>()
-        });
-        let (cli, _) = discovery::find(&["codex"], configured.as_deref().unwrap_or(paths))
-            .ok_or("ACP_COMMAND_NOT_FOUND")?;
-        active["command"] = json!(cli);
+        active["command"] = json!(codex_program(active, "codex", paths)?);
     }
     if legacy {
         active["args"] = json!(["app-server"]);
@@ -163,20 +180,17 @@ pub(super) fn prepare(
     }
     if active["engine"] == "codex" {
         let program = if let Some(path) = native::variable(&active, key) {
-            Some(PathBuf::from(path))
+            Some(codex_program(&active, &path, paths)?)
         } else if owned {
             let Some(path) = bundled(runtime, &active) else {
                 return Ok(None);
             };
-            Some(path)
+            Some(codexly_service::local_catalog::project_path(&path))
         } else {
             None
         };
         if let Some(program) = program {
-            if !program.is_absolute() || old_adapter(program.to_str().ok_or(FAILED)?) {
-                return Err("ACP_COMMAND_NOT_FOUND");
-            }
-            active["command"] = json!(codexly_service::local_catalog::project_path(&program));
+            active["command"] = Value::String(program);
             active["args"] = json!(["app-server"]);
         } else {
             manual_codex(&mut active, paths)?;

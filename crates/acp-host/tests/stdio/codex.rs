@@ -442,6 +442,26 @@ exec "$TEST_NODE" "$TEST_SCRIPT" "$@"
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
     }
+    // 旧适配器允许 CODEX_PATH 使用 PATH 中的程序名，保留用户指定的查找范围。
+    std::fs::hard_link(&cli, bin.join("codex-local")).unwrap();
+    record["env"]["PATH"] = json!(bin);
+    record["command"] = json!(trap);
+    for name in ["codex", "codex-local", "./codex", "codex-acp", "missing"] {
+        record["env"]["CODEX_PATH"] = json!(name);
+        std::fs::write(&file, record.to_string()).unwrap();
+        let page = peer
+            .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await;
+        if matches!(name, "codex" | "codex-local") {
+            assert_eq!(
+                page["result"]["authStatus"]["kind"], "account",
+                "{name} {page}"
+            );
+        } else {
+            assert_eq!(page["error"], "ACP_COMMAND_NOT_FOUND", "{name} {page}");
+        }
+    }
+    record["env"].as_object_mut().unwrap().remove("CODEX_PATH");
     let log = dir.join("methods");
     let before = std::fs::read_to_string(&log).unwrap();
     assert!(!before.contains("legacy"));
