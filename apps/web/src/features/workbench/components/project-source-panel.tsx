@@ -1,3 +1,4 @@
+import { documentResourceId } from "@codexly/frontend-core/document-presentation";
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
 import { hostFilePath, isStandaloneHostPath } from "@codexly/frontend-core/host-path";
@@ -102,7 +103,7 @@ export function ProjectSourcePanel({
   const editor = useInlineTextFile({
     enabled: editorEnabled,
     labels: editorLabels,
-    fileKey: JSON.stringify([projectId, taskId, rootPath, reference.path]),
+    fileKey: documentResourceId("source", reference.path, projectId, rootPath, taskId),
     scope: client,
     lineNumber: reference.lineNumber,
     read: (signal) =>

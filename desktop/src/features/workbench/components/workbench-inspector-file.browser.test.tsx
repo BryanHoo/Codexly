@@ -11,7 +11,7 @@ import "../../../shared/styles/workbench.css";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
-import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
+import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
 
 vi.mock("../../diff/patch-diff-viewer.js", () => ({

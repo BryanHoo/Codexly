@@ -1,3 +1,4 @@
+import { openDocumentLink } from "@codexly/ui/core/workbench-inspector-documents";
 import { useRouter } from "@tanstack/react-router";
 import { useDocumentWorkspaceNavigation } from "@codexly/ui/core/document-workspace-navigation";
 import { describeWorkbenchDocument } from "@codexly/frontend-core/document-presentation";
@@ -7,11 +8,10 @@ import { useTranslation } from "../../../i18n/i18n.js";
 import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 
-export function WorkbenchDocumentWorkspace({ children, context, projectId, taskId, enabled }: Readonly<{
+export function WorkbenchDocumentWorkspace({ children, context, projectId, enabled }: Readonly<{
   children: ReactNode;
   context: ReturnType<typeof useWorkbenchShellController>;
   projectId: string;
-  taskId?: string;
   enabled: boolean;
 }>) {
   const { t, i18n } = useTranslation("workbench");
@@ -21,11 +21,9 @@ export function WorkbenchDocumentWorkspace({ children, context, projectId, taskI
     describe={(document) => describeWorkbenchDocument(document, t("diff.reviewTitle"))}
     renderDocument={(document) => <WorkbenchInspectorDocument
       client={context.client} document={document} projectId={projectId}
-      rootPath={context.selectedRootPath}
-      {...(taskId === undefined ? {} : { taskId })}
       loadDiff={context.loadProjectFileDiff}
       onClose={() => { void context.removeInspectorDocument(document.id); }} onOpenDiff={context.openFileDiff}
-      onOpenProjectFile={context.openProjectFile}
+      onOpenProjectFile={(path) => { openDocumentLink(context.openInspectorDocument, document, path); }}
     />}>
     {children}
   </DocumentWorkspace>;

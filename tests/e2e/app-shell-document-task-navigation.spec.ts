@@ -9,6 +9,9 @@ for (const width of [1440, 390]) {
     await page.route("**/v1/projects/codexly/files/text**", async (route) => {
       const url = new URL(route.request().url());
       if (route.request().method() === "POST") {
+        // 文件树打开的草稿必须写回原根目录，不能被后来选中的任务重定向。
+        expect(url.searchParams.get("rootPath")).toBe("/workspace/Codexly");
+        expect(url.searchParams.has("taskId")).toBe(false);
         saves++;
         await route.fulfill({ json: { version: "c".repeat(64), revision: "a".repeat(64) } });
       } else {

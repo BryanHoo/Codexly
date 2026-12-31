@@ -18,7 +18,7 @@ import { WorkbenchSidebarChrome } from "./workbench-sidebar-chrome.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
-import { fileDocumentId } from "./workbench-inspector-documents.js";
+import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
 import { TaskInteractionContext } from "../task-interaction-context.js";
@@ -215,7 +215,7 @@ export function WorkbenchShellLayout({
             utilityView={utilityView}
             viewTitle={viewTitle}
           />
-          <WorkbenchDocumentWorkspace context={context} projectId={projectId} enabled={!utilityView} {...(taskId === undefined ? {} : { taskId })}>
+          <WorkbenchDocumentWorkspace context={context} projectId={projectId} enabled={!utilityView}>
           {scheduledTasks ? (
             <Suspense fallback={<LoadingSkeleton variant="cards" className="flex-1 p-6" label={t("scheduledTasks.loading")} />}>
               <LazyScheduledTasksContainer

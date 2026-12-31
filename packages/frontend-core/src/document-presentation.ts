@@ -11,6 +11,7 @@ export function documentResourceId(
   path: string,
   projectId: string,
   rootPath: string | undefined,
+  taskId?: string,
 ): string {
   const windows = isWindowsHostPath(rootPath ?? path);
   const normalized = normalizeHostPath(path, windows);
@@ -20,7 +21,8 @@ export function documentResourceId(
     normalized.startsWith("/") || (windows && /^[a-z]:\//iu.test(normalized)) || root === ""
       ? normalized
       : `${root.replace(/\/$/u, "")}/${normalized}`;
-  return JSON.stringify([kind, projectId, root, absolute]);
+  // 临时任务可能没有对外展示的根目录，不能让同名相对路径共用编辑会话。
+  return JSON.stringify([kind, projectId, rootPath === undefined ? taskId : root, absolute]);
 }
 
 export function describeWorkbenchDocument(document: DocumentDescriptor, reviewTitle: string) {

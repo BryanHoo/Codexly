@@ -153,7 +153,7 @@ test("creates and restores a temporary task without exposing its internal projec
   await expect(sourcePanel).not.toBeAttached();
   await expect(imagePanel.getByRole("img", { name: "temporary-preview.png" })).toHaveAttribute(
     "src",
-    "/v1/temporary/files/image?path=%2Ftmp%2Ftemporary-preview.png",
+    "/v1/temporary/files/image?path=%2Ftmp%2Ftemporary-preview.png&taskId=temporary-task-1",
   );
   await expect(
     page.locator("[data-document-workspace]").getByRole("tab", { name: "temporary-preview.png" }),
@@ -169,7 +169,7 @@ test("creates and restores a temporary task without exposing its internal projec
     .getByRole("region", { name: "/tmp/temporary-report.pdf" });
   await expect(pdfPanel.getByRole("link", { name: "打开 PDF" })).toHaveAttribute(
     "href",
-    "/v1/temporary/files/pdf?path=%2Ftmp%2Ftemporary-report.pdf",
+    "/v1/temporary/files/pdf?path=%2Ftmp%2Ftemporary-report.pdf&taskId=temporary-task-1",
   );
   expect(requestedPaths.filter((path) => path === "/v1/temporary/open")).toHaveLength(0);
   await page

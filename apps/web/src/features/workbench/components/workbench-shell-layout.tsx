@@ -17,7 +17,7 @@ import type { useWorkbenchShellController } from "./workbench-shell-controller.j
 import { WorkbenchShellDialogs } from "./workbench-shell-dialogs.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
-import { fileDocumentId } from "./workbench-inspector-documents.js";
+import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
 import { TaskBoardView } from "./task-board-view.js";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
@@ -229,7 +229,6 @@ export function WorkbenchShellLayout({
               {...(taskId === undefined ? {} : { taskId })}
             />
             <WorkbenchDocumentWorkspace
-              taskId={taskId}
               context={context}
               projectId={projectId}
               enabled={!utilityView}

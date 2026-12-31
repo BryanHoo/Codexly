@@ -9,7 +9,7 @@ import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import type { InspectorDocument } from "./workbench-inspector-documents.js";
+import type { InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 
 const LazyProjectSourcePanel = lazy(async () => {
   const module = await import("./project-source-panel.js");
@@ -115,7 +115,7 @@ function SourceDocument({
         projectId={document.projectId ?? projectId}
         reference={document.reference}
         rootPath={rootPath}
-        taskId={document.projectId === undefined ? taskId : undefined}
+        taskId={document.taskId ?? (document.projectId === undefined ? taskId : undefined)}
       />
     </Suspense>
   );

@@ -220,7 +220,7 @@ test("routes assistant links, images, and system files by Markdown file rules", 
   await expect(imagePanel).toBeVisible();
   await expect(imagePanel.getByRole("img", { name: "result.png" })).toHaveAttribute(
     "src",
-    "/v1/projects/codexly/files/image?path=%2Fworkspace%2FCodexly%2Fdesign%2Fresult.png&rootPath=%2Fworkspace%2FCodexly",
+    "/v1/projects/codexly/files/image?path=%2Fworkspace%2FCodexly%2Fdesign%2Fresult.png&rootPath=%2Fworkspace%2FCodexly&taskId=task-1",
   );
   await imagePanel.getByRole("button", { name: "复制路径" }).click();
   await expect

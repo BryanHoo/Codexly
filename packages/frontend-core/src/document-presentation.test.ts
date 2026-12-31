@@ -29,3 +29,10 @@ it("文件树、消息绝对路径和搜索复用同一文件身份，同时隔�
     documentResourceId("source", "C:/project/src/app.ts", "p", "C:/project"),
   );
 });
+
+it("未解析目录的任务隔离同名文件，目录确定后按实际文件复用草稿", () => {
+  const key = (root: string | undefined, task: string) =>
+    documentResourceId("source", "same.txt", "temporary", root, task);
+  expect(key(undefined, "first")).not.toBe(key(undefined, "second"));
+  expect(key("/shared", "first")).toBe(key("/shared", "second"));
+});

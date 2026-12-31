@@ -3,7 +3,7 @@ import { lazy, Suspense, useState } from "react";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { FileDiffPanel } from "../../diff/file-diff-panel.js";
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
-import type { InspectorDocument } from "./workbench-inspector-documents.js";
+import type { InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 
 const LazyProjectSourcePanel = lazy(async () => {
   const module = await import("./project-source-panel.js");
@@ -124,7 +124,7 @@ export function WorkbenchInspectorDocument(
     <Suspense fallback={null}>
       <LazyProjectSourcePanel
         {...props}
-        taskId={document.projectId && document.projectId !== projectId ? undefined : props.taskId}
+        taskId={document.taskId ?? (document.projectId === undefined ? props.taskId : undefined)}
         onOpenDiff={
           change === undefined
             ? undefined

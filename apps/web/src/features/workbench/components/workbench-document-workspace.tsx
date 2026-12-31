@@ -1,3 +1,4 @@
+import { openDocumentLink } from "@codexly/ui/core/workbench-inspector-documents";
 import { useRouter } from "@tanstack/react-router";
 import { useDocumentWorkspaceNavigation } from "@codexly/ui/core/document-workspace-navigation";
 import { describeWorkbenchDocument } from "@codexly/frontend-core/document-presentation";
@@ -12,19 +13,16 @@ export function WorkbenchDocumentWorkspace({
   context: {
     client,
     documentWorkspace,
-    selectedRootPath,
     removeInspectorDocument,
     openFileDiff,
-    openProjectFile,
+    openInspectorDocument,
   },
   projectId,
-  taskId,
   enabled,
 }: Readonly<{
   children: ReactNode;
   context: ReturnType<typeof useWorkbenchShellController>;
   projectId: string;
-  taskId?: string | undefined;
   enabled: boolean;
 }>) {
   const { t, i18n } = useTranslation("workbench");
@@ -41,13 +39,13 @@ export function WorkbenchDocumentWorkspace({
           client={client}
           document={document}
           projectId={projectId}
-          taskId={taskId}
-          rootPath={selectedRootPath}
           onClose={() => {
             void removeInspectorDocument(document.id);
           }}
           onOpenDiff={openFileDiff}
-          onOpenProjectFile={openProjectFile}
+          onOpenProjectFile={(path) => {
+            openDocumentLink(openInspectorDocument, document, path);
+          }}
         />
       )}
     >

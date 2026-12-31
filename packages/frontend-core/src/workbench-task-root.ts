@@ -25,9 +25,11 @@ export function resolveWorkbenchTaskRoot(
   }
   if (workspacePath !== undefined) {
     // worktree 任务只有一个固定工作区，避免根选择器切回原仓库。
+    // 任务切换后工作树和原生终端使用同一身份，避免将宿主长路径用作标识。
+    const id = `worktree:${input.taskId ?? "draft"}`;
     return {
-      activeRootId: "worktree",
-      projectRoots: [{ id: "worktree", path: workspacePath }],
+      activeRootId: id,
+      projectRoots: [{ id, path: workspacePath }],
       selectedRootPath: workspacePath,
     };
   }

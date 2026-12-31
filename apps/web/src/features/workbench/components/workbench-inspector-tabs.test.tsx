@@ -9,7 +9,10 @@ import {
 } from "./workbench-inspector.test-support.js";
 import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
 import { Tabs } from "radix-ui";
-import { closeInspectorDocument, documentTabId } from "./workbench-inspector-documents.js";
+import {
+  closeInspectorDocument,
+  documentTabId,
+} from "@codexly/ui/core/workbench-inspector-documents";
 
 describe("WorkbenchInspector tabs", () => {
   it("keeps every opened file tab while mounting only the selected panel", () => {

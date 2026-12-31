@@ -10,7 +10,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import "../../../shared/styles/globals.css";
 import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
-import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
+import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 
 const status: ProjectGitStatus = {
   baseBranches: [],

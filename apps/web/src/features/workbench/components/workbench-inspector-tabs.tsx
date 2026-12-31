@@ -4,7 +4,10 @@ import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
+import {
+  documentTabId,
+  type InspectorDocument,
+} from "@codexly/ui/core/workbench-inspector-documents";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   TooltipLabel,

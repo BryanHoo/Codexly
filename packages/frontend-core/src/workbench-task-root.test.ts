@@ -21,8 +21,8 @@ describe("resolveWorkbenchTaskRoot", () => {
         reportedWorkspacePath: "/workspace/source-feature",
       }),
     ).toEqual({
-      activeRootId: "worktree",
-      projectRoots: [{ id: "worktree", path: "/workspace/source-feature" }],
+      activeRootId: "worktree:task-1",
+      projectRoots: [{ id: "worktree:task-1", path: "/workspace/source-feature" }],
       selectedRootPath: "/workspace/source-feature",
     });
   });
@@ -42,4 +42,28 @@ describe("resolveWorkbenchTaskRoot", () => {
       }).selectedRootPath,
     ).toBe(secondary.path);
   });
+});
+
+it("isolates worktree terminal scopes and restores their directory", () => {
+  const root = { id: "root", path: "/repo" };
+  const input = {
+    projectRoots: [root],
+    selectedRoot: root,
+    taskId: "task-a",
+    taskKnown: false,
+    metadataTaskId: "task-a",
+    reportedWorkspacePath: "/repo-topic",
+    temporary: false,
+  };
+  expect(resolveWorkbenchTaskRoot(input)).toEqual({
+    activeRootId: "worktree:task-a",
+    projectRoots: [{ id: "worktree:task-a", path: "/repo-topic" }],
+    selectedRootPath: "/repo-topic",
+  });
+  expect(
+    resolveWorkbenchTaskRoot({ ...input, taskId: "task-b", metadataTaskId: "task-b" }).activeRootId,
+  ).toBe("worktree:task-b");
+  expect(
+    resolveWorkbenchTaskRoot({ ...input, metadataTaskId: undefined }).selectedRootPath,
+  ).toBeUndefined();
 });

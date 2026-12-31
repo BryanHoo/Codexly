@@ -7,7 +7,7 @@ import type {
   MessageFileReference,
   MessageFileReferenceOpenMode,
 } from "../../../shared/components/agent/message.js";
-import { fileDocumentId } from "./workbench-inspector-documents.js";
+import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import type { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
 
 export function useMessageFileReference(
@@ -18,7 +18,7 @@ export function useMessageFileReference(
   const {
     client,
     runtime: { store },
-    selectedRootPath,
+    chatRootPath: selectedRootPath,
     openInspectorDocument,
     projectPathOpenLockRef,
     projectPathOpenMutationRef,
@@ -78,6 +78,8 @@ export function useMessageFileReference(
               if (kind !== "system") {
                 openInspectorDocument({
                   id: fileDocumentId(kind, path),
+                  rootPath: selectedRootPath,
+                  taskId,
                   kind,
                   reference: { path, lineNumber: reference.lineNumber },
                 });
@@ -92,7 +94,13 @@ export function useMessageFileReference(
         return;
       }
 
-      openInspectorDocument({ id: fileDocumentId(kind, reference.path), kind, reference });
+      openInspectorDocument({
+        id: fileDocumentId(kind, reference.path),
+        kind,
+        reference,
+        rootPath: selectedRootPath,
+        taskId,
+      });
     },
     [
       client,

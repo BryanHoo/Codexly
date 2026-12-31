@@ -40,7 +40,7 @@ import {
 import { nativeClient, type NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
 import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
-import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
+import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 import {
   deriveWorkbenchInspectorActivation,
   getAvailableWorkbenchInspectorTabs,

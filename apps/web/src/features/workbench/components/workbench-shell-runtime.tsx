@@ -2,8 +2,6 @@ import { projectOpenErrorHandler } from "@codexly/ui/core/project-source-error";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
-import { documentResourceId } from "@codexly/frontend-core/document-presentation";
-import { useDocumentWorkspace } from "@codexly/ui/core/use-document-workspace";
 import { useComposerWorkspaceSelection } from "@codexly/ui/core/composer-workspace";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace";
@@ -45,14 +43,14 @@ import { getProjectFileManagerApp } from "./project-open-menu.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
-import type { InspectorDocument } from "./workbench-inspector-documents.js";
+import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import {
   deriveWorkbenchInspectorActivation,
   shouldEnableProjectGitDetails,
 } from "../workbench-inspector-activation.js";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
-import { resolveWorkbenchTaskRoot } from "./workbench-task-root.js";
+import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
 import type { WorkbenchShellProps } from "./workbench-shell-contracts.js";
 import {
   createTaskLaunchSnapshot,
@@ -129,12 +127,14 @@ export function useWorkbenchShellRuntime({
     scopeKey: string;
     tab: WorkbenchInspectorTab;
   }>({ scopeKey: inspectorScopeKey, tab: defaultInspectorTab });
-  const documentsScopeKey = projectId;
-  const documentWorkspace = useDocumentWorkspace<InspectorDocument>(
-    documentsScopeKey,
-    inspectorScopeKey,
-  );
-  const inspectorDocuments = documentWorkspace.documents;
+  const { documentWorkspace, inspectorDocuments, openInspectorDocument, removeInspectorDocument } =
+    useWorkbenchDocuments(
+      projectId,
+      inspectorScopeKey,
+      selectedRootPath,
+      setInspectorOpen,
+      setSidebarOpen,
+    );
   // 标签选择绑定当前路由身份；新打开的草稿与历史任务都从项目开始。
   const inspectorTab =
     inspectorTabState.scopeKey === inspectorScopeKey ? inspectorTabState.tab : defaultInspectorTab;
@@ -151,7 +151,7 @@ export function useWorkbenchShellRuntime({
     projectId,
     rootPath: selectedRootPath ?? "",
     scopeKey: `${projectId}:${taskId ?? "draft"}:${selectedRootPath ?? ""}`,
-    worktree: activeRootId === "worktree",
+    worktree: activeRootId?.startsWith("worktree:") === true,
   });
   const inspectorActivation = deriveWorkbenchInspectorActivation({
     contextOnly: temporary,
@@ -322,37 +322,6 @@ export function useWorkbenchShellRuntime({
     },
     [inspectorScopeKey],
   );
-  const openDocument = documentWorkspace.open;
-  const openInspectorDocument = useCallback(
-    (document: InspectorDocument) => {
-      // 文件内容进入中栏，右栏保持文件树/变更列表；覆盖层关闭后让出移动端阅读空间。
-      const rootPath = document.rootPath ?? selectedRootPath;
-      const scopedDocument = rootPath === undefined ? document : { ...document, rootPath };
-      void openDocument(
-        "reference" in scopedDocument
-          ? {
-              ...scopedDocument,
-              id: documentResourceId(
-                scopedDocument.kind,
-                scopedDocument.reference.path,
-                scopedDocument.projectId ?? projectId,
-                rootPath,
-              ),
-            }
-          : scopedDocument.kind === "diff"
-            ? {
-                ...scopedDocument,
-                id: documentResourceId("diff", scopedDocument.change.path, projectId, rootPath),
-              }
-            : scopedDocument,
-      );
-      if (window.matchMedia("(max-width: 1100px)").matches) setInspectorOpen(false);
-      if (window.matchMedia("(max-width: 760px)").matches) setSidebarOpen(false);
-    },
-    [openDocument, projectId, selectedRootPath, setInspectorOpen, setSidebarOpen],
-  );
-  const removeInspectorDocument = documentWorkspace.close;
-
   useTaskVisibility(projectRuntime, projectId, taskId, !workspaceOnly);
   useLayoutEffect(() => {
     // 路由提交后、页面绘制前消费提醒，避免实时终态与被动 Effect 形成竞态。
@@ -450,6 +419,7 @@ export function useWorkbenchShellRuntime({
     openInspectorDocument,
     removeInspectorDocument,
     selectedRootId: activeRootId,
+    chatRootPath: temporary ? undefined : (reportedWorkspacePath ?? selectedRootPath),
     selectedRootPath,
     openSubagent,
     selectedSubagent,

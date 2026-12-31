@@ -30,7 +30,7 @@ import {
 } from "../../projects/project-queries.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { loadProjectGitFileDiff } from "../project-git-file-diff.js";
-import { fileDocumentId } from "./workbench-inspector-documents.js";
+import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
