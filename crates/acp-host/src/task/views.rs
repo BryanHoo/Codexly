@@ -619,7 +619,12 @@ impl Views {
             method,
             "queue.add" | "queue.update" | "queue.start" | "queue.delete"
         );
-        let result = if (turn || delivery)
+        // 冲突没有提交，禁止触发后续自动投递或消费附件。
+        let result = if method.starts_with("queue.")
+            && result.as_ref().is_ok_and(|v| v["queueConflict"] == true)
+        {
+            Err("QUEUE_CHANGED")
+        } else if (turn || delivery)
             && let Ok(initial) = result
         {
             history::queue::run(host, &entry, &mut guard, message, initial, &cancel)

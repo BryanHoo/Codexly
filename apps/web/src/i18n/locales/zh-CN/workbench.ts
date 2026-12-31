@@ -80,6 +80,7 @@ export const workbench = {
     attachmentCount_one: "{{count}} 个附件",
     attachmentCount_other: "{{count}} 个附件",
     attachmentReadFailed: "附件读取失败",
+    queueChanged: "队列消息已变更。已保留当前草稿，请核对队列后再发送。",
     submissionOutcomeUnknown: "上一条消息可能已送达。再次发送会提交一条新消息。",
     attachmentUploadFailed: "附件上传失败",
     baseBranchReview: "基于基础分支进行审查",

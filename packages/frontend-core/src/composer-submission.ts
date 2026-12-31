@@ -88,6 +88,7 @@ export function toPromptSubmissionError(error: unknown, t: (key: string) => stri
   if (error instanceof Error && "code" in error && typeof error.code === "string") {
     const key = (
       {
+        QUEUE_CHANGED: "composer.queueChanged",
         CODEX_THREAD_BUSY: "composer.threadBusy",
         GOAL_OBJECTIVE_REQUIRED: "composer.goalObjectiveRequired",
         GOAL_OBJECTIVE_TOO_LONG: "composer.goalObjectiveTooLong",

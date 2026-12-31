@@ -276,17 +276,29 @@ describe("CodexlyClient task mutations", () => {
     });
     await client.updateQueuedSubmission("codexly", task.id, "queue-1", input, "queued", {
       idempotencyKey: "queue-update-key",
+      expectedRevision: 2,
     });
     await client.reorderQueuedSubmissions("codexly", task.id, ["queue-1"], {
       idempotencyKey: "queue-reorder-key",
+      expectedIds: ["queue-1"],
     });
     await client.startQueuedSubmission("codexly", task.id, "queue-1", {
       idempotencyKey: "queue-start-key",
+      expectedRevision: 3,
     });
     await client.deleteQueuedSubmission("codexly", task.id, "queue-1", {
       idempotencyKey: "queue-delete-key",
+      expectedRevision: 3,
     });
 
+    expect(
+      fetchMock.mock.calls.slice(2).map((call) => JSON.parse(call[1]?.body as string) as unknown),
+    ).toEqual([
+      { expectedRevision: 2, input, status: "queued" },
+      { expectedIds: ["queue-1"], queuedSubmissionIds: ["queue-1"] },
+      { expectedRevision: 3, queuedSubmissionId: "queue-1" },
+      { expectedRevision: 3 },
+    ]);
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
       "/v1/projects/codexly/tasks/task-1/queue",
       "/v1/projects/codexly/tasks/task-1/queue",

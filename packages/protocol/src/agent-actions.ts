@@ -233,8 +233,12 @@ export type AddAgentQueuedSubmissionResponse = Readonly<
   Static<typeof AddAgentQueuedSubmissionResponseSchema>
 >;
 
+const expectedQueueRevision = Type.Optional(
+  Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+);
 export const UpdateAgentQueuedSubmissionRequestSchema = Type.Object(
   {
+    expectedRevision: expectedQueueRevision,
     input: AgentPromptInputSchema,
     status: Type.Union([Type.Literal("editing"), Type.Literal("queued")]),
   },
@@ -257,6 +261,9 @@ export type DeleteAgentQueuedSubmissionResponse = Readonly<
 
 export const ReorderAgentQueuedSubmissionsRequestSchema = Type.Object(
   {
+    expectedIds: Type.Optional(
+      Type.Array(Type.String({ minLength: 1 }), { uniqueItems: true, maxItems: 128 }),
+    ),
     queuedSubmissionIds: Type.Array(Type.String({ minLength: 1 }), {
       uniqueItems: true,
     }),
@@ -277,6 +284,7 @@ export type ReorderAgentQueuedSubmissionsResponse = Readonly<
 
 export const StartAgentQueuedSubmissionRequestSchema = Type.Object(
   {
+    expectedRevision: expectedQueueRevision,
     queuedSubmissionId: Type.Optional(Type.String({ minLength: 1 })),
     expectedTurnId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
   },
@@ -330,6 +338,7 @@ export const InterruptAgentTurnResponseSchema = Type.Object(
 export type InterruptAgentTurnResponse = Readonly<Static<typeof InterruptAgentTurnResponseSchema>>;
 
 export const AgentMutationErrorCodeSchema = Type.Union([
+  Type.Literal("QUEUE_CHANGED"),
   Type.Literal("PROJECT_TODO_CHANGED"),
   Type.Literal("PROJECT_TODO_NOT_FOUND"),
   Type.Literal("SUBMISSION_OUTCOME_UNKNOWN"),

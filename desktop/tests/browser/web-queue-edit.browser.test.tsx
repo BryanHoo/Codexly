@@ -10,6 +10,7 @@ import { serializePromptSkillContent } from "../../../apps/web/src/features/work
 
 const item = {
   id: "a",
+  revision: 1,
   text: "原消息",
   attachments: [],
   skills: [],
@@ -76,7 +77,7 @@ test("取消不修改队列，失败保留草稿，确认并成功后才覆盖",
   const update = vi
     .fn()
     .mockRejectedValueOnce(new Error("失败"))
-    .mockResolvedValue({ queue: { data: [{ ...item, status: "editing" }] } });
+    .mockResolvedValue({ queue: { data: [{ ...item, status: "editing", revision:2 }] } });
   const view = fixture({
     listQueuedSubmissions: async () => ({ data: [item] }),
     updateQueuedSubmission: update,
@@ -95,10 +96,19 @@ test("取消不修改队列，失败保留草稿，确认并成功后才覆盖",
   await page.getByRole("button", { name: "是" }).click();
   await expect.element(screen.getByRole("textbox")).toHaveValue(item.text);
   await vi.waitFor(() => expect(view.queue().editingId).toBe("a"));
+  expect(update.mock.calls.at(-1)?.[5]).toMatchObject({ expectedRevision:1 });
+  const conflict = Object.assign(new Error("已变更"),{code:"QUEUE_CHANGED"});
+  update.mockRejectedValueOnce(new Error("断线")).mockRejectedValueOnce(conflict);
+  await expect(view.queue().saveQueuedSubmission(input)).rejects.toThrow("断线");
+  await expect(view.queue().saveQueuedSubmission(input)).rejects.toThrow("已变更");
+  expect(update.mock.calls.at(-1)?.[5]).toMatchObject({ expectedRevision:2 });
+  expect(update.mock.calls.at(-1)).toEqual(update.mock.calls.at(-2));
+  await expect.element(screen.getByRole("textbox")).toHaveValue(item.text);
+  await vi.waitFor(() => expect(view.queue().editingId).toBeUndefined());
 });
 
 test("其他窗口编辑时独立入队，同一内容失败重试复用消息身份", async () => {
-  const queue = { data: [{ ...item, status: "editing" }] };
+  const queue = { data: [{ ...item, status: "editing", revision:2 }] };
   const add = vi.fn().mockRejectedValueOnce(new Error("断线")).mockResolvedValue({ queue });
   const view = fixture({ listQueuedSubmissions: async () => queue, addQueuedSubmission: add });
   await using screen = await render(view.tree);
@@ -147,6 +157,6 @@ test("空输入框直接编辑，等待回执期间禁止输入", async () => {
   await screen.getByRole("button", { name: item.text }).click();
   expect(page.getByRole("dialog").query()).toBeNull();
   expect(screen.container.querySelector("input")?.closest("[inert]")).toBeTruthy();
-  pending.resolve({ queue: { data: [{ ...item, status: "editing" }] } });
+  pending.resolve({ queue: { data: [{ ...item, status: "editing", revision:2 }] } });
   await expect.element(screen.getByRole("textbox")).toHaveValue(item.text);
 });

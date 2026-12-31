@@ -21,6 +21,7 @@ import {
 } from "./composer-queue-state.js";
 
 interface Write {
+  expectedRevision?: number;
   idempotencyKey: string;
 }
 type Result = Promise<{ queue: AgentQueuedSubmissionList }>;
@@ -56,7 +57,7 @@ interface QueueClient {
     project: string,
     task: string,
     ids: readonly string[],
-    options: Write,
+    options: Write & { expectedIds: readonly string[] },
   ): Result;
   getTaskAttachmentUrl(project: string, task: string, id: string): string;
   getProjectAttachmentUrl(project: string, id: string): string;
@@ -123,13 +124,10 @@ export function useComposerQueue({
     [awaitingSteers, routeScope],
   );
   const awaitingIds = new Set(currentAwaiting.map((prompt) => prompt.id));
-  // 服务端的编辑状态只阻止投递，只有本输入框主动选中的消息才是保存目标。
-  const [editing, setEditing] = useState<{ scope: string; id: string }>();
-  const editingId =
-    editing?.scope === routeScope &&
-    serverPrompts.some((prompt) => prompt.status === "editing" && prompt.id === editing.id)
-      ? editing.id
-      : undefined;
+  // 刷新不能把本地草稿改绑到其他端的新版本，也不能把远端已移除的编辑目标降级为一次新发送。
+  const [editing, setEditing] = useState<{ scope: string; id: string; revision: number }>();
+  const edit = editing?.scope === routeScope ? editing : undefined;
+  const editingId = edit?.id;
   const addAttempt = useRef<IdempotencyAttempt>(undefined);
   const sendAttempt = useRef<IdempotencyAttempt>(undefined);
   const queuedPrompts = [
@@ -180,24 +178,33 @@ export function useComposerQueue({
     if (taskId === undefined) {
       return false;
     }
-    if (editingId === undefined) {
-      const fingerprint = JSON.stringify({ projectId, taskId, input });
-      const attempt = resolveIdempotencyAttempt(addAttempt.current, fingerprint);
-      addAttempt.current = attempt;
+    const fingerprint = JSON.stringify({ projectId, taskId, input, edit });
+    const attempt = resolveIdempotencyAttempt(addAttempt.current, fingerprint);
+    addAttempt.current = attempt;
+    if (!edit) {
       await mutateQueue(
         client.addQueuedSubmission(projectId, taskId, input, attempt.key, {
           idempotencyKey: attempt.key,
         }),
       );
-      if (addAttempt.current === attempt) addAttempt.current = undefined;
     } else {
-      await mutateQueue(
-        client.updateQueuedSubmission(projectId, taskId, editingId, input, "queued", {
-          idempotencyKey: createUuid(),
-        }),
-      );
-      setEditing(undefined);
+      try {
+        await mutateQueue(
+          client.updateQueuedSubmission(projectId, taskId, edit.id, input, "queued", {
+            expectedRevision: edit.revision,
+            idempotencyKey: attempt.key,
+          }),
+        );
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "QUEUE_CHANGED") {
+          // 让输入框保留未提交正文，供用户核对后另发或重新编辑。网络错误仍按原版本重试。
+          setEditing((current) => (current === edit ? undefined : current));
+        }
+        throw error;
+      }
+      setEditing((current) => (current === edit ? undefined : current));
     }
+    if (addAttempt.current === attempt) addAttempt.current = undefined;
     return true;
   };
 
@@ -205,11 +212,16 @@ export function useComposerQueue({
     if (taskId === undefined) {
       return;
     }
+    const item = serverPrompts.find((prompt) => prompt.id === queuedPromptId);
+    if (!item) return;
     await mutateQueue(
       client.deleteQueuedSubmission(projectId, taskId, queuedPromptId, {
+        expectedRevision: item.revision ?? 1,
         idempotencyKey: createUuid(),
       }),
     );
+    if (edit?.id === queuedPromptId)
+      setEditing((current) => (current === edit ? undefined : current));
   };
 
   const editQueuedPrompt = async (
@@ -223,8 +235,9 @@ export function useComposerQueue({
     if (taskId === undefined) {
       return;
     }
-    if (queuedPrompt.status === "queued")
-      await mutateQueue(
+    let revision = queuedPrompt.revision ?? 1;
+    if (queuedPrompt.status === "queued") {
+      const updated = await mutateQueue(
         client.updateQueuedSubmission(
           projectId,
           taskId,
@@ -238,11 +251,14 @@ export function useComposerQueue({
             type: "prompt",
           },
           "editing",
-          { idempotencyKey: createUuid() },
+          { idempotencyKey: createUuid(), expectedRevision: revision },
         ),
       );
+      revision =
+        updated.queue.data.find((item) => item.id === queuedPrompt.id)?.revision ?? revision + 1;
+    }
     if (!beforeApply()) return;
-    setEditing({ scope: routeScope, id: queuedPrompt.id });
+    setEditing({ scope: routeScope, id: queuedPrompt.id, revision });
     applyEdit(editablePrompt);
   };
 
@@ -280,12 +296,13 @@ export function useComposerQueue({
     // 同一消息的回执丢失时，重试只领取既有结果。切换任务或回合后不能复用上一次的授权。
     const attempt = resolveIdempotencyAttempt(
       sendAttempt.current,
-      JSON.stringify([projectId, taskId, queuedPrompt.id, expectedTurnId]),
+      JSON.stringify([projectId, taskId, queuedPrompt.id, queuedPrompt.revision, expectedTurnId]),
     );
     sendAttempt.current = attempt;
     const response = await mutateQueue(
       client.startQueuedSubmission(projectId, taskId, queuedPrompt.id, {
         idempotencyKey: attempt.key,
+        expectedRevision: queuedPrompt.revision ?? 1,
         ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
       }),
     );
@@ -320,10 +337,12 @@ export function useComposerQueue({
     if (currentId === undefined || targetId === undefined) {
       return;
     }
+    const expectedIds = [...ids];
     ids[index] = targetId;
     ids[target] = currentId;
     await mutateQueue(
       client.reorderQueuedSubmissions(projectId, taskId, ids, {
+        expectedIds,
         idempotencyKey: createUuid(),
       }),
     );

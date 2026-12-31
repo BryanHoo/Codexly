@@ -94,12 +94,15 @@ pub async fn authorize(state: &App, req: &mut Request) -> Result<(), Response> {
     {
         return Ok(());
     }
+    // 导航针对已移除或不属于该项目的旧链接返回空快照。实际读取仍由 read_navigable
+    // 在快照前后核对归属，并在访问宿主前由 catalog_scope 校验工作区。
+    let navigation = route.ends_with("/navigation");
     let Path(params) = req
         .extract_parts::<Path<HashMap<String, String>>>()
         .await
         .map_err(|_| invalid())?;
     let id = catalog::scope(&params).ok_or_else(missing)?;
-    if let Some(task_id) = params.get("task") {
+    if let Some(task_id) = params.get("task").filter(|_| !navigation) {
         task(state, id, task_id).await
     } else {
         project(state, id).await

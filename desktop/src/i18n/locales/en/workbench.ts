@@ -66,6 +66,7 @@ export const workbench = {
     attachmentCount_one: "{{count}} attachment",
     attachmentCount_other: "{{count}} attachments",
     attachmentReadFailed: "Unable to read attachment",
+    queueChanged: "The queued message has changed. Your draft is preserved. Check the queue before sending.",
     submissionOutcomeUnknown: "The last message may have arrived. Sending again creates a new one.",
     attachmentUploadFailed: "Unable to upload attachment",
     baseBranchReview: "Review against a base branch",

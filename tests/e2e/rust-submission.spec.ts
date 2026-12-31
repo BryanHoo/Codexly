@@ -402,16 +402,46 @@ test("队列立即发送迟到时不创建新回合，原消息仍可手动发�
   };
   // 编辑中的队首阻止自动续发。中断后再重排，单独验证迟到的手动请求。
   const draft = await add("编辑中");
-  await write(queue + "/" + draft, { input: prompt("编辑中"), status: "editing" }, "PUT");
+  const update = (text: string, expectedRevision: number) =>
+    request.put(queue + "/" + draft, {
+      headers: { "idempotency-key": crypto.randomUUID() },
+      data: { input: prompt(text), status: "editing", expectedRevision },
+    });
+  const edits = await Promise.all([update("编辑中 A", 1), update("编辑中 B", 1)]);
+  expect(edits.map((r) => r.status()).sort()).toEqual([200, 409]);
+  const stale = edits.find((r) => r.status() === 409);
+  expect(await stale?.json()).toMatchObject({ code: "QUEUE_CHANGED" });
+  const winner = edits[0].ok() ? "编辑中 A" : "编辑中 B";
+  const remove = await request.delete(queue + "/" + draft, {
+    headers: { "idempotency-key": crypto.randomUUID() },
+    data: { expectedRevision: 1 },
+  });
+  expect(remove.status()).toBe(409);
+  expect(await (await request.get(queue)).json()).toMatchObject({
+    data: [{ id: draft, status: "editing", text: winner, revision: 2 }],
+  });
   const queuedSubmissionId = await add("仅引导原回合");
   const expectedTurnId = created.turn.id;
   await write(url + "/turns/" + expectedTurnId + "/interrupt", { taskId: created.taskId });
   const snapshot = async (): Promise<unknown> => (await request.get(url)).json();
   const ended = { snapshot: { turns: [{ id: expectedTurnId, status: "interrupted" }] } };
   await expect.poll(snapshot).toMatchObject(ended);
-  await write(queue + "/reorder", { queuedSubmissionIds: [queuedSubmissionId, draft] }, "PUT");
+  const expectedIds = [draft, queuedSubmissionId];
+  await write(
+    queue + "/reorder",
+    { queuedSubmissionIds: [queuedSubmissionId, draft], expectedIds },
+    "PUT",
+  );
+  const reordered = await request.put(queue + "/reorder", {
+    headers: { "idempotency-key": crypto.randomUUID() },
+    data: { queuedSubmissionIds: expectedIds, expectedIds },
+  });
+  expect(reordered.status()).toBe(409);
   const start = (data: object) =>
     request.post(queue + "/start", { data, headers: { "idempotency-key": crypto.randomUUID() } });
+  const changed = await start({ queuedSubmissionId, expectedRevision: 2 });
+  expect(changed.status()).toBe(409);
+  expect(await changed.json()).toMatchObject({ code: "QUEUE_CHANGED" });
   const late = await start({ queuedSubmissionId, expectedTurnId });
   expect(late.status(), await late.text()).toBe(409);
   expect(await late.json()).toMatchObject({ code: "TURN_NOT_RUNNING", retryable: false });

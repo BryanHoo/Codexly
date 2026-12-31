@@ -390,6 +390,22 @@ pub async fn queue(
     let mut params = json!({"taskId":task});
     let mut status = StatusCode::OK;
     let mut uploads = Value::Null;
+    if let Ok(Json(input)) = &body {
+        if let Some(version) = input.get("expectedRevision") {
+            if !path.contains_key("item") && !uri.path().ends_with("/start")
+                || version
+                    .as_u64()
+                    .is_none_or(|n| !(1..=9_007_199_254_740_991).contains(&n))
+            {
+                return Err(invalid());
+            }
+            params["expectedRevision"] = version.clone();
+        }
+    } else if method == Method::DELETE
+        && !matches!(body, Err(JsonRejection::MissingJsonContentType(_)))
+    {
+        return Err(invalid());
+    }
     let op = if method == Method::DELETE {
         params["queuedSubmissionId"] = json!(path["item"]);
         "queue.delete"
@@ -405,6 +421,9 @@ pub async fn queue(
         } else if uri.path().ends_with("/start") {
             // 省略回合才允许队列自行选择启动或引导。非法目标不能降级为无条件发送。
             for (key, value) in input.as_object().ok_or_else(invalid)? {
+                if key == "expectedRevision" {
+                    continue;
+                }
                 let id = value
                     .as_str()
                     .filter(|id| !id.is_empty())
@@ -418,6 +437,14 @@ pub async fn queue(
             }
             "queue.start"
         } else if uri.path().ends_with("/reorder") {
+            if let Some(ids) = input.get("expectedIds") {
+                if !ids.as_array().is_some_and(|a| {
+                    a.len() <= 128 && a.iter().all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+                }) {
+                    return Err(invalid());
+                }
+                params["expectedIds"] = ids.clone();
+            }
             params["queuedSubmissionIds"] = input["queuedSubmissionIds"].clone();
             "queue.reorder"
         } else {

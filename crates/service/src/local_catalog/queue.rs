@@ -111,6 +111,17 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
         return Ok(Value::Array(rows));
     }
     let pos = rows.iter().position(|r| r["id"] == p["id"]);
+    // 版本从旧记录的 1 开始。写入、撤销和领取都在同一事务中比较，拒绝基于过期页面操作。
+    let revision = pos.and_then(|i| rows[i]["revision"].as_u64()).unwrap_or(1);
+    if let Some(expected) = p.get("expectedRevision")
+        && (pos.is_none() || expected.as_u64() != Some(revision))
+    {
+        return Ok(if action == "execution" {
+            json!(false)
+        } else {
+            json!({"queueConflict":true})
+        });
+    }
     let result = match action {
         "import" => Value::Null,
         "add" => {
@@ -143,13 +154,17 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
             {
                 return Ok(Value::Null);
             }
+            if revision >= 9_007_199_254_740_991 {
+                return Err(invalid);
+            }
+            rows[i]["revision"] = json!(revision + 1);
             rows[i]["input"] = p["input"].clone();
             rows[i]["status"] = p["status"].clone();
             rows[i].clone()
         }
         "reorder" => {
             let ids = p["ids"].as_array().ok_or(CatalogError::InvalidMessage)?;
-            // 相邻移动依赖宿主刚读过的顺序。另一端已重排时拒绝旧交换，显式全量重排仍沿用原契约。
+            // 比较客户端移动前的完整顺序，避免把另一端刚交换的项目移回原位。
             if let Some(expected) = p.get("expectedIds")
                 && expected
                     .as_array()
@@ -157,7 +172,7 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
                     .iter()
                     .ne(rows.iter().map(|r| &r["id"]))
             {
-                return Err(invalid);
+                return Ok(json!({"queueConflict":true}));
             }
             if ids.len() != rows.len() {
                 return Err(invalid);
@@ -289,7 +304,7 @@ mod tests {
         execute(&mut db, &req).unwrap();
         let next = json!({"action":"next","projectId":"temporary","taskId":"t"});
         let stale = json!({"projectId":"temporary","taskId":"t","action":"reorder","expectedIds":["1","2"],"ids":["1","2"]});
-        assert!(execute(&mut db, &stale).is_err());
+        assert_eq!(execute(&mut db, &stale).unwrap()["queueConflict"], true);
         assert_eq!(execute(&mut db, &next).unwrap(), desktop);
         claim["automatic"] = json!(true);
         assert_eq!(execute(&mut db, &claim).unwrap(), false);

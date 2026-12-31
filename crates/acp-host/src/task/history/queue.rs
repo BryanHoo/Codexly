@@ -26,6 +26,10 @@ fn records(value: &Value, project: &str, task: &str) -> Option<bool> {
             || !ids.insert(nonempty(&row["id"])?)
             || !messages.insert(nonempty(&row["clientUserMessageId"])?)
             || !matches!(row["status"].as_str()?, "queued" | "editing")
+            || row.get("revision").is_some_and(|v| {
+                v.as_u64()
+                    .is_none_or(|n| !(1..=9_007_199_254_740_991).contains(&n))
+            })
             || input.as_object()?.len() != 4
             || input["type"] != "prompt"
             || text.chars().count() > 100_000
@@ -156,7 +160,7 @@ fn page(root: &Path, key: &str, mut rows: Value, files: Value) -> Option<Value> 
             *file = attachment(root, key, file["id"].as_str()?, &old)?;
             budget = budget.checked_sub(serde_json::to_vec(file).ok()?.len())?;
         }
-        let mut public = json!({});
+        let mut public = json!({"revision":row["revision"].as_u64().unwrap_or(1)});
         for field in ["id", "clientUserMessageId", "status"] {
             public[field] = row[field].take();
         }
@@ -219,6 +223,20 @@ pub(in crate::task) async fn request(
     let mut changed_id = None;
     let mut change = list.clone();
     change["action"] = json!("reorder");
+    if let Some(expected) = p.get("expectedRevision")
+        && matches!(method, "queue.update" | "queue.delete")
+    {
+        let current = rows
+            .as_array()?
+            .iter()
+            .find(|r| r["id"] == p["queuedSubmissionId"]);
+        if current.is_none_or(|r| {
+            r["revision"].as_u64().unwrap_or(1) != expected.as_u64().unwrap_or_default()
+        }) {
+            return Some(json!({"queueConflict":true}));
+        }
+        change["expectedRevision"] = expected.clone();
+    }
     let write = match method {
         "queue.list" | "queue.start" => false,
         "queue.add" | "queue.update" => {
@@ -297,6 +315,16 @@ pub(in crate::task) async fn request(
         }
         "queue.reorder" => {
             let ids = p["queuedSubmissionIds"].as_array()?;
+            if let Some(expected) = p.get("expectedIds") {
+                if expected
+                    .as_array()?
+                    .iter()
+                    .ne(rows.as_array()?.iter().map(|r| &r["id"]))
+                {
+                    return Some(json!({"queueConflict":true}));
+                }
+                change["expectedIds"] = expected.clone();
+            }
             if ids.len() != rows.as_array()?.len() {
                 return None;
             }
@@ -357,6 +385,9 @@ pub(in crate::task) async fn request(
             reconcile(host, &scope["id"], id).await;
         }
         let result = result?;
+        if result["queueConflict"] == true {
+            return Some(result);
+        }
         let changed = match method {
             "queue.add" | "queue.update" => {
                 changed_id = Some(nonempty(&result["id"])?.to_owned());

@@ -76,7 +76,7 @@ test.each([undefined, "turn-a"])("排队投递绑定当前回合，丢失响应�
   await send.click();
   await vi.waitFor(()=>expect(startQueuedSubmission).toHaveBeenCalledTimes(2));
   expect(startQueuedSubmission.mock.calls[1]).toEqual(startQueuedSubmission.mock.calls[0]);
-  expect(startQueuedSubmission.mock.calls[0]).toEqual(["project-a","task-a","queue-a",{idempotencyKey:expect.any(String),...(activeTurnId ? {expectedTurnId:activeTurnId} : {})}]);
+  expect(startQueuedSubmission.mock.calls[0]).toEqual(["project-a","task-a","queue-a",{expectedRevision:1,idempotencyKey:expect.any(String),...(activeTurnId ? {expectedTurnId:activeTurnId} : {})}]);
   await expect.element(send).toBeDisabled();
 });
 

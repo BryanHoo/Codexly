@@ -455,6 +455,7 @@ export const AgentQueuedSubmissionSchema = Type.Object(
     ),
     clientUserMessageId: Type.String({ minLength: 1 }),
     id: Type.String({ minLength: 1 }),
+    revision: Type.Optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
     skills: Type.Array(AgentSkillReferenceSchema),
     status: AgentQueuedSubmissionStatusSchema,
     text: Type.String({ maxLength: 100_000 }),

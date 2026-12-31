@@ -18,7 +18,7 @@ impl Delivery {
         let r = &self.row;
         let payload = json!({
             "action":"execution","projectId":r["projectId"],"taskId":r["taskId"],
-            "id":r["id"],"input":r["input"],"automatic":!self.manual,"execution":state
+            "id":r["id"],"input":r["input"],"expectedRevision":r["revision"].as_u64().unwrap_or(1),"automatic":!self.manual,"execution":state
         });
         host.call("acp.queue", payload).await?.as_bool()
     }
@@ -95,7 +95,7 @@ fn select(rows: &mut Value, p: &Value) -> Result<Value, &'static str> {
     if p.as_object().ok_or(FAILED)?.keys().any(|k| {
         !matches!(
             k.as_str(),
-            "taskId" | "queuedSubmissionId" | "expectedTurnId"
+            "taskId" | "queuedSubmissionId" | "expectedTurnId" | "expectedRevision"
         )
     }) || p
         .get("expectedTurnId")
@@ -110,6 +110,11 @@ fn select(rows: &mut Value, p: &Value) -> Result<Value, &'static str> {
         .iter()
         .position(|r| p.get("queuedSubmissionId").is_none_or(|id| *id == r["id"]))
         .ok_or("TASK_NOT_FOUND")?;
+    if p.get("expectedRevision")
+        .is_some_and(|v| v.as_u64() != Some(items[i]["revision"].as_u64().unwrap_or(1)))
+    {
+        return Err("QUEUE_CHANGED");
+    }
     if items[..=i].iter().any(|r| r["status"] == "editing") {
         return Err(BLOCKED);
     }

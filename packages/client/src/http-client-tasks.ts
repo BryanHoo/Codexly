@@ -126,11 +126,11 @@ export class TaskHttpClient extends SessionHttpClient {
     queuedSubmissionId: string,
     input: AgentPromptInput,
     status: AgentQueuedSubmissionStatus,
-    options: MutationOptions = {},
+    { expectedRevision, ...options }: MutationOptions & { expectedRevision?: number } = {},
   ): Promise<UpdateAgentQueuedSubmissionResponse> {
     return this.mutation(
       `${taskPath(projectId, taskId)}/queue/${encodeURIComponent(queuedSubmissionId)}`,
-      { input, status },
+      { input, status, expectedRevision },
       UpdateAgentQueuedSubmissionResponseSchema,
       options,
       "PUT",
@@ -141,11 +141,11 @@ export class TaskHttpClient extends SessionHttpClient {
     projectId: string,
     taskId: string,
     queuedSubmissionId: string,
-    options: MutationOptions = {},
+    { expectedRevision, ...options }: MutationOptions & { expectedRevision?: number } = {},
   ): Promise<DeleteAgentQueuedSubmissionResponse> {
     return this.mutation(
       `${taskPath(projectId, taskId)}/queue/${encodeURIComponent(queuedSubmissionId)}`,
-      {},
+      { expectedRevision },
       DeleteAgentQueuedSubmissionResponseSchema,
       options,
       "DELETE",
@@ -156,11 +156,11 @@ export class TaskHttpClient extends SessionHttpClient {
     projectId: string,
     taskId: string,
     queuedSubmissionIds: readonly string[],
-    options: MutationOptions = {},
+    { expectedIds, ...options }: MutationOptions & { expectedIds?: readonly string[] } = {},
   ): Promise<ReorderAgentQueuedSubmissionsResponse> {
     return this.mutation(
       `${taskPath(projectId, taskId)}/queue/reorder`,
-      { queuedSubmissionIds },
+      { queuedSubmissionIds, expectedIds },
       ReorderAgentQueuedSubmissionsResponseSchema,
       options,
       "PUT",
@@ -171,14 +171,12 @@ export class TaskHttpClient extends SessionHttpClient {
     projectId: string,
     taskId: string,
     queuedSubmissionId?: string,
-    { expectedTurnId, ...options }: MutationOptions & { expectedTurnId?: string } = {},
+    options: MutationOptions & { expectedTurnId?: string; expectedRevision?: number } = {},
   ): Promise<StartAgentQueuedSubmissionResponse> {
+    const { expectedRevision, expectedTurnId } = options;
     return this.mutation(
       `${taskPath(projectId, taskId)}/queue/start`,
-      {
-        ...(queuedSubmissionId === undefined ? {} : { queuedSubmissionId }),
-        ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
-      },
+      { queuedSubmissionId, expectedRevision, expectedTurnId },
       StartAgentQueuedSubmissionResponseSchema,
       options,
     );

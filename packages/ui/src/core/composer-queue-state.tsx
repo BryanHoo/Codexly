@@ -9,6 +9,7 @@ export interface QueueStoreState {
 }
 
 type ComposerPrompt = Readonly<{
+  revision?: number;
   files: readonly PromptInputAttachment[];
   id: string;
   skills: readonly AgentSkill[];
@@ -62,6 +63,7 @@ export function mapAgentQueuedSubmission(
       source: "host" as const,
     })),
     id: submission.id,
+    revision: submission.revision ?? 1,
     skills: submission.skills.map(
       (skill) =>
         skillsById.get(skill.id) ?? {
