@@ -1,9 +1,8 @@
 import { useState } from "react";
 
-export type AcpPromptStopAttempt = Readonly<{
-  signal: AbortSignal;
-  wait<T>(operation: Promise<T>): Promise<T>;
-}>;
+import type { PromptStopAttempt } from "@codexly/frontend-core/task-submission";
+
+export type AcpPromptStopAttempt = PromptStopAttempt;
 
 export function useAcpPromptStop(
   scope: string,

@@ -2,13 +2,8 @@ import type {
   AgentCapabilities,
   AgentGlobalSettings,
   AgentPromptInput,
-  AgentReviewTarget,
-  AgentTask,
   AgentTaskSettings,
   AgentTaskSnapshot,
-  AgentTurn,
-  AgentTurnOptions,
-  EventCheckpoint,
 } from "@codexly/protocol";
 import { v4 as createUuid } from "uuid";
 
@@ -162,66 +157,7 @@ export function resolveActiveTurnId(
     : undefined;
 }
 
-type StartPromptTurnOptions = Readonly<{
-  idempotencyKey: string;
-  input: AgentPromptInput;
-  onTaskCreated?: (task: AgentTask) => void;
-  projectId: string;
-  taskId?: string;
-  workspacePath?: string;
-  turnOptions: AgentTurnOptions;
-}>;
-
-export async function startPromptTurn(
-  client: Pick<CodexlyMutationClient, "submitTask">,
-  options: StartPromptTurnOptions,
-): Promise<
-  Readonly<{
-    checkpoint: EventCheckpoint;
-    createdTask?: AgentTask;
-    taskId: string;
-    turn: AgentTurn;
-  }>
-> {
-  const response = await client.submitTask(
-    options.projectId,
-    {
-      type: "prompt",
-      ...(options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath }),
-      ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
-      input: options.input,
-      options: options.turnOptions,
-    },
-    { idempotencyKey: options.idempotencyKey },
-  );
-  if (response.createdTask !== undefined) options.onTaskCreated?.(response.createdTask);
-  return response;
-}
-
-type StartTaskReviewOptions = Readonly<{
-  idempotencyKey: string;
-  onTaskCreated?: (task: AgentTask) => void;
-  projectId: string;
-  target: AgentReviewTarget;
-  taskId?: string;
-}>;
-
-export async function startTaskReview(
-  client: Pick<CodexlyMutationClient, "submitTask">,
-  options: StartTaskReviewOptions,
-): Promise<Readonly<{ createdTask?: AgentTask; taskId: string; turn: AgentTurn }>> {
-  const response = await client.submitTask(
-    options.projectId,
-    {
-      type: "review",
-      target: options.target,
-      ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
-    },
-    { idempotencyKey: options.idempotencyKey },
-  );
-  if (response.createdTask !== undefined) options.onTaskCreated?.(response.createdTask);
-  return response;
-}
+export { startPromptTurn, startTaskReview } from "@codexly/frontend-core/task-submission";
 
 export function interruptPromptTurn(
   client: Pick<CodexlyMutationClient, "interruptTurn">,

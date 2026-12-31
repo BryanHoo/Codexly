@@ -1,3 +1,4 @@
+import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { describe, expect, it, vi } from "vitest";
 import {
   startPromptTurn,
@@ -17,6 +18,73 @@ describe("WorkbenchComposer submission", () => {
     reasoningEffort: "high",
     sandboxMode: "workspace-write",
   } as const;
+
+  it("保留已确认的首发回执，临时目录交给后台分配", async () => {
+    const receipt = { checkpoint, createdTask: task, taskId: task.id, turn };
+    const onTaskCreated = vi.fn();
+    const client = {
+      submitTask: vi.fn(() => Promise.resolve(receipt)),
+      readTask: vi.fn().mockRejectedValue(new Error("disconnected")),
+    };
+    await expect(
+      startAcpTask(client, {
+        projectId: "temporary",
+        workspacePath: "/ignored",
+        engine: "acp-test",
+        input,
+        idempotencyKey: "create",
+        onTaskCreated,
+        configure: (execute) => execute({}),
+      }),
+    ).resolves.toEqual(receipt);
+    expect(client.submitTask).toHaveBeenCalledExactlyOnceWith(
+      "temporary",
+      { type: "acp-prompt", input, initialConfig: null, engine: "acp-test" },
+      { idempotencyKey: "create" },
+    );
+    expect(onTaskCreated).toHaveBeenCalledExactlyOnceWith(task);
+    expect(client.readTask).toHaveBeenCalledExactlyOnceWith("temporary", task.id);
+  });
+
+  it("接续只引用源任务，取消配置时不会发起请求", async () => {
+    const client = {
+      submitTask: vi.fn(() => Promise.resolve({ checkpoint, taskId: task.id, turn })),
+      readTask: vi.fn().mockRejectedValue(new Error("disconnected")),
+    };
+    const target = {
+      projectId: "codexly",
+      engine: "acp-test",
+      workspacePath: "/ignored",
+      input,
+      continuationSourceTaskId: "original",
+      idempotencyKey: "continue",
+    } as const;
+    const controller = new AbortController();
+    await expect(
+      startAcpTask(client, {
+        ...target,
+        stop: { signal: controller.signal, wait: (operation) => operation },
+        configure: (execute) => {
+          controller.abort(new Error("cancel"));
+          return execute({});
+        },
+      }),
+    ).rejects.toThrow("cancel");
+    expect(client.submitTask).not.toHaveBeenCalled();
+    await startAcpTask(client, { ...target, configure: (execute) => execute({ model: "fast" }) });
+    expect(client.submitTask).toHaveBeenCalledExactlyOnceWith(
+      "codexly",
+      {
+        type: "acp-prompt",
+        input,
+        initialConfig: null,
+        engine: "acp-test",
+        continuationSourceTaskId: "original",
+        configOverrides: { model: "fast" },
+      },
+      { idempotencyKey: "continue" },
+    );
+  });
 
   it("sends one business request and publishes the returned task", async () => {
     const onTaskCreated = vi.fn();

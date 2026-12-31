@@ -1,6 +1,6 @@
 import type { Static, TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { WebSocketFactory } from "./event-client.js";
+import type { EventSocket, WebSocketFactory } from "./event-client.js";
 import { getWebSocketReconnectDelay, shouldReconnectWebSocket } from "./websocket-reconnect.js";
 
 export function subscribeResourceChanges<T extends TSchema>(
@@ -15,7 +15,7 @@ export function subscribeResourceChanges<T extends TSchema>(
   let active = true;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let socket: WebSocket | undefined;
+  let socket: EventSocket | undefined;
   let detach: (() => void) | undefined;
   const stop = (reason: string) => {
     active = false;
@@ -32,7 +32,7 @@ export function subscribeResourceChanges<T extends TSchema>(
   const connect = () => {
     if (!active) return;
     timer = undefined;
-    let current: WebSocket;
+    let current: EventSocket;
     try {
       current = factory(url.toString());
     } catch {

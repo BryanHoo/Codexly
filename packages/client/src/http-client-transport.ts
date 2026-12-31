@@ -135,8 +135,13 @@ export function buildProjectImageFileUrl(
   projectId: string,
   path: string,
   rootPath?: string,
+  taskId?: string,
 ): string {
-  const requestPath = appendQuery(`${projectPath(projectId)}/files/image`, { path, rootPath });
+  const requestPath = appendQuery(`${projectPath(projectId)}/files/image`, {
+    path,
+    rootPath,
+    taskId,
+  });
   return `${baseUrl.replace(/\/$/u, "")}${requestPath}`;
 }
 
@@ -185,6 +190,10 @@ export class CodexlyTransport {
       readMs: options.requestTimeouts?.readMs ?? 15_000,
     };
     this.webSocketFactory = options.webSocketFactory ?? ((url) => new WebSocket(url));
+  }
+
+  public getProjectAttachmentUrl(projectId: string, attachmentId: string): string {
+    return buildProjectAttachmentUrl(this.baseUrl, projectId, attachmentId);
   }
 
   public async getHealth(options: ReadOptions = {}): Promise<HealthResponse> {

@@ -1,6 +1,6 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
-import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
+import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
@@ -8,8 +8,6 @@ import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
   const { t } = useTranslation("workbench");
   const capture = props.scheduledCapture;
-  const workspacePath =
-    props.projectId !== "temporary" && props.projectPath ? props.projectPath : undefined;
   const draft = useAcpDraftComposer({
     client: props.client,
     projectId: props.projectId,
@@ -62,31 +60,17 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
         stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
-        submit: async (input, key, stop) => {
-          const read = props.client.readTask;
-          if (!read) throw new Error("ACP 任务读取端口不可用");
-          // 回执到达即释放草稿的发送锁，快照只用于接管显示。
-          const result = await draft.submit((overrides) => {
-            const operation = props.client.submitTask(
-              props.projectId,
-              {
-                type: "acp-prompt",
-                engine: draft.engine,
-                input,
-                initialConfig: null,
-                ...(Object.keys(overrides).length ? { configOverrides: overrides } : {}),
-                ...(workspacePath === undefined ? {} : { workspacePath }),
-              },
-              { idempotencyKey: key },
-            );
-            return stop?.wait(operation) ?? operation;
-          });
-          stop?.signal.throwIfAborted();
-          const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>
-            read.call(props.client, props.projectId, result.taskId),
-          );
-          return acpSnapshot ? { ...result, acpSnapshot } : result;
-        },
+        submit: (input, key, stop) =>
+          startAcpTask(props.client, {
+            configure: draft.submit,
+            engine: draft.engine,
+            projectId: props.projectId,
+            ...(props.projectPath ? { workspacePath: props.projectPath } : {}),
+            ...(props.onTaskCreated ? { onTaskCreated: props.onTaskCreated } : {}),
+            input,
+            idempotencyKey: key,
+            stop,
+          }),
       }}
     />
   );

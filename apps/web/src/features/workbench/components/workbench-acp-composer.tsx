@@ -1,6 +1,6 @@
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
-import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
+import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import { useMemo } from "react";
 import { useAcpSessionConfigOptions } from "@codexly/ui/core/use-acp-session";
@@ -98,27 +98,15 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     submit: async (input: AgentPromptInput, key: string, stop?: AcpPromptStopAttempt) => {
       const target = continuation.target;
       if (target) {
-        const read = props.client.readTask;
-        if (!read) throw new Error("ACP 任务读取端口不可用");
-        const result = await continuation.submit((overrides) =>
-          props.client.submitTask(
-            props.projectId,
-            {
-              type: "acp-prompt",
-              engine: target,
-              input,
-              initialConfig: null,
-              configOverrides: overrides,
-              continuationSourceTaskId: props.taskId,
-            },
-            { idempotencyKey: key },
-          ),
-        );
-        stop?.signal.throwIfAborted();
-        const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>
-          read.call(props.client, props.projectId, result.taskId),
-        );
-        return acpSnapshot ? { ...result, acpSnapshot } : result;
+        return startAcpTask(props.client, {
+          configure: continuation.submit,
+          engine: target,
+          projectId: props.projectId,
+          continuationSourceTaskId: props.taskId,
+          input,
+          idempotencyKey: key,
+          stop,
+        });
       }
       return session.runConfigured((overrides) =>
         props.client.submitTask(

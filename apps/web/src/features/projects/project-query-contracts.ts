@@ -102,6 +102,7 @@ export type CodexlyMutationClient = Pick<
   | "forkTask"
   | "interruptTurn"
   | "importHostAttachment"
+  | "getProjectAttachmentUrl"
   | "getTaskAttachmentUrl"
   | "listHostFiles"
   | "listQueuedSubmissions"

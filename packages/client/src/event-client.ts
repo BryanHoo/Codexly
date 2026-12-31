@@ -12,7 +12,9 @@ import { getWebSocketReconnectDelay, shouldReconnectWebSocket } from "./websocke
 
 export type AgentEventConnectionState = "closed" | "connected" | "connecting" | "reconnecting";
 
-export type WebSocketFactory = (url: string) => WebSocket;
+// 订阅只消费服务端推送。本机通道和浏览器共用相同的校验、断线补发与退避逻辑。
+export type EventSocket = Pick<WebSocket, "addEventListener" | "removeEventListener" | "close">;
+export type WebSocketFactory = (url: string) => EventSocket;
 
 export interface SubscribeAgentEventsOptions {
   afterSequence: number;
@@ -89,7 +91,7 @@ export function startAgentEventSubscription(
   let lastSequence = options.afterSequence;
   let reconnectAttempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let socket: WebSocket | undefined;
+  let socket: EventSocket | undefined;
   let detachSocketListeners: (() => void) | undefined;
 
   const setState = (state: AgentEventConnectionState) => {
@@ -145,7 +147,7 @@ export function startAgentEventSubscription(
     }
     retryTimer = undefined;
     let readySequence: number | undefined;
-    let currentSocket: WebSocket;
+    let currentSocket: EventSocket;
     try {
       currentSocket = options.webSocketFactory(
         createEventUrl(options.baseUrl, options.projectId, lastSequence),

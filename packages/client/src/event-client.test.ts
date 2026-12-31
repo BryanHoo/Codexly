@@ -75,7 +75,7 @@ function createHarness() {
     webSocketFactory(url) {
       const socket = new FakeWebSocket(url);
       sockets.push(socket);
-      return socket as unknown as WebSocket;
+      return socket;
     },
   });
   return { client, sockets };
