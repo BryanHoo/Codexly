@@ -1,3 +1,4 @@
+import { userMessagePresentation } from "@codexly/frontend-core/prompt-content";
 import { ToolInvocationContent } from "@codexly/ui/agent/tool-invocation-content";
 import { BuildPlanButton } from "@codexly/ui/agent/task-timeline-build-plan-button";
 import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
@@ -54,7 +55,7 @@ import type { CommandOutputView } from "@codexly/client/runtime/command-output-b
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
 import { MessageImageAttachment } from "./message-image-attachment.js";
-import { SkillToken } from "./skill-token.js";
+import { MessageSkills } from "@codexly/ui/agent/prompt-reference-token";
 import { parseSubagentOperation } from "./subagent.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";
 import {
@@ -117,44 +118,35 @@ export function TimelineItemContent({
         );
       }
       const attachments = item.attachments ?? [];
-      const skills = item.role === "user" ? (item.skills ?? []) : [];
+      const { skills, text } =
+        item.role === "user" ? userMessagePresentation(item) : { skills: [], text: item.text };
       const responseRendering = resolveMessageResponseRendering({
         isLastTurnItem,
         role: item.role,
         turnStatus,
       });
-      const hasTextContent = skills.length > 0 || item.text.length > 0;
+      const hasTextContent = skills.length > 0 || text.length > 0;
       const messageBody = hasTextContent ? (
         <div>
           {skills.length === 0 ? null : (
-            <span
-              className="inline"
-              aria-label={i18n.t("timeline.skillsUsed", { ns: "conversation" })}
-            >
-              {skills.map((skill) => (
-                <SkillToken
-                  className="relative top-1 me-1.5 bg-raised px-2 text-body leading-6"
-                  data-message-skill={skill.name}
-                  data-skill-token=""
-                  key={skill.name}
-                  name={skill.name}
-                />
-              ))}
-            </span>
+            <MessageSkills
+              skills={skills}
+              label={i18n.t("timeline.skillsUsed", { ns: "conversation" })}
+            />
           )}
-          {item.text.length === 0 ? null : (
+          {text.length === 0 ? null : (
             <LazyMessageResponse
               className={cn(
                 skills.length > 0 && "inline [&>p:first-child]:inline",
                 item.role === "user" && preservedUserMessageClassName,
               )}
               {...responseRendering}
-              {...(textSource === undefined ? {} : { textSource })}
+              {...(textSource === undefined || text !== item.text ? {} : { textSource })}
               onOpenFileReference={onOpenSourceFile}
               promptFileReferences={item.role === "user"}
               previewFileReferences={item.role === "assistant" && turnStatus !== "running"}
             >
-              {item.text}
+              {text}
             </LazyMessageResponse>
           )}
         </div>

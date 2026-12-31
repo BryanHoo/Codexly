@@ -251,6 +251,35 @@ export function createPromptSkillContentFromSubmission(
   return [...prefix, ...content];
 }
 
+type MessageWithSkills = Readonly<{ text: string; skills?: readonly Pick<AgentSkill, "name">[] }>;
+
+function missingMessageSkills({ text, skills = [] }: MessageWithSkills) {
+  if (!skills.length || !text.includes("$")) return skills;
+  const { selectedSkills } = readPromptReferences(text, [], skills);
+  return skills.filter((skill) => !selectedSkills.has(skill.name));
+}
+
+/** 兼容旧消息单独保存的技能名。用户已经写在正文中的引用按原位置复制。 */
+export function getUserMessageCopyText(item: MessageWithSkills): string {
+  const missing = missingMessageSkills(item);
+  return missing.length
+    ? [...missing.map(skillPlainText), item.text].filter(Boolean).join("\n")
+    : item.text;
+}
+
+export function userMessagePresentation(item: MessageWithSkills) {
+  let text = item.text;
+  const skills = [...missingMessageSkills(item)];
+  // 开头的技能列表显示为标签，正文中间的引用保留原有顺序和标点。
+  for (const skill of item.skills ?? []) {
+    const token = skillPlainText(skill);
+    if (text !== token && !text.startsWith(token + " ")) continue;
+    text = text.slice(token.length + 1);
+    skills.push(skill);
+  }
+  return { skills, text };
+}
+
 export function removePromptSlashCommand(
   content: PromptSkillContent,
   slashCommand: PromptRange,

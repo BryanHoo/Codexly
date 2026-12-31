@@ -1,3 +1,4 @@
+import {userMessagePresentation} from "@codexly/frontend-core/prompt-content";
 import { ToolInvocationContent } from "@codexly/ui/agent/tool-invocation-content";
 import { BuildPlanButton } from "@codexly/ui/agent/task-timeline-build-plan-button";
 import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
@@ -53,7 +54,7 @@ import type { CommandOutputView } from "@codexly/client/runtime/command-output-b
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
 import { MessageImageAttachment } from "./message-image-attachment.js";
-import { SkillToken } from "./skill-token.js";
+import {MessageSkills} from "@codexly/ui/agent/prompt-reference-token";
 import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
 import { parseSubagentOperation } from "./subagent.js";
 import { reasoningTitle } from "./reasoning-title.js";
@@ -115,48 +116,29 @@ export function TimelineItemContent({
         return <AsyncQuestionHistory item={item} />;
       }
       const attachments = item.attachments ?? [];
-      const skills = item.role === "user" ? (item.skills ?? []) : [];
-      const mentionedSkillNames = new Set(
-        [...item.text.matchAll(/\$([A-Za-z0-9_-]+)/gu)].map((match) => match[1]),
-      );
-      const missingSkills = skills.filter((skill) => !mentionedSkillNames.has(skill.name));
+      const {skills,text}=item.role==="user"?userMessagePresentation(item):{skills:[],text:item.text};
       const responseRendering = resolveMessageResponseRendering({
         isLastTurnItem,
         role: item.role,
         turnStatus,
       });
-      const hasTextContent = missingSkills.length > 0 || item.text.length > 0;
+      const hasTextContent = skills.length > 0 || text.length > 0;
       const messageBody = hasTextContent ? (
         <div>
-          {missingSkills.length === 0 ? null : (
-            <span
-              className="inline"
-              aria-label={i18n.t("timeline.skillsUsed", { ns: "conversation" })}
-            >
-              {missingSkills.map((skill) => (
-                <SkillToken
-                  className="me-1.5"
-                  data-message-skill={skill.name}
-                  data-skill-token=""
-                  key={skill.name}
-                  name={skill.name}
-                />
-              ))}
-            </span>
-          )}
-          {item.text.length === 0 ? null : (
+          {skills.length===0?null:<MessageSkills skills={skills} label={i18n.t("timeline.skillsUsed",{ns:"conversation"})}/>}
+          {text.length === 0 ? null : (
             <LazyMessageResponse
               className={cn(
-                missingSkills.length > 0 && "inline [&>p:first-child]:inline",
+                skills.length > 0 && "inline [&>p:first-child]:inline",
                 item.role === "user" && preservedUserMessageClassName,
               )}
               {...responseRendering}
-              {...(textSource === undefined ? {} : { textSource })}
+              {...(textSource === undefined || text!==item.text ? {} : { textSource })}
               onOpenFileReference={onOpenSourceFile}
               promptFileReferences={item.role === "user"}
               previewFileReferences={item.role === "assistant" && turnStatus !== "running"}
             >
-              {item.text}
+              {text}
             </LazyMessageResponse>
           )}
         </div>

@@ -1,3 +1,4 @@
+import {getUserMessageCopyText} from "@codexly/frontend-core/prompt-content";
 import type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
 export type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
 
@@ -14,10 +15,7 @@ export function PendingPromptDisplay({
       <Message from="user">
         {/* 待提交阶段复用正式消息气泡，避免服务端消息接管前缺失背景、间距和字号。 */}
         <MessageContent className="break-words" data-message-text="true">
-          <div className="whitespace-pre-wrap">{prompt.text}</div>
-          {prompt.skills.length > 0 ? (
-            <div>{prompt.skills.map((skill) => `$${skill.name}`).join(" ")}</div>
-          ) : null}
+          <div className="whitespace-pre-wrap">{getUserMessageCopyText(prompt)}</div>
           {prompt.files.length > 0 ? (
             <div className="text-muted-foreground">
               {prompt.files.map((file) => file.name).join(", ")}

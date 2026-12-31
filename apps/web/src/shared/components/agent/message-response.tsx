@@ -62,7 +62,7 @@ import {
   RELATIVE_FILE_REFERENCE_PREFIX,
   UNC_FILE_REFERENCE_PREFIX,
 } from "./message-response-processing.js";
-import { promptReferenceTokenClassName } from "./prompt-reference-token.js";
+import { promptReferenceTokenClassName } from "@codexly/ui/agent/prompt-reference-token";
 type MarkdownLinkProps = ComponentProps<"a"> & {
   node?: unknown;
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@codexly/protocol";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { resolveCompletedTurnProcessItemIds, TaskSnapshotTimeline } from "./task-timeline.js";
-import { getUserMessageCopyText } from "./task-timeline-store-items.js";
+import { getUserMessageCopyText } from "@codexly/frontend-core/prompt-content";
 import { renderToStaticMarkup, completedTurn, snapshot } from "./task-timeline.test-support.js";
 
 describe("task timeline process", () => {
@@ -164,8 +164,28 @@ describe("task timeline process", () => {
     expect(markup).not.toContain("SKILL.md");
   });
 
+  it.each(["$review-security 开始检查", "请 $review-security, 继续"])(
+    "展示和复制已内联技能的用户消息仅保留一次引用 %s",
+    (text) => {
+      const item = {
+        id: "skill-text",
+        type: "message" as const,
+        role: "user" as const,
+        text,
+        skills: [{ name: "review-security" }],
+      };
+      const markup = renderToStaticMarkup(
+        <TaskSnapshotTimeline
+          snapshot={{ ...snapshot, turns: [{ ...completedTurn, items: [item] }] }}
+        />,
+      );
+      expect(markup.match(/\$review-security/gu)).toHaveLength(1);
+      expect(getUserMessageCopyText(item)).toBe(text);
+    },
+  );
+
   it("preserves the text and skill references in a user message with attachments", () => {
-    const copiedText = getUserMessageCopyText({
+    const message: AgentItem = {
       attachments: [
         {
           id: "history/image-1",
@@ -187,9 +207,9 @@ describe("task timeline process", () => {
       skills: [{ name: "review-security" }],
       text: "检查附件描述。",
       type: "message",
-    });
+    };
 
-    expect(copiedText).toBe("$review-security\n检查附件描述。");
+    expect(getUserMessageCopyText(message)).toBe("$review-security\n检查附件描述。");
   });
 
   it("renders reasoning summaries without exposing raw reasoning content", () => {
