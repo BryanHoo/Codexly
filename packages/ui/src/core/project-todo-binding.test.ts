@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createComposerDraftStore } from "./composer-draft-context.js";
-import {
-  createProjectTodoBinding,
-  shouldRestoreComposerBinding,
-} from "@codexly/ui/core/project-todo-binding";
-import { createTodoTestStore } from "@codexly/ui/core/project-todo.test-support";
-
-function createMemoryStorage(): Pick<Storage, "getItem" | "removeItem" | "setItem"> {
-  const values = new Map<string, string>();
-  return {
-    getItem: (key) => values.get(key) ?? null,
-    removeItem: (key) => values.delete(key),
-    setItem: (key, value) => values.set(key, value),
-  };
-}
+import { createProjectTodoBinding, shouldRestoreComposerBinding } from "./project-todo-binding.js";
+import { createTodoTestStore } from "./project-todo.test-support.js";
 
 describe("composer project todo binding", () => {
   it("restores when only the storage scope changes", () => {
@@ -27,22 +14,18 @@ describe("composer project todo binding", () => {
   });
 
   it("keeps a todo working copy stable across task route changes", async () => {
-    const storage = createMemoryStorage();
-    const composerDrafts = createComposerDraftStore(storage);
     const projectTodos = createTodoTestStore();
     await projectTodos.create("project-a", {
       attachments: [],
       content: [{ text: "保存版本", type: "text" }],
     });
     const taskA = createProjectTodoBinding({
-      composerDrafts,
       editingTodoId: "todo-a",
       projectId: "project-a",
       projectTodos,
       taskId: "task-a",
     });
     const taskB = createProjectTodoBinding({
-      composerDrafts,
       editingTodoId: "todo-a",
       projectId: "project-a",
       projectTodos,
@@ -59,18 +42,14 @@ describe("composer project todo binding", () => {
   });
 
   it("keeps ordinary composer drafts task-scoped", () => {
-    const storage = createMemoryStorage();
-    const composerDrafts = createComposerDraftStore(storage);
     const projectTodos = createTodoTestStore();
     const taskA = createProjectTodoBinding({
-      composerDrafts,
       editingTodoId: undefined,
       projectId: "project-a",
       projectTodos,
       taskId: "task-a",
     });
     const taskB = createProjectTodoBinding({
-      composerDrafts,
       editingTodoId: undefined,
       projectId: "project-a",
       projectTodos,

@@ -16,7 +16,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { Input } from "../../../shared/components/core/input.js";
-import type { ComposerDraft } from "../../workbench/composer-draft-context.js";
+import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import { createPromptSkillContentFromSubmission } from "../../workbench/components/prompt-skill-content.js";
 import {
   WorkbenchComposer,

@@ -1,7 +1,7 @@
 import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { resolveComposerSubmitAction } from "../composer-state.js";
-import type { ComposerDraft } from "../composer-draft-context.js";
+import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import { createElement } from "react";
 import { PromptOptimizationButton } from "@codexly/ui/core/prompt-optimization-button";
 import {

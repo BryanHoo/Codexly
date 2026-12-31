@@ -27,9 +27,14 @@ export function createProjectTodoProvider(
     const queryClient = useQueryClient();
     const storeRef = useRef<ProjectTodoStore>(null);
     storeRef.current ??= createProjectTodoStore({ ...settings(), queryClient });
-    return (
-      <ProjectTodoContext.Provider value={storeRef.current}>{children}</ProjectTodoContext.Provider>
+    const store = storeRef.current;
+    useEffect(
+      () => () => {
+        store.composerDrafts.dispose();
+      },
+      [store],
     );
+    return <ProjectTodoContext.Provider value={store}>{children}</ProjectTodoContext.Provider>;
   };
 }
 

@@ -127,6 +127,36 @@ describe("project todo server state", () => {
     await expect(store.remove("project-a", "todo-1")).rejects.toThrow("conflict");
     expect(store.read("project-a", "todo-1")).toBeDefined();
   });
+  it("restores an unpublished edit at its original version and keeps it until explicitly discarded", async () => {
+    const { queryClient, client } = setup();
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memory.delete(key);
+      },
+    };
+    const open = () => createProjectTodoStore({ queryClient, client, editorStorage: storage });
+    const store = open();
+    const key = store.queryOptions("project-a").queryKey;
+    queryClient.setQueryData(key, { data: [todo] });
+    const working = { ...draft, content: [{ type: "text" as const, text: "本机未发布修改" }] };
+    store.updateWorking("project-a", todo.id, working);
+    queryClient.setQueryData(key, { data: [{ ...todo, version: 2 }] });
+    const restored = open();
+    expect(restored.read("project-a", todo.id)).toMatchObject({
+      version: 1,
+      workingDraft: working,
+    });
+    client.saveProjectTodo.mockRejectedValueOnce(new Error("conflict"));
+    await expect(restored.save("project-a", todo.id, working)).rejects.toThrow("conflict");
+    expect(open().read("project-a", todo.id)?.workingDraft).toEqual(working);
+    restored.discardWorking("project-a", todo.id);
+    expect(open().read("project-a", todo.id)?.workingDraft).toBeUndefined();
+  });
   it("keeps the opened version when another client saves before the first keystroke", async () => {
     const { store, queryClient, client } = setup();
     const key = store.queryOptions("project-a").queryKey;

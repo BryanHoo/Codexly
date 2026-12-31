@@ -1,8 +1,9 @@
-type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
+type PreferenceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const unavailableStorage: PreferenceStorage = {
   getItem: () => null,
   setItem: () => undefined,
+  removeItem: () => undefined,
 };
 
 export function getSafeLocalStorage(): PreferenceStorage {

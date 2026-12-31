@@ -12,7 +12,6 @@ import type {
   WorkbenchComposerProps,
   WorkbenchComposerHandle,
 } from "../../../apps/web/src/features/workbench/components/workbench-composer-contracts.js";
-import { ComposerDraftProvider } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
@@ -207,11 +206,9 @@ async function renderComposer(
     <QueryClientProvider client={query}>
       <TooltipProvider>
         <ProjectTodoProvider>
-          <ComposerDraftProvider>
             <SelectedEnginesContext value={["codex", "acp-antigravity-acp"]}>
               <WorkbenchComposer {...props} />
             </SelectedEnginesContext>
-          </ComposerDraftProvider>
         </ProjectTodoProvider>
       </TooltipProvider>
     </QueryClientProvider>,

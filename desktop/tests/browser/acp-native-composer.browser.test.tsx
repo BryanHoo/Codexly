@@ -8,7 +8,6 @@ import type {
   WorkbenchComposerProps,
   WorkbenchComposerHandle,
 } from "../../src/features/workbench/components/workbench-composer-contracts.js";
-import { ComposerDraftProvider } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../src/features/workbench/project-todo-context.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
@@ -144,9 +143,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
     <QueryClientProvider client={query}>
       <TooltipProvider>
         <ProjectTodoProvider>
-          <ComposerDraftProvider>
             <WorkbenchComposer {...props} />
-          </ComposerDraftProvider>
         </ProjectTodoProvider>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -224,12 +221,10 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
     <QueryClientProvider client={query}>
       <TooltipProvider>
         <ProjectTodoProvider>
-          <ComposerDraftProvider>
             <WorkbenchComposer
               {...props}
               runtime={{ ...props.runtime!, writeAccess: "external" }}
             />
-          </ComposerDraftProvider>
         </ProjectTodoProvider>
       </TooltipProvider>
     </QueryClientProvider>,

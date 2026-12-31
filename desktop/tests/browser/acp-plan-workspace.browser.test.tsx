@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { clearMocks, mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { ComposerDraftProvider as WebDraft } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
-import { ComposerDraftProvider as NativeDraft } from "../../src/features/workbench/composer-draft-context.js";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
@@ -26,9 +24,9 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (origin
 }));
 
 function ComposerProviders({ children }: { children: ReactNode }) {
-  return <TooltipProvider><SelectedEnginesContext value={["acp-antigravity-acp"]}><ProjectTodoProvider><WebDraft><ProjectDraftProvider><NativeDraft>
+  return <TooltipProvider><SelectedEnginesContext value={["acp-antigravity-acp"]}><ProjectTodoProvider><ProjectDraftProvider>
     {children}
-  </NativeDraft></ProjectDraftProvider></WebDraft></ProjectTodoProvider></SelectedEnginesContext></TooltipProvider>;
+  </ProjectDraftProvider></ProjectTodoProvider></SelectedEnginesContext></TooltipProvider>;
 }
 
 function fixture(){

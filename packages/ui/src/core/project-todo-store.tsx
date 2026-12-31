@@ -1,18 +1,15 @@
-import type {
-  ProjectTodo,
-  ProjectTodoDraft,
-  PromptDocumentPart,
-  SaveProjectTodoRequest,
-} from "@codexly/protocol";
+import type { ProjectTodo, ProjectTodoDraft, SaveProjectTodoRequest } from "@codexly/protocol";
 import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import {
+  createComposerDraftStore,
+  hostedDraft,
+  createProjectTodoComposerScope as scope,
+  type ComposerDraft,
+  type DraftStorage,
+} from "./composer-drafts.js";
 import type { QueryClient } from "@tanstack/react-query";
 import { v4 as createUuid } from "uuid";
-import type { PromptInputAttachment } from "../agent/prompt-input-context.js";
-export type ComposerDraft = Readonly<{
-  attachments: readonly PromptInputAttachment[];
-  content: readonly PromptDocumentPart[];
-}>;
-
+export type { ComposerDraft } from "./composer-drafts.js";
 export type ProjectTodoRecord = Omit<ProjectTodo, "draft"> &
   Readonly<{ draft: ComposerDraft; workingDraft?: ComposerDraft }>;
 export interface TodoPage {
@@ -85,34 +82,20 @@ function toPersistentDraft(draft: ComposerDraft): ProjectTodoDraft {
 }
 
 function toRecord(todo: ProjectTodo, client: ProjectTodoClient): ProjectTodoRecord {
-  return {
-    ...todo,
-    draft: {
-      content: todo.draft.content,
-      attachments: todo.draft.attachments.map((attachment) => ({
-        ...attachment,
-        attachment,
-        source: "host" as const,
-        previewUrl: client.getProjectAttachmentUrl(todo.projectId, attachment.id),
-      })),
-    },
-  };
-}
-
-function releasePreviews(draft: ComposerDraft | undefined, retained?: ComposerDraft) {
-  const kept = new Set(retained?.attachments.map((item) => item.previewUrl));
-  for (const item of draft?.attachments ?? [])
-    if (item.previewUrl.startsWith("blob:") && !kept.has(item.previewUrl))
-      URL.revokeObjectURL(item.previewUrl);
+  return { ...todo, draft: hostedDraft(todo.projectId, todo.draft, client) };
 }
 
 export function createProjectTodoStore({
   client,
   queryClient,
   prepareProject,
+  editorStorage,
+  editorPrefix,
   onError,
 }: {
   onError?: (error: unknown) => void;
+  editorStorage?: DraftStorage;
+  editorPrefix?: string;
   client: ProjectTodoClient;
   queryClient: QueryClient;
   prepareProject?: (id: string) => Promise<void>;
@@ -128,7 +111,7 @@ export function createProjectTodoStore({
   let revision = 0;
   let workingRevision = 0;
   let unsubscribe: (() => void) | undefined;
-  const scope = (projectId: string, todoId: string) => JSON.stringify([projectId, todoId]);
+  const composerDrafts = createComposerDraftStore(editorStorage, editorPrefix, onError, client);
   const notify = () => {
     revision++;
     for (const listener of listeners) listener();
@@ -141,9 +124,18 @@ export function createProjectTodoStore({
     const data = queryClient.getQueryData<TodoPage>(projectTodoQueryKey(projectId))?.data ?? empty;
     const cached = views.get(projectId);
     if (cached?.data === data && cached.revision === workingRevision) return cached.records;
-    const records = data.map(
-      (todo) => working.get(scope(projectId, todo.id)) ?? toRecord(todo, client),
-    );
+    const records = data.map((todo) => {
+      const key = scope(projectId, todo.id);
+      const current = working.get(key);
+      if (current) return current;
+      const record = toRecord(todo, client);
+      const entry = composerDrafts.load(key);
+      if (!entry?.version) return record;
+      // 重新打开时仍按上次实际编辑的版本保存，离线期间的远端修改由后台比较版本。
+      const restored = { ...record, version: entry.version, workingDraft: entry.draft };
+      working.set(key, restored);
+      return restored;
+    });
     views.set(projectId, { data, revision: workingRevision, records });
     return records;
   };
@@ -175,10 +167,11 @@ export function createProjectTodoStore({
   };
   const discardWorking = (projectId: string, todoId: string) => {
     const id = scope(projectId, todoId);
-    releasePreviews(working.get(id)?.workingDraft);
+    composerDrafts.clear(id);
     if (working.delete(id)) changedDraft();
   };
   return {
+    composerDrafts,
     client,
     onError,
     queryOptions: (projectId: string) => projectTodoQueryOptions(projectId, client, prepareProject),
@@ -229,7 +222,7 @@ export function createProjectTodoStore({
     updateWorking(projectId: string, todoId: string, draft: ComposerDraft) {
       const existing = read(projectId, todoId);
       if (existing === undefined) return undefined;
-      releasePreviews(existing.workingDraft, draft);
+      composerDrafts.put(scope(projectId, todoId), draft, existing.version);
       // 编辑副本固定原始版本；远端刷新不能偷偷推进版本并覆盖其他设备的修改。
       const record = { ...existing, workingDraft: draft };
       working.set(scope(projectId, todoId), record);

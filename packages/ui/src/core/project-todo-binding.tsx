@@ -1,17 +1,7 @@
 import type { ComposerDraft, ProjectTodoStore } from "./project-todo-store.js";
 
-export type ComposerDraftStore = Readonly<{
-  clear: (scope: string) => void;
-  dispose: () => void;
-  read: (scope: string) => ComposerDraft;
-  update: (scope: string, update: (draft: ComposerDraft) => ComposerDraft) => void;
-}>;
-export function createComposerDraftScope(projectId: string, taskId?: string): string {
-  return JSON.stringify([projectId, taskId ?? "draft"]);
-}
-
+import { createComposerDraftScope, createProjectTodoComposerScope } from "./composer-drafts.js";
 type ProjectTodoBindingOptions = Readonly<{
-  composerDrafts: ComposerDraftStore;
   editingTodoId: string | undefined;
   projectId: string;
   projectTodos: ProjectTodoStore;
@@ -28,10 +18,6 @@ export type ComposerDraftBinding = Readonly<{
 type ComposerBindingIdentity = Readonly<{ routeScope: string; storageScope: string }>;
 const emptyDraft: ComposerDraft = { attachments: [], content: [] };
 
-export function createProjectTodoComposerScope(projectId: string, todoId: string): string {
-  return JSON.stringify([projectId, "project-todo", todoId]);
-}
-
 export function shouldRestoreComposerBinding(
   previous: ComposerBindingIdentity,
   next: ComposerBindingIdentity,
@@ -40,13 +26,13 @@ export function shouldRestoreComposerBinding(
 }
 
 export function createProjectTodoBinding({
-  composerDrafts,
   editingTodoId,
   projectId,
   projectTodos,
   taskId,
 }: ProjectTodoBindingOptions): ComposerDraftBinding {
   if (editingTodoId === undefined) {
+    const { composerDrafts } = projectTodos;
     const scope = createComposerDraftScope(projectId, taskId);
     return {
       clear: () => {

@@ -4,7 +4,6 @@ import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { createTodoTestStore } from "@codexly/ui/core/project-todo.test-support";
 import { createComposerTurnOptions } from "./workbench-composer-contracts.js";
 import { useComposerSession } from "./workbench-composer-session.js";
@@ -59,7 +58,7 @@ test("restores thread model and effort into the next submission, preserving manu
   const onSend = vi.fn();
   const queryClient = new QueryClient();
   const view = (currentRuntime: TaskRuntimeView) => <QueryClientProvider client={queryClient}>
-    <ComposerDraftProvider><Harness currentRuntime={currentRuntime} onSend={onSend} /></ComposerDraftProvider>
+    <Harness currentRuntime={currentRuntime} onSend={onSend} />
   </QueryClientProvider>;
   await using screen = await render(view(runtime("thread-model", "high")));
   await expect.element(screen.getByText("thread-model:high", { exact: true })).toBeVisible();
@@ -81,7 +80,7 @@ test.each([
   ["unavailable-model", "high", "default-model:high"],
 ] as const)("validates restored model availability and effort (%s, %s)", async (model, effort, expected) => {
   await using screen = await render(<QueryClientProvider client={new QueryClient()}>
-    <ComposerDraftProvider><Harness currentRuntime={runtime(model, effort)} onSend={vi.fn()} /></ComposerDraftProvider>
+    <Harness currentRuntime={runtime(model, effort)} onSend={vi.fn()} />
   </QueryClientProvider>);
   await expect.element(screen.getByText(expected, { exact: true })).toBeVisible();
 });

@@ -6,6 +6,7 @@ import { i18n } from "../../i18n/i18n.js";
 import { createLegacyTodoImporter } from "./project-todo-import.js";
 export const ProjectTodoProvider = createProjectTodoProvider(() => ({
   client: codexlyClient,
+  editorStorage: getSafeLocalStorage(),
   onError: notifyActionError,
   prepareProject: createLegacyTodoImporter(codexlyClient, getSafeLocalStorage(), () => {
     notifyActionError(i18n.t("composer.todoMigrationError", { ns: "workbench" }));

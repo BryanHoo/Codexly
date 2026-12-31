@@ -12,7 +12,6 @@ import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-selectors.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
-import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { ProjectTodoProvider } from "../project-todo-context.js";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
@@ -101,7 +100,7 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = <QueryClientProvider client={queryClient}><TooltipProvider>
-    <ProjectTodoProvider><ComposerDraftProvider><Harness /></ComposerDraftProvider></ProjectTodoProvider>
+    <ProjectTodoProvider><Harness /></ProjectTodoProvider>
   </TooltipProvider></QueryClientProvider>;
   return { view, store, snapshot, nextTurn, startTurn, resolveStart: () => resolveStart() };
 }

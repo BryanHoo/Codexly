@@ -22,7 +22,6 @@ import { codexlyClient } from "../features/projects/project-queries.js";
 import { createBrowserTaskNotifier } from "../features/notifications/browser-task-notifier.js";
 import { createActionMutationCache } from "../features/notifications/action-notifications.js";
 import { EngineSetupGate } from "../features/provider-connection/components/engine-setup-gate.js";
-import { ComposerDraftProvider } from "../features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { getNotificationPreference } from "../features/settings/notification-preference.js";
 import { productNamePreference } from "../features/settings/product-name-preference.js";
@@ -137,9 +136,7 @@ function AppProviderContent({ children }: AppProvidersProps) {
       <AccessControlledContent access={access}>
         <EngineSetupGate>
           <ProjectProvider taskNotifier={taskNotifier}>
-            <ProjectTodoProvider>
-              <ComposerDraftProvider>{children}</ComposerDraftProvider>
-            </ProjectTodoProvider>
+            <ProjectTodoProvider>{children}</ProjectTodoProvider>
           </ProjectProvider>
         </EngineSetupGate>
       </AccessControlledContent>

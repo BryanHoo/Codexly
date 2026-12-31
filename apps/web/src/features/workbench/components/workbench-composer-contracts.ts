@@ -36,7 +36,7 @@ import type { SubmitTaskResponse } from "@codexly/protocol";
 import type { AcpAvailableCommand, AgentCommand, AgentEngine } from "@codexly/protocol";
 
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { ComposerDraft } from "../composer-draft-context.js";
+import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import type { CodexlyMutationClient } from "../../projects/project-queries.js";
 import type { PendingPrompt } from "./pending-prompt.js";
 import type {

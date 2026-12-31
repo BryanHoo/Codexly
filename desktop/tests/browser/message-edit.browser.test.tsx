@@ -8,8 +8,6 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposerBase as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer-base.js";
 import { WorkbenchComposerBase as DesktopComposer } from "../../src/features/workbench/components/workbench-composer-base.js";
 import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "../../../apps/web/src/features/workbench/components/workbench-composer-contracts.js";
-import { ComposerDraftProvider as WebDrafts } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
-import { ComposerDraftProvider as DesktopDrafts } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";
@@ -66,8 +64,8 @@ for (const platform of ["web", "desktop"] as const) {
       {platform === "web" ? <WebComposer {...props} /> : <DesktopComposer {...props} />}
     </MessageEditProvider>;
     await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
-      {platform === "web" ? <ProjectTodoProvider><WebDrafts>{content}</WebDrafts></ProjectTodoProvider>
-        : <ProjectDraftProvider><DesktopDrafts>{content}</DesktopDrafts></ProjectDraftProvider>}
+      {platform === "web" ? <ProjectTodoProvider>{content}</ProjectTodoProvider>
+        : <ProjectDraftProvider>{content}</ProjectDraftProvider>}
     </TooltipProvider></QueryClientProvider>);
     const edit = screen.getByRole("button", { name: "编辑为新消息", exact: true });
     await expect.element(edit).toBeVisible();

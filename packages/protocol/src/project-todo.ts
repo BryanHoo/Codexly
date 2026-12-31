@@ -1,4 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import { AgentMessageAttachmentSchema, MAX_AGENT_HISTORY_IMAGES } from "./agent-attachments.js";
 import { AgentSkillSchema } from "./agent-task.js";
 import { ProjectFileSearchEntrySchema } from "./project-files.js";
@@ -26,6 +27,9 @@ export const ProjectTodoDraftSchema = Type.Object(
   { additionalProperties: false },
 );
 export type ProjectTodoDraft = Readonly<Static<typeof ProjectTodoDraftSchema>>;
+export const isProjectTodoDraft = (input: unknown): input is ProjectTodoDraft =>
+  Value.Check(ProjectTodoDraftSchema, input);
+
 export const ProjectTodoSchema = Type.Object(
   {
     id: Type.String({ minLength: 1 }),

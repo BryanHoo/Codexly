@@ -18,7 +18,7 @@ import type {
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import { useComposerDraftStore, type ComposerDraft } from "../composer-draft-context.js";
+import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import {
   createProjectTodoBinding,
   shouldRestoreComposerBinding,
@@ -102,17 +102,15 @@ export function useComposerSession({
   const engine = runtime?.metadata?.engine ?? "codex";
   const draftId = composerDraftId ?? taskId;
   const routeScope = JSON.stringify([projectId, draftId, projectPath, engine, editingTodoId]);
-  const composerDraftStore = useComposerDraftStore();
   const composerDraftBinding = useMemo(
     () =>
       createProjectTodoBinding({
-        composerDrafts: composerDraftStore,
         editingTodoId,
         projectId,
         projectTodos,
         taskId: draftId,
       }),
-    [draftId, composerDraftStore, editingTodoId, projectId, projectTodos],
+    [draftId, editingTodoId, projectId, projectTodos],
   );
   const composerScope = composerDraftBinding.scope;
   const initialComposerDraft = initialDraft ?? composerDraftBinding.read();

@@ -8,7 +8,6 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { ProjectProvider } from "../features/projects/project-context.js";
 import { createActionMutationCache } from "../features/notifications/action-notifications.js";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
-import { ComposerDraftProvider } from "../features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { I18nextProvider, i18n } from "../i18n/i18n.js";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
@@ -69,7 +68,7 @@ function AppProviderContent({ children }: AppProvidersProps) {
       <EngineSetupGate>
           <ProjectProvider>
             <ProjectTodoProvider>
-              <ComposerDraftProvider>{children}</ComposerDraftProvider>
+              {children}
             </ProjectTodoProvider>
           </ProjectProvider>
       </EngineSetupGate>
