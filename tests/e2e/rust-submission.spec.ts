@@ -194,6 +194,12 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
   };
   const accepted = await write(url + "/queue", queued);
   expect(await write(url + "/queue", queued)).toEqual(accepted);
+  const changed = await request.post(url + "/queue", {
+    data: { ...queued, input: { ...queued.input, text: "同一消息键但正文不同" } },
+    headers: { "idempotency-key": crypto.randomUUID() },
+  });
+  expect(changed.status()).toBe(409);
+  expect(await changed.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
   const reused = await request.post(url + "/queue", {
     data: { ...queued, clientUserMessageId: crypto.randomUUID() },
     headers: { "idempotency-key": crypto.randomUUID() },
@@ -222,10 +228,8 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
       queuedSubmission: { text: "修改后", attachments: [{ id }], status },
     });
   }
-  const second = await write(url + "/queue", {
-    input: prompt("另一条"),
-    clientUserMessageId: crypto.randomUUID(),
-  });
+  const next = { input: prompt("另一条"), clientUserMessageId: crypto.randomUUID() };
+  const second = await write(url + "/queue", next);
   const other = (second["queuedSubmission"] as { id: string }).id;
   expect((await edit(other, id, "editing")).status()).toBe(404);
   expect(
@@ -235,6 +239,11 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
       })
     ).ok(),
   ).toBe(true);
+  // 每次 HTTP 使用不同请求键，只有持久消息键能排除跨入口的迟到重试。
+  expect(await write(url + "/queue", next)).toEqual({
+    queuedSubmission: second["queuedSubmission"],
+    queue: { data: [expect.objectContaining({ id: entry })] },
+  });
   expect(await (await request.get(url + "/navigation")).json()).toMatchObject({
     task: { snapshot: { id: task } },
   });
@@ -281,6 +290,11 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
   await expect
     .poll(async (): Promise<unknown> => (await request.get(url + "/queue")).json())
     .toEqual({ data: [] });
+  expect(await write(url + "/queue", queued)).toEqual({
+    queuedSubmission: accepted["queuedSubmission"],
+    queue: { data: [] },
+  });
+  expect((await request.get(endpoint)).status()).toBe(404);
 });
 
 test("上传的文本附件只对原项目有效，重试不能覆盖已登记内容", async ({ request }) => {

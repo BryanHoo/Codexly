@@ -127,7 +127,7 @@ pub(in crate::task) async fn run<'a>(
     entry: &'a Mutex<views::View>,
     guard: &mut Option<MutexGuard<'a, views::View>>,
     message: &Value,
-    initial: Value,
+    mut initial: Value,
     cancel: &CancellationToken,
 ) -> Option<Value> {
     let scope = &message["scope"];
@@ -153,10 +153,17 @@ pub(in crate::task) async fn run<'a>(
         steer,
     };
     if steer || method.starts_with("queue.") {
-        let resume = delivery.manual
-            || method == "queue.add"
-            || initial["deleted"] == true
-            || initial["queuedSubmission"]["status"] == "queued";
+        // 重放也由 Delivery 生成带请求 ID 的响应；不能把业务快照当成独立事件发给客户端。
+        let replay = method == "queue.add"
+            && initial
+                .as_object_mut()?
+                .shift_remove("queueReplay")
+                .is_some();
+        let resume = !replay
+            && (delivery.manual
+                || method == "queue.add"
+                || initial["deleted"] == true
+                || initial["queuedSubmission"]["status"] == "queued");
         delivery.reply = Some((message["id"].as_i64()?, initial));
         if !resume {
             delivery.respond(host, None).await;

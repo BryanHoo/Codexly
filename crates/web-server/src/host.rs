@@ -281,6 +281,7 @@ pub async fn call(
                 "ACP_AUTH_REQUIRED"|"ACP_MODEL_UNAVAILABLE"=>error(StatusCode::CONFLICT,code,code),
                 "SUBMISSION_OUTCOME_UNKNOWN"=>error(StatusCode::CONFLICT,code,"Submission outcome is unknown"),
                 "ATTACHMENT_NOT_FOUND"=>error(StatusCode::NOT_FOUND,code,"Attachment not found"),
+                "IDEMPOTENCY_CONFLICT"=>submissions::conflict(),
                 "QUEUE_CHANGED"=>error(StatusCode::CONFLICT,code,"Queued message changed. Review the latest queue before retrying."),
             "TURN_NOT_RUNNING"=>error(StatusCode::CONFLICT,code,"Turn is not running"),
                 "TASK_NOT_FOUND"=>error(StatusCode::NOT_FOUND,code,"Queued submission was not found"),

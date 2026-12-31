@@ -448,18 +448,34 @@ pub async fn queue(
             params["queuedSubmissionIds"] = input["queuedSubmissionIds"].clone();
             "queue.reorder"
         } else {
+            let message = input["clientUserMessageId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or_else(invalid)?
+                .to_owned();
+            input["input"].sort_all_objects();
+            let fingerprint = encode_lower_hex(Sha256::digest(input["input"].to_string()));
             params["input"] = match attachments::prompt(&state, id, &input["input"]).await {
                 Ok(prompt) => prompt,
                 Err(error) if error.status() == StatusCode::NOT_FOUND => {
-                    // 首次入队已消费临时上传。仅在当前授权任务中按共享队列的消息键重放，
-                    // 不重新投递，也不把已失效的上传引用交给其他消息。
-                    let queue = host::call(&state, "queue.list", params, scope).await?;
-                    let Some(item) = queue["data"].as_array().and_then(|rows| {
-                        rows.iter()
-                            .find(|row| row["clientUserMessageId"] == input["clientUserMessageId"])
-                    }) else {
+                    // 临时上传已经消费时，只允许按任务和完整请求指纹重放已确认的消息。
+                    let lookup = json!({
+                        "action": "receipt", "taskId": task, "projectId": id,
+                        "clientUserMessageId": message, "text": input["input"]["text"],
+                        "fingerprint": fingerprint
+                    });
+                    let saved = state
+                        .catalog
+                        .call("acp.queue", lookup)
+                        .await
+                        .map_err(|_| conflict())?;
+                    if saved["messageConflict"] == true {
+                        return Err(conflict());
+                    }
+                    let Some(item) = saved.get("queueReplay") else {
                         return Err(error);
                     };
+                    let queue = host::call(&state, "queue.list", params, scope).await?;
                     return Ok((
                         StatusCode::CREATED,
                         Json(json!({"queuedSubmission":item,"queue":queue})),
@@ -469,7 +485,8 @@ pub async fn queue(
                 Err(error) => return Err(error),
             };
             uploads = input["input"]["attachments"].take();
-            params["clientUserMessageId"] = input["clientUserMessageId"].clone();
+            params["clientUserMessageId"] = json!(message);
+            params["messageFingerprint"] = json!(fingerprint);
             status = StatusCode::CREATED;
             "queue.add"
         }

@@ -41,7 +41,7 @@ pub(super) fn stage(
             continue;
         };
         for entry in entries.as_array()? {
-            let item = match field {
+            let mut item = match field {
                 "images" => {
                     let path = Path::new(absolute(&entry["path"])?);
                     let name = path.file_name()?.to_str()?;
@@ -91,7 +91,8 @@ pub(super) fn stage(
                     )?
                 }
             };
-            refs.push(json!({"id":format!("queue-{batch}-{}",item["id"].as_str()?)}));
+            item["id"] = json!(format!("queue-{batch}-{}", item["id"].as_str()?));
+            refs.push(item);
         }
     }
     pending.publish_batch()?;

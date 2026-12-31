@@ -255,6 +255,12 @@ pub(in crate::task) async fn request(
             let mut stored = json!({"text":text,"type":"prompt","attachments":[],"skills":[]});
             if method == "queue.add" {
                 change["action"] = json!("add");
+                // 后台用公开上传 ID 计算指纹，避免重启后本机路径和暂存批次影响请求身份。
+                change["fingerprint"] = p.get("messageFingerprint").cloned().unwrap_or_else(|| {
+                    let mut input = input.clone();
+                    input.sort_all_objects();
+                    json!(encode_lower_hex(Sha256::digest(input.to_string())))
+                });
                 change["record"] = json!({"id":uuid::Uuid::new_v4().to_string(),"projectId":project,"taskId":id,"clientUserMessageId":nonempty(&p["clientUserMessageId"])?,"status":"queued","input":stored});
             } else {
                 let target = nonempty(&p["queuedSubmissionId"])?;
@@ -378,17 +384,29 @@ pub(in crate::task) async fn request(
             } else {
                 &mut change["input"]
             };
-            stored["attachments"].as_array_mut()?.extend(files?);
+            let files = files?;
+            stored["attachments"]
+                .as_array_mut()?
+                .extend(files.iter().map(|file| json!({"id":file["id"]})));
+            if method == "queue.add" {
+                change["publicFiles"] = Value::Array(files);
+            }
         }
         let result = host.call("acp.queue", change).await;
         if allocate || matches!(method, "queue.update" | "queue.delete") {
             reconcile(host, &scope["id"], id).await;
         }
         let result = result?;
-        if result["queueConflict"] == true {
+        if result["queueConflict"] == true || result["messageConflict"] == true {
             return Some(result);
         }
         let changed = match method {
+            "queue.add" if result.get("queueReplay").is_some() => {
+                // 重试只返回第一次的回执和当前列表，不触发事件或下一条自动投递。
+                reply["queueReplay"] = json!(true);
+                reply["queuedSubmission"] = result["queueReplay"].clone();
+                false
+            }
             "queue.add" | "queue.update" => {
                 changed_id = Some(nonempty(&result["id"])?.to_owned());
                 true

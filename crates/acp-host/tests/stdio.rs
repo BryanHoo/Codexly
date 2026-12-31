@@ -10752,7 +10752,7 @@ async fn queue_text_delivery_preserves_barriers_and_drains_after_completion() {
     let reply = queue_call(&mut peer, &db, root, "queue.add", add.clone()).await;
     let id = &reply["result"]["queuedSubmission"]["id"];
     assert!(id.is_string(), "{reply}");
-    let duplicate = queue_call(&mut peer, &db, root, "queue.add", add).await;
+    let duplicate = queue_call(&mut peer, &db, root, "queue.add", add.clone()).await;
     assert_eq!(
         duplicate["result"]["queue"]["data"]
             .as_array()
@@ -10811,6 +10811,19 @@ async fn queue_text_delivery_preserves_barriers_and_drains_after_completion() {
         }
     }
     assert_eq!(delivered, vec![json!("已编辑"), json!("排队")]);
+    peer.finish(true).await;
+    drop(db);
+    // 两次投递已结束且队列为空。目录与宿主都重启后，重试首个入队请求只能拿到原回执。
+    let db = LocalCatalog::at(root).unwrap();
+    let mut peer = Peer::new(root);
+    let replay = queue_call(&mut peer, &db, root, "queue.add", add).await;
+    assert_eq!(
+        replay["result"]["queuedSubmission"],
+        reply["result"]["queuedSubmission"]
+    );
+    assert_eq!(replay["result"]["queue"]["data"], json!([]));
+    let conflict=queue_call(&mut peer,&db,root,"queue.add",json!({"clientUserMessageId":"m2","input":{"text":"不同正文","skills":[],"images":[],"files":[],"textAttachments":[]}})).await;
+    assert_eq!(conflict["error"], "IDEMPOTENCY_CONFLICT");
     assert_eq!(
         queue_call(&mut peer, &db, root, "queue.list", json!({})).await["result"]["data"],
         json!([])

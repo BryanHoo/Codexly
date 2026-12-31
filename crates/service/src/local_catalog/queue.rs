@@ -1,13 +1,19 @@
 //! 每个任务一行有界队列。所有变更都在同一个 SQLite 写事务中读取并校验当前状态。
 use super::*;
 use rusqlite::{TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 
 pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS native_acp_queues(
         task_id TEXT PRIMARY KEY REFERENCES managed_tasks(id) ON DELETE CASCADE,
         records TEXT NOT NULL CHECK(json_valid(records))
-    ) STRICT;",
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS native_acp_queue_receipts(
+        task_id TEXT NOT NULL REFERENCES managed_tasks(id) ON DELETE CASCADE,
+        message_key BLOB NOT NULL, fingerprint TEXT, entry_id TEXT NOT NULL,
+        attachments TEXT CHECK(json_valid(attachments)), PRIMARY KEY(task_id,message_key)
+    ) STRICT, WITHOUT ROWID;",
     )
     .map_err(db_error)
 }
@@ -53,12 +59,43 @@ fn legacy(db: &Connection, project: &str, task: &str) -> Result<Vec<Value>, Cata
     .collect()
 }
 
+// 回执跟随任务删除。只保留请求摘要与已公开的附件元数据，正文由指纹匹配后的重试提供。
+// 删除或交付会回收附件文件，读取回执绝不重新授权这些引用。
+fn receipt(
+    db: &Connection,
+    task: &str,
+    message: &str,
+    fingerprint: &str,
+    text: &Value,
+) -> Result<Value, CatalogError> {
+    let saved: Option<(Option<String>, String, Option<String>)> = db
+        .query_row(
+            "SELECT fingerprint,entry_id,attachments FROM native_acp_queue_receipts
+             WHERE task_id=? AND message_key=?",
+            params![task, &Sha256::digest(message.as_bytes())[..]],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(db_error)?;
+    let Some((previous, id, files)) = saved else {
+        return Ok(Value::Null);
+    };
+    if previous.as_deref() != Some(fingerprint) {
+        return Ok(json!({"messageConflict":true}));
+    }
+    let attachments: Value = serde_json::from_str(files.as_deref().unwrap_or("[]"))
+        .map_err(|_| CatalogError::StateUnavailable)?;
+    Ok(
+        json!({"queueReplay":{"id":id,"text":text,"attachments":attachments,"skills":[],"status":"queued","revision":1,"clientUserMessageId":message}}),
+    )
+}
+
 pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogError> {
     let invalid = CatalogError::InvalidMessage;
     let project = string(p, "projectId")?;
     let task = string(p, "taskId")?;
     let action = string(p, "action")?;
-    let read = matches!(action, "list" | "next");
+    let read = matches!(action, "list" | "next" | "receipt");
     let tx = db
         .transaction_with_behavior(if read {
             TransactionBehavior::Deferred
@@ -67,6 +104,15 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
         })
         .map_err(db_error)?;
     let raw:Option<String>=tx.query_row("SELECT q.records FROM managed_tasks t LEFT JOIN native_acp_queues q ON t.id=q.task_id WHERE t.id=? AND COALESCE(t.project_id,'temporary')=?", [task,project],|r|r.get(0)).optional().map_err(db_error)?.ok_or(CatalogError::InvalidMessage)?;
+    if action == "receipt" {
+        return receipt(
+            &tx,
+            task,
+            string(p, "clientUserMessageId")?,
+            string(p, "fingerprint")?,
+            &p["text"],
+        );
+    }
     let mut rows: Vec<Value> = match raw {
         Some(raw) => serde_json::from_str(&raw).map_err(|_| CatalogError::StateUnavailable)?,
         None => {
@@ -126,15 +172,35 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
         "import" => Value::Null,
         "add" => {
             let item = &p["record"];
-            if let Some(found) = rows
-                .iter()
-                .find(|r| r["clientUserMessageId"] == item["clientUserMessageId"])
+            let message = string(item, "clientUserMessageId")?;
+            let fingerprint = string(p, "fingerprint")?;
+            if item.get("execution").is_some()
+                || fingerprint.len() != 64
+                || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
             {
-                return Ok(found.clone());
-            }
-            if item.get("execution").is_some() {
                 return Err(invalid);
             }
+            // 在持有写锁时检查并登记，与下方入队一起提交。不同连接同时重试只能成功写入一次。
+            let saved = receipt(&tx, task, message, fingerprint, &item["input"]["text"])?;
+            if !saved.is_null() {
+                return Ok(saved);
+            }
+            if rows.iter().any(|row| row["clientUserMessageId"] == message) {
+                // 升级前在队的记录没有原始上传指纹，不能按猜测匹配已经编辑过的内容。
+                return Ok(json!({"messageConflict":true}));
+            }
+            tx.execute(
+                "INSERT INTO native_acp_queue_receipts
+                 (task_id,message_key,fingerprint,entry_id,attachments) VALUES(?,?,?,?,?)",
+                params![
+                    task,
+                    &Sha256::digest(message.as_bytes())[..],
+                    fingerprint,
+                    string(item, "id")?,
+                    p.get("publicFiles").map(Value::to_string)
+                ],
+            )
+            .map_err(db_error)?;
             rows.push(item.clone());
             item.clone()
         }
@@ -142,7 +208,18 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
             let Some(i) = pos else {
                 return Ok(json!(false));
             };
-            rows.remove(i);
+            let removed = rows.remove(i);
+            // 旧版记录也要留下已消费标记，不能在升级后通过迟到重试复活。
+            tx.execute(
+                "INSERT OR IGNORE INTO native_acp_queue_receipts(task_id,message_key,entry_id)
+                 VALUES(?,?,?)",
+                params![
+                    task,
+                    &Sha256::digest(string(&removed, "clientUserMessageId")?.as_bytes())[..],
+                    string(&removed, "id")?
+                ],
+            )
+            .map_err(db_error)?;
             json!(true)
         }
         "update" => {
@@ -251,6 +328,61 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn enqueue_and_receipt_commit_or_roll_back_together() {
+        let root = tempfile::tempdir().unwrap();
+        let store = LocalCatalog::at(root.path()).unwrap();
+        store.execute("task.put",&json!({"id":"t","projectId":null,"provider":"codex","title":"任务","cwd":"/tmp","updatedAt":1,"sessionId":null,"archived":false,"pinned":false,"status":"idle"})).unwrap();
+        let path = root.path().join(crate::app_data_migration::DATABASE);
+        let mut db = Connection::open(&path).unwrap();
+        db.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        execute(
+            &mut db,
+            &json!({"projectId":"temporary","taskId":"t","action":"import","web":[],"desktop":[]}),
+        )
+        .unwrap();
+        let mut add = json!({"projectId":"temporary","taskId":"t","action":"add","fingerprint":"a".repeat(64),
+            "record":{"projectId":"temporary","taskId":"t","id":"a","clientUserMessageId":"m","status":"invalid",
+                      "input":{"type":"prompt","text":"正文","skills":[],"attachments":[]}}});
+        // 入队末尾的约束校验失败不能占住消息键。
+        assert!(execute(&mut db, &add).is_err());
+        add["record"]["status"] = json!("queued");
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let enqueue = |id: &str| {
+                let mut conn = Connection::open(&path).unwrap();
+                let mut request = add.clone();
+                request["record"]["id"] = json!(id);
+                barrier.wait();
+                execute(&mut conn, &request).unwrap()
+            };
+            let other = scope.spawn(move || enqueue("b"));
+            let mut left = enqueue("a");
+            let mut right = other.join().unwrap();
+            if left.get("queueReplay").is_some() {
+                std::mem::swap(&mut left, &mut right);
+            }
+            assert!(left["id"].is_string());
+            assert_eq!(left["id"], right["queueReplay"]["id"]);
+        });
+        let list = json!({"action":"list","projectId":"temporary","taskId":"t"});
+        assert_eq!(
+            execute(&mut db, &list).unwrap().as_array().unwrap().len(),
+            1
+        );
+        db.execute("DELETE FROM managed_tasks WHERE id='t'", [])
+            .unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT COUNT(*) FROM native_acp_queue_receipts",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+    }
+
     #[test]
     fn migration_and_claim_are_atomic_across_connections() {
         let root = tempfile::tempdir().unwrap();
