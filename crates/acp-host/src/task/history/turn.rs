@@ -952,7 +952,9 @@ pub(in crate::task) async fn start<'a>(
         // 文件、图片或接续历史里的斜杠文本不是用户命令，不能触发目标等本地操作。
         let command=blocks.len()==1 && user.get("attachments").is_none() && blocks[0]["text"]==user["text"] && user["text"].as_str()?.trim_start().starts_with('/');
         let prompt=Prompt{blocks,command,output:tx,interrupt:control.interrupt.clone()};
-        let response=view.live.as_ref()?.prompt(prompt);
+        // 退出命令照常保留任务预览，但不能在身份变化后又向模型提交标题生成请求。
+        if prompt.is_logout(events.provider) {title=None;}
+        let response=view.live.as_ref()?.prompt(host,prompt);
         drop(guard.take());
         let mut valid=true;
         let mut failure=None;

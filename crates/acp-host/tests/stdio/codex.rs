@@ -1271,6 +1271,12 @@ async fn native_prompt(
     loop {
         let f = peer.read().await;
         if f.get("catalogId").is_some() {
+            if text == "/logout" {
+                assert_ne!(
+                    f["operation"], "acp.title.claim",
+                    "退出时不能再向模型投递标题生成任务"
+                );
+            }
             peer.send(db.acp_response(f).await).await;
             continue;
         }
@@ -1577,6 +1583,62 @@ async fn async_questions_allow_custom_answers_and_close_only_the_selected_card()
             if racing { 2 } else { 1 },
             "{log}"
         );
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn logout_retires_account_sessions_but_does_not_change_a_custom_provider() {
+    for custom in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let dir = root.join("宿主 data/agents");
+        register(&dir, "live");
+        let config = root.join(".codex/config.toml");
+        let source = "model_provider='custom'\n[model_providers.custom]\nname='private'\nbase_url='https://example.test/v1'\nexperimental_bearer_token='test-only'\n";
+        if custom {
+            std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+            std::fs::write(&config, source).unwrap();
+        }
+        db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":if custom {""}else{"登出"},"pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut command = Command::new(HOST);
+        command
+            .env_remove("OPENAI_API_KEY")
+            .env_remove("CODEX_API_KEY");
+        let mut peer = Peer::spawn(command, root, "", &root.join("宿主 data"));
+        if !custom {
+            native_prompt(&mut peer, &db, root, "q", "hello").await;
+        }
+        let cache = dir.parent().unwrap().join("settings-cache/codex.json");
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        std::fs::write(&cache, "{}").unwrap();
+        let turn = native_prompt(&mut peer, &db, root, "q", "/logout").await;
+        let answer = turn["items"].as_array().unwrap().last().unwrap()["text"]
+            .as_str()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+        assert_eq!(
+            log.matches("turn/start").count(),
+            usize::from(!custom),
+            "{log}"
+        );
+        if custom {
+            assert!(
+                answer.contains("设置") && !answer.contains("已退出"),
+                "{answer}"
+            );
+            assert!(!log.contains("account/logout"), "{log}");
+            assert_eq!(std::fs::read_to_string(&config).unwrap(), source);
+        } else {
+            assert!(answer.contains("已退出"), "{answer}");
+            assert_eq!(log.matches("account/logout").count(), 1, "{log}");
+            assert!(!cache.exists());
+            // 即使夹具没有改写凭据文件，下一次使用也必须重新建立连接。
+            native_prompt(&mut peer, &db, root, "q", "next").await;
+            let after = std::fs::read_to_string(dir.join("methods")).unwrap();
+            assert!(after.contains("thread/resume"), "{after}");
+        }
         peer.finish(true).await;
     }
 }

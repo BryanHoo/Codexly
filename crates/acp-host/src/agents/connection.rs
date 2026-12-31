@@ -1959,6 +1959,19 @@ impl Catalog {
         scope: &Value,
         cancel: CancellationToken,
     ) -> Result<Value> {
+        self.identity_for(host, method, p, scope, cancel, None)
+            .await
+    }
+
+    async fn identity_for(
+        &self,
+        host: &Host,
+        method: &str,
+        p: &Value,
+        scope: &Value,
+        cancel: CancellationToken,
+        chat: Option<&live::Binding>,
+    ) -> Result<Value> {
         let engine = p["engine"]
             .as_str()
             .filter(|s| valid_agent_engine(s))
@@ -2098,7 +2111,21 @@ impl Catalog {
                 action
             }
             "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => {
-                if engine == "codex" {
+                if let Some(binding) = chat {
+                    // 等身份锁时用户可能已切换账号。只允许退出发起命令时的身份，不能连带清除自定义 API。
+                    if self.source_at(engine, Some(&binding.cwd)).await?.2 != binding.revision {
+                        return Err(FAILED);
+                    }
+                    if !matches!(native::reset(&record).await, Ok(None))
+                        || ["CODEX_API_KEY", "OPENAI_API_KEY"]
+                            .iter()
+                            .any(|key| native::variable(&record, key).is_some())
+                    {
+                        return Ok(json!(
+                            "未退出。请在「设置 → ACP → Codex」中检查自定义 API 或主机的外部配置。"
+                        ));
+                    }
+                } else if engine == "codex" {
                     native_update = native::reset(&record).await?;
                 }
                 Action::Logout {

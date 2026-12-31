@@ -245,6 +245,18 @@ pub(crate) struct Prompt {
     pub interrupt: CancellationToken,
 }
 
+impl Prompt {
+    pub(crate) fn is_logout(&self, engine: &str) -> bool {
+        engine == "codex"
+            && self.command
+            && self
+                .blocks
+                .first()
+                .and_then(|v| v["text"].as_str())
+                .is_some_and(|text| text.trim().eq_ignore_ascii_case("/logout"))
+    }
+}
+
 pub(in crate::agents) enum SessionCommand {
     Goal(String),
     Rewind(cursors::Point),
@@ -533,16 +545,53 @@ impl Live {
     }
 
     // 入队后只等待独立回执，让同一连接仍可服务快照读取。
-    pub(crate) fn prompt(&self, prompt: Prompt) -> impl Future<Output = Result<Value>> + use<> {
+    pub(crate) fn prompt<'a>(
+        &self,
+        host: &'a Host,
+        prompt: Prompt,
+    ) -> impl Future<Output = Result<Value>> + use<'a> {
+        use futures_util::future::Either;
+        // 退出会回收所有旧身份的连接，不能让负责执行命令的线程等待自己的退出回执。
+        if prompt.is_logout(&self.binding.engine) {
+            let binding = self.binding.clone();
+            return Either::Left(Box::pin(async move {
+                let result = host
+                    .agents
+                    .identity_for(
+                        host,
+                        "agent.logout",
+                        &json!({"engine":"codex"}),
+                        &Value::Null,
+                        prompt.interrupt.clone(),
+                        Some(&binding),
+                    )
+                    .await;
+                let page = match result {
+                    Err(_) if prompt.interrupt.is_cancelled() => return Ok(json!("cancelled")),
+                    other => other.map_err(|_| "退出 Codex 账号失败，请在设置中检查连接状态。")?,
+                };
+                let message = codex::items::message(
+                    "agent_message_chunk",
+                    &Uuid::new_v4().to_string(),
+                    page.as_str().unwrap_or("已退出 Codex 账号。"),
+                );
+                prompt
+                    .output
+                    .send(PromptEvent::Update(message))
+                    .await
+                    .map_err(|_| FAILED)?;
+                Ok(json!("end_turn"))
+            }));
+        }
         let sent = self.enqueue(SessionCommand::Prompt(prompt));
-        async move {
+        Either::Right(async move {
             // 连接进程提前退出时，回执通道会直接关闭，来不及交付具体的 ACP 错误。
             let reply = sent.map_err(|_| "未能向智能体发送请求")?;
             reply
                 .await
                 .map_err(|_| "与智能体的连接已中断")?
                 .map_err(|_| "未收到智能体的执行结果")
-        }
+        })
     }
 
     // 正常发送和回合内追加消息都可能发生在路由变更之后。无法确认身份时禁止向原连接发送新内容。

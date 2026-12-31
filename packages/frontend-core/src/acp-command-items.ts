@@ -56,7 +56,7 @@ const commandLabels = new Map<AgentEngine, ReadonlyMap<string, CommandLabel>>([
   ["acp-codefree-o", codefreeCommandLabels],
 ]);
 
-/** 仅整理菜单。会话公告仍由 Agent 提供，原生命令走普通 ACP prompt。 */
+/** 仅整理菜单。命令列表由共享宿主返回，提交后按任务绑定的智能体分发。 */
 export function createAcpCommandItems(
   commands: readonly AcpAvailableCommand[],
   engine?: AgentEngine,

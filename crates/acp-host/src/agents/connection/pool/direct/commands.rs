@@ -196,10 +196,6 @@ impl Thread<'_> {
                 )
                 .await;
             }
-            "/logout" => {
-                client.request("account/logout", Value::Null).await?;
-                return reply(output, "已退出 Codex 账号。").await;
-            }
             _ => return Ok(Command::Prompt),
         }
         Ok(Command::Done)
