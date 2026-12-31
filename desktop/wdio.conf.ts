@@ -52,6 +52,6 @@ export const config: Options.Testrunner = {
   ],
   specs: performanceEnabled
     ? ["./tests/webview/performance.spec.ts"]
-    : ["./tests/webview/critical-flows.spec.ts", "./tests/webview/clipboard.spec.ts", ...(process.platform === "linux" ? ["./tests/webview/linux-autostart.spec.ts"] : [])],
+    : ["./tests/webview/daemon.spec.ts", "./tests/webview/critical-flows.spec.ts", "./tests/webview/clipboard.spec.ts", ...(process.platform === "linux" ? ["./tests/webview/linux-autostart.spec.ts"] : [])],
   waitforTimeout: 10_000,
 };

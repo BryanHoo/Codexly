@@ -25,20 +25,11 @@ async function waitForText(text: string): Promise<void> {
   );
 }
 
-async function waitForCommand(command: string, method?: string): Promise<void> {
-  await browser.waitUntil(async () => (await commandCallCount(command, method)) > 0, {
-    timeoutMsg: `未调用原生命令：${method ?? command}`,
-  });
-}
-
-async function commandCallCount(command: string, method?: string): Promise<number> {
-  return browser.execute(
-    ({ command, method }) =>
-      (window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls[command] ?? []).filter(
-        (args) => method === undefined || (args as { method?: string }).method === method,
-      ).length,
-    { command, method },
-  );
+async function waitForRequest(route: string) {
+  await browser.waitUntil(async () => browser.execute(
+    (key) => Boolean(window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls[key]?.length), route,
+  ), { timeoutMsg: "未调用后台路由 " + route });
+  return browser.execute((key) => window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls[key]?.[0], route);
 }
 
 async function openTask(title: string, response: unknown): Promise<void> {
@@ -90,15 +81,14 @@ describe("桌面原生 WebView 关键流程", () => {
           text: "排队补充测试",
         },
       ],
-      nextCursor: null,
     });
     const composer = await $("aria/任务输入");
     await composer.click();
     await composer.setValue("排队补充测试");
     await $("aria/排队消息").click();
-    await waitForCommand("acp_task_request", "queue.add");
+    const queued = await waitForRequest("POST /v1/projects/codeagent/tasks/stream-task/queue");
+    expect(queued).toMatchObject({ input: { text: "排队补充测试" } });
     await waitForText("排队补充测试");
-    expect(await commandCallCount("acp_task_request", "queue.add")).toBeGreaterThan(0);
   });
 
   it("切换到巨型任务后置底，滚到顶部再挂载首个回合", async () => {
@@ -139,12 +129,10 @@ describe("桌面原生 WebView 关键流程", () => {
     const allow = await approval.$('.//button[normalize-space(.)="允许"]');
     await allow.waitForEnabled();
     await allow.click();
-    await waitForCommand("resolve_pending_request");
-    const resolution = await browser.execute(() =>
-      window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls.resolve_pending_request?.[0],
-    );
+    const route = "POST /v1/projects/codeagent/tasks/approval-task/pending-requests/command-approval-1/resolve";
+    const resolution = await waitForRequest(route);
     expect(resolution).toEqual(expect.objectContaining({
-      acp: true,
+      type: "tool_approval",
       resolution: { decision: "allow", optionId: "allow-once" },
     }));
   });
@@ -161,8 +149,8 @@ describe("桌面原生 WebView 关键流程", () => {
     await $("#commit-message").setValue("test(webview): 覆盖原生流程");
     await $("//button[normalize-space(.)=\"提交\"]").click();
 
-    await waitForCommand("commit_project_changes");
-    expect(await commandCallCount("commit_project_changes")).toBeGreaterThan(0);
+    const commit = await waitForRequest("POST /v1/projects/codeagent/git/commits");
+    expect(commit).toMatchObject({ message: "test(webview): 覆盖原生流程" });
   });
 
   it("后续重新打开巨型任务时仍保持最新位置置底", async () => {

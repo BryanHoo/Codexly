@@ -75,34 +75,6 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
       if (bridge === undefined) throw new Error("WebView test bridge is unavailable");
       Object.assign(bridge.defaults, fixtures.defaults);
       const session = { configOptions: [], availableCommands: [] };
-      bridge.handlers.acp_task_request = (args) => {
-        const { method } = args as { method: string };
-        // 软件走真实 ACP 请求路由，旧快照样本在夹具边界附上当前会话身份。
-        switch (method) {
-          case "task.read": {
-            const response = bridge.defaults.read_task as
-              | { checkpoint: unknown; snapshot: Record<string, unknown> }
-              | null;
-            return response === null
-              ? null
-              : { ...response, snapshot: { ...response.snapshot, acpSession: session,
-                  engine: "codex", runtime: "acp", writeAccess: "writable" } };
-          }
-          case "task.retain":
-          case "task.release":
-            return null;
-          case "queue.list":
-            return bridge.defaults.list_queued_submissions;
-          case "queue.add":
-            return bridge.defaults.add_queued_submission;
-          case "session.config.read":
-            return [];
-          case "session.state.read":
-            return session;
-          default:
-            throw new Error(`Missing ACP task fixture for ${method}`);
-        }
-      };
       const model = {
         category: "model", id: "model", name: "模型", type: "select",
         currentValue: "gpt-5.6-sol", options: [{ value: "gpt-5.6-sol", name: "GPT-5.6 Sol" }],
@@ -125,73 +97,91 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
         }],
         restartRequired: false,
       });
-      bridge.handlers.acp_agent_request = (args) => {
-        const { method, params } = args as { method: string; params: { config?: { baseUrl?: string } } };
-        switch (method) {
-          case "agents.list":
-            return { agents: [{
-              detected: true, enabled: true, engine: "codex", environmentKeys: [],
-              installed: true, name: "Codex", description: "",
-            }] };
-          case "agents.progress":
-            return { operations: [] };
-          case "agent.inspect":
-            return profile();
-          case "settings.snapshot.read":
-          case "settings.snapshot.refresh":
-            return { profile: profile(), ...(baseUrl ? { defaults } : {}) };
-          case "agent.logout":
-            baseUrl = "";
-            return {};
-          case "providers.set":
-            baseUrl = params.config?.baseUrl ?? baseUrl;
-            return providers();
-          case "providers.list":
-            return providers();
-          case "settings.read":
-            return defaults;
-          case "settings.preview":
-          case "settings.cache.read":
-          case "settings.cache.refresh":
-            return { configOptions: [model], values: { model: model.currentValue } };
-          default:
-            throw new Error(`Missing ACP agent fixture for ${method}`);
+      // 测试只替换后台响应，仍经过桌面二进制帧、共享 Schema 校验和事件解码。
+      bridge.handlers.daemon_request = (args, options) => {
+        const headers = new Headers(options?.headers);
+        const path = headers.get("x-request-path")!.split("?")[0]!;
+        const method = headers.get("x-request-method")!;
+        const body = JSON.parse(new TextDecoder().decode(args as Uint8Array<ArrayBuffer>) || "{}") as {baseUrl?:string};
+        const route = method + " " + path;
+        (bridge.calls[route] ??= []).push(body);
+        // 能力清单与后台保持一致，同时验证 SDK 通过原生空请求体获取真实握手数据。
+        if (route === "GET /v1/capabilities") {
+          const core = (window as unknown as {__TAURI__:{core:typeof import("@tauri-apps/api/core")}}).__TAURI__.core;
+          return core.invoke("daemon_request", args, options);
         }
-      };
-      bridge.handlers.list_tasks = (args) => {
-        const input = args.input as { projectId?: string } | undefined;
-        return {
-          data: fixtures.tasks.filter((task) => task.projectId === input?.projectId),
-          nextCursor: null,
+        const result = () => {
+          if (path === "/v1/acp/registry") return { agents: [{
+            detected: true, enabled: true, engine: "codex", environmentKeys: [],
+            installed: true, name: "Codex", description: "",
+          }] };
+          if (path === "/v1/acp/registry/progress") return {operations:[]};
+          if (path === "/v1/acp/agents/codex") return profile();
+          if (path.endsWith("/settings-snapshot")) return { profile: profile(), ...(baseUrl ? { defaults } : {}) };
+          if (path.endsWith("/logout")) { baseUrl = ""; return {}; }
+          if (path.endsWith("/providers")) {
+            if (method === "PUT") baseUrl = body.baseUrl ?? baseUrl;
+            return providers();
+          }
+          if (path.endsWith("/config-cache") || path.endsWith("/preview")) return {configOptions:[model],values:{model:model.currentValue}};
+          if (path === "/v1/acp/agents/codex/defaults") return defaults;
+          if (path.endsWith("/acp/session")) return session;
+          if (path.endsWith("/acp/config")) return [];
+          if (path.endsWith("/unsubscribe")) return { status: "unsubscribed" };
+          if (path.endsWith("/async-questions") || path.endsWith("/tasks/activity") || path.endsWith("/todos")) return { data: [] };
+          if (path === "/v1/acp/plans") return {data:[],nextCursor:null};
+          if (path.endsWith("/queue")) {
+            const queue = bridge.defaults.list_queued_submissions;
+            return method === "POST" ? {queue,queuedSubmission: fixtures.queuedSubmission} : queue;
+          }
+          if (path.endsWith("/tasks") || path.endsWith("/tasks/catalog")) {
+            const data = fixtures.tasks.filter((task) => task.projectId === path.split("/")[3]);
+            return path.endsWith("/catalog") ? {data} : {data,nextCursor:null};
+          }
+          if (/\/tasks\/[^/]+$/u.test(path)) {
+            return bridge.defaults.read_task;
+          }
+          const key = path.replace(/^\/v1\/projects\/[^/]+/u, "").replace(/^.*\/pending-requests\/[^/]+\/resolve$/u, "/resolve");
+          if (key in fixtures.responses) return fixtures.responses[key as keyof typeof fixtures.responses];
+          throw new Error("Missing WebView route " + route);
         };
+        const json = new TextEncoder().encode(JSON.stringify(result()));
+        const frame = new Uint8Array(json.length + 2);
+        frame[1] = 200;
+        frame.set(json, 2);
+        return frame.buffer;
+      };
+      let streamId = 0;
+      const subscriptions = new Map<string,() => void>();
+      bridge.handlers.cancel_native_request = (args) => subscriptions.get((args as {requestId:string}).requestId)?.();
+      bridge.handlers.daemon_subscribe = (args) => {
+        const { onEvent, path, requestId } = args as {
+          onEvent: { onmessage: (value: unknown) => void }; path: string; requestId: string;
+        };
+        const id = ++streamId;
+        let deliveryId = 0;
+        const emit = (message: unknown) => onEvent.onmessage({streamId:id,deliveryId:deliveryId++,data:message===null ? null : JSON.stringify(message)});
+        queueMicrotask(() => {
+          emit(null);
+          if (!path.includes("/events?afterSequence=")) return;
+          const { checkpoint } = bridge.defaults.read_task as {checkpoint:{sessionId:string;sequence:number}};
+          emit({type:"connection.ready", version:3, latestSequence:checkpoint.sequence, sessionId:checkpoint.sessionId});
+          window.__CODEAGENT_RUNTIME_CHANNEL__ = { onmessage: (event) => emit({type:"events.batch",version:3,events:[event]}) };
+        });
+        return new Promise<number>((resolve) => {
+          subscriptions.set(requestId, () => { subscriptions.delete(requestId); resolve(1000); });
+        });
       };
     },
     {
       connectedProvider,
       tasks,
+      queuedSubmission,
       defaults: {
-        add_queued_submission: { queuedSubmission },
-        application_preferences_request: {
-          defaultAgent: "codex", defaultModel: null, commitMessagePrompt: "", taskTitlePrompt: "",
-          promptOptimizationPrompt: "", defaultOpenAppId: null, followUpBehavior: "queue",
-          pet: { enabled: false, selectedPetId: null },
-        },
-        cancel_native_request: null,
-        commit_project_changes: {
-          branch: "test/webview",
-          commitSha: "b".repeat(40),
-          message: "test(webview): 覆盖原生流程",
-          pushError: null,
-          pushStatus: "not_requested",
-          indexSyncError: null,
-        },
-        configure_custom_provider: { models: modelPage, status: connectedProvider },
-        connect_runtime: { lastSeq: 0, provider: "codex", status: "ready" },
-        delete_queued_submission: { deleted: true },
-        generate_commit_message: {
-          message: "test(webview): 覆盖原生流程",
-          snapshot: gitStatus.snapshot,
-        },
+        configure_desktop_pet: null,
+        acknowledge_runtime_events: null,
+        read_task: null,
+        list_queued_submissions: {data:[]},
         get_app_info: {
           appVersion: "0.1.0",
           changelogUrl: "https://github.com/BryanHoo/Codexly/blob/main/desktop/CHANGELOG.md",
@@ -202,32 +192,46 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
           status: "current",
           updateAvailable: false,
         },
-        get_global_settings: { settings },
-        get_project_defaults: { settings: projectDefaults },
-        get_project_git_status: gitStatus,
-        get_project_open_capabilities: {
-          apps: [],
-          platform: process.platform === "win32" ? "win32" : process.platform,
-        },
-        get_provider_connection: connectedProvider,
         initialize_app_storage: {
           "codeagent.language-preference": JSON.stringify({ language: "zh-CN", version: 1 }),
         },
-        list_models: modelPage,
-        list_project_files: { entries: [], path: null },
-        list_projects: { data: projects, nextCursor: null },
-        list_queued_submissions: { data: [], nextCursor: null },
-        list_skills: { data: [], nextCursor: null },
-        list_workbench_pets: { data: [] },
-        read_task: null,
-        release_task_subscription: null,
-        reorder_queued_submissions: { status: "reordered" },
-        retain_task_subscription: null,
-        resolve_pending_request: {
+      },
+      responses: {
+        "/v1/application-preferences": {
+          defaultAgent: "codex", defaultModel: null, commitMessagePrompt: "", taskTitlePrompt: "",
+          promptOptimizationPrompt: "", defaultOpenAppId: null, followUpBehavior: "queue",
+          pet: { enabled: false, selectedPetId: null },
+        },
+        "/git/commits": {
+          branch: "test/webview",
+          commitSha: "b".repeat(40),
+          message: "test(webview): 覆盖原生流程",
+          pushError: null,
+          pushStatus: "not_requested",
+          indexSyncError: null,
+          status: { ...gitStatus, unstaged: [] },
+          history: {branch: gitStatus.branch, commits: [], nextCursor:null, repositories:[], repository:null, repositoryMode:"root"},
+        },
+        "/git/commit-message": {
+          message: "test(webview): 覆盖原生流程",
+          snapshot: gitStatus.snapshot,
+        },
+        "/v1/settings": { settings },
+        "/defaults": { settings: projectDefaults },
+        "/git/status": gitStatus,
+        "/open-capabilities": {
+          apps: [],
+          platform: process.platform === "win32" ? "win32" : process.platform,
+        },
+        "/v1/provider-connection": connectedProvider,
+        "/v1/models": modelPage,
+        "/files/tree": { entries: [], path: null },
+        "/v1/projects": { data: projects, nextCursor: null },
+        "/skills": { data: [], nextCursor: null },
+        "/v1/pets": { data: [] },
+        "/resolve": {
           request: { ...approvalRequest, status: "resolved" },
         },
-        sync_desktop_pet: null,
-        update_queued_submission: { queuedSubmission },
       },
     },
   );
@@ -261,8 +265,7 @@ export async function connectMockProvider(apiKey?: string): Promise<void> {
   await $('[role="dialog"] input[type="password"]').setValue(apiKey);
   await $("aria/保存连接").click();
   await browser.waitUntil(async () => browser.execute(() => {
-    const calls = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls.acp_agent_request ?? [];
-    return calls.some((call) => (call as { method?: string }).method === "providers.set");
+    return !!window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls["PUT /v1/acp/agents/codex/providers"]?.length;
   }));
   await $("aria/退出").waitForDisplayed();
   await $('[role="dialog"][data-slot="dialog-content"]').$("aria/关闭").click();
@@ -281,6 +284,6 @@ export async function emitAgentEvent(event: Record<string, unknown>): Promise<vo
   await browser.execute((payload) => {
     const channel = window.__CODEAGENT_RUNTIME_CHANNEL__;
     if (channel === undefined) throw new Error("Runtime channel is not connected");
-    channel.onmessage({ data: { event: payload }, type: "agentEvent" });
+    channel.onmessage(payload);
   }, event);
 }

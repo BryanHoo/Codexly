@@ -115,7 +115,7 @@ async function measureDeltaRender(iteration: number): Promise<number> {
         observer.disconnect();
         measuredWindow.__CODEAGENT_RENDER_SAMPLE__ = { error: "渲染样本超时" };
       }, 5_000);
-      channel.onmessage({ data: { event: input.event }, type: "agentEvent" });
+      channel.onmessage(input.event);
     },
     {
       event: {

@@ -124,14 +124,6 @@ export const gitStatus = {
   ],
 } as const;
 
-const taskSettings = {
-  approvalPolicy: "on-request",
-  approvalsReviewer: "user",
-  model: "gpt-5.6-sol",
-  reasoningEffort: "high",
-  sandboxMode: "workspace-write",
-} as const;
-
 const baseSnapshot = {
   contextUsage: { contextWindow: 200_000, usedTokens: 4_000 },
   goal: null,
@@ -139,7 +131,10 @@ const baseSnapshot = {
   pinned: false,
   plan: null,
   projectId: "codeagent",
-  settings: taskSettings,
+  engine: "codex",
+  runtime: "acp",
+  acpSession: { configOptions: [], availableCommands: [] },
+  writeAccess: "writable",
   status: "idle",
   turns: [],
   turnsNextCursor: null,
@@ -267,7 +262,8 @@ function createLongTaskItem(turnIndex: number, itemIndex: number, itemCount: num
   if (itemIndex % 3 === 0) {
     return {
       id: itemId,
-      text: `推理摘要 ${String(itemIndex)}\n\n${longColdTurnText}`,
+      content: "",
+      summary: `推理摘要 ${String(itemIndex)}\n\n${longColdTurnText}`,
       type: "reasoning",
     } as const;
   }

@@ -43,17 +43,6 @@ export async function prepareWebviewTestBridge(): Promise<void> {
       // 真实链路仅透传显式命令，其他启动查询继续使用隔离 Mock。
       return tauriInvoke<T>(command, args, options);
     }
-    if (
-      command === "connect_runtime" &&
-      !Array.isArray(args) &&
-      !(args instanceof ArrayBuffer) &&
-      !ArrayBuffer.isView(args) &&
-      "onEvent" in args
-    ) {
-      window.__CODEAGENT_RUNTIME_CHANNEL__ = args.onEvent as NonNullable<
-        Window["__CODEAGENT_RUNTIME_CHANNEL__"]
-      >;
-    }
     const handler = bridge.handlers[command];
     if (handler !== undefined) return handler(args, options) as T;
     const once = bridge.once[command];

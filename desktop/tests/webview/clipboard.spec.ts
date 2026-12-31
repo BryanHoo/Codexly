@@ -31,11 +31,6 @@ async function readClipboardOrEmpty(): Promise<string> {
 describe("原生 Markdown 剪贴板", () => {
   before(async () => {
     const mocks = await installWebviewMocks();
-    await browser.execute(() => {
-      const bridge = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__!;
-      bridge.defaults.retain_task_subscription = null;
-      bridge.defaults.release_task_subscription = null;
-    });
     const response = taskResponse("git-task");
     await mocks.readTask.mockResolvedValue({
       ...response,
