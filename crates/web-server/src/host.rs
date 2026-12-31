@@ -77,6 +77,14 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
         if event["type"] == "provider.error" && event["payload"]["willRetry"] != true {
             state.diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
         }
+        if (event["type"] == "turn.completed"
+            || codexly_service::task_activity::async_questions::is_question(&event))
+            && let Some(task) = event["taskId"].as_str()
+        {
+            let _ = state
+                .events
+                .send(json!({"type":"async-questions.changed","projectId":project,"taskId":task}));
+        }
         let notification = (state.native_events.receiver_count() > 0)
             .then(|| native::notification(&event))
             .flatten();

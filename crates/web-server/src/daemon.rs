@@ -273,6 +273,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         catalog: catalog.clone(),
         activity: Default::default(),
         settings_write: Mutex::default(),
+        legacy_questions: Default::default(),
         updates: Default::default(),
         diagnostics: Arc::default(),
         receipts: Default::default(),

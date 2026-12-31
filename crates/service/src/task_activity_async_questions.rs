@@ -82,7 +82,7 @@ impl AsyncQuestions {
     }
 }
 
-fn matches_answer(titles: &[String], text: &str) -> bool {
+pub(crate) fn matches_answer(titles: &[String], text: &str) -> bool {
     let mut remainder = text.trim();
     for (index, title) in titles.iter().enumerate() {
         let prefix = format!(

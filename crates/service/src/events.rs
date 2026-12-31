@@ -358,6 +358,18 @@ impl Events {
         }
         json!({"data":data})
     }
+    pub async fn resolve_questions(&self, project: &str, task: &str, items: &[&str]) -> bool {
+        let mut streams = self.0.lock().await;
+        let Some(stream) = streams.projects.get_mut(project) else {
+            return false;
+        };
+        let mut changed = false;
+        for item in items {
+            changed |= stream.activity.resolve_async_question(project, task, item);
+        }
+        changed
+    }
+
     pub async fn acknowledge(&self, project: &str, task: &str, version: u64) -> bool {
         let mut streams = self.0.lock().await;
         let Some(stream) = streams.projects.get_mut(project) else {

@@ -37,13 +37,64 @@ async fn sync(state: &Server, path: &Params, dismiss: Value) -> Result<Value, Re
     let turns = snapshot["snapshot"]["turns"]
         .as_array()
         .ok_or_else(unavailable)?;
-    let running: Vec<_> = turns
-        .iter()
-        .filter(|t| t["status"] == "running")
-        .map(|t| &t["id"])
+    let mut found = collect(turns).map_err(|_| unavailable())?;
+    if !found.groups.is_empty() {
+        // 旧偏好可能稍后才由首个桌面窗口导入。缺失时不缓存空结果，文件存在后只解析一次。
+        let legacy = state
+            .legacy_questions
+            .get_or_try_init(|| async {
+                let preferences = codexly_service::app_storage::read_existing_preferences(
+                    &state.config.application_directory,
+                )
+                .await
+                .map_err(|_| ())?
+                .ok_or(())?;
+                Ok::<_, ()>(codexly_service::local_catalog::questions::Legacy::read(
+                    preferences,
+                ))
+            })
+            .await;
+        if let Ok(legacy) = legacy {
+            legacy.restore(project, task, &mut found);
+        }
+    }
+    let mut closed: Vec<_> = found.closed.iter().map(String::as_str).collect();
+    closed.extend(
+        dismiss
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str),
+    );
+    let page = state
+        .catalog
+        .call(
+            "question.sync",
+            json!({"projectId":project,"taskId":task,"groups":found.groups,"dismiss":closed}),
+        )
+        .await
+        .map_err(|_| unavailable())?;
+    let pending: HashSet<_> = page["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|group| group["id"].as_str())
         .collect();
-    let groups = collect(turns).map_err(|_| unavailable())?;
-    state.catalog.call("question.sync",json!({"projectId":project,"taskId":task,"running":running,"groups":groups,"dismiss":dismiss})).await.map_err(|_|unavailable())
+    let resolved: Vec<_> = found
+        .items
+        .iter()
+        .filter(|(id, _)| !pending.contains(id.as_str()))
+        .map(|(_, item)| item.as_str())
+        .collect();
+    if !resolved.is_empty()
+        && state
+            .streams
+            .resolve_questions(project, task, &resolved)
+            .await
+    {
+        state.activity_changed();
+    }
+    Ok(page)
 }
 
 pub async fn list(State(state): State<App>, Path(path): Path<Params>) -> Reply {
