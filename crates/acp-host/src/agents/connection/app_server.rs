@@ -7,6 +7,7 @@ pub(super) async fn exchange(
     child: &mut tokio::process::Child,
     record: &Value,
     action: Action<'_>,
+    saved: &Value,
 ) -> Result<Value> {
     // 登录回执可以早于 start 响应，先启动接收再发送请求，严格按 loginId 筛选。
     let (tx, mut events) = mpsc::channel(16);
@@ -26,9 +27,51 @@ pub(super) async fn exchange(
     .map_err(|_| FAILED)??;
     match action {
         Action::Doctor => Ok(json!({"engine":"codex","name":"Codex","protocolVersion":1})),
-        Action::Inspect(_, _, None) => {
+        Action::Import(host) => {
+            history::threads(host, &client, history::Trigger::Manual).await?;
+            Ok(Value::Null)
+        }
+        Action::Rename(id, title) => {
+            client
+                .request("thread/name/set", json!({"threadId":id,"name":title}))
+                .await?;
+            Ok(json!(title))
+        }
+        Action::Delete(id) => {
+            // 与既有删除语义一致，归档后仍可在 Codex 中恢复。
+            client
+                .request("thread/archive", json!({"threadId":id}))
+                .await?;
+            Ok(Value::Null)
+        }
+        Action::Settings(req) => {
+            let host = req.host;
+            let discover = matches!(
+                req.method,
+                "settings.read" | "settings.write" | "agent.models" | "agent.legacyDefaults"
+            );
+            let page = settings::app_server::run(&client, req, saved).await?;
+            if discover {
+                history::threads(host, &client, history::Trigger::Defaults).await?;
+            }
+            Ok(page)
+        }
+        Action::Inspect(host, cwd, snapshot) => {
             let mut page = profile(&client, record).await?;
             native::project("codex", record, &mut page).await;
+            if let Some((_, reply)) = snapshot
+                && has_connection(&page)
+            {
+                // 账号查询成功时保留已核实的身份。模型目录暂不可用时不能缓存不完整的默认值。
+                let mut patch = None;
+                let req = settings::Request::inspect(host, cwd, &mut patch);
+                if let Ok(defaults) = settings::app_server::run(&client, req, saved).await {
+                    reply.defaults = Some(defaults);
+                    reply.finish(Ok(page))?;
+                    let _ = history::threads(host, &client, history::Trigger::Snapshot).await;
+                    return Ok(Value::Null);
+                }
+            }
             Ok(page)
         }
         Action::Authenticate(method, key, attempt) => {

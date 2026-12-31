@@ -992,7 +992,7 @@ async fn probe_session(
     process.home = home;
     let child = process.child()?;
     if app_server {
-        let result = app_server::exchange(child, record, action).await;
+        let result = app_server::exchange(child, record, action, saved).await;
         process.shutdown().await;
         return result;
     }

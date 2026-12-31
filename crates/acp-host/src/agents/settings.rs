@@ -217,10 +217,16 @@ fn migrate(source: &Value, options: &[Value]) -> Value {
     json!({"format":"acp-settings-migration","version":1,"legacy":legacy,"values":values,"unmapped":unmapped})
 }
 
+pub(super) mod app_server;
+
+enum Endpoint<'a> {
+    Acp(&'a ConnectionTo<Agent>, SessionId),
+    Codex(app_server::Models),
+}
+
 pub(super) struct Session<'a> {
-    cx: &'a ConnectionTo<Agent>,
-    id: SessionId,
-    options: Vec<Value>,
+    endpoint: Endpoint<'a>,
+    pub(super) options: Vec<Value>,
     modes: bool,
     approval: Option<Value>,
     refresh_model: bool,
@@ -369,8 +375,7 @@ impl<'a> Session<'a> {
         let modes = config_options.is_none() && mode_state.is_some();
         let options = initial_options(config_options, mode_state);
         let mut state = Self {
-            cx,
-            id,
+            endpoint: Endpoint::Acp(cx, id),
             options: vec![],
             modes,
             refresh_model,
@@ -381,6 +386,13 @@ impl<'a> Session<'a> {
         // new、resume 和 fork 响应前的公告属于初始状态，必须先于任务配置应用。
         state.apply_pending()?;
         Ok(state)
+    }
+
+    fn acp(&self) -> Result<(&'a ConnectionTo<Agent>, &SessionId)> {
+        match &self.endpoint {
+            Endpoint::Acp(cx, id) => Ok((cx, id)),
+            Endpoint::Codex(_) => Err(FAILED),
+        }
     }
 
     fn publish(&mut self, options: Vec<Value>) -> Result<()> {
@@ -439,9 +451,9 @@ impl<'a> Session<'a> {
         &self,
         request: SetSessionConfigOptionRequest,
     ) -> Result<Vec<SessionConfigOption>> {
+        let (cx, _) = self.acp()?;
         let Some(pending) = self.pending.clone() else {
-            return self
-                .cx
+            return cx
                 .send_request(request)
                 .block_task()
                 .await
@@ -450,7 +462,7 @@ impl<'a> Session<'a> {
         };
         // 切模型后，旧档位公告可能晚于下一次请求。完整响应取代它之前的公告，
         // 必须在 SDK 分发下一帧前清除，不能在等待任务恢复执行后误删更新的公告。
-        let request = self.cx.prepare_request(request);
+        let request = cx.prepare_request(request);
         let (tx, rx) = tokio::sync::oneshot::channel();
         let _cancel = CancelWrite(request.cancellation_handle());
         request
@@ -496,13 +508,10 @@ impl<'a> Session<'a> {
             return Ok(());
         }
         // 仅对声明 CodeFree 私有能力的已登录连接刷新原会话。完整替换后仍须按标准选项校验和设置。
-        let request = UntypedMessage::new(
-            "_codefree/refreshModel",
-            json!({"id":self.id,"model":value}),
-        )
-        .map_err(|_| FAILED)?;
-        let result = self
-            .cx
+        let (cx, id) = self.acp()?;
+        let request = UntypedMessage::new("_codefree/refreshModel", json!({"id":id,"model":value}))
+            .map_err(|_| FAILED)?;
+        let result = cx
             .send_request(request)
             .block_task()
             .await
@@ -542,21 +551,28 @@ impl<'a> Session<'a> {
             if value == option["currentValue"] {
                 continue;
             }
-            if id == APPROVAL {
+            if let Endpoint::Codex(models) = &self.endpoint {
+                option["currentValue"] = value;
+                if id == "model" {
+                    models.dependent(&mut self.options, &Value::Null, &Value::Null)?;
+                }
+            } else if id == APPROVAL {
                 if self.approval.is_none() {
                     return Err(FAILED);
                 }
                 self.approval = Some(value.clone());
                 option["currentValue"] = value;
             } else if self.modes && id == MODE {
-                self.cx
-                    .send_request(SetSessionModeRequest::new(
-                        self.id.clone(),
-                        value.as_str().ok_or(FAILED)?.to_owned(),
-                    ))
-                    .block_task()
-                    .await
-                    .map_err(|_| FAILED)?;
+                let Endpoint::Acp(cx, session) = &self.endpoint else {
+                    return Err(FAILED);
+                };
+                cx.send_request(SetSessionModeRequest::new(
+                    session.clone(),
+                    value.as_str().ok_or(FAILED)?.to_owned(),
+                ))
+                .block_task()
+                .await
+                .map_err(|_| FAILED)?;
                 option["currentValue"] = value;
             } else {
                 let value = match value.as_bool() {
@@ -567,7 +583,7 @@ impl<'a> Session<'a> {
                 };
                 let options = self
                     .set_option(SetSessionConfigOptionRequest::new(
-                        self.id.clone(),
+                        self.acp()?.1.clone(),
                         id,
                         value,
                     ))
@@ -679,7 +695,8 @@ impl<'a> Session<'a> {
                     .to_owned();
                 self.apply(&json!({(id):model}), None).await?;
             }
-            return job.send(self.cx, self.id.clone()).await;
+            let (cx, id) = self.acp()?;
+            return job.send(cx, id.clone()).await;
         }
         if req.method == "settings.preview" {
             // 切换选项时旧草稿可以包含已消失的依赖项，但本次选择和直接提交的草稿必须严格校验。
@@ -691,8 +708,8 @@ impl<'a> Session<'a> {
                 self.apply(&json!({(id):change["value"]}), None).await?;
             }
             let mut page = preview_page(self.options)?;
-            if let Some(tx) = req.commands {
-                page["availableCommands"] = preview::commands(&tx, self.id.0.as_ref()).await;
+            if let (Some(tx), Endpoint::Acp(_, id)) = (req.commands, self.endpoint) {
+                page["availableCommands"] = preview::commands(&tx, id.0.as_ref()).await;
             }
             return Ok(page);
         }
@@ -1363,8 +1380,8 @@ pub(super) async fn serve(
     commands: Option<tokio::sync::mpsc::Receiver<connection::live::Request>>,
     include_state: bool,
 ) -> Result<Value> {
-    let cx = state.cx;
-    let id = state.id.clone();
+    let (cx, id) = state.acp()?;
+    let id = id.clone();
     // 在处理请求时取快照，避免 session/close 期间的通知更改已完成的读取。
     let response = |options: Vec<Value>, full: bool| {
         let mut latest = updates.lock().map_err(|_| FAILED)?;

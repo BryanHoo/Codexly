@@ -91,6 +91,101 @@ pub(super) async fn import(
     engine: &str,
     trigger: Trigger,
 ) -> Result<()> {
+    list(host, engine, trigger, async |cursor| {
+        let request = ListSessionsRequest::new().cursor(cursor);
+        let page = timeout(
+            Duration::from_secs(30),
+            cx.send_request(request).block_task(),
+        )
+        .await
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?;
+        let sessions = page
+            .sessions
+            .into_iter()
+            .map(|s| Row {
+                id: s.session_id.0.to_string(),
+                child: engine == codefree::ENGINE
+                    && s.meta
+                        .as_ref()
+                        .and_then(|m| m.get("parentID"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty()),
+                cwd: s.cwd,
+                title: s.title.as_deref().unwrap_or_default().to_owned(),
+                timestamp: s
+                    .updated_at
+                    .as_deref()
+                    .and_then(|s| s.parse::<jiff::Timestamp>().ok())
+                    .map_or(0.0, |t| t.as_millisecond() as f64 / 1000.0),
+            })
+            .collect();
+        Ok((sessions, page.next_cursor))
+    })
+    .await
+}
+
+struct Row {
+    id: String,
+    child: bool,
+    cwd: PathBuf,
+    title: String,
+    timestamp: f64,
+}
+
+pub(super) async fn threads(host: &Host, client: &codex::Client, trigger: Trigger) -> Result<()> {
+    list(host, "codex", trigger, async |cursor| {
+        // 多供应商历史统一按原生线程 ID 去重。只读索引，不递归扫描会话文件或导入工具子线程。
+        let page = client
+            .request(
+                "thread/list",
+                json!({
+                    "limit":100,"cursor":cursor,"archived":false,"modelProviders":[],
+                    "sourceKinds":["cli","vscode","appServer","unknown"],"useStateDbOnly":true
+                }),
+            )
+            .await?;
+        let mut rows = Vec::new();
+        for thread in page["data"].as_array().ok_or(FAILED)? {
+            if thread["ephemeral"] == true
+                || !thread["parentThreadId"].is_null()
+                || !thread["attachedToThreadId"].is_null()
+                || !matches!(
+                    thread["source"].as_str(),
+                    Some("cli" | "vscode" | "appServer" | "unknown")
+                )
+            {
+                continue;
+            }
+            let title = thread["name"]
+                .as_str()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| thread["preview"].as_str())
+                .unwrap_or_default();
+            rows.push(Row {
+                id: thread["id"].as_str().ok_or(FAILED)?.to_owned(),
+                child: false,
+                cwd: PathBuf::from(thread["cwd"].as_str().ok_or(FAILED)?),
+                title: title.chars().take(256).collect(),
+                timestamp: thread["updatedAt"].as_i64().ok_or(FAILED)? as f64,
+            });
+        }
+        let next = match &page["nextCursor"] {
+            Value::Null => None,
+            Value::String(v) => Some(v.to_owned()),
+            _ => return Err(FAILED),
+        };
+        Ok((rows, next))
+    })
+    .await
+}
+
+async fn list(
+    host: &Host,
+    engine: &str,
+    trigger: Trigger,
+    fetch: impl AsyncFn(Option<String>) -> Result<(Vec<Row>, Option<String>)>,
+) -> Result<()> {
     // 快照探测可在设置响应后继续导入。与显式刷新按引擎串行，失败或取消时允许从首页重试。
     let state = host
         .agents
@@ -115,21 +210,14 @@ pub(super) async fn import(
     let mut cursor = None;
     let mut count = 0;
     loop {
-        let request = ListSessionsRequest::new().cursor(cursor);
-        let page = timeout(
-            Duration::from_secs(30),
-            cx.send_request(request).block_task(),
-        )
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?;
-        count += page.sessions.len();
+        let (sessions, next) = fetch(cursor).await?;
+        count += sessions.len();
         if count > MAX_SESSIONS {
             return Err(FAILED);
         }
         // 只查询本批次实际出现的 ID。长历史不再让单帧或宿主常驻内存随整个目录增长。
-        for batch in page.sessions.chunks(256) {
-            let ids: Vec<&str> = batch.iter().map(|s| s.session_id.0.as_ref()).collect();
+        for batch in sessions.chunks(256) {
+            let ids: Vec<&str> = batch.iter().map(|s| s.id.as_str()).collect();
             // 与创建、恢复及分支使用同一 ID 约束，不能导入无法恢复的会话或让异常 ID 撑爆反向请求。
             if ids.iter().any(|id| id.is_empty() || id.len() > 1024) {
                 return Err(FAILED);
@@ -144,16 +232,9 @@ pub(super) async fn import(
                 return Err(FAILED);
             };
             for session in batch {
-                let id: &str = session.session_id.0.as_ref();
+                let id = session.id.as_str();
                 // CodeFree 子代理不进入聊天目录。只修复旧版自动导入的记录，不触碰原生历史。
-                if engine == codefree::ENGINE
-                    && session
-                        .meta
-                        .as_ref()
-                        .and_then(|m| m.get("parentID"))
-                        .and_then(Value::as_str)
-                        .is_some_and(|s| !s.is_empty())
-                {
+                if session.child {
                     if known.get(id) == Some(&Value::Bool(true)) {
                         host.call(
                             "acp.session.background",
@@ -174,24 +255,19 @@ pub(super) async fn import(
                 let (cwd, project) = projects
                     .workspace(session.cwd.to_str().ok_or(FAILED)?.to_owned())
                     .await;
-                let timestamp = session
-                    .updated_at
-                    .as_deref()
-                    .and_then(|s| s.parse::<jiff::Timestamp>().ok())
-                    .map_or(0.0, |t| t.as_millisecond() as f64 / 1000.0);
                 // 稳定 ID 与 TS 宿主兼容。task.put 只插入，部分成功后重试也不覆盖用户管理状态。
                 let hash = encode_lower_hex(Sha256::digest(id.as_bytes()));
                 let task = json!({
                     "id":format!("acp-import-{engine}-{hash}"),"provider":engine,"projectId":project,
-                    "sessionId":id,"cwd":cwd,"title":session.title.as_deref().unwrap_or_default(),
-                    "pinned":false,"archived":false,"status":"idle","updatedAt":timestamp
+                    "sessionId":id,"cwd":cwd,"title":session.title,
+                    "pinned":false,"archived":false,"status":"idle","updatedAt":session.timestamp
                 });
                 host.call("task.put", task).await.ok_or(FAILED)?;
                 known.insert(id.to_owned(), Value::Bool(true));
             }
         }
         // ACP 游标是不透明字符串，空串也必须原样传回。只在字段缺失或为 null 时结束。
-        let Some(next) = page.next_cursor else {
+        let Some(next) = next else {
             break;
         };
         if cursors.len() >= MAX_CURSORS || !cursors.insert(Sha256::digest(next.as_bytes())) {

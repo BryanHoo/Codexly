@@ -20,6 +20,21 @@ for await(const line of createInterface({input:process.stdin})){
    ok({userAgent:"codexly/0.180.0 (fixture)"});
  }else if(method==="initialized")ready=true;
  else if(!ready)process.exit(2);
+ else if(method==="thread/list"){
+   if(params.useStateDbOnly!==true || params.modelProviders.length!==0)process.exit(4);
+   const a={id:"native",sessionId:"different",cwd:process.cwd(),name:"原生会话",source:"vscode",updatedAt:1678901234};
+   if(!params.cursor)ok({data:[a,{...a,id:"child",parentThreadId:"native"}],nextCursor:"next"});
+   else ok({data:[{...a,name:"重复"},{...a,id:"secret",ephemeral:true}],nextCursor:null});
+ }
+ else if(method==="config/read")ok({config:{model:"alpha",model_reasoning_effort:"low",sandbox_mode:"read-only",approval_policy:"on-request",model_provider:"openai"}});
+ else if(method==="configRequirements/read")ok({requirements:{allowedSandboxModes:["read-only","workspace-write"],allowedApprovalsReviewers:["user"]}});
+ else if(method==="permissionProfile/list")ok({data:[{id:":read-only",allowed:true},{id:":workspace",allowed:true},{id:":danger-full-access",allowed:false}]});
+ else if(method==="collaborationMode/list")ok({data:[{mode:"plan",name:"Plan"},{mode:"default",name:"Default"}]});
+ else if(method==="model/list"){
+   const name=params.cursor?"beta":"alpha",effort=params.cursor?"high":"low";
+   ok({data:[{id:name,model:name,displayName:name,isDefault:!params.cursor,description:"fixture",supportedReasoningEfforts:[{reasoningEffort:effort,description:effort}],defaultReasoningEffort:effort}],nextCursor:params.cursor?null:"two"});
+ }
+ else if(method==="skills/list")ok({data:[{cwd:params.cwds[0],skills:[{name:"build",description:"Build",enabled:true,path:"private"},{name:"unused",description:"Disabled",enabled:false}]}]});
  else if(method==="account/read"&&mode==="device")ok({account:null,requiresOpenaiAuth:true});
  else if(method==="account/login/cancel")ok({status:"canceled"});
  else if(method==="account/login/start"&&mode==="device"){
@@ -131,5 +146,64 @@ async fn device_login_uses_only_its_own_attempt_and_completion() {
             .unwrap()
             .contains("account/login/cancel")
     );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn native_settings_and_history_keep_existing_bindings_without_creating_threads() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let db = LocalCatalog::at(root.path()).unwrap();
+    register(&dir, "normal");
+    let mut peer = Peer::new(root.path());
+    let cwd = dir.parent().unwrap().canonicalize().unwrap();
+    db.call(
+        "project.register",
+        json!({"id":"p","path":cwd,"name":"项目","createdAt":"2026-01-01"}),
+    )
+    .await
+    .unwrap();
+    let result=peer.agents(&db,"settings.write",json!({"engine":"codex","values":{"model":"beta","reasoning_effort":"high","mode":"read-only","collaboration_mode":"plan"}})).await;
+    assert_eq!(result["result"]["defaults"]["model"], "beta", "{result}");
+    let models = peer
+        .agents(&db, "agent.models", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(
+        models["result"]["data"][1]["defaultReasoningEffort"], "high",
+        "{models}"
+    );
+    let invalid = peer
+        .agents(
+            &db,
+            "settings.write",
+            json!({"engine":"codex","values":{"mode":"agent-full-access"}}),
+        )
+        .await;
+    assert!(invalid.get("error").is_some());
+    let settings = peer
+        .agents(&db, "settings.read", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(settings["result"]["defaults"]["model"], "beta");
+    let mut request = start(root.path(), 1, "temporary");
+    request["method"] = json!("settings.preview");
+    request["params"] = json!({"engine":"codex","values":{"model":"alpha"},"includeCommands":true});
+    peer.send(request).await;
+    let preview = peer.read().await;
+    assert_eq!(
+        preview["result"]["availableCommands"],
+        json!([{"name":"build","description":"Build"}]),
+        "{preview}"
+    );
+    assert_eq!(preview["result"]["values"]["reasoning_effort"], "low");
+    assert!(!preview.to_string().contains("private"));
+    let rows = db.call("task.bindings", Value::Null).await.unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_eq!(rows[0]["sessionId"], "native");
+    assert_eq!(rows[0]["title"], "原生会话");
+    assert_eq!(rows[0]["projectId"], "p");
+    assert_eq!(rows[0]["updatedAt"].as_f64(), Some(1678901234.0));
+    let log = std::fs::read_to_string(dir.join("methods")).unwrap();
+    assert_eq!(log.matches("thread/list").count(), 2);
+    assert!(!log.contains("thread/start"));
     peer.finish(true).await;
 }
