@@ -124,6 +124,10 @@ pub async fn import_host(
     if !catalog::allowed(&state, &source).await {
         return Err(invalid());
     }
+    // 原生拖入与浏览器选择走同一入口，应用数据和本机握手凭据不能转交给智能体。
+    workspace::check_user_target(&source, &state.config.application_directory, true)
+        .await
+        .map_err(upload_error)?;
     let upload = workspace::import_web_attachment(
         &state.config.application_directory,
         project,

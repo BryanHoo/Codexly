@@ -9,6 +9,7 @@ publish = false
 e2e = ["codexly-service/e2e"]
 
 [dependencies]
+futures-util = "0.3.32"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 tower = { version = "0.5", features = ["util"] }

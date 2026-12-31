@@ -983,12 +983,14 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
 
 test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复到期计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-plan-run-"));
-  registerFixtureAgents(directory);
-  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
+  const data = join(directory, "state");
+  await mkdir(data);
+  registerFixtureAgents(data);
+  const store = legacyDatabase(join(data, "state-v2.sqlite3"));
   const start = () =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
-      directory,
+      data,
       process.env,
     );
   let app = start();
@@ -1030,6 +1032,11 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
         .status,
     ).toBe(400);
     const importUrl = "/v1/projects/" + project.id + "/attachments/";
+    // 即使后台目录在授权根下，也不能把内部连接身份或应用状态导入为用户附件。
+    const internal = join(data, "private-state.txt");
+    await writeFile(internal, "internal-only");
+    expect((await send(importUrl + "file/host", { path: internal })).status).toBe(400);
+    expect((await send(importUrl + "directory/host", { path: data })).status).toBe(400);
     expect((await send(importUrl + "file/host", { path: hostFile })).status).toBe(201);
     const imported = await send(importUrl + "directory/host", { path: folder });
     expect(imported.status).toBe(201);
@@ -2149,6 +2156,17 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     expect(denied.status).toBe(400);
     expect(await denied.json()).toMatchObject({ code: "PROJECT_PATH_OUTSIDE_WORKSPACE" });
 
+    expect((await post(base + path + "/rename", { title: "private-title" })).ok).toBe(true);
+    const search = "/v1/search/tasks?query=private-title&archived=false&kind=tasks";
+    expect(await (await fetch(new URL(search, base))).json()).toMatchObject({
+      data: [{ task: { id: taskId } }],
+    });
+    expect(await (await fetch(limitedOrigin + search)).json()).toMatchObject({ data: [] });
+    // 同一后台的另一个入口不能通过目录、队列或计划操作未授权项目。
+    expect(await (await fetch(limitedOrigin + "/v1/projects")).json()).toMatchObject({ data: [] });
+    expect((await fetch(endpoint + "/tasks/catalog")).status).toBe(400);
+    expect((await post(endpoint + "/rename", { name: "denied" })).status).toBe(400);
+    expect((await post(endpoint + "/remove", { permanent: true })).status).toBe(400);
     // 两个实例共享同一宿主，各自的默认目录不能互相覆盖。
     const peer = (await first.listen(listen)) + "/v1/temporary";
     expect((await fetch(peer + path)).status).toBe(200);

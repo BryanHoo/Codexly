@@ -29,6 +29,7 @@ mod tasks;
 mod todos;
 mod update_registry;
 mod updates;
+mod visibility;
 mod workspace;
 use axum::{
     Json, Router,
@@ -368,10 +369,7 @@ fn router(state: App) -> Router {
         .route("/v1/acp/plans/{plan}", get(plans::read))
         .route("/v1/acp/plans/{plan}/history", get(plans::history))
         .route("/v1/workbench/events", get(access::events))
-        .route(
-            "/v1/tasks/activity",
-            get(|State(state): State<App>| async move { Json(state.streams.activities().await) }),
-        )
+        .route("/v1/tasks/activity", get(visibility::activities))
         .route("/v1/tasks/completed/query", post(catalog::completed))
         .route("/v1/tasks/activity/acknowledge", post(catalog::acknowledge))
         .route("/v1/scheduled-tasks/events", get(access::events))

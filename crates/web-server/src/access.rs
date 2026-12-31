@@ -198,7 +198,7 @@ fn allowed(req: &Request, state: &Server) -> bool {
     true
 }
 
-pub async fn guard(State(state): State<App>, req: Request, next: Next) -> Response {
+pub async fn guard(State(state): State<App>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let api = path.starts_with("/v1/");
     let assets = path.starts_with("/assets/");
@@ -222,7 +222,11 @@ pub async fn guard(State(state): State<App>, req: Request, next: Next) -> Respon
     {
         error(StatusCode::UNAUTHORIZED, "ACCESS_DENIED", "Access denied")
     } else {
-        next.run(req).await
+        // 先认证并核查当前入口授予的目录，再读取回执、升级 WebSocket 或进入业务路由。
+        match visibility::authorize(&state, &mut req).await {
+            Ok(()) => next.run(req).await,
+            Err(response) => response,
+        }
     };
     if api
         && (!response.status().is_success()

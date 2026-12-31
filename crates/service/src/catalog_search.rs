@@ -22,19 +22,22 @@ pub fn validate_query(query: &str, cursor: Option<&str>) -> Result<(), CatalogEr
 }
 
 /// 标题和历史共用目录游标，历史正文最多四路并发。
-pub async fn search<F, R>(
+pub async fn search<F, R, V>(
     catalog: &LocalCatalog,
     input: TaskSearchInput,
+    visible: impl Fn(Value) -> V,
     occurrences: F,
 ) -> Result<TaskSearchPage, CatalogError>
 where
+    V: Future<Output = Option<Value>>,
     F: Fn(Value, String) -> R,
     R: Future<Output = Result<SearchOccurrencesPage, CatalogError>>,
 {
     let mut current = input;
     let mut unavailable = BTreeSet::new();
     loop {
-        let mut page = search_page(catalog, &current, &occurrences, &mut unavailable).await?;
+        let mut page =
+            search_page(catalog, &current, &visible, &occurrences, &mut unavailable).await?;
         if !page.data.is_empty() || page.next_cursor.is_none() {
             page.unavailable_engines =
                 (!unavailable.is_empty()).then(|| unavailable.into_iter().collect());
@@ -48,13 +51,15 @@ where
     }
 }
 
-async fn search_page<F, R>(
+async fn search_page<F, R, V>(
     catalog: &LocalCatalog,
     input: &TaskSearchInput,
+    visible: impl Fn(Value) -> V,
     occurrences: F,
     unavailable: &mut BTreeSet<String>,
 ) -> Result<TaskSearchPage, CatalogError>
 where
+    V: Future<Output = Option<Value>>,
     F: Fn(Value, String) -> R,
     R: Future<Output = Result<SearchOccurrencesPage, CatalogError>>,
 {
@@ -97,7 +102,12 @@ where
     let mut reads = stream::iter(tasks.iter().cloned())
         .map(|task| {
             let occurrences = &occurrences;
+            let visible = &visible;
             async move {
+                // 未授权的任务不参与标题命中、历史检索或引擎故障统计。
+                let Some(task) = visible(task).await else {
+                    return Ok(None);
+                };
                 let Some(engine) = task["provider"]
                     .as_str()
                     .filter(|id| crate::valid_agent_engine(id))
@@ -175,6 +185,7 @@ mod tests {
         let page = search(
             &catalog,
             input("tasks", Some("acp-fixture")),
+            |task| std::future::ready(Some(task)),
             |_, _| async { panic!("title search must not call a runtime") },
         )
         .await
@@ -189,6 +200,7 @@ mod tests {
         let selected = search(
             &catalog,
             input("tasks", Some("acp-codefree-o,acp-custom,acp-fixture")),
+            |task| std::future::ready(Some(task)),
             |_, _| async { panic!("title search must not call a runtime") },
         )
         .await
@@ -201,9 +213,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["acp-fixture", "custom"]
         );
-        let both = search(&catalog, input("tasks", None), |_, _| async {
-            panic!("title search must not call a runtime")
-        })
+        let both = search(
+            &catalog,
+            input("tasks", None),
+            |task| std::future::ready(Some(task)),
+            |_, _| async { panic!("title search must not call a runtime") },
+        )
         .await
         .unwrap();
         assert_eq!(
@@ -220,7 +235,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
         populate(&catalog).await;
-        let page = search(&catalog, input("history", None), |task, _| async move {
+        let page = search(&catalog, input("history", None), |task| std::future::ready(Some(task)), |task, _| async move {
             if task["provider"] == "codex" { return Err(CatalogError::StateUnavailable); }
             Ok(serde_json::from_value(json!({"data":[{"itemId":"message","turnId":"turn","turnCursor":"anchor","snippet":"搜索","snippetMatchRange":{"start":0,"end":2}}],"nextCursor":null})).unwrap())
         }).await.unwrap();
@@ -247,6 +262,7 @@ mod tests {
         let page = search(
             &catalog,
             input("history", Some("acp-fixture")),
+            |task| std::future::ready(Some(task)),
             |task, _| async move {
                 if task["id"] == "task-0" {
                     Ok(hit())
@@ -262,6 +278,7 @@ mod tests {
         let first = search(
             &catalog,
             input("history", Some("acp-fixture")),
+            |task| std::future::ready(Some(task)),
             |_, _| async { Ok(hit()) },
         )
         .await
@@ -269,12 +286,21 @@ mod tests {
         assert!(first.next_cursor.is_some());
         let mut next = input("history", Some("codex"));
         next.cursor = first.next_cursor;
-        assert!(search(&catalog, next, empty).await.is_err());
+        assert!(
+            search(&catalog, next, |task| std::future::ready(Some(task)), empty)
+                .await
+                .is_err()
+        );
         for invalid in ["", "unknown", "acp-fixture,"] {
             assert!(
-                search(&catalog, input("history", Some(invalid)), empty)
-                    .await
-                    .is_err()
+                search(
+                    &catalog,
+                    input("history", Some(invalid)),
+                    |task| std::future::ready(Some(task)),
+                    empty
+                )
+                .await
+                .is_err()
             );
         }
     }

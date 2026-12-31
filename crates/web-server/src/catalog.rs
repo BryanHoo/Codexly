@@ -1,5 +1,6 @@
 use super::*;
 use axum::http::HeaderMap;
+#[cfg(test)]
 use codexly_service::acp_workspace::allowed_missing_worktree;
 use codexly_service::local_catalog::CatalogError;
 use codexly_service::workspace::allowed_in;
@@ -42,7 +43,7 @@ pub async fn prompts(State(state): State<App>, input: Input) -> Response {
 }
 
 pub async fn projects(State(state): State<App>) -> Response {
-    match state.catalog.project_page().await {
+    match visibility::projects(&state).await {
         Ok(page) => Json(page).into_response(),
         Err(e) => failure(e),
     }
@@ -90,19 +91,9 @@ async fn register(
         let Some(old) = row["path"].as_str() else {
             return missing();
         };
-        if !state.config.workspace_roots.is_empty() {
-            let old = std::path::Path::new(old);
-            // 原目录仍在时校验真实路径，只有目录确实丢失时才回溯最近的现存父目录。
-            let authorized = match tokio::fs::canonicalize(old).await {
-                Ok(path) => allowed(&state, &path).await,
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    allowed_missing_worktree(&state.config.workspace_roots, old).await
-                }
-                Err(_) => false,
-            };
-            if !authorized {
-                return invalid();
-            }
+        // 提交前还要核对这次读取的旧目录，防止并发重连在鉴权后改变项目归属。
+        if !visibility::root(&state, old).await {
+            return invalid();
         }
         state.catalog.relink_project(&row, &path).await
     } else {
@@ -118,7 +109,7 @@ async fn register(
     if let Some(id) = relink {
         host::release_project(&state, &id).await;
     }
-    match state.catalog.project_page().await {
+    match visibility::projects(&state).await {
         Ok(page) => Json(json!({"project":project,"projects":page})).into_response(),
         Err(e) => failure(e),
     }
@@ -239,11 +230,13 @@ async fn page(
             .engines
             .map(|engines| engines.split(',').map(str::to_owned).collect()),
     };
-    if full {
-        Ok(json!({"data":state.catalog.task_catalog(input).await?}))
+    let mut page = if full {
+        json!({"data":state.catalog.task_catalog(input).await?})
     } else {
-        Ok(json!(state.catalog.task_page(input).await?))
-    }
+        json!(state.catalog.task_page(input).await?)
+    };
+    visibility::tasks(state, &mut page).await;
+    Ok(page)
 }
 
 #[derive(Deserialize)]
@@ -344,20 +337,25 @@ pub async fn rename(State(state): State<App>, Path(id): Path<String>, input: Inp
         Err(CatalogError::ProjectNotFound) => return missing(),
         Err(e) => return failure(e),
     };
-    match state.catalog.project_page().await {
+    match visibility::projects(&state).await {
         Ok(page) => Json(json!({"project":project,"projects":page})).into_response(),
         Err(e) => failure(e),
     }
 }
 pub async fn order(State(state): State<App>, input: Input) -> Response {
-    let Ok(Json(input)) = input else {
+    let Ok(Json(mut input)) = input else {
         return invalid();
     };
-    match state
-        .catalog
-        .call("project.reorder", json!({"ids":input["projectIds"]}))
-        .await
-    {
+    let result = match visibility::order(&state, input["projectIds"].take()).await {
+        Ok(ids) => {
+            state
+                .catalog
+                .call("project.reorder", json!({"ids":ids}))
+                .await
+        }
+        Err(e) => Err(e),
+    };
+    match result {
         Ok(_) => projects(State(state)).await,
         Err(CatalogError::InvalidMessage) => error(
             StatusCode::CONFLICT,
@@ -388,7 +386,7 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
                 .native_events
                 .send(json!({"removedProject":id,"permanent":permanent}));
             state.activity_changed();
-            match state.catalog.project_page().await {
+            match visibility::projects(&state).await {
                 Ok(page) => {
                     Json(json!({"projectId":id,"projects":page,"status":"removed"})).into_response()
                 }
@@ -421,6 +419,9 @@ pub async fn acknowledge(State(state): State<App>, body: Input) -> Response {
     if project.is_empty() || task.is_empty() || version == 0 {
         return invalid();
     }
+    if let Err(error) = visibility::task(&state, project, task).await {
+        return error;
+    }
     let acknowledged = state.streams.acknowledge(project, task, version).await;
     if acknowledged {
         state.activity_changed();
@@ -441,15 +442,25 @@ pub async fn completed(State(state): State<App>, input: Input) -> Result<Json<Va
         )
     };
     let Json(input) = input.map_err(|_| bad())?;
-    state
+    if !state.config.workspace_roots.is_empty() {
+        for project in input["projectIds"]
+            .as_array()
+            .filter(|ids| ids.len() <= 100)
+            .ok_or_else(bad)?
+        {
+            visibility::project(&state, project.as_str().ok_or_else(bad)?).await?;
+        }
+    }
+    let mut page = state
         .catalog
         .completed_tasks(&input)
         .await
-        .map(Json)
         .map_err(|e| match e {
             CatalogError::InvalidMessage => bad(),
             _ => failure(e),
-        })
+        })?;
+    visibility::tasks(&state, &mut page).await;
+    Ok(Json(page))
 }
 
 #[cfg(test)]
