@@ -1,7 +1,7 @@
 use super::*;
 
 // 真实进程边界下只接受 App Server 握手和方法，任何 ACP 请求都会让测试失败。
-fn register(dir: &Path, mode: &str) -> Value {
+pub(super) fn register(dir: &Path, mode: &str) -> Value {
     std::fs::create_dir_all(dir).unwrap();
     let fixture = dir.join("app server.mjs");
     std::fs::write(&fixture,r#"

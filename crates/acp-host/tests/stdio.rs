@@ -144,9 +144,13 @@ async fn compiled_codefree_registry_install_and_handshake() {
 #[tokio::test]
 #[ignore = "发布作业安装固定版本的 npm 包和平台归档，需要网络"]
 async fn compiled_curated_registry_install_and_handshake() {
-    for engine in ["codex", "acp-antigravity-acp"] {
-        registry_handshake(engine).await;
-    }
+    registry_handshake("acp-antigravity-acp").await;
+}
+
+#[tokio::test]
+#[ignore = "安装固定版本的官方 CLI 并启动 App Server，需要网络"]
+async fn compiled_codex_registry_install_and_handshake() {
+    registry_handshake("codex").await;
 }
 
 async fn registry_handshake(engine: &str) {
@@ -217,6 +221,23 @@ async fn registry_handshake(engine: &str) {
     }
     let file = data.join(format!("agents/{engine}.json"));
     let record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    if engine == "codex" {
+        assert_eq!(record["args"], json!(["app-server"]));
+        assert_eq!(
+            Path::new(record["command"].as_str().unwrap())
+                .file_stem()
+                .unwrap(),
+            "codex"
+        );
+        let runtime = data
+            .join("agents/runtimes/codex")
+            .join(record["managed"]["revision"].as_str().unwrap());
+        assert!(
+            !runtime
+                .join("node_modules/@agentclientprotocol/codex-acp")
+                .exists()
+        );
+    }
     let registration = json!({"engine":engine, "name":record["name"], "command":record["command"], "args":record["args"], "enabled":true});
     let enabled = peer
         .agents(
@@ -759,7 +780,7 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let dir = root.path().join("宿主 data/agents");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::create_dir_all(&bin).unwrap();
-    for name in ["codex-acp", "agy", "codefree-o-acp"] {
+    for name in ["codex-acp", "codex", "agy", "codefree-o-acp"] {
         let file = bin
             .join(name)
             .with_extension(std::env::consts::EXE_EXTENSION);
@@ -798,6 +819,14 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let rows = &page["result"]["agents"];
     assert_eq!(rows[0]["installed"], true);
     assert_eq!(rows[0]["enabled"], false);
+    assert_eq!(rows[0]["args"], json!(["app-server"]));
+    assert_eq!(rows[0]["version"], "0.180.0");
+    assert!(
+        Path::new(rows[0]["command"].as_str().unwrap())
+            .file_stem()
+            .unwrap()
+            == "codex"
+    );
     assert_eq!(rows.as_array().unwrap().len(), 3);
     assert_eq!(rows[1]["args"], json!(["acp"]));
     assert_eq!(rows[1]["enabled"], true);
@@ -908,7 +937,7 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
     std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o700)).unwrap();
     let bin = root.path().join("shell bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(&shell, bin.join("codex-acp")).unwrap();
+    std::fs::copy(&shell, bin.join("codex")).unwrap();
     let mut peer = Peer::new(root.path());
     let dir = root.path().join("宿主 data/agents");
     let page = peer
@@ -918,7 +947,7 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
     let page = peer.agents(&db, "agents.list", json!({})).await;
     assert_eq!(
         page["result"]["agents"][0]["command"],
-        json!(bin.canonicalize().unwrap().join("codex-acp"))
+        json!(bin.canonicalize().unwrap().join("codex"))
     );
     let probes = || {
         std::fs::read_to_string(root.path().join("probes"))
@@ -931,6 +960,7 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
         .await;
     assert_eq!(probes(), 2);
     assert!(!root.path().join("launches").exists());
+    let bin = bin.join("redirected");
     std::fs::create_dir_all(bin.join("codex")).unwrap();
     symlink(&bin, dir.join("runtimes")).unwrap();
     let result = peer
@@ -952,7 +982,7 @@ async fn busy_registration_does_not_prevent_discovering_other_agents() {
     let db = LocalCatalog::at(root.path()).unwrap();
     let bin = root.path().join("bin space");
     std::fs::create_dir_all(&bin).unwrap();
-    for name in ["codex-acp", "agy"] {
+    for name in ["codex", "agy"] {
         let file = bin
             .join(name)
             .with_extension(std::env::consts::EXE_EXTENSION);
@@ -1074,9 +1104,8 @@ if [ -f "$HOME/broken" ]; then version=0.0.0; fi
 /bin/mkdir -p "node_modules/$name"
 printf '{"name":"%s","version":"%s","bin":{"agent":"index.js"}}' "$name" "$version" > "node_modules/$name/package.json"
 if [ -d "$HOME/dependencies" ]; then
-  /bin/cp -R "$HOME/dependencies" node_modules/@openai
-  echo 'echo "${CODEX_PATH:-missing}" > "$HOME/override"
-exec "$REAL_NODE" "$HOME/宿主 data/agents/v1 peer.mjs" "$@"' > "node_modules/$name/index.js"
+  /bin/cp -R "$HOME/dependencies/." node_modules/@openai/
+  echo ok > "node_modules/$name/index.js"
 else
   echo ok > "node_modules/$name/index.js"
 fi
@@ -1217,6 +1246,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
         .find(|line| line.contains("@openai/codex@0.180.0"))
         .unwrap();
     assert!(install.contains("--@openai:registry="));
+    assert!(!install.contains("codex-acp"), "{install}");
     peer.finish(true).await;
 }
 
@@ -1686,11 +1716,12 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
     let db = LocalCatalog::at(root.path()).unwrap();
     let dir = root.path().join("宿主 data/agents");
     let file = dir.join("codex.json");
-    let mut original = register_peer(&dir, "codex", "normal", true);
+    let mut original = codex::register(&dir, "normal");
     let entry = dir.join("runtimes/codex/node_modules/@agentclientprotocol/codex-acp/index.js");
     let custom = root.path().join("custom codex");
-    original["args"][0] = json!(entry);
-    original["env"] = json!({"CODEX_PATH":custom,"REAL_NODE":original["command"]});
+    original["args"] = json!([entry]);
+    original["env"]["CODEX_PATH"] = json!(custom);
+    original["env"]["REAL_NODE"] = original["command"].clone();
     std::fs::write(&file, original.to_string()).unwrap();
     let mut peer = Peer::new(root.path());
     let params = json!({"engine":"codex"});
@@ -1722,19 +1753,19 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
     let native = modules.join(format!("codex-{os}-{arch}"));
     let bin = native.join(format!("vendor/{}-{target}/bin", std::env::consts::ARCH));
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::create_dir_all(modules.join("codex")).unwrap();
-    std::fs::write(
-        modules.join("codex/package.json"),
-        r#"{"version":"0.180.0"}"#,
-    )
-    .unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+test "$1" = app-server
+echo "${CODEX_PATH:-missing}" > "$HOME/override"
+exec "$REAL_NODE" "$HOME/宿主 data/agents/app server.mjs" "$@"
+"#;
     std::fs::write(native.join("package.json"), "{}").unwrap();
     for name in ["codex", "codex-code-mode-host"] {
         let path = bin.join(name);
-        std::fs::write(&path, "").unwrap();
+        std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    // 停用、启用都不修复或启动适配器，显式连接时才修复并保留私有环境。
+    // 停用、启用都不修复或启动 CLI，显式连接时才修复并保留私有环境。
     let mut disabled = original.clone();
     disabled["enabled"] = json!(false);
     std::fs::write(&file, disabled.to_string()).unwrap();
@@ -1756,10 +1787,12 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
     assert_eq!(recorded_path(), "missing");
     let record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(record["env"], original["env"]);
-    assert_eq!(record["args"][1], "normal");
-    assert_ne!(record["args"][0], original["args"][0]);
+    assert_eq!(record["args"], json!(["app-server"]));
+    assert!(Path::new(record["command"].as_str().unwrap()).ends_with("bin/codex"));
+    assert_eq!(record["managed"]["version"], "0.180.0");
     assert!(record["managed"]["revision"].is_string());
-    std::fs::write(&custom, "").unwrap();
+    std::fs::write(&custom, script).unwrap();
+    std::fs::set_permissions(&custom, std::fs::Permissions::from_mode(0o700)).unwrap();
     let page = peer.agents(&db, "agent.inspect", params).await;
     assert_eq!(page["result"]["authStatus"]["kind"], "account", "{page}");
     assert_eq!(recorded_path(), custom.display().to_string());
@@ -1771,6 +1804,41 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
         2
     );
     peer.finish(true).await;
+    // 旧登记的 2.x 是适配器版本。内置 CLI 已符合要求时，不运行旧脚本、不重装也不覆盖磁盘登记。
+    let revision = record["managed"]["revision"].as_str().unwrap();
+    let adapter = dir
+        .join("runtimes/codex")
+        .join(revision)
+        .join("node_modules/@agentclientprotocol/codex-acp/dist/index.js");
+    std::fs::create_dir_all(adapter.parent().unwrap()).unwrap();
+    std::fs::write(&adapter, "process.exit(1)").unwrap();
+    std::fs::remove_file(&custom).unwrap();
+    let mut legacy = record;
+    legacy["command"] = json!(node_executable());
+    legacy["args"] = json!([adapter]);
+    legacy["managed"]["version"] = json!("2.18.0");
+    std::fs::write(&file, legacy.to_string()).unwrap();
+    let mut peer = Peer::new(root.path());
+    let page = peer
+        .agents(&db, "agents.list", json!({"cached":true}))
+        .await;
+    let row = &page["result"]["agents"][0];
+    assert_eq!(row["installedVersion"], "0.180.0", "{row}");
+    assert_eq!(row["args"], json!(["app-server"]));
+    let page = peer
+        .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(page["result"]["authStatus"]["kind"], "account", "{page}");
+    assert_eq!(recorded_path(), "missing");
+    peer.finish(true).await;
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), legacy.to_string());
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
 }
 
 fn node_executable() -> String {

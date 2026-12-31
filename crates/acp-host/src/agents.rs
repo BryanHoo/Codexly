@@ -51,7 +51,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const CURATED: [(&str, &[&str]); 3] = [
-    ("codex", &["codex-acp", "codex"]),
+    ("codex", &["codex"]),
     ("acp-antigravity-acp", &["agy", "antigravity"]),
     ("acp-codefree-o", &["codefree-o-acp", "codefree-o"]),
 ];
@@ -82,8 +82,8 @@ fn metadata(engine: &str) -> Option<&'static Value> {
         })
         .as_ref()?;
     let id = match engine {
-        "codex" => "codex-acp",
-        other => other.strip_prefix("acp-")?,
+        "codex" => "codex",
+        other => other.strip_prefix("acp-").filter(|s| *s != "codex")?,
     };
     entries.iter().find(|v| v["id"] == id)
 }

@@ -46,13 +46,13 @@
     }
   },
   {
-    "id": "codex-acp",
+    "id": "codex",
     "name": "Codex",
-    "version": "2.18.0",
-    "description": "ACP adapter for OpenAI's coding assistant",
+    "version": "0.180.0",
+    "description": "OpenAI Codex CLI (App Server)",
     "distribution": {
       "npx": {
-        "package": "@agentclientprotocol/codex-acp@2.18.0"
+        "package": "@openai/codex@0.180.0"
       }
     }
   }

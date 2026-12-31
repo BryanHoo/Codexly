@@ -42,8 +42,18 @@ pub(super) fn stable(version: &str) -> Option<Version> {
         .filter(|v| v.pre.is_empty() && v.build.is_empty())
 }
 
+// 旧托管记录的版本号属于适配器，不能与 CLI 的 0.x 版本按大小比较。
+pub(super) fn installed(record: &Value) -> Option<Version> {
+    let version = stable(record["managed"]["version"].as_str()?)?;
+    if record["engine"] == "codex" && record["args"][0] != "app-server" {
+        Some(Version::new(0, 0, 0))
+    } else {
+        Some(version)
+    }
+}
+
 pub(super) fn outdated(record: &Value, engine: &str) -> Option<String> {
-    let current = stable(record["managed"]["version"].as_str()?)?;
+    let current = installed(record)?;
     let latest = stable(metadata(engine)?["version"].as_str()?)?;
     if record["enabled"] != true || current >= latest {
         return None;
@@ -80,7 +90,9 @@ pub(super) fn usable(runtime: &Path, record: &Value) -> bool {
     {
         return false;
     }
-    record["engine"] != "codex" || install::codex_complete(&root, path, false)
+    record["engine"] != "codex"
+        || install::codex_program(&root, path, false)
+            .is_some_and(|program| record["args"][0] != "app-server" || program == path)
 }
 
 // 仅在宿主启动时选版。预下载在应用启动之后完成时，宿主重建仍使用原版本。
@@ -105,11 +117,22 @@ pub(super) fn select(dir: &Path) -> Selected {
         if !private_dir(&runtime) {
             continue;
         }
+        // 2.x 记录只在内存中切到同一修订下已核实的 CLI，停用或回滚仍使用原登记。
+        if engine == "codex"
+            && original["args"][0] != "app-server"
+            && let Some(binary) = repair::bundled(&runtime, &original)
+            && let Some(entry) = metadata(engine)
+        {
+            let record = json!({"command":codexly_service::local_catalog::project_path(&binary),"args":["app-server"],
+                "managed":{"version":entry["version"],"revision":base}});
+            result.insert(engine, std::sync::Arc::new(Selection { base, record }));
+            continue;
+        }
         let Ok(files) = fs::read_dir(&runtime) else {
             continue;
         };
         let prefix = format!("ready-{base}-");
-        let current = original["managed"]["version"].as_str().and_then(stable);
+        let current = installed(&original);
         let latest = metadata(engine)
             .and_then(|m| m["version"].as_str())
             .and_then(stable);
@@ -134,8 +157,10 @@ pub(super) fn select(dir: &Path) -> Selected {
                     return None;
                 }
                 let record = read(&path, engine).ok()?;
-                (record["managed"]["version"] == suffix && usable(&runtime, &record))
-                    .then_some((version, record))
+                (record["managed"]["version"] == suffix
+                    && installed(&record).as_ref() == Some(&version)
+                    && usable(&runtime, &record))
+                .then_some((version, record))
             })
             .max_by(|a, b| a.0.cmp(&b.0));
         if let Some((_, record)) = best {
@@ -150,10 +175,16 @@ impl Catalog {
         // 预下载串行执行，只锁对应 ready 记录，不能占用主登记锁或阻塞用户停用。
         for (engine, _) in CURATED {
             let dir = self.dir.clone();
+            let selected = self.selected.get(engine).cloned();
             let Ok(Some(base)) = spawn_blocking(move || {
                 let current = read(&dir, engine).ok()?;
                 let base = outdated(&current, engine)?;
-                if ready(&dir, engine, &base) {
+                if selected.is_some_and(|s| {
+                    s.base == base
+                        && metadata(engine)
+                            .is_some_and(|m| s.record["managed"]["version"] == m["version"])
+                }) || ready(&dir, engine, &base)
+                {
                     return None;
                 }
                 Some(base)

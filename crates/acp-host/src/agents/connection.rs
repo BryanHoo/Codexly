@@ -2209,9 +2209,18 @@ pub async fn doctor() -> Result<()> {
     }
     let dir = root.join("engines/acp/agents");
     let mut agents = Vec::new();
+    let selected = release::select(&dir);
     for (engine, _) in CURATED {
         let record = read(&dir, engine).map_err(|_| DOCTOR)?;
         if record["enabled"] == true {
+            let record = release::active(record, selected.get(engine).map(AsRef::as_ref));
+            let record = if engine == "codex" {
+                repair::prepare(&dir.join("runtimes/codex"), record)
+                    .map_err(|_| DOCTOR)?
+                    .ok_or(DOCTOR)?
+            } else {
+                record
+            };
             agents.push(
                 probe(engine, &record, &home, Action::Doctor, &Value::Null)
                     .await

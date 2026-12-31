@@ -12,7 +12,6 @@ pub(super) enum Mode<'a> {
     Repair(&'a mut Value),
 }
 
-const CLI: &str = "0.180.0";
 const VERIFY: &str = "ACP_AGENT_INSTALL_FAILED:安装包版本或可执行入口无效";
 const NPM_ERROR: &str = "ACP_AGENT_INSTALL_FAILED:npm 安装失败（已尝试官方源和国内镜像）";
 
@@ -72,16 +71,12 @@ fn is_executable(root: &Path, file: &Path) -> bool {
     inside(root, file)
 }
 
-pub(super) fn codex_complete(root: &Path, entry: &Path, pinned: bool) -> bool {
-    codex_program(root, entry, pinned).is_some()
-}
-
 // 旧安装的 CLI 可能嵌套在适配器内。解析与完整性检查使用同一条路径，不能意外切到 PATH 中的另一个版本。
 pub(super) fn codex_program(root: &Path, entry: &Path, pinned: bool) -> Option<PathBuf> {
     let cli = dependency(root, entry, "@openai/codex")?;
     let data = manifest(&cli)?;
     let version = data["version"].as_str()?;
-    if pinned && version != CLI {
+    if pinned && version != metadata("codex")?["version"].as_str()? {
         return None;
     }
     let (platform, arch) = npm_target();
@@ -134,11 +129,13 @@ fn verify(root: &Path, name: &str, version: &str, node: &Path) -> Result<Value> 
         return Err(VERIFY);
     }
     let bin = package.join(entry);
-    if !inside(root, &bin)
-        || !inside(&package, &bin)
-        || (name == "@agentclientprotocol/codex-acp" && !codex_complete(root, &bin, true))
-    {
+    if !inside(root, &bin) || !inside(&package, &bin) {
         return Err(VERIFY);
+    }
+    if name == "@openai/codex" {
+        // 直接执行与当前架构匹配的 CLI，运行时不再经过 Node 或 ACP 适配器。
+        let program = codex_program(root, &bin, true).ok_or(VERIFY)?;
+        return Ok(json!({"command":project_path(&program),"args":["app-server"]}));
     }
     if entry.to_ascii_lowercase().ends_with(".exe") {
         Ok(json!({"command":project_path(&bin),"args":[]}))
@@ -264,11 +261,7 @@ impl Catalog {
                 cmd.stdout(Stdio::null());
             }
             let scope = name.split_once('/').ok_or(VERIFY)?.0;
-            // 适配器与原生 CLI 必须一起切源，避免用户的 scope 配置把依赖拉回故障源。
             cmd.arg(cli).arg("install");
-            if engine == "codex" {
-                cmd.arg(format!("--@openai:registry={registry}"));
-            }
             cmd.arg(format!("--registry={registry}"))
                 .arg(format!("--{scope}:registry={registry}"))
                 .args(["--fetch-retries=0", "--fetch-timeout=30000", "--prefix"])
@@ -287,9 +280,6 @@ impl Catalog {
                 .stdin(Stdio::null())
                 .stderr(Stdio::null())
                 .kill_on_drop(true);
-            if engine == "codex" {
-                cmd.arg(format!("@openai/codex@{CLI}"));
-            }
             if track {
                 self.report(engine, json!({"stage":"installing"}));
             }
@@ -442,12 +432,6 @@ impl Catalog {
             {
                 record["env"]["CODEFREE_O_PATH"] = original["command"].clone();
             }
-            if engine == "codex"
-                && let Some(args) = original["args"].as_array()
-                && let Some(new) = record["args"].as_array_mut()
-            {
-                new.extend(args.iter().skip(1).cloned());
-            }
         }
         if base.is_none() {
             self.report(engine, json!({"stage":"publishing"}));
@@ -503,12 +487,16 @@ mod tests {
         for dir in [&bin, &cli, &adapter] {
             fs::create_dir_all(dir).unwrap();
         }
-        fs::write(cli.join("package.json"), json!({"version":CLI}).to_string()).unwrap();
+        fs::write(
+            cli.join("package.json"),
+            json!({"version":metadata("codex").unwrap()["version"]}).to_string(),
+        )
+        .unwrap();
         fs::write(native.join("package.json"), "{}").unwrap();
         let entry = adapter.join("entry.js");
         fs::write(&entry, "").unwrap();
         for name in ["codex", "codex-code-mode-host"] {
-            assert!(!codex_complete(root.path(), &entry, true));
+            assert!(codex_program(root.path(), &entry, true).is_none());
             let exe = bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
             fs::write(&exe, "").unwrap();
             #[cfg(unix)]
@@ -521,6 +509,6 @@ mod tests {
         let nested = adapter.join("node_modules/@openai/codex");
         fs::create_dir_all(&nested).unwrap();
         fs::write(nested.join("package.json"), r#"{"version":"0.178.0"}"#).unwrap();
-        assert!(!codex_complete(root.path(), &entry, true));
+        assert!(codex_program(root.path(), &entry, true).is_none());
     }
 }

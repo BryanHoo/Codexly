@@ -227,6 +227,7 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<Re
     let mut project = Vec::new();
     match engine {
         "codex" => {
+            env.push(Some("app-server".to_owned()));
             let config = native::path(record)?;
             paths.extend([config.with_file_name("auth.json"), config]);
             paths.extend(var("CODEX_PATH").map(PathBuf::from));
@@ -362,6 +363,11 @@ impl Catalog {
             {
                 return Err(codefree::AUTH_REQUIRED);
             }
+            let active = if id == "codex" {
+                repair::prepare(&dir.join("runtimes/codex"), active.clone())?.unwrap_or(active)
+            } else {
+                active
+            };
             let key = binding(launch_dir, &id, &active, &saved)?;
             Ok((stored, saved, key))
         })

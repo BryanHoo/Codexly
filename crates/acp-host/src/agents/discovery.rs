@@ -157,9 +157,8 @@ pub(super) fn find(names: &[&str], dirs: &[PathBuf]) -> Option<(String, bool)> {
                 if nix::unistd::access(&path, nix::unistd::AccessFlags::X_OK).is_err() {
                     continue;
                 }
-                // 原厂 CLI 和 Windows 脚本必须经托管适配器启动，不能直接当作 ACP 进程。
-                let adapter =
-                    matches!(*name, "codex" | "codefree-o") || matches!(*ext, ".cmd" | ".bat");
+                // CodeFree 原厂 CLI 需要适配器，Windows 脚本仍使用经过验证的托管可执行文件。
+                let adapter = *name == "codefree-o" || matches!(*ext, ".cmd" | ".bat");
                 let path = dir
                     .canonicalize()
                     .unwrap_or_else(|_| dir.clone())
@@ -230,10 +229,10 @@ impl Catalog {
                 let change = if adapter {
                     Change::Install(install::Mode::Automatic, cancel.clone())
                 } else {
-                    let args = if engine == "acp-antigravity-acp" {
-                        json!(["acp"])
-                    } else {
-                        json!([])
+                    let args = match engine {
+                        "codex" => json!(["app-server"]),
+                        "acp-antigravity-acp" => json!(["acp"]),
+                        _ => json!([]),
                     };
                     let input = json!({
                         "engine":engine,"name":metadata(engine).ok_or(LIST_FAILED)?["name"],

@@ -139,7 +139,7 @@ fn prune(
     let engine = original["engine"].as_str()?;
     let base = original["managed"]["revision"].as_str()?;
     let prefix = format!("ready-{base}-");
-    let current = stable(active["managed"]["version"].as_str()?)?;
+    let current = release::installed(active)?;
     let mut keep = BTreeSet::new();
     keep.insert(active["managed"]["revision"].as_str()?.to_owned());
     let mut candidates = Vec::new();
@@ -217,8 +217,9 @@ fn owned_npm(root: &Path, engine: &str) -> bool {
             v.as_object().is_some_and(|obj| obj.len() == 1)
                 && v["dependencies"][package].is_string()
                 && v["dependencies"].as_object().is_some_and(|deps| {
-                    deps.keys()
-                        .all(|k| k == package || (engine == "codex" && k == "@openai/codex"))
+                    deps.keys().all(|k| {
+                        k == package || (engine == "codex" && k == "@agentclientprotocol/codex-acp")
+                    })
                 })
         })
         && install::inside(&modules, &modules.join(package).join("package.json"))

@@ -32,6 +32,14 @@ pub(super) fn managed(runtime: &Path, record: &Value) -> bool {
     if record["managed"].is_object() {
         return true;
     }
+    if record["engine"] == "codex" {
+        return record["args"][0].as_str().is_some_and(|s| {
+            child(
+                &runtime.join("node_modules/@agentclientprotocol/codex-acp"),
+                Path::new(s),
+            )
+        });
+    }
     let entry = if record["engine"] == codefree::ENGINE && native_codefree(record) {
         &record["command"]
     } else {
@@ -58,32 +66,69 @@ fn missing(path: &Path) -> Result<bool> {
     }
 }
 
-pub(super) fn needed(runtime: &Path, record: &Value) -> Result<bool> {
-    match record["engine"].as_str() {
-        Some(codefree::ENGINE) => return Ok(native_codefree(record)),
-        Some("codex") => {}
-        _ => return Ok(false),
-    }
-    // 只接管应用目录中官方适配器的入口。外部命令、相对覆盖和仍存在的 CLI 均由用户控制。
+// 只接管本应用托管的官方安装。旧修订可以继续使用随适配器安装的 CLI，不执行旧脚本。
+pub(super) fn bundled(runtime: &Path, record: &Value) -> Option<PathBuf> {
     let root = record["managed"]["revision"]
         .as_str()
         .map_or_else(|| runtime.to_owned(), |r| runtime.join(r));
-    let Some(entry) = record["args"][0].as_str().map(Path::new) else {
-        return Ok(false);
+    if !release::private_dir(runtime) || !release::private_dir(&root) {
+        return None;
+    }
+    let direct = record["args"][0] == "app-server";
+    let entry = if direct {
+        record["command"].as_str()?
+    } else {
+        record["args"][0].as_str()?
     };
-    if !child(
-        &root.join("node_modules/@agentclientprotocol/codex-acp"),
-        entry,
-    ) || std::env::var_os("CODEX_PATH").is_some_and(|s| !s.is_empty())
+    let path = Path::new(entry);
+    if !child(&root, path)
+        || (!direct
+            && !child(
+                &root.join("node_modules/@agentclientprotocol/codex-acp"),
+                path,
+            ))
     {
-        return Ok(false);
+        return None;
     }
-    if let Some(path) = record["env"]["CODEX_PATH"].as_str()
-        && !missing(Path::new(path))?
+    install::codex_program(&root, path, !direct).filter(|bin| !direct || bin == path)
+}
+
+pub(super) fn prepare(runtime: &Path, mut active: Value) -> Result<Option<Value>> {
+    let key = match active["engine"].as_str() {
+        Some(codefree::ENGINE) if native_codefree(&active) => return Ok(None),
+        Some(codefree::ENGINE) => "CODEFREE_O_PATH",
+        Some("codex") => "CODEX_PATH",
+        _ => return Ok(Some(active)),
+    };
+    let owned = managed(runtime, &active);
+    // 只在启动副本中忽略失效覆盖，路径恢复后自动生效，不改磁盘凭据和开关。
+    if let Some(path) = active["env"][key].as_str()
+        && owned
+        && missing(Path::new(path))?
     {
-        return Ok(false);
+        active["env"].as_object_mut().ok_or(FAILED)?.remove(key);
     }
-    Ok(!install::inside(&root, entry) || !install::codex_complete(&root, entry, false))
+    if active["engine"] == "codex" {
+        let program = if let Some(path) = native::variable(&active, key) {
+            Some(PathBuf::from(path))
+        } else if owned {
+            let Some(path) = bundled(runtime, &active) else {
+                return Ok(None);
+            };
+            Some(path)
+        } else {
+            None
+        };
+        if let Some(program) = program {
+            active["command"] = json!(codexly_service::local_catalog::project_path(&program));
+            active["args"] = json!(["app-server"]);
+        }
+    }
+    Ok(Some(active))
+}
+
+pub(super) fn needed(runtime: &Path, record: &Value) -> Result<bool> {
+    Ok(prepare(runtime, record.clone())?.is_none())
 }
 
 impl Catalog {
@@ -95,28 +140,14 @@ impl Catalog {
         cancel: &CancellationToken,
     ) -> Result<Value> {
         let selected = self.selected.get(engine).map(AsRef::as_ref);
-        let key = match engine {
-            "codex" => "CODEX_PATH",
-            codefree::ENGINE => "CODEFREE_O_PATH",
-            _ => return Ok(release::active(stored.clone(), selected)),
-        };
-        let prepare = |mut active: Value| {
+        if !matches!(engine, "codex" | codefree::ENGINE) {
+            return Ok(release::active(stored.clone(), selected));
+        }
+        let prepare_launch = |active: Value| {
             let runtime = self.dir.join("runtimes").join(engine);
-            spawn_blocking(move || {
-                if needed(&runtime, &active)? {
-                    return Ok(None);
-                }
-                // 只在启动副本中忽略失效路径，保留磁盘原值，路径恢复后下次连接自动生效。
-                if let Some(path) = active["env"][key].as_str()
-                    && managed(&runtime, &active)
-                    && missing(Path::new(path))?
-                {
-                    active["env"].as_object_mut().ok_or(FAILED)?.remove(key);
-                }
-                Ok::<_, &'static str>(Some(active))
-            })
+            spawn_blocking(move || prepare(&runtime, active))
         };
-        if let Some(launch) = prepare(release::active(stored.clone(), selected))
+        if let Some(launch) = prepare_launch(release::active(stored.clone(), selected))
             .await
             .map_err(|_| FAILED)??
         {
@@ -129,7 +160,7 @@ impl Catalog {
             Change::Install(install::Mode::Repair(stored), cancel.clone()),
         )
         .await?;
-        prepare(release::active(stored.clone(), selected))
+        prepare_launch(release::active(stored.clone(), selected))
             .await
             .map_err(|_| FAILED)??
             .ok_or(INSTALL_FAILED)

@@ -112,22 +112,12 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
         if engine != "codex" {
             return Err(FAILED);
         }
-        let program = if let Some(path) = native::variable(record, "CODEX_PATH") {
-            Some(PathBuf::from(path))
-        } else if let Some(revision) = record["managed"]["revision"].as_str() {
-            let root = cwd.join("agents/runtimes/codex").join(revision);
-            let entry = PathBuf::from(record["args"][0].as_str().ok_or(FAILED)?);
-            spawn_blocking(move || install::codex_program(&root, &entry, false))
-                .await
-                .map_err(|_| FAILED)?
-        } else {
-            discovery::find(&[engine], &dirs).map(|p| p.0.into())
-        };
-        let Some(program) = program else {
+        let args = record["args"].as_array().ok_or(FAILED)?;
+        if !args.last().is_some_and(|v| v == "app-server") {
             return Ok(unavailable("CLI_UNAVAILABLE"));
-        };
-        let mut cmd = Command::new(program);
-        cmd.arg("app-server");
+        }
+        let mut cmd = Command::new(record["command"].as_str().ok_or(FAILED)?);
+        cmd.args(args.iter().filter_map(Value::as_str));
         cmd
     };
     let mut process = connection::spawn(command, record, cwd, &dirs, false)?;
