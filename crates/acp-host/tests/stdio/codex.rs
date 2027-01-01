@@ -271,7 +271,10 @@ for await(const line of lines){
      ask(4,"mcpServer/elicitation/request",{serverName:"demo",mode:"form",message:"继续？",requestedSchema:{properties:{go:{type:"boolean"}},required:["go"]}});
      continue;
    }
-   if(text==="等待")continue;
+   if(text==="等待"){
+     event("item/agentMessage/delta",{itemId:"partial",delta:"中断前的部分回答"});
+     continue;
+   }
    event("turn/completed",{turn:{id:"other",status:"failed"}});
    event("turn/completed",{turn:{id:turnId,status:"completed",error:null}});
  }
@@ -903,6 +906,18 @@ async fn native_steering_and_interrupt_only_target_the_active_turn() {
     let dir = root.join("宿主 data/agents");
     register(&dir, "live");
     db.call("task.put",json!({"id":"q","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"控制","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    use sha2::{Digest, Sha256};
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"q"));
+    let policy = root
+        .join("宿主 data/history")
+        .join(key)
+        .join("cache-policy.json");
+    std::fs::create_dir_all(policy.parent().unwrap()).unwrap();
+    std::fs::write(
+        &policy,
+        json!({"replayable":true,"accessedAt":1}).to_string(),
+    )
+    .unwrap();
     let mut peer = Peer::new(root);
     let input =
         |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
@@ -950,6 +965,33 @@ async fn native_steering_and_interrupt_only_target_the_active_turn() {
     assert_eq!(log.matches("turn/steer").count(), 1);
     assert_eq!(log.matches("turn/interrupt").count(), 1);
     peer.finish(true).await;
+
+    // 新宿主没有客户端增量缓存，原生中断终态也没有 item/completed。
+    let mut peer = Peer::new(root);
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"q","localOnly":true}),
+    )
+    .await;
+    let saved = &page["result"]["turns"][0];
+    assert_eq!(saved["id"], turn, "{page}");
+    assert_eq!(
+        saved["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["text"] == "中断前的部分回答")
+            .count(),
+        1,
+        "{saved}"
+    );
+    peer.finish(true).await;
+
+    let policy: Value = serde_json::from_slice(&std::fs::read(policy).unwrap()).unwrap();
+    assert_eq!(policy["replayable"], false);
 }
 
 #[tokio::test]

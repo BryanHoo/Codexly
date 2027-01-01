@@ -70,9 +70,9 @@ fn save(dir: &Path, replayable: bool, protect: u64) -> Option<()> {
     Some(())
 }
 
-// 原生回放只保留拼接后的文本，无法重建用户上传时的文件名和分块边界。
-// 与回放附件共用同一仓储，提交历史前必须先禁止整库淘汰。
-pub(super) fn preserve_inputs(dir: &Path) -> Option<()> {
+// 原生回放可能丢失中断前最后的增量、用户附件名和分块边界。
+// 这些内容与可重放数据共用目录，提交历史前先禁止整库淘汰。
+pub(super) fn preserve_history(dir: &Path) -> Option<()> {
     match fs::symlink_metadata(dir.join(POLICY)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => save(dir, false, 0),
         Ok(_) => match policy(dir) {

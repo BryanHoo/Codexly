@@ -608,12 +608,14 @@ impl Commit {
         steering::split_users(&mut turn, &mut pending)?;
         let publication = pending.publish(true)?;
         if !self.overflow.archives.is_empty()
-            || turn["items"]
-                .as_array()?
-                .iter()
-                .any(|v| v["role"] == "user" && v.get("attachments").is_some())
+            || turn["items"].as_array()?.iter().any(|v| {
+                (v["role"] == "user" && v.get("attachments").is_some())
+                    || (turn["status"] == "interrupted"
+                        && v["role"] == "assistant"
+                        && v["text"].as_str().is_some_and(|text| !text.is_empty()))
+            })
         {
-            cache::preserve_inputs(dir)?;
+            cache::preserve_history(dir)?;
         }
         append(
             dir,

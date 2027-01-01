@@ -608,6 +608,46 @@ mod tests {
     }
 
     #[test]
+    fn codex_interrupted_replay_keeps_unfinished_reply_only_for_the_same_receipt() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let replay = |id: &str, status: &str, text: Option<&str>| {
+            let (tx, rx) = mpsc::channel(4);
+            tx.try_send(ReplayEvent::Start).unwrap();
+            tx.try_send(ReplayEvent::Update(
+                json!({"sessionUpdate":"user_message_chunk","messageId":id,
+                "nativeTurn":{"status":status},"content":{"type":"text","text":"继续"}}),
+            ))
+            .unwrap();
+            if let Some(text) = text {
+                tx.try_send(ReplayEvent::Update(
+                    json!({"sessionUpdate":"agent_message_chunk","messageId":"msg_1",
+                    "content":{"type":"text","text":text}}),
+                ))
+                .unwrap();
+            }
+            tx.try_send(ReplayEvent::End).unwrap();
+            stage(dir, "t".into(), "codex".into(), (read_head(dir)?, None), rx)?
+                .publish(dir, &CancellationToken::new())
+        };
+        replay("q", "interrupted", Some("中断前")).unwrap();
+        assert!(replay("other", "interrupted", None).is_none());
+        assert!(replay("q", "completed", None).is_none());
+        assert!(replay("q", "interrupted", Some("另一条消息")).is_none());
+        for missing in [None, Some(""), None] {
+            replay("q", "interrupted", missing).expect("同一回合省略正文时保留已收到的增量");
+            let (turns, _) = disk(dir, "t", None).unwrap();
+            assert_eq!(turns.len(), 1);
+            assert_eq!(turns[0]["items"][1]["text"], "中断前");
+        }
+        replay("q", "interrupted", Some("中断前的完整回复")).unwrap();
+        assert_eq!(
+            disk(dir, "t", None).unwrap().0[0]["items"][1]["text"],
+            "中断前的完整回复"
+        );
+    }
+
+    #[test]
     fn codex_replay_matches_reconnected_child_by_thread_and_message() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();

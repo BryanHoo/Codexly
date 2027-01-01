@@ -57,12 +57,20 @@ fn projected_fingerprint<'a>(entries: impl Iterator<Item = &'a Value>) -> Option
 
 // Codex 实时按调用开始顺序插入工具，回放可能按完成顺序返回。只在原指纹不符时
 // 用调用 ID 逐个核对完整工具，其他正文仍须按序一致，不能靠相同的提问认领回合。
-fn codex_equivalent(local: &Value, native: &Value) -> Option<()> {
+fn codex_equivalent(entry: &Value, incoming: &Value) -> Option<()> {
     fn same_except(a: &Value, b: &Value, key: &str) -> Option<()> {
         let (a, b) = (a.as_object()?, b.as_object()?);
         (a.len() == b.len() && a.iter().all(|(k, v)| k == key || b.get(k) == Some(v))).then_some(())
     }
 
+    let (local, native) = (body(entry), body(incoming));
+    // 只有原生回执和中断状态都能对上，才允许缺失尾部回复。匿名历史仍须完整匹配。
+    let interrupted = entry["acpMessageId"].is_string()
+        && entry["acpMessageId"] == incoming["acpMessageId"]
+        && local["status"] == "interrupted"
+        && native["status"] == "interrupted";
+    let unfinished =
+        |item: &Value| interrupted && item["type"] == "message" && item["role"] == "assistant";
     let mut old = local["items"].as_array()?.iter().filter(|v| !local_item(v));
     let mut next = native["items"]
         .as_array()?
@@ -94,6 +102,11 @@ fn codex_equivalent(local: &Value, native: &Value) -> Option<()> {
         }
         let before = messages.next()?;
         if before != item {
+            if unfinished(before) && item["text"] == "" {
+                same_except(before, item, "text")?;
+                differs = true;
+                continue;
+            }
             // 流式摘要有时带段落分隔符。保留原文，只在比较时忽略开头的换行。
             if before["type"] != "reasoning"
                 || before["summary"].as_str()?.trim_start_matches('\n')
@@ -105,7 +118,13 @@ fn codex_equivalent(local: &Value, native: &Value) -> Option<()> {
             differs = true;
         }
     }
-    (differs && tools.is_empty() && messages.next().is_none()).then_some(())
+    for item in messages {
+        if !unfinished(item) {
+            return None;
+        }
+        differs = true;
+    }
+    (differs && tools.is_empty()).then_some(())
 }
 
 struct Candidate {
@@ -295,7 +314,7 @@ impl Previous {
             let old = &self.candidates[i];
             if old.fingerprint != fp
                 && (index.is_some() || old.entry["acpMessageId"].is_null())
-                && codex_equivalent(body(&old.entry), body(&incoming)).is_some()
+                && codex_equivalent(&old.entry, &incoming).is_some()
             {
                 equivalent = true;
                 index = Some(i);

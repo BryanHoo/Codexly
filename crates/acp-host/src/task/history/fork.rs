@@ -305,7 +305,7 @@ async fn create(
     let receipt = json!({"binding":binding,"sessionId":session,"head":snapshot.head,"digest":snapshot.digest});
     let path = target.clone();
     tokio::task::spawn_blocking(move || {
-        cache::preserve_inputs(snapshot.stage.path())?;
+        cache::preserve_history(snapshot.stage.path())?;
         turn::publish(snapshot.stage.path(), &snapshot.head)?;
         attachments::write(
             snapshot.stage.path(),
