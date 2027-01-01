@@ -81,6 +81,7 @@ export const conversation = {
     contextSources: "上下文来源",
     emptyContext: "暂无上下文",
     warnings: "警告",
+    runtimeWarnings: "运行时警告",
     emptyFolder: "空文件夹",
     fileTree: "项目文件",
     file: "文件",

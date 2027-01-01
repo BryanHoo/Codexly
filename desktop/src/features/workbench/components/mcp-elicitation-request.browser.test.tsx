@@ -6,14 +6,18 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
+import { configureExternalUrlOpener } from "@codexly/frontend-core/external-url";
 import { openExternalUrl } from "../../../platform/tauri/external-url.js";
-import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
+import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
+import { appPreferenceStorage, initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { PendingRequestCard } from "./pending-request.js";
+import { PendingRequestCard } from "@codexly/workbench/views/pending-request";
 
 vi.mock("../../../platform/tauri/external-url.js", () => ({
   openExternalUrl: vi.fn(),
 }));
+
+configureExternalUrlOpener(openExternalUrl);
 
 const urlRequest = {
   createdAt: "2026-08-30T01:00:00.000Z",
@@ -119,6 +123,7 @@ describe("MCP URL elicitation", () => {
 it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 720);
+  configureDevicePreferences(appPreferenceStorage);
   const preferences: Record<string, string> = {};
   const initializePreferences = () => initializeAppStorage({
     readLegacyBackgrounds: async () => [],

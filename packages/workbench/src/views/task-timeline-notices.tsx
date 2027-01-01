@@ -4,16 +4,24 @@ import {
 } from "@codexly/ui/agent/acp-session-updates";
 import { AlertTriangle, Info } from "lucide-react";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import type { TaskNotice } from "@codexly/client/runtime/task-store";
-import { notifyActionError } from "@codexly/workbench/action-notifications";
+import { notifyActionError } from "../action-notifications.js";
+
+import {
+  getDevicePreferenceStorage,
+  persistDevicePreference,
+} from "@codexly/frontend-core/device-preferences";
 
 export const acpNoticeDismissals = createAcpNoticeDismissals(
-  (key) => window.localStorage.getItem(key),
-  (key, value) => {
-    window.localStorage.setItem(key, value);
-  },
+  (key) => getDevicePreferenceStorage().getItem(key),
+  persistDevicePreference,
 );
+
+// 持续的运行时诊断只在右栏展开。严格审核等需要及时告知用户的状态保留在回合内。
+export function getTimelineNotices(notices: readonly TaskNotice[]) {
+  return notices.filter((notice) => notice.payload.code !== "runtime_warning");
+}
 
 function TaskNoticeRow({ notice, projectId }: Readonly<{ notice: TaskNotice; projectId: string }>) {
   if (notice.payload.code === "acp_notice") {

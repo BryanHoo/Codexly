@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import type { PendingRequest } from "@codexly/protocol";
 import { renderToReadableStream } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { PendingRequestCard } from "./pending-request.js";
+import { PendingRequestCard } from "@codexly/workbench/views/pending-request";
 
 it("ACP 审批使用原始名称和选项顺序，不折叠为旧的允许/拒绝", async () => {
   const request: Extract<PendingRequest, { type: "tool_approval" }> = {

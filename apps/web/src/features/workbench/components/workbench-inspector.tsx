@@ -33,7 +33,7 @@ import { PlanSection } from "./workbench-inspector-plan.js";
 import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
 import { GoalSection } from "./workbench-inspector-goal.js";
-import { RuntimeWarningsSection } from "./workbench-inspector-runtime-warnings.js";
+import { StoreWarningNoticesSection } from "@codexly/workbench/views/workbench-inspector-warnings";
 import type { TaskStore } from "@codexly/client/runtime/task-store";
 import {
   WorkbenchInspectorHeader,
@@ -208,7 +208,7 @@ export function WorkbenchInspector({
           onStatusChange={onGoalStatusChange}
         />
       )}
-      {taskStore === undefined ? null : <RuntimeWarningsSection store={taskStore} />}
+      {taskStore === undefined ? null : <StoreWarningNoticesSection store={taskStore} />}
       {subagents.length > 0 ? (
         <SubagentSection onOpenSubagent={onOpenSubagent} subagents={subagents} />
       ) : null}

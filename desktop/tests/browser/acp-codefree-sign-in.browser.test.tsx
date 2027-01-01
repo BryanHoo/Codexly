@@ -1,3 +1,4 @@
+import { configureExternalUrlOpener } from "@codexly/frontend-core/external-url";
 import { page } from "vitest/browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
@@ -73,6 +74,7 @@ it.each(["web", "desktop"] as const)(
     );
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const openExternalUrl = vi.fn();
+    configureExternalUrlOpener(platform === "desktop" ? openExternalUrl : undefined);
     const queryClient = new QueryClient();
     await using screen = await render(
       <QueryClientProvider client={queryClient}>
@@ -88,7 +90,6 @@ it.each(["web", "desktop"] as const)(
           }}
           engine={engine}
           language="zh-CN"
-          openExternalUrl={platform === "desktop" ? openExternalUrl : undefined}
         />
       </QueryClientProvider>,
     );
@@ -100,9 +101,13 @@ it.each(["web", "desktop"] as const)(
       await expect.element(input).toBeVisible();
       expect(open).not.toHaveBeenCalled();
       expect(openExternalUrl).not.toHaveBeenCalled();
-      await expect
-        .element(screen.getByRole("button", { name: "重新打开授权页", exact: true }))
-        .toBeVisible();
+      const reopen = screen.getByRole("button", { name: "重新打开授权页", exact: true });
+      await expect.element(reopen).toBeVisible();
+      await reopen.click();
+      expect(openExternalUrl.mock.calls).toEqual(platform === "desktop" ? [[authorizationUrl]] : []);
+      expect(open.mock.calls).toEqual(
+        platform === "desktop" ? [] : [[authorizationUrl, "_blank", "noopener,noreferrer"]],
+      );
       await expect.element(screen.getByText("授权说明占位")).toBeVisible();
       await expect
         .element(screen.getByRole("button", { name: "同意并打开" }))
@@ -127,6 +132,7 @@ it.each(["web", "desktop"] as const)(
       await screen.unmount();
       queryClient.clear();
       open.mockRestore();
+      configureExternalUrlOpener(undefined);
     }
   },
 );

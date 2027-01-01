@@ -1,11 +1,11 @@
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
-import { acpQuestionDismissals } from "./pending-request.js";
+import { acpQuestionDismissals } from "@codexly/workbench/views/pending-request";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
-import { StorePendingRequestList } from "./pending-request.js";
-export { StorePendingRequestList } from "./pending-request.js";
+import { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
+export { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 import {
@@ -32,13 +32,17 @@ import { ConversationList } from "../../../shared/components/agent/conversation.
 import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
 import type { TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { PendingRequestResolution } from "./pending-request.js";
+import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
 
 import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
 import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
 import { getTaskTimelineNavigationItems } from "./task-timeline-navigation.js";
 import { TaskTimelineSearchNavigation } from "./task-timeline-search-navigation.js";
-import { acpNoticeDismissals, StoreTaskNoticeList } from "./task-timeline-notices.js";
+import {
+  acpNoticeDismissals,
+  getTimelineNotices,
+  StoreTaskNoticeList,
+} from "@codexly/workbench/views/task-timeline-notices";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
 import { StoredUserMessage } from "./task-timeline-store-items.js";
@@ -302,10 +306,7 @@ export function TaskStoreTimeline({
   const showPendingFooter =
     submissionStartedAt !== undefined && submissionHandoffState === "footer";
   const visibleNotices = acpNoticeDismissals.useVisibleNotices(projectId, notices);
-  const timelineNotices = useMemo(
-    () => visibleNotices.filter((notice) => notice.payload.code !== "runtime_warning"),
-    [visibleNotices],
-  );
+  const timelineNotices = useMemo(() => getTimelineNotices(visibleNotices), [visibleNotices]);
   const hasNotices = timelineNotices.length > 0;
   const rows = useMemo(
     () =>

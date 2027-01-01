@@ -1,3 +1,5 @@
+import { configureExternalUrlOpener } from "@codexly/frontend-core/external-url";
+import { openExternalUrl } from "../platform/tauri/external-url.js";
 import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import { copyText } from "../platform/tauri/clipboard.js";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
@@ -40,6 +42,7 @@ export function createAppQueryClient() {
 const queryClient = createAppQueryClient();
 // 只有主窗口拥有系统剪贴板写权限，同时负责提示词同步，辅助窗口不加载这些能力。
 configureClipboardWriter(copyText);
+configureExternalUrlOpener(openExternalUrl);
 configureSavedPrompts((input)=>nativeClient.syncSavedPrompts(input));
 
 type AppProvidersProps = Readonly<{

@@ -1,6 +1,6 @@
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
-import { acpQuestionDismissals } from "./pending-request.js";
+import { acpQuestionDismissals } from "@codexly/workbench/views/pending-request";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
@@ -25,7 +25,7 @@ import type {
   TaskStore,
 } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { StorePendingRequestList, type PendingRequestResolution } from "./pending-request.js";
+import { StorePendingRequestList, type PendingRequestResolution } from "@codexly/workbench/views/pending-request";
 import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
 import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
 import {
@@ -34,8 +34,7 @@ import {
 } from "./task-timeline-navigation.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
-import { acpNoticeDismissals, getTimelineNotices, StoreTaskInfoNotices } from "./task-timeline-notices.js";
-export { getTimelineNotices } from "./task-timeline-notices.js";
+import { acpNoticeDismissals, getTimelineNotices, StoreTaskNoticeList } from "@codexly/workbench/views/task-timeline-notices";
 import {
   StoredUserMessage,
 } from "./task-timeline-store-items.js";
@@ -319,7 +318,7 @@ export function TaskStoreTimeline({
         ? {
             footer: (
               <>
-                {hasNotices ? <StoreTaskInfoNotices notices={timelineNotices} projectId={projectId} /> : null}
+                {hasNotices ? <StoreTaskNoticeList notices={timelineNotices} projectId={projectId} /> : null}
                 {hasVisiblePendingRequest ? (
                   <StorePendingRequestList
                     connected={connected}

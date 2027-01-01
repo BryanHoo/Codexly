@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { WorkbenchInspector } from "./workbench-inspector.js";
-import { getTimelineNotices } from "./task-timeline-store.js";
+import { getTimelineNotices } from "@codexly/workbench/views/task-timeline-notices";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { WarningNoticesSection } from "./workbench-inspector-warnings.js";
+import { WarningNoticesSection } from "@codexly/workbench/views/workbench-inspector-warnings";
 
 describe("WorkbenchInspector temporary context", () => {
   it("keeps the context tab and empty state without an active terminal", () => {
@@ -75,5 +75,5 @@ it("运行时警告和其他警告都能在右栏查看", () => {
   expect(markup).toContain("Hidden runtime warning");
   expect(markup).toContain("<details");
   expect(markup).not.toContain("<details open");
-  expect(getTimelineNotices(store.getState().notices)).toEqual([]);
+  expect(getTimelineNotices(store.getState().notices).map((notice)=>notice.payload.code)).toEqual(["strict_review_required"]);
 });

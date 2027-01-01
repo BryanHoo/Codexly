@@ -61,7 +61,7 @@ const LazyWorkbenchInspectorChanges = lazy(async () => {
   return { default: module.WorkbenchInspectorChanges };
 });
 const LazyWarningNoticesSection = lazy(async () => {
-  const module = await import("./workbench-inspector-warnings.js");
+  const module = await import("@codexly/workbench/views/workbench-inspector-warnings");
   return { default: module.StoreWarningNoticesSection };
 });
 const LazyInspectorSources = lazy(async () => {

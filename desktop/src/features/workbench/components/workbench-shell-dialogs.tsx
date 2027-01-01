@@ -1,4 +1,4 @@
-import { acpQuestionDismissals } from "./pending-request.js";
+import { acpQuestionDismissals } from "@codexly/workbench/views/pending-request";
 import { focusSubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { lazy, Suspense } from "react";
 import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";

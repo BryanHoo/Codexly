@@ -4,7 +4,8 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
+import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
+import { appPreferenceStorage, initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 
 test.each([undefined, "running", "completed"] as const)(
@@ -69,6 +70,7 @@ test.each([undefined, "running", "completed"] as const)(
 
 test("shows ACP notices and expands streamed compaction summaries in a narrow conversation", async () => {
   await i18n.changeLanguage("zh-CN");
+  configureDevicePreferences(appPreferenceStorage);
   const preferences: Record<string, string> = {};
   const initializePreferences = () => initializeAppStorage({
     readLegacyBackgrounds: async () => [],

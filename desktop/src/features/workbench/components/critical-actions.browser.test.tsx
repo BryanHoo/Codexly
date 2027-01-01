@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { CommitChangesPanel } from "@codexly/workbench/views/commit-changes-panel";
-import { PendingRequestCard } from "./pending-request.js";
+import { PendingRequestCard } from "@codexly/workbench/views/pending-request";
 
 const permissionRequest = {
   createdAt: "2026-08-30T01:00:00.000Z",

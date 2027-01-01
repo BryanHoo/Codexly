@@ -3,7 +3,7 @@ import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
-import { PendingRequestDock } from "./pending-request.js";
+import { PendingRequestDock } from "@codexly/workbench/views/pending-request";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
 import type {
@@ -33,7 +33,7 @@ import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyClient } from "../../projects/project-queries.js";
 import type { PendingPrompt } from "./pending-prompt.js";
-import type { PendingRequestResolution } from "./pending-request.js";
+import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
 import { TaskTimeline } from "./task-timeline.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
 import { useSubmissionStartedAt, type SubmittedPromptState } from "./workbench-shell-runtime.js";

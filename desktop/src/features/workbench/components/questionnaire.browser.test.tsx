@@ -36,7 +36,7 @@ test("逐题导航保留答案，阻止无效步骤和重复提交，并聚焦�
   expect(submit).toHaveBeenCalledOnce();
 });
 
-import { PendingRequestCard } from "./pending-request.js";
+import { PendingRequestCard } from "@codexly/workbench/views/pending-request";
 import type { PendingRequest } from "@/protocol/index.js";
 
 const identity = { createdAt: "2026-10-27T00:00:00Z", expiresAt: null, itemId: "input-1", projectId: "p", requestId: "request-1", status: "pending", taskId: "task", turnId: "turn" } as const;
@@ -89,7 +89,7 @@ test("MCP 分步表单保留数值边界和多选约束，取消按钮不触发�
   expect(onResolve.mock.calls[0]?.[1]).toEqual({action:"accept",content:{count:2,checks:["build","test"]}});
 });
 
-import { PendingRequestDock } from "./pending-request.js";
+import { PendingRequestDock } from "@codexly/workbench/views/pending-request";
 import { questionTask } from "./async-question-test-fixtures.js";
 
 test("输入框上方的请求区保持审批顺序，断线时锁定回答", async () => {

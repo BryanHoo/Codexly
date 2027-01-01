@@ -15,7 +15,7 @@ import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { PendingRequestResolution } from "./pending-request.js";
+import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
 import type { ForkTaskAction } from "./task-timeline-contracts.js";
 
 import { EmptyTimeline, TimelineState } from "./task-timeline-status.js";

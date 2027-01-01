@@ -1,3 +1,4 @@
+import { openExternalUrl } from "@codexly/frontend-core/external-url";
 import { toast } from "./notifications.js";
 import { useErrorNotification } from "./use-error-notification.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,23 +17,17 @@ export type AcpAuthElicitationClient = (
   options?: { signal?: AbortSignal },
 ) => Promise<AcpAuthElicitationResponse>;
 
-function openBrowser(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
 /** 只在认证等待期间查询临时问卷，复用聊天的表单及外链确认界面。 */
 export function AcpAuthElicitation({
   attemptId,
   engine,
   request,
   language,
-  openExternalUrl = openBrowser,
 }: Readonly<{
   attemptId: string;
   engine: AgentEngine;
   request: AcpAuthElicitationClient;
   language: "zh-CN" | "en";
-  openExternalUrl?: ((url: string) => void | Promise<void>) | undefined;
 }>) {
   const cache = useQueryClient();
   const queryKey = ["acp-auth-elicitation", engine, attemptId];
@@ -61,11 +56,9 @@ export function AcpAuthElicitation({
           type="button"
           variant="link"
           onClick={() => {
-            void Promise.resolve()
-              .then(() => openExternalUrl(openedUrl.href))
-              .catch(() => {
-                toast.error(requestError);
-              });
+            void openExternalUrl(openedUrl.href).catch(() => {
+              toast.error(requestError);
+            });
           }}
         >
           {zh ? "重新打开授权页" : "Reopen authorization page"}

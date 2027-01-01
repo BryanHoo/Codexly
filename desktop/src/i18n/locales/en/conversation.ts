@@ -81,6 +81,7 @@ export const conversation = {
     contextSources: "Context sources",
     emptyContext: "No context available",
     warnings: "Warnings",
+    runtimeWarnings: "Runtime warnings",
     emptyFolder: "Empty folder",
     fileTree: "Project files",
     file: "File",

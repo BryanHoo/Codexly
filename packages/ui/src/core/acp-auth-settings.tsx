@@ -57,14 +57,12 @@ export function AcpAuthSettings({
   client,
   engine,
   language,
-  openExternalUrl,
   connectedContent,
   managed = false,
 }: Readonly<{
   client: Partial<AcpAuthClient>;
   engine: AgentEngine;
   language: "zh-CN" | "en";
-  openExternalUrl?: ((url: string) => void | Promise<void>) | undefined;
   connectedContent?: (defaults?: AcpDefaults) => ReactNode;
   managed?: boolean;
 }>) {
@@ -400,7 +398,6 @@ export function AcpAuthSettings({
             engine={engine}
             request={client.acpAuthElicitation.bind(client)}
             language={language}
-            openExternalUrl={openExternalUrl}
           />
         ) : null}
       </SettingsGroup>

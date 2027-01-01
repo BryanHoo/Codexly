@@ -1,8 +1,12 @@
+import "../../../i18n/i18n.js";
 import type { PendingRequest } from "@codexly/protocol";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { PendingRequestCard, resolvePendingRequestAttempt } from "./pending-request.js";
+import {
+  PendingRequestCard,
+  resolvePendingRequestAttempt,
+} from "@codexly/workbench/views/pending-request";
 import { createPermissionApprovalResolution } from "@codexly/ui/core/permission-approval-request";
 
 const identity = {
