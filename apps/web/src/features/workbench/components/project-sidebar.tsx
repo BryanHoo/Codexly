@@ -1,3 +1,4 @@
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { hasKeyboardBlockingDialog } from "@codexly/ui/core/keyboard-dialog-guard";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
@@ -17,11 +18,10 @@ import { useProjectReordering } from "@codexly/workbench/use-project-reordering"
 import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
 import { useCloseMobileSidebar } from "../hooks/use-close-mobile-sidebar.js";
 import {
-  getProjectSidebarPreferenceStorage,
   readExpandedProjectIds,
   resolveInitialExpandedProjectIds,
   writeExpandedProjectIds,
-} from "../project-sidebar-preferences.js";
+} from "@codexly/workbench/project-sidebar-preferences";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
@@ -34,7 +34,7 @@ import type { ProjectSidebarProps } from "./project-sidebar-props.js";
 export { ProductBrand } from "./project-sidebar-header.js";
 export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";
-export * from "./project-sidebar-task-row.js";
+export * from "@codexly/workbench/views/project-sidebar-task-row";
 // 归档管理仅在打开时读取代码，普通任务导航保持轻量。
 const ProjectSidebarDialogs = lazy(() =>
   import("./project-sidebar-dialogs.js").then((module) => ({
@@ -80,7 +80,7 @@ export function ProjectSidebar({
   const navigate = useNavigate();
   const sidebarRef = useRef<HTMLElement>(null);
   const closeOnMobile = useCloseMobileSidebar(sidebarRef, onClose);
-  const [preferenceStorage] = useState(getProjectSidebarPreferenceStorage);
+  const [preferenceStorage] = useState(getDevicePreferenceStorage);
   const [initialSavedExpandedProjectIds] = useState(() =>
     readExpandedProjectIds(preferenceStorage),
   );
@@ -324,7 +324,7 @@ export function ProjectSidebar({
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
         agentFilter={agentFilter}
-        taskPageClient={client}
+        client={client}
         toggleProject={toggleProject}
       />
 

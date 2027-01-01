@@ -6,7 +6,15 @@ const unavailableStorage: PreferenceStorage = {
   removeItem: () => undefined,
 };
 
-export function getSafeLocalStorage(): PreferenceStorage {
+let deviceStorage: PreferenceStorage | undefined;
+
+// 这里只保存设备偏好。桌面在首次挂载前注入 Daemon 偏好镜像，浏览器保留当前来源私有的偏好。
+export function configureDevicePreferences(storage: PreferenceStorage): void {
+  deviceStorage = storage;
+}
+
+export function getDevicePreferenceStorage(): PreferenceStorage {
+  if (deviceStorage) return deviceStorage;
   try {
     // 属性 getter 本身也可能抛出 SecurityError，必须在保护范围内获取。
     return typeof window === "undefined" ? unavailableStorage : window.localStorage;

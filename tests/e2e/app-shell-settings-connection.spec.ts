@@ -88,6 +88,19 @@ test("saves a custom API and session defaults from ACP settings", async ({ page 
   await expect(reasoning).toHaveText("high");
 });
 
+test("项目目录读取失败时停留在首页，重试成功后打开原工作台", async ({ page }) => {
+  await page.route("**/v1/projects", (route) =>
+    route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "retry" } } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "工作台加载失败" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/u);
+  await page.unroute("**/v1/projects");
+  await page.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/codexly$/u);
+  await expect(page.getByRole("main", { name: "任务时间线" })).toBeVisible();
+});
+
 test("redirects the root route to the default project workbench @smoke", async ({ page }) => {
   await page.goto("/");
 

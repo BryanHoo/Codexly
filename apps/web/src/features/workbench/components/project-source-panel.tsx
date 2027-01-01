@@ -6,7 +6,7 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { useIsLanAccess } from "../../access/access-context.js";
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 export function ProjectSourcePanel(props: ProjectSourcePanelProps) {
   const router = useRouter({ warn: false }) as { history: TextEditorNavigation } | undefined;
@@ -18,7 +18,7 @@ export function ProjectSourcePanel(props: ProjectSourcePanelProps) {
         <LazyMessageResponse className="mx-auto max-w-4xl">{content}</LazyMessageResponse>
       )}
       isLanAccess={useIsLanAccess()}
-      storage={getSafeLocalStorage()}
+      storage={getDevicePreferenceStorage()}
     />
   );
 }

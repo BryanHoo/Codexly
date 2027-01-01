@@ -1,8 +1,5 @@
 import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
-import "../../../i18n/task-session-id.js";
-import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
-import { nativeClient } from "../../projects/project-query-contracts.js";
-import { copyText } from "../../../platform/tauri/clipboard.js";
+import { copyTaskSessionId, type TaskSessionClient } from "@codexly/workbench/copy-task-session-id";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import {
   Activity,
@@ -42,6 +39,7 @@ import { formatTaskBoardElapsed } from "../task-board-time.js";
 import "../../../shared/styles/task-board.css";
 
 type TaskBoardProps = Readonly<{
+  client: TaskSessionClient;
   completed: readonly AgentTask[];
   completedError: boolean;
   drafts: readonly ProjectTodoItem[];
@@ -128,6 +126,7 @@ function formatTaskTime(value: number | string, locale: string): string {
 }
 
 function TaskCard({
+  client,
   attachmentCount = 0,
   id,
   onOpen,
@@ -142,6 +141,7 @@ function TaskCard({
   updatedAt,
 }: Readonly<{
   attachmentCount?: number;
+  client: TaskSessionClient;
   id: string;
   onOpen: () => void;
   pinned?: boolean;
@@ -185,16 +185,7 @@ function TaskCard({
                 <button
                   aria-label={t("taskBoard.copyTaskSessionId", { id })}
                   className="task-board-card-id"
-                  onClick={() =>
-                    copyTaskSessionId(
-                      nativeClient.readTaskSessionId(projectId, id),
-                      {
-                        unavailable: t("sidebar.taskSessionIdUnavailable"),
-                        failed: t("sidebar.copyTaskSessionIdFailed"),
-                      },
-                      (text) => text.then(copyText),
-                    )
-                  }
+                  onClick={() => { copyTaskSessionId(client, projectId, id); }}
                   type="button"
                 >
                   ID: {id}
@@ -269,6 +260,7 @@ function CompletedLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
 }
 
 export function TaskBoard({
+  client,
   completed,
   completedError,
   drafts,
@@ -360,7 +352,7 @@ export function TaskBoard({
             });
             const summary = getProjectTodoSummary(draft, attachmentFallback);
             return (
-              <TaskCard
+              <TaskCard client={client}
                 attachmentCount={draft.draft.attachments.length}
                 id={draft.id}
                 projectId={projectId}
@@ -383,7 +375,7 @@ export function TaskBoard({
           tone="running"
         >
           {visibleRunning.map((task) => (
-            <TaskCard
+            <TaskCard client={client}
               id={task.id}
               projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}
@@ -411,7 +403,7 @@ export function TaskBoard({
           tone="approval"
         >
           {visibleApproval.map((task) => (
-            <TaskCard
+            <TaskCard client={client}
               id={task.id}
               projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}
@@ -450,7 +442,7 @@ export function TaskBoard({
           tone="completed"
         >
           {visibleCompleted.map((task) => (
-            <TaskCard
+            <TaskCard client={client}
               id={task.id}
               projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}

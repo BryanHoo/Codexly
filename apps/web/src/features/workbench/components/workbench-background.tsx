@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 import {
   readCustomBackgroundImage,
@@ -74,7 +74,7 @@ export function WorkbenchBackgroundFrame({
 export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode }>) {
   const [backgroundTone, setBackgroundTone] = useState<WorkbenchBackgroundTone | null>(null);
   const [preference, setPreference] = useState<WorkbenchBackgroundPreference>(() =>
-    readWorkbenchBackgroundPreference(getSafeLocalStorage()),
+    readWorkbenchBackgroundPreference(getDevicePreferenceStorage()),
   );
   const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
   const [bingImageUrl, setBingImageUrl] = useState(() => bingWallpaperUrl(null));

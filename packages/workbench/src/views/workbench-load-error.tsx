@@ -1,7 +1,7 @@
 import type { WorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError as SharedWorkbenchLoadError } from "@codexly/ui/core/workbench-load-error";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function WorkbenchLoadError({
   failure,

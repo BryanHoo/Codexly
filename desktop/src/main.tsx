@@ -2,7 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { I18nextProvider, i18n, synchronizeLanguagePreference } from "./i18n/i18n.js";
-import { initializeAppStorage } from "./platform/tauri/app-storage.js";
+import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
+import { appPreferenceStorage, initializeAppStorage } from "./platform/tauri/app-storage.js";
 import {
   createReactDiagnosticHandlers,
   installGlobalDiagnostics,
@@ -26,6 +27,7 @@ const windowSurface = new URLSearchParams(window.location.search).get("window");
 const appSurface =
   windowSurface === "desktop-pet" || windowSurface === "project-file" ? windowSurface : "main";
 document.documentElement.dataset.appSurface = appSurface;
+configureDevicePreferences(appPreferenceStorage);
 installPerformanceMonitoring();
 installGlobalDiagnostics();
 if (appSurface !== "desktop-pet") window.addEventListener("click", handleExternalLink);

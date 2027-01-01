@@ -81,6 +81,14 @@ export default defineConfig({
               name: "initial-deps",
               tags: ["$initial"],
             },
+            {
+              // 首页只负责选择项目。按布局收拢进入工作台必需的静态模块，避免按每个图标发起独立请求。
+              // 让前面的首屏分组先匹配，保留工作台自身的动态入口和按需面板边界。
+              includeDependenciesRecursively: true,
+              maxSize: 480 * 1024,
+              name: "workbench-deps",
+              test: /[\\/]features[\\/]workbench[\\/]components[\\/]workbench-shell-layout\.tsx$/u,
+            },
           ],
         },
       },

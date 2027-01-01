@@ -6,7 +6,7 @@ import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
-import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
+import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import { useNewChatPendingPrompt } from "./use-new-chat-pending-prompt.js";

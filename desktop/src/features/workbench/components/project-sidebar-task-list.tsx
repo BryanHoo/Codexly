@@ -1,3 +1,5 @@
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import type { TaskSessionClient } from "@codexly/workbench/copy-task-session-id";
 import { MissingProjectFolder } from "@codexly/ui/core/missing-project-folder";
 import { SidebarFilteredTaskPages, type SidebarTaskPageClient } from "@codexly/ui/core/sidebar-filtered-task-pages";
 import type { SidebarTaskEngineFilter } from "@codexly/ui/core/sidebar-task-visibility";
@@ -24,12 +26,11 @@ import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "@codexly/work
 import { type ProjectTaskListState } from "../../projects/project-context.js";
 import type { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import {
-  getProjectSidebarPreferenceStorage,
   readTemporaryTasksExpanded,
   writeTemporaryTasksExpanded,
-} from "../project-sidebar-preferences.js";
+} from "@codexly/workbench/project-sidebar-preferences";
 import { ProjectActions, ProjectPickerButton } from "./project-sidebar-actions.js";
-import { ActiveTaskLink, TaskLink } from "./project-sidebar-task-row.js";
+import { ActiveTaskLink, TaskLink } from "@codexly/workbench/views/project-sidebar-task-row";
 import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 
@@ -71,7 +72,7 @@ type ProjectSidebarTaskListProps = Readonly<{
   taskSearch: Readonly<{ error: Error | null; isPending: boolean }>;
   tasksByProjectId: ReadonlyMap<string, readonly AgentTask[]>;
   agentFilter?: SidebarTaskEngineFilter;
-  taskPageClient?: SidebarTaskPageClient;
+  client: SidebarTaskPageClient & TaskSessionClient;
   toggleProject: (projectId: string) => void;
 }>;
 
@@ -108,12 +109,12 @@ export function ProjectSidebarTaskList({
   taskSearch,
   tasksByProjectId,
   agentFilter,
-  taskPageClient,
+  client,
   toggleProject,
 }: ProjectSidebarTaskListProps) {
   const { t } = useTranslation("workbench");
   // 临时任务与 Project 文件夹保持一致：标题控制列表可见性，“+”独立创建任务。
-  const [preferenceStorage] = useState(getProjectSidebarPreferenceStorage);
+  const [preferenceStorage] = useState(getDevicePreferenceStorage);
   const [taskView, setTaskView] = useSidebarTaskView(preferenceStorage);
   const [temporaryTasksExpanded, setTemporaryTasksExpanded] = useState(() =>
     readTemporaryTasksExpanded(preferenceStorage),
@@ -131,7 +132,7 @@ export function ProjectSidebarTaskList({
   // 项目分组、固定入口与时间线共用同一任务行，状态、操作及分屏选中规则保持一致。
   const renderTask = (task: AgentTask, showProjectName = false) => {
     const activity = getTaskActivity(taskActivity, task.projectId, task.id);
-    return <TaskLink key={JSON.stringify([task.projectId, task.id])}
+    return <TaskLink client={client} key={JSON.stringify([task.projectId, task.id])}
       active={task.projectId === projectId && task.id === taskId}
       attention={activity.attention} isActionPending={taskActionPending}
       isAwaitingApproval={activity.isAwaitingApproval} isRunning={activity.isRunning}
@@ -188,9 +189,9 @@ export function ProjectSidebarTaskList({
     };
 
     // 默认页由项目数据提供。选定单个 Agent 时才挂载独立分页。
-    return taskPageClient !== undefined && engines !== undefined && agentFilter?.selectedEngine != null &&
+    return engines !== undefined && agentFilter?.selectedEngine != null &&
       agentFilter.enabledEngines.size > 1 ? (
-      <SidebarFilteredTaskPages client={taskPageClient} engines={engines} scopeId={scopeId}>
+      <SidebarFilteredTaskPages client={client} engines={engines} scopeId={scopeId}>
         {({ tasks, page, fetchNextPage }) => renderPage(tasks, page, fetchNextPage)}
       </SidebarFilteredTaskPages>
     ) : renderPage(

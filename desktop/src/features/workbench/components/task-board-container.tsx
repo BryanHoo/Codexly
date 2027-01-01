@@ -18,7 +18,7 @@ import { TaskBoard } from "./task-board.js";
 export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }>) {
   const navigate = useNavigate();
   const openSplitDraft = useOpenSplitDraft();
-  const { projects } = useProjectData();
+  const { client, projects } = useProjectData();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
   const drafts = useAllProjectTodos(projectIds);
@@ -45,6 +45,7 @@ export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }
 
   return (
     <TaskBoard
+      client={client}
       completed={completedTasks}
       completedError={completedQuery.error !== null}
       drafts={drafts}

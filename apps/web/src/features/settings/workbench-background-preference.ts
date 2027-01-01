@@ -1,4 +1,4 @@
-import { getSafeLocalStorage } from "../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 export type WorkbenchBackgroundMode = "bing" | "custom" | "none";
 
@@ -241,7 +241,7 @@ export async function applyWorkbenchBackgroundPreference(
 ): Promise<void> {
   // 先提交图片集合再发布偏好，避免工作台读取到尚未落盘的图片 ID。
   await applyCustomBackgroundMutation(mutation);
-  saveWorkbenchBackgroundPreference(preference, getSafeLocalStorage());
+  saveWorkbenchBackgroundPreference(preference, getDevicePreferenceStorage());
   window.dispatchEvent(
     new CustomEvent<WorkbenchBackgroundPreference>(WORKBENCH_BACKGROUND_CHANGED_EVENT, {
       detail: preference,

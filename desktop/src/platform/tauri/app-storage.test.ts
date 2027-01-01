@@ -21,6 +21,22 @@ describe("native app storage", () => {
     expect(readLegacyBackgrounds).not.toHaveBeenCalled();
   });
 
+  it("共享偏好读取、更新和清除沿用旧桌面键，原值不丢失", async () => {
+    const invoke = vi.fn(async () => ({ "codeagent:project-sidebar:expanded-projects:v1": "saved" }));
+    await initializeAppStorage({ invoke });
+    const key = "codexly:project-sidebar:expanded-projects:v1";
+    expect(appPreferenceStorage.getItem(key)).toBe("saved");
+    appPreferenceStorage.setItem(key, "changed");
+    expect(appPreferenceStorage.getItem("codeagent:project-sidebar:expanded-projects:v1")).toBe("changed");
+    expect(invoke).toHaveBeenLastCalledWith("update_app_preferences", {
+      updates: { "codeagent:project-sidebar:expanded-projects:v1": "changed" },
+    });
+    appPreferenceStorage.removeItem(key);
+    expect(invoke).toHaveBeenLastCalledWith("update_app_preferences", {
+      updates: { "codeagent:project-sidebar:expanded-projects:v1": null },
+    });
+  });
+
   it("首次迁移读取挂起时保留旧数据，迟到结果不能提交，重试后才清理", async () => {
     vi.useFakeTimers();
     const localStorage = {

@@ -1,3 +1,13 @@
+/* Streamdown 保留官方结构，视觉层统一映射到项目 Token，避免默认主题形成嵌套卡片。 */
+[data-streamdown="inline-code"] {
+  border-radius: var(--ui-radius-control) !important;
+  background: var(--ui-color-code-inline) !important;
+  padding: 0.1rem 0.35rem !important;
+  color: var(--ui-color-text) !important;
+  font-family: var(--ui-font-family-mono) !important;
+  font-size: var(--ui-font-size-body-small) !important;
+}
+
 /* 两端共用阅读排版。字号继承容器和用户设置，不下载额外字体；
    用相对行高与块间距保持中文、英文混排的节奏，不参与逐 token 的 JS 计算。 */
 .markdown-typography {

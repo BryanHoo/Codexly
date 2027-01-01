@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { getSafeLocalStorage } from "../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { readInitialTheme } from "./components/global-settings-model.js";
 import {
   applyWorkbenchBackgroundPreference,
@@ -21,14 +21,14 @@ afterEach(() => {
 it("returns the available storage without changing persistence", () => {
   const storage = { getItem: vi.fn(), setItem: vi.fn() };
   vi.stubGlobal("window", { localStorage: storage });
-  expect(getSafeLocalStorage()).toBe(storage);
+  expect(getDevicePreferenceStorage()).toBe(storage);
 });
 
 it("provides empty storage outside the browser", () => {
   vi.stubGlobal("window", undefined);
-  expect(getSafeLocalStorage().getItem("preference")).toBeNull();
+  expect(getDevicePreferenceStorage().getItem("preference")).toBeNull();
   expect(() => {
-    getSafeLocalStorage().setItem("preference", "value");
+    getDevicePreferenceStorage().setItem("preference", "value");
   }).not.toThrow();
 });
 
@@ -47,12 +47,12 @@ it.each(["getter", "methods"])(
     });
 
     expect(readInitialTheme()).toBe("system");
-    expect(readWorkbenchBackgroundPreference(getSafeLocalStorage())).toEqual(
+    expect(readWorkbenchBackgroundPreference(getDevicePreferenceStorage())).toEqual(
       DEFAULT_WORKBENCH_BACKGROUND,
     );
-    expect(readPetPositionPreference(getSafeLocalStorage())).toEqual(DEFAULT_PET_POSITION);
+    expect(readPetPositionPreference(getDevicePreferenceStorage())).toEqual(DEFAULT_PET_POSITION);
     expect(() => {
-      writePetPositionPreference(getSafeLocalStorage(), DEFAULT_PET_POSITION);
+      writePetPositionPreference(getDevicePreferenceStorage(), DEFAULT_PET_POSITION);
     }).not.toThrow();
     const preference = { ...DEFAULT_WORKBENCH_BACKGROUND, mode: "bing" as const };
     await applyWorkbenchBackgroundPreference(preference, { deletedImageIds: [], imagesToSave: [] });

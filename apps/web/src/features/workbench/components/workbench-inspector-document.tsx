@@ -3,7 +3,7 @@ import {
   WorkbenchInspectorDocument as InspectorDocumentView,
   type WorkbenchInspectorDocumentProps,
 } from "@codexly/workbench/views/workbench-inspector-document";
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 const SourcePanel = lazy(async () => {
   const module = await import("./project-source-panel.js");
@@ -11,6 +11,10 @@ const SourcePanel = lazy(async () => {
 });
 export function WorkbenchInspectorDocument(props: WorkbenchInspectorDocumentProps) {
   return (
-    <InspectorDocumentView {...props} SourcePanel={SourcePanel} storage={getSafeLocalStorage()} />
+    <InspectorDocumentView
+      {...props}
+      SourcePanel={SourcePanel}
+      storage={getDevicePreferenceStorage()}
+    />
   );
 }

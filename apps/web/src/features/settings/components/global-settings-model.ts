@@ -6,7 +6,7 @@ import {
 } from "@codexly/protocol";
 
 import { readThemePreference, type ThemePreference } from "../theme-preference.js";
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import {
   applyApprovalMode as applySharedApprovalMode,
   deriveApprovalMode as deriveSharedApprovalMode,
@@ -63,5 +63,5 @@ export function createFallbackSettings(models: readonly AgentModel[]): AgentGlob
 }
 
 export function readInitialTheme(): ThemePreference {
-  return readThemePreference(getSafeLocalStorage());
+  return readThemePreference(getDevicePreferenceStorage());
 }

@@ -7,7 +7,7 @@ import {
   resolveInitialExpandedProjectIds,
   writeTemporaryTasksExpanded,
   writeExpandedProjectIds,
-} from "./project-sidebar-preferences.js";
+} from "@codexly/workbench/project-sidebar-preferences";
 
 class MemoryStorage {
   readonly values = new Map<string, string>();

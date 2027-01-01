@@ -3,14 +3,14 @@ import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
-import { getSafeLocalStorage } from "../../../apps/web/src/shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage } from "../../src/platform/tauri/app-storage.js";
 import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 
 it.each([
-  ["Web", getSafeLocalStorage(), webLanguage, 390],
+  ["Web", getDevicePreferenceStorage(), webLanguage, 390],
   ["桌面", appPreferenceStorage, desktopLanguage, 900],
 ] as const)(
   "%s AI 生成提交全部选中文件",
@@ -62,7 +62,7 @@ it.each([
 );
 
 it.each([
-  ["Web", getSafeLocalStorage(), webLanguage],
+  ["Web", getDevicePreferenceStorage(), webLanguage],
   ["桌面", appPreferenceStorage, desktopLanguage],
 ] as const)("%s 关闭提交信息生成会取消请求并保留手写内容", async (platform, storage, setLanguage) => {
   await setLanguage("zh-CN");

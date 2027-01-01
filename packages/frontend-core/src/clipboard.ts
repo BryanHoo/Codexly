@@ -48,7 +48,15 @@ function isWindowsWebKit(browser: { platform?: string; userAgent?: string } | un
   );
 }
 
+let nativeWriter: ((text: string) => Promise<void>) | undefined;
+
+// 仅具有系统剪贴板权限的窗口注入。普通页面与辅助窗口继续遵守浏览器的手势和授权限制。
+export function configureClipboardWriter(writer: typeof nativeWriter): void {
+  nativeWriter = writer;
+}
+
 export async function writeClipboardText(text: string): Promise<void> {
+  if (nativeWriter) return nativeWriter(text);
   // DOM 类型将这些接口声明为必填，但非安全上下文或受限 WebView 实际可能不提供。
   const browserNavigator = globalThis.navigator as
     | { clipboard?: Partial<Pick<Clipboard, "writeText">>; platform?: string; userAgent?: string }
@@ -77,6 +85,7 @@ export async function writeClipboardText(text: string): Promise<void> {
 }
 
 export async function writeDeferredClipboardText(text: Promise<string>): Promise<void> {
+  if (nativeWriter) return nativeWriter(await text);
   const { clipboard } = navigator as { clipboard?: Clipboard };
   // shortcut: Windows WebKit 27.2 异步写入可能静默失败，升级后确认实际可读回再移除兼容分支。
   if (isWindowsWebKit(navigator)) {

@@ -1,4 +1,4 @@
-import { getSafeLocalStorage } from "../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 export type ThemePreference = "dark" | "light" | "system";
 
@@ -67,12 +67,12 @@ function synchronizeThemePreference(theme: ThemePreference): void {
 }
 
 export function setThemePreference(theme: ThemePreference): void {
-  saveThemePreference(theme, getSafeLocalStorage());
+  saveThemePreference(theme, getDevicePreferenceStorage());
   synchronizeThemePreference(theme);
 }
 
 export function initializeThemePreference(): ThemePreference {
-  const theme = readThemePreference(getSafeLocalStorage());
+  const theme = readThemePreference(getDevicePreferenceStorage());
   synchronizeThemePreference(theme);
   return theme;
 }

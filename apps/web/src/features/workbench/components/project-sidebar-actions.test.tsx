@@ -17,6 +17,7 @@ describe("TaskActionMenu", () => {
     const markup = renderToStaticMarkup(
       <DropdownMenu open>
         <TaskActionMenu
+          client={{ readTaskSessionId: () => Promise.resolve({ sessionId: null }) }}
           isPending={false}
           onArchive={() => undefined}
           onDelete={() => undefined}

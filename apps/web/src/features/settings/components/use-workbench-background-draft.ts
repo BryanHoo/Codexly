@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 import {
   createCustomBackgroundImage,
@@ -11,7 +11,7 @@ import {
 } from "../workbench-background-preference.js";
 
 function readInitialBackground(): WorkbenchBackgroundPreference {
-  return readWorkbenchBackgroundPreference(getSafeLocalStorage());
+  return readWorkbenchBackgroundPreference(getDevicePreferenceStorage());
 }
 
 export function useWorkbenchBackgroundDraft() {

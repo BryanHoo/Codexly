@@ -1,3 +1,5 @@
+import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
+import { copyText } from "../platform/tauri/clipboard.js";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
 import { nativeClient } from "../features/projects/project-query-contracts.js";
 import { installCatalogFocusRefresh, isCatalogListQuery } from "@codexly/frontend-core/catalog-focus-refresh";
@@ -36,7 +38,8 @@ export function createAppQueryClient() {
 }
 
 const queryClient = createAppQueryClient();
-// 主窗口 Provider 独占装配，避免辅助窗口加载提示词同步模块。
+// 只有主窗口拥有系统剪贴板写权限，同时负责提示词同步，辅助窗口不加载这些能力。
+configureClipboardWriter(copyText);
 configureSavedPrompts((input)=>nativeClient.syncSavedPrompts(input));
 
 type AppProvidersProps = Readonly<{

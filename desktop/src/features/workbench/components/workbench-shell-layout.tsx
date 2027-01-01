@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
 import { lazy, Suspense, useRef, useState, type CSSProperties } from "react";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
-import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
+import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import type { PendingPrompt } from "./pending-prompt.js";

@@ -1,3 +1,4 @@
+import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import type { AgentTask } from "@/protocol/index.js";
 import type { ComponentProps, ComponentType } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -16,7 +17,7 @@ import {
   TaskActionMenu,
   TaskLink,
   TaskStatusIndicator,
-} from "./project-sidebar-task-row.js";
+} from "@codexly/workbench/views/project-sidebar-task-row";
 import {
   TaskInteractionContext,
   SplitTaskInteractionProvider,
@@ -59,7 +60,7 @@ describe("TaskActionMenu", () => {
     const error = vi.spyOn(toast, "error");
     const view = (key: string) => <DropdownMenu defaultOpen key={key}>
       <DropdownMenuTrigger>任务菜单</DropdownMenuTrigger>
-      <TaskActionMenu onExport={onExport} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()} onPin={vi.fn()} onRename={vi.fn()} task={task} />
+      <TaskActionMenu client={nativeClient} onExport={onExport} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()} onPin={vi.fn()} onRename={vi.fn()} task={task} />
     </DropdownMenu>;
     await using screen = await render(view("first"));
     await screen.getByRole("menuitem", { name: "导出对话记录", exact: true }).click();
@@ -81,7 +82,7 @@ describe("TaskActionMenu", () => {
   it("disables all actions for the externally owned task, including an already open menu", async () => {
     const view = (scope: string | null) => <TaskInteractionContext value={scope}>
       <DropdownMenu defaultOpen><DropdownMenuTrigger>菜单</DropdownMenuTrigger>
-        <TaskActionMenu onExport={vi.fn().mockResolvedValue(null)} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()}
+        <TaskActionMenu client={nativeClient} onExport={vi.fn().mockResolvedValue(null)} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()}
           onPin={vi.fn()} onRename={vi.fn()} task={task} />
       </DropdownMenu>
     </TaskInteractionContext>;
@@ -105,7 +106,7 @@ describe("TaskActionMenu", () => {
         {panes >= 2 && <ExternalPane />}
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
-          <TaskActionMenu isPending={false} onArchive={vi.fn()} onDelete={vi.fn()}
+          <TaskActionMenu client={nativeClient} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()}
             onExport={vi.fn().mockResolvedValue(null)} onPin={vi.fn()} onRename={vi.fn()} task={task} />
         </DropdownMenu>
       </SplitTaskInteractionProvider>
@@ -132,7 +133,7 @@ describe("TaskActionMenu", () => {
         <UnavailablePane />
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
-          <TaskActionMenu isPending={false} onArchive={onArchive} onDelete={onDelete}
+          <TaskActionMenu client={nativeClient} isPending={false} onArchive={onArchive} onDelete={onDelete}
             onExport={vi.fn().mockResolvedValue(null)} onPin={vi.fn()} onRename={vi.fn()} task={task} />
         </DropdownMenu>
       </SplitTaskInteractionProvider>,
@@ -148,11 +149,12 @@ describe("TaskActionMenu", () => {
       sessionId: "native-diagnostic-456",
     });
     const write = vi.mocked(copyText).mockResolvedValue();
+    configureClipboardWriter(copyText);
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
-          <TaskActionMenu onExport={vi.fn().mockResolvedValue(null)}
+          <TaskActionMenu client={nativeClient} onExport={vi.fn().mockResolvedValue(null)}
             isPending={false}
             onArchive={vi.fn()}
             onDelete={vi.fn()}
@@ -179,7 +181,7 @@ describe("TaskActionMenu", () => {
       <I18nextProvider i18n={i18n}>
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
-          <TaskActionMenu onExport={vi.fn().mockResolvedValue(null)}
+          <TaskActionMenu client={nativeClient} onExport={vi.fn().mockResolvedValue(null)}
             isPending={false}
             onArchive={vi.fn()}
             onDelete={vi.fn()}
@@ -217,7 +219,7 @@ describe("TaskLink", () => {
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div data-testid="task-clip-boundary" style={{ overflow: "hidden", width: 288 }}>
-          <TaskLink
+          <TaskLink client={nativeClient}
             active
             attention={null}
             isActionPending={false}
@@ -343,7 +345,7 @@ describe("TaskStatusIndicator", () => {
       <I18nextProvider i18n={i18n}>
         <div className="workbench-sidebar w-64 p-2">
           <div data-testid="outside">空白区域</div>
-          <TaskLink
+          <TaskLink client={nativeClient}
             active={false}
             attention={null}
             isActionPending={false}

@@ -63,6 +63,7 @@ function renderProjectTaskList(
     <SelectedEnginesContext value={["codex"]}>
       <TooltipProvider>
         <ProjectSidebarTaskList
+          client={{ listTasks: vi.fn(), readTaskSessionId: vi.fn() }}
           archiveTask={vi.fn()}
           deleteTask={vi.fn()}
           expandedProjects={expandedProjects}

@@ -52,6 +52,11 @@ describe("Web Vite browser targets", () => {
                   name: "initial-deps",
                   tags: ["$initial"],
                 },
+                {
+                  name: "workbench-deps",
+                  includeDependenciesRecursively: true,
+                  maxSize: 480 * 1024,
+                },
               ],
             },
           },

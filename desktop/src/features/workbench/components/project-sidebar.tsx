@@ -1,3 +1,4 @@
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -21,11 +22,10 @@ import {
 import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
 import {
-  getProjectSidebarPreferenceStorage,
   readExpandedProjectIds,
   resolveInitialExpandedProjectIds,
   writeExpandedProjectIds,
-} from "../project-sidebar-preferences.js";
+} from "@codexly/workbench/project-sidebar-preferences";
 
 import { ArchivedTasksDialog, GlobalSearchDialog, KeyboardShortcutsDialog, ProjectSidebarDialogs } from "./project-sidebar-lazy-dialogs.js";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
@@ -41,7 +41,7 @@ import type { SearchFile } from "@codexly/workbench/search-files";
 export { ProductBrand } from "./project-sidebar-header.js";
 export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";
-export * from "./project-sidebar-task-row.js";
+export * from "@codexly/workbench/views/project-sidebar-task-row";
 
 const primaryActionClassName =
   "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover group";
@@ -85,7 +85,7 @@ export function ProjectSidebar({
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
   const navigate = useNavigate();
-  const [preferenceStorage] = useState(getProjectSidebarPreferenceStorage);
+  const [preferenceStorage] = useState(getDevicePreferenceStorage);
   const [initialSavedExpandedProjectIds] = useState(() =>
     readExpandedProjectIds(preferenceStorage),
   );
@@ -320,7 +320,7 @@ export function ProjectSidebar({
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
         agentFilter={agentFilter}
-        taskPageClient={client}
+        client={client}
         toggleProject={toggleProject}
       />
 

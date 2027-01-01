@@ -134,25 +134,33 @@ function submitPreferenceUpdate(key: string, value: string | null): void {
   void nativeInvoke("update_app_preferences", { updates: { [key]: value } }).catch(() => undefined);
 }
 
+// 共享视图统一使用 codexly 键。旧版桌面偏好与服务端白名单仍使用 codeagent，避免复制或改写历史文件。
+function desktopPreferenceKey(key: string): string {
+  return key.replace(/^codexly(?=[:.])/u, "codeagent");
+}
+
 export const appPreferenceStorage = {
   getItem(key: string): string | null {
-    return values.get(key) ?? null;
+    return values.get(desktopPreferenceKey(key)) ?? null;
   },
   removeItem(key: string): void {
-    values.delete(key);
-    submitPreferenceUpdate(key, null);
+    const storedKey = desktopPreferenceKey(key);
+    values.delete(storedKey);
+    submitPreferenceUpdate(storedKey, null);
   },
   setItem(key: string, value: string): void {
-    values.set(key, value);
-    submitPreferenceUpdate(key, value);
+    const storedKey = desktopPreferenceKey(key);
+    values.set(storedKey, value);
+    submitPreferenceUpdate(storedKey, value);
   },
 };
 
 export async function persistAppPreference(key: string, value: string): Promise<void> {
   // 等待原生写入队列接受更新；正常退出时同一队列会先完成落盘。
   if (!initialized) throw new Error("App storage is unavailable");
-  await nativeInvoke("update_app_preferences", { updates: { [key]: value } });
-  values.set(key, value);
+  const storedKey = desktopPreferenceKey(key);
+  await nativeInvoke("update_app_preferences", { updates: { [storedKey]: value } });
+  values.set(storedKey, value);
 }
 
 export async function initializeAppStorage(

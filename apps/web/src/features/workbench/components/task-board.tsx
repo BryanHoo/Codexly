@@ -1,6 +1,5 @@
 import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
-import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
-import { codexlyClient } from "../../projects/project-query-contracts.js";
+import { copyTaskSessionId, type TaskSessionClient } from "@codexly/workbench/copy-task-session-id";
 import type { AgentTask, Project } from "@codexly/protocol";
 import {
   Activity,
@@ -39,6 +38,7 @@ import { formatTaskBoardElapsed } from "../task-board-time.js";
 import "../../../shared/styles/task-board.css";
 
 type TaskBoardProps = Readonly<{
+  client: TaskSessionClient;
   approval: readonly TaskBoardTask[];
   completed: readonly AgentTask[];
   completedError: boolean;
@@ -119,6 +119,7 @@ function formatTaskTime(value: number | string, locale: string): string {
 }
 
 function TaskCard({
+  client,
   id,
   onOpen,
   pinned = false,
@@ -131,6 +132,7 @@ function TaskCard({
   unviewed = false,
   updatedAt,
 }: Readonly<{
+  client: TaskSessionClient;
   id: string;
   onOpen: () => void;
   pinned?: boolean;
@@ -175,10 +177,7 @@ function TaskCard({
                   aria-label={t("taskBoard.copyTaskSessionId", { id })}
                   className="task-board-card-id"
                   onClick={() => {
-                    copyTaskSessionId(codexlyClient.readTaskSessionId(projectId, id), {
-                      unavailable: t("sidebar.taskSessionIdUnavailable"),
-                      failed: t("sidebar.copyTaskSessionIdFailed"),
-                    });
+                    copyTaskSessionId(client, projectId, id);
                   }}
                   type="button"
                 >
@@ -274,6 +273,7 @@ export function TaskBoard(props: TaskBoardProps) {
       "updatedAt" in task && typeof task.updatedAt === "string" ? task.updatedAt : undefined;
     return (
       <TaskCard
+        client={props.client}
         id={task.id}
         projectId={task.projectId}
         key={`${task.projectId}:${task.id}`}
@@ -349,6 +349,7 @@ export function TaskBoard(props: TaskBoardProps) {
             );
             return (
               <TaskCard
+                client={props.client}
                 id={item.record.id}
                 projectId={item.projectId}
                 key={`${item.projectId}:${item.record.id}`}

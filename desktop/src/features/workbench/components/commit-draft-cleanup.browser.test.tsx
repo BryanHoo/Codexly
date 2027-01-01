@@ -2,13 +2,13 @@ import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
-import { getSafeLocalStorage } from "../../../../../apps/web/src/shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
 
-for (const [platform, storage] of [["desktop", appPreferenceStorage], ["web", getSafeLocalStorage()]] as const) {
+for (const [platform, storage] of [["desktop", appPreferenceStorage], ["web", getDevicePreferenceStorage()]] as const) {
   it.each([
     { closeDuringCommit: true, succeeds: true },
     { closeDuringCommit: false, succeeds: true },

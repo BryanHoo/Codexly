@@ -21,7 +21,7 @@ import {
 } from "@/protocol/index.js";
 import { ChevronRight, GitFork } from "lucide-react";
 import { useRef, useState } from "react";
-import { copyText } from "../../../platform/tauri/clipboard.js";
+import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -298,7 +298,7 @@ export function MessageMetadata({
     messageActionLockRef.current.run(async () => {
       try {
         // 仅在点击时生成剪贴板内容，避免渲染历史消息时序列化附件。
-        await copyText(getCopyText?.() ?? text);
+        await writeClipboardText(getCopyText?.() ?? text);
         notifyActionSuccess({ result: "copied" });
         return true;
       } catch (error) {

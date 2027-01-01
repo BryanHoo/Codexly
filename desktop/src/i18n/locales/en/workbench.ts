@@ -386,6 +386,9 @@ export const workbench = {
     settings: "Settings",
     updateAvailableHint: "Update",
     updateAvailableLabel: ", update available",
+    copyTaskSessionId: "Copy Agent session ID",
+    taskSessionIdUnavailable: "This task does not have an Agent session yet.",
+    copyTaskSessionIdFailed: "Could not copy the Agent session ID. Try again.",
     taskActions: "Actions for {{task}}",
     taskInput: "Task awaiting your answer", taskApproval: "Task awaiting approval",
     taskComplete: "AI response completed",
@@ -399,6 +402,7 @@ export const workbench = {
   },
   scheduledTasks: { title: "Scheduled tasks", loading: "Loading scheduled tasks" },
   taskBoard: {
+    copyTaskSessionId: "Copy Agent session ID for task {{id}}",
     allProjects: "All projects",
     approval: "Awaiting approval",
     completed: "Completed",

@@ -1,7 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeClipboardText, writeDeferredClipboardText } from "./clipboard.js";
+import {
+  configureClipboardWriter,
+  writeClipboardText,
+  writeDeferredClipboardText,
+} from "./clipboard.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  configureClipboardWriter(undefined);
+});
+
+it("已授权原生窗口的异步和直接复制共用一次写入，拒绝时不再重试其他通道", async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const native = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("denied"));
+  configureClipboardWriter(native);
+  await writeDeferredClipboardText(Promise.resolve("session"));
+  await expect(writeClipboardText("markdown")).rejects.toThrow("denied");
+  expect(native.mock.calls).toEqual([["session"], ["markdown"]]);
+  expect(writeText).not.toHaveBeenCalled();
+});
 
 it("在文本就绪前发起剪贴板写入，并以纯文本交付异步结果", async () => {
   const { promise, resolve } = Promise.withResolvers<string>();

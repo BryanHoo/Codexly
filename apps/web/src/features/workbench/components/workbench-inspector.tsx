@@ -1,4 +1,4 @@
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import type { InspectorTask } from "@codexly/frontend-core/task-view-selectors";
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
@@ -335,7 +335,7 @@ export function WorkbenchInspector({
                 <LazyWorkbenchInspectorChanges
                   client={gitClient}
                   detailsError={gitStatusDetailsError}
-                  storage={getSafeLocalStorage()}
+                  storage={getDevicePreferenceStorage()}
                   warn={recordInternalWarning}
                   detailsStatus={gitStatusDetails}
                   gitStatus={gitStatus}

@@ -1,6 +1,6 @@
+import { useTaskInteractionBlocked } from "./task-interaction.js";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
-import "../../../i18n/task-session-id.js";
-import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
+import { copyTaskSessionId, type TaskSessionClient } from "../copy-task-session-id.js";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
 import { SidebarActiveTaskRow } from "@codexly/ui/core/sidebar-active-task-row";
@@ -11,28 +11,25 @@ import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { PanelsTopLeft } from "lucide-react";
 import { SidebarTaskLabel } from "@codexly/ui/core/sidebar-task-label";
 import { resolveSidebarTaskStatus, SidebarStatusBadge } from "@codexly/ui/core/sidebar-task-status";
-import { taskEngine } from "@codexly/protocol";
-import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@/protocol/index.js";
+import { taskEngine, TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
 import { Archive, Copy, Ellipsis, Pencil, Pin, Trash2 } from "lucide-react";
 import { createLink } from "@tanstack/react-router";
 const TaskRouteLink = createLink(SidebarTaskAnchor);
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../../../shared/components/core/dropdown-menu.js";
-import { nativeClient } from "../../projects/project-query-contracts.js";
-import { copyText } from "../../../platform/tauri/clipboard.js";
-import { formatTaskAge } from "@codexly/workbench/project-data";
+} from "@codexly/ui/core/dropdown-menu";
+import { formatTaskAge } from "../project-data.js";
 import type { TaskAttention } from "@codexly/client/runtime/task-activity";
-import { useTaskInteractionBlocked } from "@codexly/workbench/views/task-interaction";
 
 type TaskLinkProps = Readonly<{
+  client: TaskSessionClient;
   active: boolean;
   attention: TaskAttention;
   isActionPending: boolean;
@@ -53,14 +50,31 @@ export function getTaskRoute(projectId: string, taskId: string) {
     : { params: { projectId, taskId }, to: "/p/$projectId/t/$taskId" as const };
 }
 
-export function ActiveTaskLink({ task, active, projectName }: Readonly<{ task: SidebarActiveTask; active: boolean; projectName: string }>) {
+export function ActiveTaskLink({
+  task,
+  active,
+  projectName,
+}: Readonly<{ task: SidebarActiveTask; active: boolean; projectName: string }>) {
   const { t } = useTranslation("workbench");
-  return <SidebarActiveTaskRow task={task} active={active} projectName={projectName}
-    labels={{ approval: t("sidebar.taskApproval"), input: t("sidebar.taskInput"), running: t("sidebar.taskRunning") }}
-    renderLink={props => <TaskRouteLink {...props} {...getTaskRoute(task.projectId, task.id)} />} />;
+  return (
+    <SidebarActiveTaskRow
+      task={task}
+      active={active}
+      projectName={projectName}
+      labels={{
+        approval: t("sidebar.taskApproval"),
+        input: t("sidebar.taskInput"),
+        running: t("sidebar.taskRunning"),
+      }}
+      renderLink={(props) => (
+        <TaskRouteLink {...props} {...getTaskRoute(task.projectId, task.id)} />
+      )}
+    />
+  );
 }
 
 export function TaskLink({
+  client,
   active,
   attention,
   isActionPending: actionPending,
@@ -77,11 +91,11 @@ export function TaskLink({
   const { t } = useTranslation("workbench");
   const workspace = useSplitWorkspace();
   const pane = { projectId: task.projectId, taskId: task.id };
+  const isActionPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
   const submissionError = useTaskPromptSubmission(taskPromptScope(task.projectId, task.id))?.error;
   if (workspace !== null && workspace.panes.length > 0)
     active = workspace.activeKey === splitPaneKey(pane);
   const taskRoute = getTaskRoute(task.projectId, task.id);
-  const isActionPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
 
   return (
     <div className="group relative mr-1 min-w-0">
@@ -120,7 +134,8 @@ export function TaskLink({
           <Button
             variant="ghost"
             aria-label={t("sidebar.openTaskActions", { task: task.title })}
-            className="task-actions absolute right-1 top-1 grid size-6 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground focus-visible:opacity-100 focus-visible:shadow-focus"
+            size="icon-toolbar"
+            className="task-actions absolute right-1 top-1 transition-colors focus-visible:opacity-100"
             disabled={isActionPending}
             type="button"
           >
@@ -128,6 +143,7 @@ export function TaskLink({
           </Button>
         </DropdownMenuTrigger>
         <TaskActionMenu
+          client={client}
           isPending={isActionPending}
           isRunning={isRunning || isAwaitingApproval}
           onExport={onExport === undefined ? undefined : () => onExport(task)}
@@ -196,6 +212,7 @@ export function TaskStatusIndicator({
 }
 
 type TaskActionMenuProps = Readonly<{
+  client: TaskSessionClient;
   isRunning?: boolean;
   isPending: boolean;
   onArchive: () => void;
@@ -209,6 +226,7 @@ type TaskActionMenuProps = Readonly<{
 const taskActionClassName = "h-8 w-full text-left text-foreground";
 
 export function TaskActionMenu({
+  client,
   isPending: actionPending,
   isRunning,
   onArchive,
@@ -253,16 +271,9 @@ export function TaskActionMenu({
       <DropdownMenuItem
         className={taskActionClassName}
         disabled={isPending}
-        onSelect={() =>
-          copyTaskSessionId(
-            nativeClient.readTaskSessionId(task.projectId, task.id),
-            {
-              unavailable: t("sidebar.taskSessionIdUnavailable"),
-              failed: t("sidebar.copyTaskSessionIdFailed"),
-            },
-            (text) => text.then(copyText),
-          )
-        }
+        onSelect={() => {
+          copyTaskSessionId(client, task.projectId, task.id);
+        }}
       >
         <Copy className="size-3.5" aria-hidden="true" />
         {t("sidebar.copyTaskSessionId")}
@@ -280,7 +291,12 @@ export function TaskActionMenu({
         }}
       />
       <DropdownMenuSeparator />
-      <DropdownMenuItem className={taskActionClassName} disabled={managementDisabled} onSelect={onArchive}>
+      {/* 归档为可恢复操作，与永久删除区分语义层级，和桌面端保持一致。 */}
+      <DropdownMenuItem
+        className={taskActionClassName}
+        disabled={managementDisabled}
+        onSelect={onArchive}
+      >
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archive")}
       </DropdownMenuItem>

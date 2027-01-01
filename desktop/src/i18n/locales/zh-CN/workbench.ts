@@ -384,6 +384,9 @@ export const workbench = {
     settings: "设置",
     updateAvailableHint: "升级",
     updateAvailableLabel: "，有可用更新",
+    copyTaskSessionId: "复制 Agent 会话 ID",
+    taskSessionIdUnavailable: "该任务尚未建立 Agent 会话。",
+    copyTaskSessionIdFailed: "无法复制 Agent 会话 ID，请重试。",
     taskActions: "{{task}} 的任务操作",
     taskInput: "任务有待回答的问题",
     taskApproval: "任务等待审批",
@@ -398,6 +401,7 @@ export const workbench = {
   },
   scheduledTasks: { title: "定时任务", loading: "正在加载定时任务" },
   taskBoard: {
+    copyTaskSessionId: "复制任务 {{id}} 的 Agent 会话 ID",
     allProjects: "全部项目",
     approval: "待审批",
     completed: "已完成",

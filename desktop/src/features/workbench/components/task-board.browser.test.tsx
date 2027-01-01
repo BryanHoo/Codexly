@@ -1,3 +1,4 @@
+import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -100,7 +101,7 @@ function TaskBoardHarness({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   return (
     <TooltipProvider delayDuration={0}>
-      <TaskBoard
+      <TaskBoard client={nativeClient}
         completed={completedTasks}
         completedError={completedError}
         drafts={[{ projectId: "project-a", record: draft }]}
@@ -205,6 +206,7 @@ describe("TaskBoard", () => {
       sessionId: "native-running-task",
     });
     const write = vi.mocked(copyText).mockResolvedValue();
+    configureClipboardWriter(copyText);
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px] w-[1280px]">

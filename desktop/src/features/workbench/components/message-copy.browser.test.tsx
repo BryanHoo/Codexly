@@ -1,3 +1,5 @@
+import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
+import { copyText } from "../../../platform/tauri/clipboard.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render } from "../../../../tests/browser/render-component.js";
@@ -8,6 +10,7 @@ afterEach(() => { clearMocks(); vi.restoreAllMocks(); });
 test("copies original Markdown through native IPC even when WebView denies clipboard permission", async () => {
   const invoke = vi.fn().mockResolvedValue(undefined);
   mockIPC(invoke);
+  configureClipboardWriter(copyText);
   const write = vi.spyOn(navigator.clipboard, "write").mockResolvedValue();
   const writeText = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new DOMException("The request is not allowed", "NotAllowedError"));
   const text = "# 标题\n\n**重点**";

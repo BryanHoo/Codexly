@@ -8,8 +8,7 @@ import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { WorkbenchComposer as WebComposer, type WorkbenchComposerProps as WebProps } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
 import { WorkbenchComposer as DesktopComposer, type WorkbenchComposerProps as DesktopProps } from "../../src/features/workbench/components/workbench-composer.js";
-import { TaskLink as DesktopTaskLink } from "../../src/features/workbench/components/project-sidebar-task-row.js";
-import { TaskLink as WebTaskLink } from "../../../apps/web/src/features/workbench/components/project-sidebar-task-row.js";
+import { TaskLink } from "@codexly/workbench/views/project-sidebar-task-row";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
@@ -63,6 +62,7 @@ it.each([
         checkpoint: { sessionId: "s", sequence: 0 },
         ...(taskId === undefined ? { createdTask: next } : {}),
       }),
+      readTaskSessionId: vi.fn(),
       uploadAttachment: upload,
       readTask: async () => { throw new Error("交接快照暂不可用"); },
       getAcpSessionState: async () => ({ configOptions: [], availableCommands: [] }),
@@ -83,14 +83,13 @@ it.each([
         turns: { compact: false, interrupt: true, review: false, start: true, steer: false },
       },
     };
-    const TaskLink = platform === "desktop" ? DesktopTaskLink : WebTaskLink;
     const view = (taskId: string | undefined, remount = true) => (
       <QueryClientProvider client={query}>
         <Toaster />
         <TooltipProvider>
         <SelectedEnginesContext value={["codex", "acp-fixture"]}>
           {[old, next].map((task) => (
-            <TaskLink key={task.id} task={task} active={task.id === taskId} attention={null}
+            <TaskLink client={client} key={task.id} task={task} active={task.id === taskId} attention={null}
               isActionPending={false} isAwaitingApproval={false} isRunning={false}
               onArchive={vi.fn()} onDelete={vi.fn()} onRename={vi.fn()} onPin={vi.fn()} />
           ))}
