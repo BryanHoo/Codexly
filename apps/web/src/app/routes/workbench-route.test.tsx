@@ -67,11 +67,12 @@ describe("Workbench 加载边界", () => {
     }
   });
 
-  it("只让重型内容和按需设置保留组件级动态加载", () => {
+  it("工作台主界面直接加载，按需加载任务弹窗、设置和重型内容", () => {
     const layout = readWebSource("features/workbench/components/workbench-shell-layout.tsx");
     const dialogs = readWebSource("features/workbench/components/workbench-settings-page.tsx");
     const commitPanel = readWebSource("features/workbench/components/commit-changes-panel.tsx");
-    expect(layout).not.toContain("lazy(");
+    expect(layout).toContain('import("./workbench-shell-dialogs.js")');
+    expect(layout.replace("const WorkbenchShellDialogs = lazy(", "")).not.toContain("lazy(");
     expect(commitPanel).not.toContain("lazy(");
     expect(dialogs).toContain("const LazyGlobalSettingsPage = lazy");
     expect(dialogs).toContain("loadGlobalSettingsPage()");

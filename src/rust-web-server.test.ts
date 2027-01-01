@@ -535,20 +535,26 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
         ).toBe(401);
         return;
       }
-      const reveal = async (finderArgs: string) => {
-        expect((await open(file)).status).toBe(200);
+      const reveal = async (finderArgs: string, path = file, directory = folder) => {
+        expect((await open(path)).status).toBe(200);
         if (windows) {
           // Explorer 启动后立即返回，等待替身在收到的目录中写入标记。
-          const marker = join(folder, "opened");
+          const marker = join(directory, "opened");
           await expect.poll(() => readFile(marker, "utf8")).toContain("opened");
           await rm(marker);
         } else {
-          expect(await readFile(record, "utf8")).toBe(mac ? finderArgs : folder + "\n");
+          expect(await readFile(record, "utf8")).toBe(mac ? finderArgs : directory + "\n");
         }
       };
       await reveal(`-R\n${file}\n`);
       if (!windows) expect((await open(file, "system-default")).status).toBe(200);
-      expect(await (await open("missing/file.zip")).json()).toMatchObject({
+      // 文件管理器可定位已迁移目录的最近授权祖先，读取文件本身仍须存在。
+      await reveal(`-a\nFinder\n${repo}\n`, "missing/file.zip", repo);
+      expect(await (await open("missing/.git/HEAD")).json()).toMatchObject({
+        code: "PROJECT_PATH_PROTECTED",
+      });
+      expect((await open("missing/../notes.md")).status).toBe(400);
+      expect(await (await get("download", "missing/file.zip")).json()).toMatchObject({
         code: "PROJECT_FILE_NOT_FOUND",
       });
       expect(await (await open("file.zip", "unknown")).json()).toMatchObject({
