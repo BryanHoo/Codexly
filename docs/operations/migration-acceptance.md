@@ -6,7 +6,7 @@
 pnpm build
 cargo test --locked --manifest-path crates/Cargo.toml
 pnpm test:acp-host
-pnpm exec vitest run src/daemon.test.ts src/rust-*.test.ts tests/rust-*.test.ts tests/realtime-path.test.ts
+pnpm exec vitest run src/daemon.test.ts src/rust-*.test.ts tests/rust-*.test.ts tests/realtime-path.test.ts tests/project-relink-http.test.ts
 pnpm exec playwright test rust-migration rust-submission lan-access.spec --project chromium --workers=2
 pnpm --dir desktop test:webview:build
 pnpm --dir desktop test:webview
@@ -20,6 +20,7 @@ pnpm --dir desktop test:webview
 | [本机连接与配对](../../crates/web-server/tests/daemon_client.rs)      | 桌面和配对浏览器共享变更。后台休眠再唤醒时，授权只在原入口恢复。Web 不能调用私有系统接口。准备更新期间新任务和未断开的客户端仍阻止后台退出。 |
 | [目录与协议](../../src/rust-web-server.test.ts)                       | 同名计划与运行历史分别可查，旧草稿和附件保持归属。检查权限、重连、回放超窗与慢连接释放。仅命中路由无法证明业务行为正确。                     |
 | [双端操作](../../tests/e2e/rust-submission.spec.ts)                   | 同一任务的模型变更在另一端可见。并发审批只生效一次。提示词实时更新，过期编辑或删除返回 409，保留草稿。                                       |
+| [关联与删除](../../tests/project-relink-http.test.ts)                 | 另一端改名或重新关联目录后，旧弹窗不能覆盖新名称、关联到其他目录或永久删除历史。                                                             |
 | [持久回执](../../tests/rust-storage.test.ts)                          | 升级旧版回执后保持原回合。清理七天前的回执或删除任务后，重启重试不会新增回合或重建任务。                                                     |
 | [三端增量](../../tests/performance/daemon-stream.performance.test.ts) | 三个入口共享一个 Daemon。传送 2,000 个编号增量，单端中途断网后恢复，逐条验证顺序和最终内容，同时记录在线与补发延迟。                         |
 | [原生 WebView](../../desktop/tests/webview/daemon.spec.ts)            | 真实窗口和 Web SDK 复用同一任务，Web 改名同步到窗口，窗口置顶回写浏览器。核对订阅释放、取消、辅助窗口授权和壁纸二进制内容。                  |
