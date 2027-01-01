@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { hasQueuedPromptFinishedInSnapshot, retainAcceptedSteerPrompt, type QueuedComposerPrompt } from "./composer-queue-state.js";
+import { hasQueuedPromptFinishedInSnapshot, retainAcceptedSteerPrompt, type QueuedComposerPrompt } from "@codexly/ui/core/composer-queue-state";
 
 const prompt: QueuedComposerPrompt = {
   id: "answer", files: [], skills: [], status: "awaiting-response", text: "范围\n当前文件",

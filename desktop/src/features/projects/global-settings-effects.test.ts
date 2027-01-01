@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldRefreshTaskDefaults } from "./global-settings-effects.js";
+import { shouldRefreshTaskDefaults } from "@codexly/workbench/global-settings-effects";
 
 describe("shouldRefreshTaskDefaults", () => {
   it("should ignore global fields unrelated to task defaults", () => {

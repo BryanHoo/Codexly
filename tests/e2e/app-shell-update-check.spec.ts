@@ -50,3 +50,45 @@ for (const width of [480, 1440]) {
     expect((await check.boundingBox())?.x).toBe(before.x);
   });
 }
+
+test("侧栏更新失败后恢复按钮，重试时沿用同一版本", async ({ page }) => {
+  const release = Promise.withResolvers<undefined>();
+  const versions: string[] = [];
+  const info = {
+    appVersion: "1.3.0",
+    latestVersion: "1.4.0",
+    releaseNotes: "- 修复",
+    status: "available",
+    updateAvailable: true,
+  };
+  await page.route("**/v1/app-info*", (route) => route.fulfill({ json: info }));
+  await page.route("**/v1/app-update/progress", (route) =>
+    route.fulfill({ json: { progress: { percent: 47, phase: "downloading" } } }),
+  );
+  await page.route("**/v1/app-update", async (route) => {
+    const update = route.request().postDataJSON() as { version: string };
+    versions.push(update.version);
+    if (versions.length === 1) {
+      await release.promise;
+      return route.abort();
+    }
+    return route.fulfill({
+      json: { ...info, releaseNotes: null, status: "restart-required", updateAvailable: false },
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  const upgrade = page.getByRole("button", { name: "升级", exact: true });
+  await upgrade.click();
+  const dialog = page.getByRole("dialog", { name: "1.4.0 更新日志" });
+  const update = dialog.getByRole("button", { name: "更新", exact: true });
+  await update.click();
+  try {
+    await expect(dialog.getByRole("progressbar")).toHaveAttribute("value", "47");
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(update).toBeEnabled();
+  await update.click();
+  await expect(upgrade).toHaveCount(0);
+  expect(versions).toEqual(["1.4.0", "1.4.0"]);
+});

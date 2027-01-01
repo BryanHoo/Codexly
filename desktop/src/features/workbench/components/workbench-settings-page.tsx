@@ -1,9 +1,10 @@
+import { useWorkbenchUpdates } from "@codexly/workbench/views/workbench-updates";
 import { exportDiagnostics } from "../../../platform/tauri/diagnostics.js";
 import { lazy, Suspense } from "react";
 
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
 import { useTranslation } from "../../../i18n/i18n.js";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 
 const LazyGlobalSettingsPage = lazy(() =>
   loadGlobalSettingsPage().then((module) => ({ default: module.GlobalSettingsPage })),
@@ -18,8 +19,6 @@ export function WorkbenchSettingsPage({
 }>) {
   const { t } = useTranslation("settings");
   const {
-    appInfoQuery,
-    appUpdateMutation,
     fastModeAvailable,
     globalSettingsMutation,
     globalSettingsQuery,
@@ -29,6 +28,7 @@ export function WorkbenchSettingsPage({
     projectOpenCapabilitiesQuery,
     setGlobalSettingsSection,
   } = context;
+  const {appInfoQuery, checkForUpdates, install}=useWorkbenchUpdates();
   const agentRuntime = context.capabilities === undefined ? "pending" : context.capabilities.runtime ?? "legacy";
   if (globalSettingsSection === null) return null;
 
@@ -37,7 +37,7 @@ export function WorkbenchSettingsPage({
       <LazyGlobalSettingsPage
             key={agentRuntime}
         agentRuntime={agentRuntime}
-        {...(appInfoQuery.data === undefined ? {} : { appInfo: appInfoQuery.data })}
+        {...(appInfoQuery.data && "repositoryUrl" in appInfoQuery.data ? {appInfo:appInfoQuery.data}:{})}
         appInfoError={appInfoQuery.error}
         apps={projectToolsEnabled ? (projectOpenCapabilitiesQuery.data?.apps ?? []) : []}
         error={globalSettingsQuery.error ?? (agentRuntime === "legacy" ? modelsQuery.error : null) ?? (projectToolsEnabled ? projectOpenCapabilitiesQuery.error : null)}
@@ -60,10 +60,10 @@ export function WorkbenchSettingsPage({
           ...(agentRuntime === "legacy" ? [modelsQuery.refetch()] : []),
           ...(projectToolsEnabled ? [projectOpenCapabilitiesQuery.refetch()] : []),
         ])}
-        onRetryAppInfo={appInfoQuery.checkForUpdates}
+        onRetryAppInfo={checkForUpdates}
         onExportDiagnostics={exportDiagnostics}
         onSave={(settings, baseline = settings, idempotencyKey) => globalSettingsMutation.mutateAsync({settings,baseline,...(idempotencyKey === undefined ? {} : {idempotencyKey})}).then(() => undefined)}
-        onUpdate={(version, onProgress) => appUpdateMutation.mutateAsync({ onProgress, version })}
+        onUpdate={(version, onProgress) => install.mutateAsync({ onProgress, version })}
         {...(globalSettingsQuery.data === undefined ? {} : { settings: globalSettingsQuery.data.settings })}
       />
     </Suspense>

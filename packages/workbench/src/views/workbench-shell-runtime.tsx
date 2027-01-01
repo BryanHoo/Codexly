@@ -1,56 +1,58 @@
-import { deriveProjectSidebarConnectionState } from "@codexly/workbench/project-sidebar-state";
 import { projectOpenErrorHandler } from "@codexly/ui/core/project-source-error";
-import { useDesktopAppInfo } from "../../projects/app-update-query-options.js";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
 import { useComposerWorkspaceSelection } from "@codexly/ui/core/composer-workspace";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace";
-import {useProjectGitStatus} from "@codexly/workbench/use-project-git-status";
-import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
-import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
+import { useProjectGitStatus } from "../use-project-git-status.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import {useTaskRename} from "@codexly/workbench/use-task-rename";
-import {
-  type RuntimeTaskSnapshot,
-} from "@codexly/client/runtime/task-runtime";
+import { useTranslation } from "react-i18next";
+import { useTaskRename } from "../use-task-rename.js";
+import { actionErrorMessage } from "../action-notifications.js";
+import { useRemoteFiles } from "../access-context.js";
+import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
+import { useInspectorContextActivation, useInspectorTask } from "../use-inspector-task.js";
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
-import {useInspectorContextActivation, useInspectorTask } from "@codexly/workbench/use-inspector-task";
-import { providerConnectionQueryOptions } from "@codexly/workbench/provider-connection-queries";
-import { actionErrorMessage } from "@codexly/workbench/action-notifications";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";
+import { providerConnectionQueryOptions } from "../provider-connection-queries.js";
 import {
   useProjectActions,
   useProjectData,
   useProjectRootSelection,
-} from "../../projects/project-context.js";
+} from "./project-context-state.js";
 import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project-root-selection";
 import {
-  appUpdateMutationOptions,
   modelsQueryOptions,
   projectDefaultsMutationOptions,
   projectDefaultsQueryOptions,
   projectOpenCapabilitiesQueryOptions,
   skillsQueryOptions,
-} from "../../projects/project-queries.js";
-import type { SidebarSettingsSection } from "@codexly/workbench/views/project-sidebar-actions";
-import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
-import { openProjectFileInNewWindow } from "@codexly/workbench/project-file-popup";
-import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
-import type { SubagentSelection } from "@codexly/workbench/subagent";
-import type { WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";
-import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
-import {getDefaultWorkbenchInspectorTab} from "@codexly/workbench/workbench-inspector-activation";
+} from "../project-query-options.js";
+import { shouldRefreshTaskDefaults } from "../global-settings-effects.js";
 import { shouldEnableWorkbenchSkills } from "../workbench-query-availability.js";
-import { useWorkbenchPanelLayout } from "@codexly/workbench/workbench-panel-layout";
+import { openProjectPath } from "../open-project-path.js";
+import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
+import { deriveProjectSidebarConnectionState } from "../project-sidebar-state.js";
+import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
+import { openProjectFileInNewWindow } from "../project-file-popup.js";
+import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
+import type { SubagentSelection } from "../subagent.js";
+import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
+import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
+import { getDefaultWorkbenchInspectorTab } from "../workbench-inspector-activation.js";
+import { useWorkbenchPanelLayout } from "../workbench-panel-layout.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
+import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
+import type { WorkbenchShellProps } from "../workbench-shell-contracts.js";
+import {
+  createTaskLaunchSnapshot,
+  taskLaunchQueryKey,
+  type TaskLaunchState,
+} from "../workbench-task-launch.js";
+
 const emptyExpandedFileTreePaths = new Set<string>();
-import { createTaskLaunchSnapshot, taskLaunchQueryKey, type TaskLaunchState } from "@codexly/workbench/workbench-task-launch";
 
 export function useWorkbenchShellRuntime({
   projectId,
@@ -61,27 +63,43 @@ export function useWorkbenchShellRuntime({
   paneActive = true,
 }: WorkbenchShellProps & SplitRuntimeOptions) {
   const { t, i18n } = useTranslation("workbench");
+  const remoteFiles = useRemoteFiles();
   const { capabilities, client, error, isPending, projects, projectTaskStates, tasks } =
     useProjectData();
   const project = projects.find((item) => item.id === projectId);
-  const { selectedRootIds, setSelectedProjectRoot } = useProjectRootSelection();
-  const selectedRoot = resolveProjectRootFromSelections(project, selectedRootIds);
-  const draftWorkspace = useComposerWorkspaceSelection(projectId, taskId);
-  const { markTaskRunning, projectRuntime, gitStatusCoordinator, refreshProjectGitStatus, retry, viewTask } =
-    useProjectActions();
+  const {
+    markTaskRunning,
+    reportWarning,
+    projectRuntime,
+    gitStatusCoordinator,
+    refreshProjectGitStatus,
+    requestNotificationPermission,
+    retry,
+    viewTask,
+  } = useProjectActions();
   const runtimeTaskId = workspaceOnly ? undefined : taskId;
   const runtime = useTaskRuntime(projectId, runtimeTaskId, projectRuntime, TurnOutputRates);
   const activeTask = tasks.find((task) => task.projectId === projectId && task.id === taskId);
-  const reportedWorkspacePath = activeTask?.workspacePath ?? (runtime.metadata?.id === taskId ? runtime.metadata?.workspacePath : undefined);
+  const reportedWorkspacePath =
+    activeTask?.workspacePath ??
+    (runtime.metadata !== undefined && runtime.metadata.id === taskId
+      ? runtime.metadata.workspacePath
+      : undefined);
+  const { selectedRootIds, setSelectedProjectRoot } = useProjectRootSelection();
+  const selectedRoot = resolveProjectRootFromSelections(project, selectedRootIds);
+  const draftWorkspace = useComposerWorkspaceSelection(projectId, taskId);
   const { activeRootId, projectRoots, selectedRootPath } = resolveWorkbenchTaskRoot({
     metadataTaskId: runtime.metadata?.id,
     projectRoots: project?.roots ?? [],
     reportedWorkspacePath: draftWorkspace.path ?? reportedWorkspacePath,
-    selectedRoot, taskId, taskKnown: activeTask !== undefined, temporary,
+    selectedRoot,
+    taskId,
+    taskKnown: activeTask !== undefined,
+    temporary,
   });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const inspectorScopeKey = `${projectId}:${taskId ?? "draft"}`;
+  const inspectorScopeKey = JSON.stringify([projectId, taskId]);
   const {
     inspectorMaximumWidth,
     inspectorOpen,
@@ -93,63 +111,112 @@ export function useWorkbenchShellRuntime({
     sidebarOpen,
     sidebarWidth,
     workbenchShellRef,
-  } = useWorkbenchPanelLayout({ scopeKey: inspectorScopeKey, sidebarInitiallyOpen: !paneOnly });
+  } = useWorkbenchPanelLayout({
+    scopeKey: inspectorScopeKey,
+    sidebarInitiallyOpen: !paneOnly,
+  });
   const defaultInspectorTab: WorkbenchInspectorTab = getDefaultWorkbenchInspectorTab(temporary);
   const [inspectorTabState, setInspectorTabState] = useState<{
     scopeKey: string;
     tab: WorkbenchInspectorTab;
   }>({ scopeKey: inspectorScopeKey, tab: defaultInspectorTab });
-  const { documentWorkspace, inspectorDocuments, openFileDiff, openFileReview, openInspectorDocument, removeInspectorDocument } =
-    useWorkbenchDocuments(projectId, inspectorScopeKey, selectedRootPath, setInspectorOpen, setSidebarOpen);
+  const {
+    documentWorkspace,
+    inspectorDocuments,
+    openFileDiff,
+    openFileReview,
+    openInspectorDocument,
+    removeInspectorDocument,
+  } = useWorkbenchDocuments(
+    projectId,
+    inspectorScopeKey,
+    selectedRootPath,
+    setInspectorOpen,
+    setSidebarOpen,
+  );
+  // 标签选择绑定当前路由身份；新打开的草稿与历史任务都从项目开始。
   const inspectorTab =
     inspectorTabState.scopeKey === inspectorScopeKey ? inspectorTabState.tab : defaultInspectorTab;
-  const {gitStatusQuery,gitStatusDetailsQuery}=useProjectGitStatus({
-    client, projectId, taskId, temporary, selectedRootPath,
-    worktree: activeRootId?.startsWith("worktree:")===true,
-    coordinator:gitStatusCoordinator,inspectorOpen:inspectorOpen && !workspaceOnly && paneActive, inspectorTab,
-    warn:recordInternalWarning,
+  const { gitStatusQuery, gitStatusDetailsQuery } = useProjectGitStatus({
+    client,
+    projectId,
+    taskId,
+    temporary,
+    selectedRootPath,
+    worktree: activeRootId?.startsWith("worktree:") === true,
+    coordinator: gitStatusCoordinator,
+    inspectorOpen: inspectorOpen && !workspaceOnly && paneActive,
+    inspectorTab,
+    warn: reportWarning,
   });
-  const appInfoQuery = useDesktopAppInfo();
-  const appUpdateMutation = useMutation(appUpdateMutationOptions());
-  const engines = useSelectedEngines();
-  const codexEnabled = engines?.includes("codex") ?? true;
-  // ACP 使用原始会话配置；能力未确认前不预先启动旧模型和认证查询。
-  const applicationRuntime = capabilities === undefined ? "pending" : capabilities.runtime ?? "legacy";
-  const legacyConfiguration = applicationRuntime === "legacy";
-  const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
-  const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
-  const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(projectId, client));
-  const fileActions=useWorkbenchFileActions({
-    client,projectId,taskId,temporary,selectedRootPath,
+  // 未启用的引擎不发起模型、认证和默认配置请求，避免隐藏功能唤醒 Codex。
+  const codexEnabled = useSelectedEngines()?.includes("codex") ?? true;
+  const runtimeKind = capabilities === undefined ? "pending" : (capabilities.runtime ?? "legacy");
+  const legacyConfiguration = runtimeKind === "legacy";
+  const modelsQuery = useQuery({
+    ...modelsQueryOptions(client),
+    enabled: codexEnabled && legacyConfiguration,
+  });
+  const providerConnectionQuery = useQuery({
+    ...providerConnectionQueryOptions(client),
+    enabled: codexEnabled && legacyConfiguration,
+  });
+  const projectOpenCapabilitiesQuery = useQuery(
+    // 聊天同样支持打开宿主工作目录，沿用按作用域缓存的应用探测。
+    projectOpenCapabilitiesQueryOptions(projectId, client),
+  );
+  const fileActions = useWorkbenchFileActions({
+    client,
+    projectId,
+    taskId,
+    temporary,
+    selectedRootPath,
     workspacePath: draftWorkspace.path ?? reportedWorkspacePath,
-    store:runtime.store,
-    apps:projectOpenCapabilitiesQuery.data?.apps,
-    openInspectorDocument, openPopup:openProjectFileInNewWindow,
-    onError:projectOpenErrorHandler(selectedRootPath,i18n.language,actionErrorMessage),
-    open:(rootPath, request)=>client.openProject(projectId, rootPath, request),
+    store: runtime.store,
+    apps: projectOpenCapabilitiesQuery.data?.apps,
+    openInspectorDocument,
+    openPopup: openProjectFileInNewWindow,
+    onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
+    open: (rootPath, request) =>
+      openProjectPath(client, {
+        remoteFiles,
+        projectId,
+        ...(rootPath === undefined ? {} : { rootPath }),
+        request,
+      }),
   });
   const taskAttachmentOpenMutation = useMutation({
     meta: { actionNotification: { successMessage: false } },
     mutationFn: ({ attachmentId, taskId }: Readonly<{ attachmentId: string; taskId: string }>) =>
       client.openTaskAttachment(projectId, taskId, attachmentId),
   });
-  const skillsQuery = useQuery({
-    ...skillsQueryOptions(projectId, client),
-    enabled: codexEnabled && shouldEnableWorkbenchSkills(capabilities?.skills.list === true, temporary),
-  });
-  const projectDefaultsQuery = useQuery(projectDefaultsQueryOptions(projectId, client, codexEnabled && !temporary && legacyConfiguration));
+  const skillsQuery = useQuery(
+    skillsQueryOptions(
+      projectId,
+      client,
+      codexEnabled && shouldEnableWorkbenchSkills(capabilities?.skills.list === true, temporary),
+    ),
+  );
+  const projectDefaultsQuery = useQuery(
+    projectDefaultsQueryOptions(
+      projectId,
+      client,
+      codexEnabled && !temporary && legacyConfiguration,
+    ),
+  );
   const projectDefaultsMutation = useMutation({
     ...projectDefaultsMutationOptions(projectId, client),
     onSuccess(response) {
       queryClient.setQueryData(["projects", projectId, "defaults"], response);
     },
   });
-  const {globalSettingsQuery,globalSettingsMutation} = useApplicationSettings(
-    client, applicationRuntime, async changedFields => {
-      if (!shouldRefreshTaskDefaults(changedFields)) {
-        return;
-      }
-      // 仅任务默认字段变化时，重新解析未配置的 Project 与当前 Task 回退值。
+  const { globalSettingsQuery, globalSettingsMutation } = useApplicationSettings(
+    client,
+    runtimeKind,
+    async (changedFields) => {
+      // 早期响应可能没有 changedFields。只有明确知道修改与任务无关时才跳过刷新。
+      if (changedFields && !shouldRefreshTaskDefaults(changedFields)) return;
+      // 局部显式设置仍由 Server 保持优先；刷新只让未配置的当前上下文重新解析全局回退。
       await queryClient.invalidateQueries({
         exact: true,
         queryKey: ["projects", projectId, "defaults"],
@@ -222,13 +289,18 @@ export function useWorkbenchShellRuntime({
   }, [projectId, taskId, viewTask, workspaceOnly, paneActive]);
   const projectName = temporary ? t("shell.temporaryTask") : (project?.name ?? projectId);
   const projectPath = selectedRootPath ?? "";
-  const title =
-    tasks.find((task) => task.projectId === projectId && task.id === taskId)?.title ??
-    runtime.metadata?.title ??
-    t("shell.newChat");
+  const title = activeTask?.title ?? runtime.metadata?.title ?? t("shell.newChat");
   const taskRename = useTaskRename(client);
-  const inspectorTask = useInspectorTask(runtime.store, inspectorOpen && paneActive && !workspaceOnly, startingSnapshot);
-  useInspectorContextActivation(inspectorScopeKey, inspectorOpen && paneActive && !workspaceOnly ? inspectorTask : undefined, setInspectorTab);
+  const inspectorTask = useInspectorTask(
+    runtime.store,
+    inspectorOpen && paneActive && !workspaceOnly,
+    startingSnapshot,
+  );
+  useInspectorContextActivation(
+    inspectorScopeKey,
+    inspectorOpen && paneActive && !workspaceOnly ? inspectorTask : undefined,
+    setInspectorTab,
+  );
   const openSubagent = useCallback(
     (selection: SubagentSelection) => {
       if (taskId !== undefined)
@@ -250,11 +322,10 @@ export function useWorkbenchShellRuntime({
     ? (index?.byOrigin.get(selection.origin) ?? selection)
     : selection;
   return {
-    appInfoQuery,
-    appUpdateMutation,
     beginNewChatSubmission,
     capabilities,
     client,
+    codexEnabled,
     error,
     expandedFileTreePaths,
     getNewChatSubmissionStartedAt,
@@ -286,10 +357,10 @@ export function useWorkbenchShellRuntime({
     taskAttachmentOpenMutation,
     projectRuntime,
     projectTaskState,
-    sidebarConnectionState,
     projects,
     queryClient,
     refreshProjectGitStatus,
+    requestNotificationPermission,
     retry,
     runtime,
     documentWorkspace,
@@ -313,6 +384,7 @@ export function useWorkbenchShellRuntime({
     setSelectedRootId,
     selectWorkspace: draftWorkspace.select,
     setSubagentDialogSelection,
+    sidebarConnectionState,
     sidebarOpen,
     sidebarWidth,
     skillsQuery,
@@ -321,7 +393,10 @@ export function useWorkbenchShellRuntime({
     taskLaunchState,
     temporary,
     openTaskRename: taskRename.open,
-    taskRenameDialog: taskRename.dialog?.projectId === projectId && taskRename.dialog.taskId === taskId ? taskRename.dialog : null,
+    taskRenameDialog:
+      taskRename.dialog?.projectId === projectId && taskRename.dialog.taskId === taskId
+        ? taskRename.dialog
+        : null,
     tasks,
     t,
     title,

@@ -16,9 +16,9 @@ import {
   inspectorWidthLimits,
   sidebarWidthLimits,
 } from "@codexly/workbench/workbench-panel-layout";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
-import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
+import { WorkbenchShellInspector } from "@codexly/workbench/views/workbench-shell-inspector";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
 import { TaskBoardView } from "@codexly/workbench/views/task-board-view";
@@ -26,7 +26,7 @@ import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { ScheduledTasksView } from "./scheduled-tasks-view.js";
 
 const WorkbenchShellDialogs = lazy(() =>
-  import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({
+  import("@codexly/workbench/views/workbench-shell-dialogs").then(({ WorkbenchShellDialogs }) => ({
     default: WorkbenchShellDialogs,
   })),
 );
@@ -56,10 +56,6 @@ export function WorkbenchShellLayout({
 }>) {
   const composerRef = useRef<WorkbenchComposerHandle>(null);
   const {
-    appInfoQuery,
-    appUpdateMutation,
-    appUpdateProgressQuery,
-
     beginNewChatSubmission,
     capabilities,
     client,
@@ -158,14 +154,6 @@ export function WorkbenchShellLayout({
         {!embedded ? (
           <>
             <ProjectSidebar
-              appUpdate={{
-                isUpdatePending: appUpdateMutation.isPending,
-                onUpdate: (version) => appUpdateMutation.mutateAsync(version).then(() => undefined),
-                ...(appUpdateMutation.isPending && appUpdateProgressQuery.data?.progress
-                  ? { updatePercentage: appUpdateProgressQuery.data.progress.percent }
-                  : {}),
-              }}
-              {...(appInfoQuery.data === undefined ? {} : { appInfo: appInfoQuery.data })}
               connectionState={sidebarConnectionState}
               onClose={closeSidebar}
               onOpenFile={(file, kind) => {

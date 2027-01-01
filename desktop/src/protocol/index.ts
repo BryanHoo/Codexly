@@ -3,10 +3,10 @@ export * from "@codexly/protocol";
 export * from "./project-terminal.js";
 export * from "./diagnostics.js";
 export {
-  AppInfoResponseSchema,
-  AppUpdateStatusSchema,
-  type AppInfoResponse,
+  NativeAppInfoResponseSchema as AppInfoResponseSchema,
+  NativeAppUpdateStatusSchema as AppUpdateStatusSchema,
+  type NativeAppInfoResponse as AppInfoResponse,
   type AppUpdateInstallProgress,
   type AutomaticUpdate,
-  type AppUpdateStatus,
-} from "./app-update.js";
+  type NativeAppUpdateStatus as AppUpdateStatus,
+} from "@codexly/protocol";

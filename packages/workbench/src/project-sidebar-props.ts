@@ -1,15 +1,9 @@
 import type { AgentEventConnectionState } from "@codexly/client";
 
 import type { SearchFile } from "./search-files.js";
-import type {
-  SidebarSettingsSection,
-  SidebarAppInfo,
-  SidebarUpdate,
-} from "./views/project-sidebar-actions.js";
+import type { SidebarSettingsSection } from "./views/project-sidebar-actions.js";
 
 export type ProjectSidebarProps = Readonly<{
-  appInfo?: SidebarAppInfo;
-  appUpdate: SidebarUpdate;
   saveConversationExport?: (file: {
     fileName: string;
     projectId: string;

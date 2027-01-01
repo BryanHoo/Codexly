@@ -9,7 +9,6 @@ import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.
 import { lazy, Suspense, useRef, useState, type CSSProperties } from "react";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
-import { calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
 import { saveConversationExport } from "../../../platform/tauri/conversation-export.js";
 import { ProjectSidebar } from "@codexly/workbench/views/project-sidebar";
 import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
@@ -18,15 +17,15 @@ import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-com
 import { WorkbenchPanelResizer } from "@codexly/ui/core/workbench-panel-resizer";
 import { inspectorWidthLimits, resolveInspectorVisibility } from "@codexly/workbench/workbench-panel-layout";
 import { WorkbenchSidebarChrome } from "./workbench-sidebar-chrome.js";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
-import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
+import { WorkbenchShellInspector } from "@codexly/workbench/views/workbench-shell-inspector";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
 
 const WorkbenchShellDialogs = lazy(() =>
-  import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({ default: WorkbenchShellDialogs })),
+  import("@codexly/workbench/views/workbench-shell-dialogs").then(({ WorkbenchShellDialogs }) => ({ default: WorkbenchShellDialogs })),
 );
 
 export function WorkbenchShellLayout({
@@ -62,8 +61,6 @@ export function WorkbenchShellLayout({
     ? newChatPromptState.prompt
     : undefined;
   const {
-    appInfoQuery,
-    appUpdateMutation,
     beginNewChatSubmission,
     capabilities,
     client,
@@ -161,14 +158,6 @@ export function WorkbenchShellLayout({
         {!embedded ? <>
         <ProjectSidebar
           connectionState={sidebarConnectionState}
-          appUpdate={{
-            isUpdatePending: appUpdateMutation.isPending,
-            onUpdate: (version, reportProgress) => appUpdateMutation.mutateAsync({
-              version,
-              onProgress: (progress) => reportProgress(calculateUpdatePercentage(progress)),
-            }),
-          }}
-          {...(appInfoQuery.data === undefined ? {} : { appInfo: appInfoQuery.data })}
           onClose={closeSidebar}
           onOpenFile={(file, kind) => {
                 if (window.matchMedia("(max-width: 760px)").matches) closeSidebar();

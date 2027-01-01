@@ -3,15 +3,15 @@ import { WorkbenchInspectorMotion } from "@codexly/ui/core/workbench-inspector-m
 import {
   getAvailableWorkbenchInspectorTabs,
   getWorkbenchInspectorMountKey,
-} from "@codexly/workbench/workbench-inspector-activation";
+} from "../workbench-inspector-activation.js";
 import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-toggle";
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import { useContext, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
 import { useSplitInspector } from "@codexly/ui/core/split-inspector";
-import { WorkbenchInspector } from "@codexly/workbench/views/workbench-inspector";
-import type { WorkbenchComposerHandle } from "./workbench-composer.js";
+import { WorkbenchInspector } from "./workbench-inspector.js";
+import type { WorkbenchComposerHandle } from "../workbench-composer-contracts.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 
 export function WorkbenchShellInspector({

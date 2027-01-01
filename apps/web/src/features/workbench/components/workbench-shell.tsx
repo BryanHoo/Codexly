@@ -1,3 +1,4 @@
+import { WorkbenchUpdatesProvider } from "@codexly/workbench/views/workbench-updates";
 import {
   ROUTE_SPLIT_DRAFT_ID,
   type SplitPaneIdentity,
@@ -21,11 +22,11 @@ import {
 } from "@codexly/ui/core/split-workspace";
 import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { useCallback, useContext, memo } from "react";
-import { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 import { WorkbenchShellLayout } from "./workbench-shell-layout.js";
 import { WorkbenchSettingsPage } from "./workbench-settings-page.js";
 import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
-import { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
+import { useWorkbenchShellRuntime } from "@codexly/workbench/views/workbench-shell-runtime";
 
 function WorkbenchShellContent({
   board = false,
@@ -54,59 +55,61 @@ function WorkbenchShellContent({
     setSidebarOpen((open) => !open);
   }, [setSidebarOpen]);
   return (
-    <SplitInspectorProvider open={context.inspectorOpen} setOpen={context.setInspectorOpen}>
-      {/* 普通聊天和分屏共用外层工作台的设置状态，由下方的设置弹窗读取。 */}
-      <AcpComposerSettingsContext value={openAcpSettings}>
-        <WorkbenchShellLayout
-          board={board}
-          context={needsAgentSetup ? { ...context, inspectorOpen: false } : context}
-          {...(needsAgentSetup
-            ? {
-                workspaceContent: (
-                  <WorkbenchAgentSetup
-                    language={getCurrentLanguage()}
-                    sidebarLabel={context.t("shell.expandSidebar")}
-                    onOpenSidebar={context.sidebarOpen ? undefined : toggleSidebar}
-                  />
-                ),
-              }
-            : workspaceOnly
+    <WorkbenchUpdatesProvider client={context.client}>
+      <SplitInspectorProvider open={context.inspectorOpen} setOpen={context.setInspectorOpen}>
+        {/* 普通聊天和分屏共用外层工作台的设置状态，由下方的设置弹窗读取。 */}
+        <AcpComposerSettingsContext value={openAcpSettings}>
+          <WorkbenchShellLayout
+            board={board}
+            context={needsAgentSetup ? { ...context, inspectorOpen: false } : context}
+            {...(needsAgentSetup
               ? {
                   workspaceContent: (
-                    <SplitWorkspaceGrid
-                      sidebarOpen={context.sidebarOpen}
-                      label={context.t("split.label")}
-                      splitLabels={{
-                        up: context.t("split.up"),
-                        down: context.t("split.down"),
-                        left: context.t("split.left"),
-                        right: context.t("split.right"),
-                        limit: context.t("split.limit"),
-                        resizeWidth: context.t("split.resizeWidth"),
-                        resizeHeight: context.t("split.resizeHeight"),
-                      }}
-                      toggleSidebar={toggleSidebar}
-                    >
-                      {(pane) => (
-                        <WorkbenchTaskPane
-                          {...pane}
-                          {...(todoId === undefined || pane.draftId !== ROUTE_SPLIT_DRAFT_ID
-                            ? {}
-                            : { todoId })}
-                        />
-                      )}
-                    </SplitWorkspaceGrid>
+                    <WorkbenchAgentSetup
+                      language={getCurrentLanguage()}
+                      sidebarLabel={context.t("shell.expandSidebar")}
+                      onOpenSidebar={context.sidebarOpen ? undefined : toggleSidebar}
+                    />
                   ),
                 }
-              : {})}
-          scheduled={scheduled}
-          {...taskScope}
-          temporary={temporary}
-          {...(todoId === undefined ? {} : { todoId })}
-        />
-      </AcpComposerSettingsContext>
-      <WorkbenchSettingsPage context={context} projectToolsEnabled={!temporary} />
-    </SplitInspectorProvider>
+              : workspaceOnly
+                ? {
+                    workspaceContent: (
+                      <SplitWorkspaceGrid
+                        sidebarOpen={context.sidebarOpen}
+                        label={context.t("split.label")}
+                        splitLabels={{
+                          up: context.t("split.up"),
+                          down: context.t("split.down"),
+                          left: context.t("split.left"),
+                          right: context.t("split.right"),
+                          limit: context.t("split.limit"),
+                          resizeWidth: context.t("split.resizeWidth"),
+                          resizeHeight: context.t("split.resizeHeight"),
+                        }}
+                        toggleSidebar={toggleSidebar}
+                      >
+                        {(pane) => (
+                          <WorkbenchTaskPane
+                            {...pane}
+                            {...(todoId === undefined || pane.draftId !== ROUTE_SPLIT_DRAFT_ID
+                              ? {}
+                              : { todoId })}
+                          />
+                        )}
+                      </SplitWorkspaceGrid>
+                    ),
+                  }
+                : {})}
+            scheduled={scheduled}
+            {...taskScope}
+            temporary={temporary}
+            {...(todoId === undefined ? {} : { todoId })}
+          />
+        </AcpComposerSettingsContext>
+        <WorkbenchSettingsPage context={context} projectToolsEnabled={!temporary} />
+      </SplitInspectorProvider>
+    </WorkbenchUpdatesProvider>
   );
 }
 

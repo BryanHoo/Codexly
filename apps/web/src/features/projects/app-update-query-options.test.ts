@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import type { AppInfoResponse } from "@codexly/protocol";
 
-import { appUpdateProgressQueryOptions, refreshAppInfo } from "./app-update-query-options.js";
+import {
+  appUpdateProgressQueryOptions,
+  refreshAppInfo,
+} from "@codexly/workbench/app-update-query-options";
 
 describe("application update query options", () => {
   it("bypasses both browser and server version caches for an explicit check", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldEnableWorkbenchSkills } from "./workbench-query-availability.js";
+import { shouldEnableWorkbenchSkills } from "@codexly/workbench/workbench-query-availability";
 
 describe("shouldEnableWorkbenchSkills", () => {
   it("disables project skills for temporary tasks", () => {

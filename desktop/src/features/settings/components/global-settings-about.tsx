@@ -16,7 +16,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
-import { appInfoQueryKey, calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
+import { appInfoQueryKey, calculateUpdatePercentage } from "@codexly/workbench/app-update-query-options";
 import { setAutomaticAppUpdate } from "../../../platform/tauri/application-commands.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {

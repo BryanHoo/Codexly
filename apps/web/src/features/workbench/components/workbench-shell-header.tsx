@@ -15,7 +15,7 @@ import {
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
 import { ProjectQuickOpenMenu } from "@codexly/workbench/views/project-open-menu";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 
 export function WorkbenchShellHeader({
   board,

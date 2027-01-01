@@ -1,12 +1,12 @@
-import { acpQuestionDismissals } from "@codexly/workbench/views/pending-request";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { focusSubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { lazy, Suspense } from "react";
-import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";
+import { TaskRenameDialog } from "./task-rename-dialog.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 
 // 子代理完整执行记录只在查看详情时加载，普通对话和重命名不需要这部分时间线。
 const SubagentOutputDialog = lazy(() =>
-  import("@codexly/workbench/views/subagent-output-dialog").then((module) => ({
+  import("./subagent-output-dialog.js").then((module) => ({
     default: module.SubagentOutputDialog,
   })),
 );
@@ -20,12 +20,8 @@ export function WorkbenchShellDialogs({
   projectId: string;
   taskId?: string;
 }>) {
-  const {
-    projectRuntime,
-    selectedSubagent,
-    setSubagentDialogSelection,
-    taskRenameDialog,
-  } = context;
+  const { projectRuntime, selectedSubagent, setSubagentDialogSelection, taskRenameDialog } =
+    context;
   const hasDismissed = acpQuestionDismissals.useHasDismissed();
   const request = selectedSubagent?.requestId
     ? context.runtime.store?.getState().pendingRequestsById[selectedSubagent.requestId]
@@ -55,7 +51,9 @@ export function WorkbenchShellDialogs({
           />
         </Suspense>
       ) : null}
-      {taskRenameDialog && <TaskRenameDialog key={JSON.stringify([projectId,taskId])} {...taskRenameDialog} />}
+      {taskRenameDialog && (
+        <TaskRenameDialog key={JSON.stringify([projectId, taskId])} {...taskRenameDialog} />
+      )}
     </>
   );
 }

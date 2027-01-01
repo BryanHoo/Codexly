@@ -13,18 +13,21 @@ const { onNewTask, initializeTerminalLayout } = vi.hoisted(() => ({
   onNewTask: vi.fn(),
   initializeTerminalLayout: vi.fn(async () => undefined),
 }));
+vi.mock("@codexly/workbench/views/workbench-updates", () => ({
+  WorkbenchUpdatesProvider: ({children}: { children: React.ReactNode }) => children,
+}));
 type Context = {
   globalSettingsSection: "appearance" | null;
   setGlobalSettingsSection: (section: "appearance" | null) => void;
 };
 
-vi.mock("./workbench-shell-runtime.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-shell-runtime", () => ({
   useWorkbenchShellRuntime: () => {
     const [globalSettingsSection, setGlobalSettingsSection] = useState<"appearance" | null>(null);
     return { globalSettingsSection, setGlobalSettingsSection, t: (key: string) => key };
   },
 }));
-vi.mock("./workbench-shell-controller.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-shell-controller", () => ({
   useWorkbenchShellController: (value: unknown) => value,
 }));
 vi.mock("../../pets/components/workbench-pet-layer.js", () => ({ WorkbenchPetLayer: () => null }));

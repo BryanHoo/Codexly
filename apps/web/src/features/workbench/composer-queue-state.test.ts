@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { QueuedComposerPrompt } from "./composer-queue-state.js";
+import type { QueuedComposerPrompt } from "@codexly/ui/core/composer-queue-state";
 import {
   hasQueuedPromptFinishedInSnapshot,
   hasQueuedPromptFinishedInStore,
@@ -8,7 +8,7 @@ import {
   retainAcceptedSteerPrompt,
   resolveQueuedPromptEdit,
   withTaskAttachmentPreviews,
-} from "./composer-queue-state.js";
+} from "@codexly/ui/core/composer-queue-state";
 
 const waitingPrompt: QueuedComposerPrompt = {
   files: [],

@@ -1,3 +1,4 @@
+import { useWorkbenchUpdates } from "./workbench-updates.js";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
@@ -58,8 +59,6 @@ const primaryActionClassName =
 const primaryActionIconClassName =
   "size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground";
 export function ProjectSidebar({
-  appInfo,
-  appUpdate,
   connectionState,
   onClose,
   onOpenSettings,
@@ -69,6 +68,10 @@ export function ProjectSidebar({
   projectId,
   taskId,
 }: ProjectSidebarProps) {
+  const {
+    appInfoQuery: { data: appInfo },
+    sidebar: appUpdate,
+  } = useWorkbenchUpdates();
   const { t } = useTranslation("workbench");
   const { client, isPending, projects, projectTaskStates, tasks } = useProjectData();
   const {

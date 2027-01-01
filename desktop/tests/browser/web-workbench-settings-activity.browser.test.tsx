@@ -13,6 +13,9 @@ const probe = vi.hoisted(() => ({
   viewListeners: new Set<() => void>(),
 }));
 
+vi.mock("@codexly/workbench/views/workbench-updates", () => ({
+  WorkbenchUpdatesProvider: ({children}: { children: React.ReactNode }) => children,
+}));
 type Context = {
   globalSettingsSection: "appearance" | null;
   setGlobalSettingsSection: (section: "appearance" | null) => void;
@@ -24,7 +27,7 @@ const subscribeView = (listener: () => void) => {
 };
 const getOutput = () => probe.output;
 
-vi.mock("../../../apps/web/src/features/workbench/components/workbench-shell-runtime.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-shell-runtime", () => ({
   useWorkbenchShellRuntime: () => {
     const [globalSettingsSection, setGlobalSettingsSection] = useState<"appearance" | null>(null);
     // 模拟界面之外的事件接收；打开设置时继续接收任务事件。
@@ -42,7 +45,7 @@ vi.mock("../../../apps/web/src/features/workbench/components/workbench-shell-run
   },
 }));
 vi.mock(
-  "../../../apps/web/src/features/workbench/components/workbench-shell-controller.js",
+  "@codexly/workbench/views/workbench-shell-controller",
   () => ({
     useWorkbenchShellController: (context: unknown) => context,
   }),

@@ -1,3 +1,5 @@
+import {WorkbenchUpdatesProvider} from "@codexly/workbench/views/workbench-updates";
+import {nativeUpdater} from "../../../platform/tauri/native-updater.js";
 import {
   ROUTE_SPLIT_DRAFT_ID,
   type SplitPaneIdentity,
@@ -20,10 +22,10 @@ import { useCallback, useContext, memo } from "react";
 
 import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
 import { WorkbenchSettingsPage } from "./workbench-settings-page.js";
-import { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 import { WorkbenchShellLayout } from "./workbench-shell-layout.js";
 import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
-import { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
+import { useWorkbenchShellRuntime } from "@codexly/workbench/views/workbench-shell-runtime";
 
 function WorkbenchShellContent({
   board = false,
@@ -52,6 +54,7 @@ function WorkbenchShellContent({
     setSidebarOpen((open) => !open);
   }, [setSidebarOpen]);
   return (
+    <WorkbenchUpdatesProvider client={context.client} native={nativeUpdater}>
     <SplitInspectorProvider open={context.inspectorOpen} setOpen={context.setInspectorOpen}>
       {/* 普通聊天和分屏共用外层工作台的设置状态，由下方的设置弹窗读取。 */}
       <AcpComposerSettingsContext value={openAcpSettings}>
@@ -106,6 +109,7 @@ function WorkbenchShellContent({
       <WorkbenchSettingsPage context={context} projectToolsEnabled={!temporary} />
       <WorkbenchPetLayer settings={context.globalSettings?.pet} />
     </SplitInspectorProvider>
+    </WorkbenchUpdatesProvider>
   );
 }
 

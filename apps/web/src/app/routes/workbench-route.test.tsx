@@ -74,7 +74,7 @@ describe("Workbench 加载边界", () => {
       join(process.cwd(), "packages/workbench/src/views/commit-changes-panel.tsx"),
       "utf8",
     );
-    expect(layout).toContain('import("./workbench-shell-dialogs.js")');
+    expect(layout).toContain('import("@codexly/workbench/views/workbench-shell-dialogs")');
     expect(layout.replace("const WorkbenchShellDialogs = lazy(", "")).not.toContain("lazy(");
     expect(commitPanel).not.toContain("lazy(");
     expect(dialogs).toContain("const LazyGlobalSettingsPage = lazy");

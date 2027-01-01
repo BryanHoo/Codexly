@@ -16,7 +16,7 @@ import {
 import { resolveQuickOpenVisibility } from "@codexly/workbench/workbench-panel-layout";
 import { ProjectQuickOpenMenu } from "@codexly/workbench/views/project-open-menu";
 import { WorkbenchInspectorCollapse } from "@codexly/ui/core/workbench-inspector-toggle";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 
 export function WorkbenchShellHeader({
   context,

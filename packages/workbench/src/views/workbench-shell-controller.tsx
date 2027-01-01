@@ -19,22 +19,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   updateNewTaskTitleFromSnapshotInInfiniteData,
   cacheCreatedProjectTask,
-  type ProjectTaskInfiniteData,
-  type TaskTitleSnapshot,
-  taskSnapshotQueryOptions,
-} from "../../projects/project-queries.js";
+} from "../project-query-cache.js";
+import type { ProjectTaskInfiniteData, TaskTitleSnapshot } from "../project-query-contracts.js";
+import { taskSnapshotQueryOptions } from "../project-task-query-options.js";
 import type { TaskStoreState } from "@codexly/client/runtime/task-store";
-import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
+import { getTaskStoreUserMessageIds } from "@codexly/ui/core/composer-queue-state";
 import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
   type TaskLaunchState,
-} from "@codexly/workbench/workbench-task-launch";
+} from "../workbench-task-launch.js";
 import type { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
-import {
-  inspectorOverlayQuery,
-  sidebarOverlayQuery,
-} from "@codexly/workbench/workbench-panel-layout";
+import { inspectorOverlayQuery, sidebarOverlayQuery } from "../workbench-panel-layout.js";
 
 type WorkbenchShellControllerOptions = Readonly<{
   projectId: string;

@@ -1,8 +1,8 @@
+import { useWorkbenchUpdates } from "@codexly/workbench/views/workbench-updates";
 import { useAccess } from "../../access/access-context.js";
 import { lazy, Suspense } from "react";
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { refreshAppInfo } from "../../projects/app-update-query-options.js";
+import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 const LazyGlobalSettingsPage = lazy(() =>
   loadGlobalSettingsPage().then((module) => ({ default: module.GlobalSettingsPage })),
 );
@@ -16,9 +16,6 @@ export function WorkbenchSettingsPage({
   const access = useAccess();
   const {
     client,
-    appInfoQuery,
-    appUpdateMutation,
-    appUpdateProgressQuery,
     globalSettingsMutation,
     globalSettingsSection,
     globalSettingsQuery,
@@ -26,9 +23,9 @@ export function WorkbenchSettingsPage({
     models,
     modelsQuery,
     projectOpenCapabilitiesQuery,
-    queryClient,
     setGlobalSettingsSection,
   } = context;
+  const { appInfoQuery, checkForUpdates, install, updateProgress } = useWorkbenchUpdates();
   const agentRuntime =
     context.capabilities === undefined ? "pending" : (context.capabilities.runtime ?? "legacy");
   return (
@@ -40,7 +37,9 @@ export function WorkbenchSettingsPage({
             agentRuntime={agentRuntime}
             client={client}
             {...(access.status === undefined ? {} : { accessMode: access.status.mode })}
-            {...(appInfoQuery.data === undefined ? {} : { appInfo: appInfoQuery.data })}
+            {...(appInfoQuery.data && !("repositoryUrl" in appInfoQuery.data)
+              ? { appInfo: appInfoQuery.data }
+              : {})}
             appInfoError={appInfoQuery.error}
             apps={projectToolsEnabled ? (projectOpenCapabilitiesQuery.data?.apps ?? []) : []}
             error={
@@ -56,11 +55,8 @@ export function WorkbenchSettingsPage({
             fastModeAvailable={fastModeAvailable}
             initialSection={globalSettingsSection}
             isAppInfoPending={appInfoQuery.isPending}
-            isAppUpdatePending={appUpdateMutation.isPending}
-            {...(appUpdateProgressQuery.data?.progress === null ||
-            appUpdateProgressQuery.data?.progress === undefined
-              ? {}
-              : { appUpdateProgress: appUpdateProgressQuery.data.progress })}
+            isAppUpdatePending={install.isPending}
+            {...(updateProgress ? { appUpdateProgress: updateProgress } : {})}
             models={models}
             onClose={() => {
               const triggerId =
@@ -80,7 +76,7 @@ export function WorkbenchSettingsPage({
                 ...(projectToolsEnabled ? [projectOpenCapabilitiesQuery.refetch()] : []),
               ])
             }
-            onRetryAppInfo={() => refreshAppInfo(queryClient, client)}
+            onRetryAppInfo={checkForUpdates}
             onSave={(settings, baseline = settings, idempotencyKey) =>
               globalSettingsMutation
                 .mutateAsync({
@@ -90,7 +86,7 @@ export function WorkbenchSettingsPage({
                 })
                 .then(() => undefined)
             }
-            onUpdate={(version) => appUpdateMutation.mutateAsync(version).then(() => undefined)}
+            onUpdate={(version) => install.mutateAsync({ version })}
             {...(globalSettingsQuery.data === undefined
               ? {}
               : { settings: globalSettingsQuery.data.settings })}

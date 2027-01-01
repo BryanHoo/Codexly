@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { page } from "vitest/browser";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { appInfoQueryKey, appInfoQueryOptions } from "../../src/features/projects/app-update-query-options.js";
+import { WorkbenchUpdatesProvider, useWorkbenchUpdates } from "@codexly/workbench/views/workbench-updates";
+import { appInfoQueryKey, appInfoQueryOptions } from "@codexly/workbench/app-update-query-options";
 import { GlobalSettingsAbout } from "../../src/features/settings/components/global-settings-about.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import type { AppInfoResponse } from "../../src/protocol/index.js";
@@ -42,7 +43,7 @@ function aboutView(
 ) {
   native.getDesktopAppInfo.mockResolvedValue(appInfo);
   function About() {
-    const { data } = useQuery(appInfoQueryOptions());
+    const { data } = useQuery(appInfoQueryOptions({getAppInfo:native.getDesktopAppInfo}));
     return (
       <GlobalSettingsAbout
         {...(data ? { appInfo: data } : {})}
@@ -128,4 +129,35 @@ it("offers only check preferences for builds that use an external installer", as
   await expect.element(view.getByRole("combobox", { name: "自动更新" })).toHaveValue("notify");
   await expect.element(view.getByRole("option", { name: /后台下载/ })).not.toBeInTheDocument();
   await expect.element(view.getByRole("button", { name: "下载安装包" })).toBeVisible();
+});
+
+it("分屏共享系统安装状态，退出后释放未完成注册的监听器", async () => {
+  const subscription = Promise.withResolvers<() => void>();
+  const listeners = new Set<() => void>();
+  const client = {getAppInfo: vi.fn(), getAppUpdateProgress: vi.fn(), installAppUpdate: vi.fn()};
+  const getAppInfo = vi.fn().mockResolvedValue({...info, status:"downloading"});
+  const updater = {
+    getAppInfo,
+    install: vi.fn(),
+    subscribe: (notify:()=>void) => {
+      listeners.add(notify);
+      return subscription.promise;
+    },
+  };
+  function Pane() {
+    return <output>{useWorkbenchUpdates().appInfoQuery.data?.status}</output>;
+  }
+  await using view = await render(<QueryClientProvider client={new QueryClient()}>
+    <WorkbenchUpdatesProvider client={client} native={updater}><Pane /><Pane /></WorkbenchUpdatesProvider>
+  </QueryClientProvider>);
+  await expect.poll(()=>view.getByText("downloading").elements().length).toBe(2);
+  expect(listeners.size).toBe(1);
+  getAppInfo.mockResolvedValue(info);
+  for (const notify of listeners) notify();
+  await expect.poll(()=>view.getByText("ready").elements().length).toBe(2);
+  expect(client.getAppInfo).not.toHaveBeenCalled();
+  expect(client.getAppUpdateProgress).not.toHaveBeenCalled();
+  await view.unmount();
+  subscription.resolve(()=>listeners.clear());
+  await expect.poll(()=>listeners.size).toBe(0);
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createProjectTaskDefaults,
   resolveProjectFastModeDefault,
-} from "./workbench-shell-controller.js";
+} from "@codexly/workbench/views/workbench-shell-controller";
 
 const taskSettings = {
   approvalPolicy: "never" as const,

@@ -74,3 +74,48 @@ export const InstallAppUpdateResponseSchema = Type.Object(
   { additionalProperties: false },
 );
 export type InstallAppUpdateResponse = Readonly<Static<typeof InstallAppUpdateResponseSchema>>;
+
+// 系统安装器使用本机安装包元数据。上述 v1 服务更新响应仍按原来的字段集校验。
+export const NativeAppUpdateStatusSchema = Type.Union([
+  Type.Literal("current"),
+  Type.Literal("unchecked"),
+  Type.Literal("downloading"),
+  Type.Literal("download-failed"),
+  Type.Literal("ready"),
+  Type.Literal("available"),
+  Type.Literal("check-failed"),
+  Type.Literal("connection-failed"),
+]);
+export type NativeAppUpdateStatus = Static<typeof NativeAppUpdateStatusSchema>;
+
+export const AutomaticUpdateSchema = Type.Union([
+  Type.Literal("restart"),
+  Type.Literal("notify"),
+  Type.Literal("off"),
+]);
+export type AutomaticUpdate = Static<typeof AutomaticUpdateSchema>;
+
+export const NativeAppInfoResponseSchema = Type.Object(
+  {
+    appVersion: SemanticVersionSchema,
+    automaticUpdate: Type.Optional(AutomaticUpdateSchema),
+    canInstallUpdate: Type.Optional(Type.Boolean()),
+    checkedAt: Type.Optional(Type.Union([Type.Integer({ minimum: 0 }), Type.Null()])),
+    system: Type.Optional(Type.String()),
+    changelogUrl: Type.String({ maxLength: 256, pattern: "^https://github\\.com/" }),
+    latestVersion: Type.Union([SemanticVersionSchema, Type.Null()]),
+    releaseNotes: Type.String({ maxLength: 32_768 }),
+    releaseNotesVersion: SemanticVersionSchema,
+    repositoryUrl: Type.String({ maxLength: 256, pattern: "^https://github\\.com/" }),
+    status: NativeAppUpdateStatusSchema,
+    updateAvailable: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type NativeAppInfoResponse = Readonly<Static<typeof NativeAppInfoResponseSchema>>;
+
+export type AppUpdateInstallProgress = Readonly<{
+  downloadedBytes: number;
+  sequence: number;
+  totalBytes: number | null;
+}>;
