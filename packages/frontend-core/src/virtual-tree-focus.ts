@@ -1,3 +1,11 @@
+/** 默认虚拟窗口连续且有序。只在必要时保留一行，让滚轮移出视口后键盘仍有焦点。 */
+export function keepFocusedRow(indices: number[], focusedIndex: number): number[] {
+  const start = indices[0];
+  if (focusedIndex < 0 || start === undefined) return indices;
+  if (focusedIndex < start) return [focusedIndex, ...indices];
+  return focusedIndex >= start + indices.length ? [...indices, focusedIndex] : indices;
+}
+
 /** 虚拟行挂载前无法聚焦；只完成键盘请求指定的目标，避免初次渲染或普通滚动抢走输入焦点。 */
 export function focusMountedVirtualTreeRow(
   row: HTMLElement | null,

@@ -1,3 +1,4 @@
+import { keepFocusedRow } from "@codexly/frontend-core/virtual-tree-focus";
 import { LoadingSkeleton } from "./loading-skeleton.js";
 import type { AgentEngine, AgentTask } from "@codexly/protocol";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -121,9 +122,7 @@ export function SidebarTaskTimeline({
       (range) => {
         const indices = defaultRangeExtractor(range);
         // 键盘焦点或操作菜单所在行离开视口时仍保留节点，避免滚动导致菜单意外卸载。
-        return focusedIndex < 0
-          ? indices
-          : [...new Set([...indices, focusedIndex])].sort((a, b) => a - b);
+        return keepFocusedRow(indices, focusedIndex);
       },
       [focusedIndex],
     ),

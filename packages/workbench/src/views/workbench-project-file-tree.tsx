@@ -1,4 +1,7 @@
-import { focusMountedVirtualTreeRow } from "@codexly/frontend-core/virtual-tree-focus";
+import {
+  focusMountedVirtualTreeRow,
+  keepFocusedRow,
+} from "@codexly/frontend-core/virtual-tree-focus";
 import { ProjectFileTreeRow } from "./project-file-tree-row.js";
 import type { ProjectFileTree } from "@codexly/protocol";
 import {
@@ -11,7 +14,7 @@ import {
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
 import {
   useCallback,
@@ -64,7 +67,7 @@ export function WorkbenchProjectFileTree({
   const queryClient = useQueryClient();
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  const scrollToItemRef = useRef<(itemId: string) => void>(() => undefined);
+  const focusItemRef = useRef<(itemId: string) => void>(() => undefined);
   const [rootExpanded, setRootExpanded] = useState(true);
   const [selectedItems, setSelectedItemsState] = useState<string[]>([]);
   const dataLoader = useMemo(
@@ -107,6 +110,15 @@ export function WorkbenchProjectFileTree({
       selectionFeature,
       hotkeysCoreFeature,
       propMemoizationFeature,
+      {
+        // 焦点由虚拟行挂载完成，避免树库的延迟轮询在手动滚动后再次跳回原位置。
+        treeInstance: {
+          updateDomFocus: ({ tree: current }) => {
+            const id = current.getState().focusedItem;
+            if (id !== null) focusItemRef.current(id);
+          },
+        },
+      },
     ],
     getItemName: (item) => getProjectFileTreeItemName(item.getItemData()),
     indent: PROJECT_FILE_TREE_INDENT_PX,
@@ -119,9 +131,6 @@ export function WorkbenchProjectFileTree({
       onOpenProjectFile(data.path, fileChangesByPath.get(data.path));
     },
     rootItemId: PROJECT_FILE_TREE_ROOT_ID,
-    scrollToItem: (item) => {
-      scrollToItemRef.current(item.getId());
-    },
     setExpandedItems,
     setSelectedItems,
     state: { expandedItems, selectedItems },
@@ -141,6 +150,8 @@ export function WorkbenchProjectFileTree({
     () => new Map(items.map((item, index) => [item.getId(), index])),
     [items],
   );
+  const focusedId = tree.getState().focusedItem;
+  const focusedIndex = focusedId === null ? 0 : (itemIndexById.get(focusedId) ?? -1);
   const virtualizer = useVirtualizer({
     count: items.length,
     estimateSize: () => PROJECT_FILE_TREE_ROW_HEIGHT_PX,
@@ -148,13 +159,18 @@ export function WorkbenchProjectFileTree({
     getScrollElement: () => scrollElementRef.current,
     initialRect: PROJECT_FILE_TREE_INITIAL_RECT,
     overscan: PROJECT_FILE_TREE_OVERSCAN,
+    rangeExtractor: useCallback(
+      (range) => keepFocusedRow(defaultRangeExtractor(range), focusedIndex),
+      [focusedIndex],
+    ),
   });
-  scrollToItemRef.current = (itemId) => {
+  focusItemRef.current = (itemId) => {
     const index = itemIndexById.get(itemId);
     if (index !== undefined) {
-      // 已挂载的行交给树库；离屏目标在挂载回调内聚焦，不等待库内轮询超时后回到首行。
-      pendingFocus.current = tree.getItemInstance(itemId).getElement() ? null : itemId;
+      const target = tree.getItemInstance(itemId).getElement();
+      pendingFocus.current = target ? null : itemId;
       virtualizer.scrollToIndex(index, { align: "auto" });
+      target?.focus({ preventScroll: true });
     }
   };
   const refreshDirectory = useCallback(

@@ -85,8 +85,16 @@ describe("WorkbenchProjectFileTree", () => {
     await expect.element(screen.getByRole("treeitem", {name:"file-00000.ts",exact:true})).toBeVisible();
     root.element().focus();
     await userEvent.keyboard("{End}");
-    await expect.element(screen.getByRole("treeitem", {name:"file-09999.ts",exact:true})).toHaveFocus();
+    const last = screen.getByRole("treeitem", { name: "file-09999.ts", exact: true });
+    await expect.element(last).toHaveFocus();
+    await expect.element(last).toBeInViewport();
+    // 手动滚动暂时移出目标后，键盘应仍能从当前项继续导航。
+    screen.getByRole("tree").element().scrollTop = 0;
+    await expect.element(root).toBeInViewport();
+    await expect.element(last).toHaveFocus();
     expect(screen.container.querySelectorAll('[role="treeitem"]').length).toBeLessThanOrEqual(40);
+    await userEvent.keyboard("{Home}");
+    await expect.element(root).toHaveFocus();
   });
 
 });
