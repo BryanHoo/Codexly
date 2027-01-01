@@ -1,7 +1,7 @@
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { Task, TaskContent, TaskItem, TaskTrigger } from "../../../shared/components/agent/task.js";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "@codexly/workbench/views/task";
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { ReactNode } from "react";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CodeTokenCache, type TokenizedCode } from "./code-token-cache.js";
+import { CodeTokenCache, type TokenizedCode } from "@codexly/ui/agent/code-token-cache";
 
 const language = "typescript" as const;
 

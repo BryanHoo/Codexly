@@ -6,7 +6,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { Message } from "./message.js";
+import { Message } from "@codexly/workbench/views/message";
 import "../../styles/globals.css";
 
 const invoke = vi.fn().mockResolvedValue(undefined);

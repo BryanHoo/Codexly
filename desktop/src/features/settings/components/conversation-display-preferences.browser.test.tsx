@@ -9,8 +9,8 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
-import { ConversationList } from "../../../shared/components/agent/conversation.js";
-import { Message, MessageContent } from "../../../shared/components/agent/message.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
+import { Message, MessageContent } from "@codexly/workbench/views/message";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskTimelineNavigation } from "../../workbench/components/task-timeline-navigation.js";
 

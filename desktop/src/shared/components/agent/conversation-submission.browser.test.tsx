@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { ConversationList } from "./conversation.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
 import "../../styles/globals.css";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Terminal, TerminalContent, TerminalHeader, TerminalTitle } from "./terminal.js";
+import {
+  Terminal,
+  TerminalContent,
+  TerminalHeader,
+  TerminalTitle,
+} from "@codexly/workbench/views/terminal";
 
 function renderTerminal(output: string): string {
   return renderToStaticMarkup(

@@ -17,13 +17,10 @@ import { getReasoningTitle } from "./reasoning-markdown-title.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
-import { Attachments } from "../../../shared/components/agent/attachments.js";
+import { Attachments } from "@codexly/workbench/views/attachments";
 import { cn } from "@codexly/ui/lib/utils";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
-import {
-  MessageContent,
-  type MessageFileReference,
-} from "../../../shared/components/agent/message.js";
+import { MessageContent, type MessageFileReference } from "@codexly/workbench/views/message";
 import {
   Plan,
   PlanAction,
@@ -33,8 +30,8 @@ import {
   PlanHeader,
   PlanTitle,
   PlanTrigger,
-} from "../../../shared/components/agent/plan.js";
-import { Task, TaskContent, TaskItem, TaskTrigger } from "../../../shared/components/agent/task.js";
+} from "@codexly/ui/agent/plan";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "@codexly/workbench/views/task";
 import {
   Terminal,
   TerminalActions,
@@ -42,14 +39,8 @@ import {
   TerminalCopyButton,
   TerminalHeader,
   TerminalTitle,
-} from "../../../shared/components/agent/terminal.js";
-import {
-  Tool,
-  ToolBody,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-} from "../../../shared/components/agent/tool.js";
+} from "@codexly/workbench/views/terminal";
+import { Tool, ToolBody, ToolContent, ToolHeader, ToolInput } from "@codexly/workbench/views/tool";
 import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
 import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";

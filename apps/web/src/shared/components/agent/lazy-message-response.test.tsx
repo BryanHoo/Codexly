@@ -28,7 +28,10 @@ describe("LazyMessageResponse", () => {
   }, 20_000);
 
   it("从共享消息原语与运行时静态图中移除 Streamdown", () => {
-    const messageSource = readFileSync(new URL("./message.tsx", import.meta.url), "utf8");
+    const messageSource = readFileSync(
+      new URL("../../../../../../packages/ui/src/agent/message.tsx", import.meta.url),
+      "utf8",
+    );
     const timelineSource = readFileSync(
       new URL("../../../features/workbench/components/task-timeline-items.tsx", import.meta.url),
       "utf8",

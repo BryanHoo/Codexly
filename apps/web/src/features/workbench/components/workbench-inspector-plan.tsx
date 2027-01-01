@@ -8,7 +8,7 @@ import {
   QueueItemContent,
   QueueItemIndicator,
   QueueList,
-} from "../../../shared/components/agent/queue.js";
+} from "@codexly/ui/agent/queue";
 import { InspectorSection } from "./workbench-inspector-sections.js";
 
 export function PlanSection({ plan }: Readonly<{ plan: AgentPlan }>) {

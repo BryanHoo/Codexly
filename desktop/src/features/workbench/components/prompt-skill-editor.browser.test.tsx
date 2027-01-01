@@ -2,7 +2,7 @@ import type { AgentSkill, ProjectFileSearchEntry } from "@/protocol/index.js";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { PromptInput } from "../../../shared/components/agent/prompt-input.js";
+import { PromptInput } from "@codexly/workbench/views/prompt-input";
 import {
   PromptSkillEditor,
   type PromptSkillEditorHandle,

@@ -1,7 +1,7 @@
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { Task, TaskContent, TaskItem, TaskTrigger } from "../../../shared/components/agent/task.js";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "@codexly/workbench/views/task";
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
@@ -18,7 +18,7 @@ import {
   useMessageFileDownload,
   type MessageFileDownload,
 } from "@codexly/workbench/views/message-file-download";
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import { useIsLanAccess } from "../../access/access-context.js";
 
 import {

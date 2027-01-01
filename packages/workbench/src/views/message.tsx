@@ -1,4 +1,4 @@
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   MessageBranchNext as SharedMessageBranchNext,
   MessageBranchPrevious as SharedMessageBranchPrevious,

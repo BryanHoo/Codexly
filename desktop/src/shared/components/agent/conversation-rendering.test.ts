@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ConversationList } from "./conversation.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
 
 describe("ConversationList rendering", () => {
   it("服务端渲染全部已加载回合并保留稳定消息身份", () => {

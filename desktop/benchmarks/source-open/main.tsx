@@ -1,7 +1,7 @@
 import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
 
-import { CodeBlock } from "../../src/shared/components/agent/code-block.js";
+import { CodeBlock } from "@codexly/ui/agent/code-block";
 import "../../src/shared/styles/globals.css";
 
 type SourceOpenSample = Readonly<{

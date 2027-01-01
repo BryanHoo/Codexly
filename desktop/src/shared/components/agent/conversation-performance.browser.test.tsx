@@ -2,7 +2,7 @@ import "../../styles/globals.css";
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { ConversationList } from "./conversation.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 

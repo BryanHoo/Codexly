@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Conversation, ConversationContent, ConversationItems } from "./conversation.js";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationItems,
+} from "@codexly/workbench/views/conversation";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -10,13 +14,19 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@codexly/workbench/views/code-block";
-import { Context, ContextTrigger, formatContextUsage } from "./context.js";
+import { Context, ContextTrigger, formatContextUsage } from "@codexly/workbench/views/context";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@codexly/workbench/views/file-tree";
-import { Message, MessageAction, MessageContent } from "./message.js";
+import { Message, MessageAction, MessageContent } from "@codexly/workbench/views/message";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { Shimmer } from "./shimmer.js";
-import { Task, TaskTrigger } from "./task.js";
-import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "./tool.js";
+import { Shimmer } from "@codexly/ui/agent/shimmer";
+import { Task, TaskTrigger } from "@codexly/workbench/views/task";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+} from "@codexly/workbench/views/tool";
 import { TooltipProvider } from "../core/tooltip.js";
 import { renderWithTooltipProvider } from "./agent-components.test-support.js";
 

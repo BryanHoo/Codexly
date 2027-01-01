@@ -22,7 +22,7 @@ import type {
 } from "@codexly/protocol";
 import { memo, useEffect, useState, type RefObject } from "react";
 
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import {
   mergeSubmittedPromptIntoSnapshot,
   type RuntimeTaskSnapshot,

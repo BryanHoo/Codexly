@@ -15,7 +15,7 @@ import {
 import type { ReactNode, SelectHTMLAttributes } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
-import { PromptInputSelect } from "../../../shared/components/agent/prompt-input.js";
+import { PromptInputSelect } from "@codexly/workbench/views/prompt-input";
 import { Checkbox } from "../../../shared/components/core/checkbox.js";
 
 export type { SettingsSectionId } from "@codexly/frontend-core/settings-navigation";

@@ -5,13 +5,13 @@ import { HistoryProcess } from "@codexly/ui/core/history-process";
 import type { AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { useCallback, useState } from "react";
 import { useStore } from "zustand";
-import { Message } from "../../../shared/components/agent/message.js";
+import { Message } from "@codexly/workbench/views/message";
 import { TurnProcessingTime } from "./task-timeline-status.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { useProjectData } from "@codexly/workbench/views/project-context-state";
 import { createTaskStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import type { AgentFileChange } from "../../diff/file-change.js";
 
 export function TurnProcessHistory({

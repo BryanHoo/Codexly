@@ -14,8 +14,8 @@ const snapshot: AgentTaskSnapshot = {
 };
 
 // 桌面虚拟列表在服务端没有视口；显式渲染其行以验证实际回复组件。
-vi.mock("../../../shared/components/agent/conversation.js", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../../shared/components/agent/conversation.js")>(),
+vi.mock("@codexly/workbench/views/conversation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@codexly/workbench/views/conversation")>(),
   ConversationList: ({ items, renderItem }: { items: string[]; renderItem: (id: string, index: number) => import("react").ReactNode }) =>
     createElement("div", null, items.map(renderItem)),
 }));

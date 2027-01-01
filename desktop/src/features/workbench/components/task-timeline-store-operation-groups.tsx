@@ -9,7 +9,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { hasReasoningSummary } from "@codexly/frontend-core/reasoning-summary";
 
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";

@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { createIncrementalMarkdownBlockParser, type MarkdownBlockTree } from "./incremental-markdown-blocks.js";
 import type { ProcessedMessageResponse } from "@codexly/frontend-core/message-response-processing";
 import type { SequenceNode } from "../../lib/persistent-sequence.js";
-import type { MarkdownBlock } from "./streaming-markdown-block.js";
+import type { MarkdownBlock } from "@codexly/frontend-core/streaming-markdown-block";
 import { parseFinalMarkdownBlocks } from "@codexly/frontend-core/incremental-markdown-blocks";
 
 function flatten<T>(tree: SequenceNode<T> | null): T[] {

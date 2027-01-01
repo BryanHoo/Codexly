@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { Context, ContextTrigger } from "./context.js";
+import { Context, ContextTrigger } from "@codexly/workbench/views/context";
 import "../../styles/globals.css";
 
 it("上下文用量支持再次点击关闭，并保留外部点击关闭行为", async () => {

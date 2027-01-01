@@ -8,7 +8,7 @@ import type { ForkTaskAction } from "../workbench/components/task-timeline-contr
 import { TaskStoreTimeline } from "../workbench/components/task-timeline-store.js";
 import { Button } from "../../shared/components/core/button.js";
 import { useTranslation } from "../../i18n/i18n.js";
-import type { MessageFileReference } from "../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import type { AgentFileChange } from "../diff/file-change.js";
 import {
   useHistoryLocation,

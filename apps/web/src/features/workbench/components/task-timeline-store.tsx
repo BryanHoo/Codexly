@@ -28,8 +28,8 @@ import type { HistoryAnchor } from "@codexly/workbench/views/history-navigation"
 
 import { i18n } from "../../../i18n/i18n.js";
 
-import { ConversationList } from "../../../shared/components/agent/conversation.js";
-import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
+import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
 import type { TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";

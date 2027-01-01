@@ -1,3 +1,5 @@
+import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
+import { copyText } from "../../src/platform/tauri/clipboard.js";
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { encodeMessageClipboard } from "@codexly/frontend-core/message-clipboard";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
@@ -11,7 +13,7 @@ import {
   PromptInput,
   PromptInputSubmit,
   PromptInputTextarea,
-} from "../../src/shared/components/agent/prompt-input.js";
+} from "@codexly/workbench/views/prompt-input";
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
 
@@ -142,6 +144,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
   } as const;
   let copiedText = "";
   mockConvertFileSrc("macos");
+  configureClipboardWriter(copyText);
   mockIPC((command, args) => {
     if (command === "plugin:clipboard-manager|write_text")
       copiedText = (args as { text: string }).text;
@@ -185,6 +188,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
     await expect(submit.mock.calls[0]?.[0].files[0].file.text()).resolves.toBe("hello");
   } finally {
     fetchAttachment.mockRestore();
+    configureClipboardWriter(undefined);
     clearMocks();
   }
 });

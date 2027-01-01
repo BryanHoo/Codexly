@@ -5,7 +5,7 @@ import typescript from "shiki/langs/typescript.mjs";
 import githubDark from "shiki/themes/github-dark-dimmed.mjs";
 import githubLight from "shiki/themes/github-light.mjs";
 
-import { highlightCode } from "./code-highlighter.js";
+import { highlightCode } from "@codexly/ui/agent/code-highlighter";
 
 describe("highlightCode", () => {
   it.each(["\n", "\r\n"])(

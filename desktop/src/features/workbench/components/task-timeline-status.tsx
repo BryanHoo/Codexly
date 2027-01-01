@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import {
   EmptyTimeline as SharedEmptyTimeline,
   resolveChatSuggestions,
@@ -35,9 +35,9 @@ import {
   MessageAction,
   MessageActions,
   MessageCopyAction,
-} from "../../../shared/components/agent/message.js";
-import type { TaskStatus } from "../../../shared/components/agent/task.js";
-import type { ToolState } from "../../../shared/components/agent/tool.js";
+} from "@codexly/workbench/views/message";
+import type { TaskStatus } from "@codexly/workbench/views/task";
+import type { ToolState } from "@codexly/workbench/views/tool";
 import type { ForkTaskAction } from "./task-timeline-contracts.js";
 import {
   formatSubagentOperationSummary,

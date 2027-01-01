@@ -24,7 +24,7 @@ import { memo, useEffect, useState, type RefObject } from "react";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { NativeCommandError } from "../../../platform/tauri/native-invoke.js";
-import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import {
   mergeSubmittedPromptIntoSnapshot,
   type RuntimeTaskSnapshot,

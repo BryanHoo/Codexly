@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { Tool, ToolBody, ToolHeader } from "./tool.js";
+import { Tool, ToolBody, ToolHeader } from "@codexly/workbench/views/tool";
 import "../../styles/globals.css";
 
 it("使用状态图标并保留可访问状态，标题不重复显示完成前缀", async () => {

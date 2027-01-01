@@ -9,8 +9,8 @@ import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import {
   Conversation,
   ConversationContent,
-} from "../../../shared/components/agent/conversation.js";
-import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
+} from "@codexly/workbench/views/conversation";
+import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";

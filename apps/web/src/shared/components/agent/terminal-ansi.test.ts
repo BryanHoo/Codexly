@@ -1,7 +1,7 @@
 import Anser from "anser";
 import { describe, expect, it, vi } from "vitest";
 
-import { createIncrementalAnsiParser } from "./terminal-ansi.js";
+import { createIncrementalAnsiParser } from "@codexly/ui/agent/terminal-ansi";
 
 describe("incremental terminal ANSI parser", () => {
   it("parses only appended chunks while preserving SGR state", () => {

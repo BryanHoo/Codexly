@@ -10,7 +10,7 @@ import { useStore } from "zustand";
 
 import { i18n } from "../../../i18n/i18n.js";
 
-import { Message, type MessageFileReference } from "../../../shared/components/agent/message.js";
+import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
 import type {
   NormalizedAgentTurn,
   TaskItemStore,

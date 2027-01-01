@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { StreamdownProps } from "streamdown";
-import { createDeferredMermaidPlugin } from "./deferred-mermaid.js";
+import { createDeferredMermaidPlugin } from "@codexly/ui/agent/deferred-mermaid";
 
 type DiagramPlugin = NonNullable<NonNullable<StreamdownProps["plugins"]>["mermaid"]>;
 

@@ -10,7 +10,7 @@ import {
   TaskItem,
   TaskTrigger,
   type TaskStatus,
-} from "../../../shared/components/agent/task.js";
+} from "@codexly/workbench/views/task";
 import { PENDING_COMMAND_LABEL } from "@codexly/client/runtime/task-store";
 
 export function getCommandLabel(command: string): string {

@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { page } from "vitest/browser";
 
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
-import { ConversationList } from "./conversation.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 
 const turns = ["streaming-turn"];

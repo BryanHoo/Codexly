@@ -1,5 +1,5 @@
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
 import {
   Conversation as SharedConversation,
   ConversationList as SharedConversationList,
@@ -7,7 +7,7 @@ import {
   type ConversationListProps as SharedListProps,
 } from "@codexly/ui/agent/conversation";
 import type { ComponentProps } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 export { ConversationContent, ConversationItems } from "@codexly/ui/agent/conversation";
 export type ConversationListProps<T> = Omit<SharedListProps<T>, "scrollLabel">;
 export function ConversationList<T>(props: ConversationListProps<T>) {

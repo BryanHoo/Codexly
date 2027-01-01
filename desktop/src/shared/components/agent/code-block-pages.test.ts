@@ -10,7 +10,7 @@ import {
   createRawTokens,
   getCodePageLineTokens,
   shouldHighlightCode,
-} from "./code-block-pages.js";
+} from "@codexly/ui/agent/code-block-pages";
 
 describe("code block pages", () => {
   it("merges tokens from a line split across page boundaries", () => {

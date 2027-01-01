@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
-import { Message, MessageContent } from "./message.js";
+import { Message, MessageContent } from "@codexly/workbench/views/message";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import {
   renderWithTooltipProvider,

@@ -2,7 +2,7 @@ import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { Message } from "./message.js";
+import { Message } from "@codexly/workbench/views/message";
 
 describe("Web 正文来源引用", () => {
   it.each([

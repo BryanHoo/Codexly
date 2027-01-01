@@ -5,7 +5,7 @@ import { LoaderCircle, MapPin, RotateCcw } from "lucide-react";
 import { useMemo } from "react";
 
 import { useTranslation } from "../../i18n/i18n.js";
-import type { MessageFileReference } from "../../shared/components/agent/message.js";
+import type { MessageFileReference } from "@codexly/workbench/views/message";
 import { Button } from "../../shared/components/core/button.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../diff/file-change.js";

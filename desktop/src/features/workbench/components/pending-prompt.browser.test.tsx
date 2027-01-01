@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { Message, MessageContent } from "../../../shared/components/agent/message.js";
+import { Message, MessageContent } from "@codexly/workbench/views/message";
 import { PendingPromptDisplay } from "./pending-prompt.js";
 import "../../../shared/styles/globals.css";
 

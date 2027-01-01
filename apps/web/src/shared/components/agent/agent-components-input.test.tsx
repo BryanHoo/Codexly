@@ -1,4 +1,3 @@
-import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -7,14 +6,14 @@ import {
   AttachmentPreview,
   AttachmentRemove,
   Attachments,
-} from "./attachments.js";
+} from "@codexly/workbench/views/attachments";
 import {
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
   ConfirmationRequest,
   ConfirmationTitle,
-} from "./confirmation.js";
+} from "@codexly/workbench/views/confirmation";
 import {
   PromptInput,
   PromptInputActionAddAttachments,
@@ -30,7 +29,7 @@ import {
   PromptInputTools,
   createPastedTextFile,
   isPromptInputNewlineShortcut,
-} from "./prompt-input.js";
+} from "@codexly/workbench/views/prompt-input";
 import "./agent-components.test-support.js";
 
 describe("agent input components", () => {

@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { ConversationList } from "./conversation.js";
-import { Message, MessageContent } from "./message.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
+import { Message, MessageContent } from "@codexly/workbench/views/message";
 
 const nextFrames = async () => {
   for (let index = 0; index < 4; index++)

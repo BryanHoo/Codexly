@@ -1,4 +1,4 @@
-import { Tool } from "../../../shared/components/agent/tool.js";
+import { Tool } from "@codexly/workbench/views/tool";
 import type { ReactElement, ReactNode } from "react";
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";

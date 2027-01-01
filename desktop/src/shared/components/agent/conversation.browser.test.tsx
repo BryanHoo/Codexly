@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { ConversationList } from "./conversation.js";
-import { MessageAction } from "./message.js";
+import { ConversationList } from "@codexly/workbench/views/conversation";
+import { MessageAction } from "@codexly/workbench/views/message";
 import { TooltipProvider } from "../core/tooltip.js";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
