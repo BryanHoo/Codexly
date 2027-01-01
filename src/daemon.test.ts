@@ -122,8 +122,10 @@ test("无客户端和待办时回收后台，端口再次访问会唤醒，局�
 });
 
 test("任务创建跨连接和重启幂等，临时工作区独立且不可由请求指定", async () => {
-  const root = await mkdtemp(join(tmpdir(), "daemon-create-"));
-  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-create-")));
+  const base = { staticRoot: join(root, "web"), standaloneCwd: root };
+  const app = createRustWebServer(base, root);
+  const scoped = createRustWebServer({ ...base, workspaceRoots: [root] }, root);
   const create = (origin: string, key: string, input: object = { engine: "codex" }) =>
     fetch(origin + "/v1/temporary/tasks", {
       method: "POST",
@@ -162,9 +164,15 @@ test("任务创建跨连接和重启幂等，临时工作区独立且不可由�
     expect(second.task.workspacePath).not.toBe(task.workspacePath);
     expect((await preview(second.task.id)).status).toBe(404);
     expect((await create(origin, "bad", { workspacePath: root })).status).toBe(400);
+    const peer = await scoped.listen(listen);
+    expect(await (await create(peer, "one")).json()).toEqual({ task });
+    // 两个入口都能使用原目录和受管目录。首次并发创建只选择一个，重启不会再次分配。
+    const [local, remote] = await Promise.all([create(origin, "shared"), create(peer, "shared")]);
+    expect([local.status, remote.status]).toEqual([201, 201]);
+    expect(await local.json()).toEqual(await remote.json());
     expect(await readFile(proof, "utf8")).toBe("keep");
   } finally {
-    await app.close();
+    await Promise.all([scoped.close(), app.close()]);
     await rm(root, { recursive: true, force: true });
   }
 });

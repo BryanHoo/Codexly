@@ -135,14 +135,15 @@ pub async fn create(
     task: &str,
     path: Option<&str>,
 ) -> Result<Value, Response> {
-    // 旧版未隔离的临时任务也可能已有回执，重试时复核原授权，不为它分配新目录。
-    if project == "temporary" && state.config.workspace_roots.is_empty() {
+    // 已存在的临时任务以原工作区为准。先按当前入口权限核验目录或会话绑定，
+    // 再返回旧任务。不能按重试端的默认目录另建索引，也不能把外部目录标为可清理。
+    if project == "temporary" {
         let row = state
             .catalog
             .call("task.read", json!({"id":task}))
             .await
             .map_err(catalog::failure)?;
-        if !row.is_null() && matches!(existing_access(state, &row), Access::Configured { .. }) {
+        if !row.is_null() {
             if !row["projectId"].is_null()
                 || row["provider"] != engine
                 || path.is_some_and(|p| p != row["cwd"])
@@ -185,6 +186,8 @@ pub async fn start(
         return Err(invalid());
     }
     let key = submissions::key(&headers)?;
+    // 空任务和首发使用同一创建键。不同权限入口同时到达时，只允许胜出者选择初始目录。
+    let _creation = mutations::lock_submission(&state, id, key).await;
     let engine = match input.engine {
         Some(engine) => engine,
         None => state

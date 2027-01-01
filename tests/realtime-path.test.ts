@@ -2,7 +2,7 @@ import { createRustWebServer, registerFixtureAgents } from "../src/rust-web-serv
 import { join } from "node:path";
 
 import { legacyDatabase } from "../src/sqlite-fixture.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { CodexlyClient } from "@codexly/client";
 import type { AgentEvent } from "@codexly/protocol";
@@ -140,3 +140,60 @@ it.each(["codex", "acp-fixture"] as const)(
     }
   },
 );
+
+it("不同启动目录复用临时任务的实际工作区，允许授权端中断并拒绝越权重试", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "codexly-replay-")));
+  const workspace = join(root, "workspace");
+  const other = join(root, "other");
+  const data = join(root, "state");
+  await Promise.all([mkdir(workspace), mkdir(other)]);
+  registerFixtureAgents(data);
+  const server = (standaloneCwd: string, workspaceRoots: string[]) =>
+    createRustWebServer({ staticRoot: join(root, "web"), standaloneCwd, workspaceRoots }, data);
+  const apps = [server(workspace, [workspace]), server(root, []), server(other, [other])] as const;
+  const connect = async (app: (typeof apps)[number]) =>
+    new CodexlyClient({ baseUrl: await app.listen({ host: "127.0.0.1", port: 0 }) });
+  try {
+    const source = await connect(apps[0]);
+    const peer = await connect(apps[1]);
+    const denied = await connect(apps[2]);
+    const project = "temporary";
+    const send = (client: CodexlyClient) =>
+      client.submitTask(
+        project,
+        {
+          type: "acp-prompt",
+          engine: "codex",
+          initialConfig: null,
+          input: { type: "prompt", text: "等待中断", attachments: [], skills: [] },
+        },
+        { idempotencyKey: "shared" },
+      );
+    const { taskId, turn } = await send(source);
+    await expect
+      .poll(() => peer.getTaskActivities(), { timeout: 5000 })
+      .toMatchObject({ data: [{ taskId, status: "running" }] });
+    expect(await send(peer)).toMatchObject({
+      taskId,
+      turn: { id: turn.id },
+      createdTask: { workspacePath: workspace },
+    });
+    await expect(send(denied)).rejects.toMatchObject({ status: 400 });
+    expect(await denied.getTaskActivities()).toEqual({ data: [] });
+    // 旧临时会话有宿主的目录绑定，但不属于可清理的受管目录。重试不得另建目录或索引。
+    await expect(
+      stat(join(data, "temporary-workspace-index", taskId + ".json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await peer.interruptTurn(project, taskId, turn.id)).toEqual({
+      taskId,
+      turnId: turn.id,
+      status: "interrupting",
+    });
+    await expect
+      .poll(async () => (await source.readTask(project, taskId)).snapshot.turns, { timeout: 5000 })
+      .toMatchObject([{ id: turn.id, status: "interrupted" }]);
+  } finally {
+    await Promise.all(apps.map((app) => app.close()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
