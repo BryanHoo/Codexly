@@ -185,8 +185,12 @@ export type ImportHostAttachmentRequest = Readonly<
   Static<typeof ImportHostAttachmentRequestSchema>
 >;
 
+const expectedProject = {
+  expectedRootId: Type.Optional(ProjectRootIdSchema),
+  expectedName: Type.Optional(ProjectSchema.properties.name),
+};
 export const AddProjectRequestSchema = Type.Object(
-  { roots: ProjectRootInputsSchema },
+  { roots: ProjectRootInputsSchema, ...expectedProject },
   { additionalProperties: false },
 );
 
@@ -311,7 +315,7 @@ export const ReorderProjectsRequestSchema = Type.Object(
 export type ReorderProjectsRequest = Readonly<Static<typeof ReorderProjectsRequestSchema>>;
 
 export const RenameProjectRequestSchema = Type.Object(
-  { name: Type.String({ maxLength: 200, minLength: 1, pattern: "\\S" }) },
+  { ...expectedProject, name: Type.String({ maxLength: 200, minLength: 1, pattern: "\\S" }) },
   { additionalProperties: false },
 );
 
@@ -326,7 +330,7 @@ export type RenameProjectResponse = Readonly<Static<typeof RenameProjectResponse
 
 // 移除仅删除 Codexly 注册信息，请求体不接受任何磁盘删除选项。
 export const RemoveProjectRequestSchema = Type.Object(
-  { permanent: Type.Optional(Type.Boolean()) },
+  { permanent: Type.Optional(Type.Boolean()), ...expectedProject },
   { additionalProperties: false },
 );
 

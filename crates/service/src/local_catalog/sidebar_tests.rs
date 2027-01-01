@@ -187,6 +187,14 @@ async fn relink_preserves_identity_and_only_moves_tasks_under_the_missing_root()
         store.relink_project(&current, &old).await,
         Err(CatalogError::ProjectRootChanged)
     ));
+    // 权限检查后路径变化时，即使旧客户端没提交原值，写事务仍须拒绝旧路径上的操作。
+    for op in ["project.rename", "project.remove"] {
+        let input = json!({"id":project.id,"name":"新名","permanent":true,"current":current});
+        assert!(matches!(
+            store.call(op, input).await,
+            Err(CatalogError::ProjectRootChanged)
+        ));
+    }
     let mut expected = before.clone();
     // 项目和会话身份不变，根标识绑定新路径，旧的目录选择不能指向另一个文件夹。
     expected.data[1].roots[0].path = project_path(&new);

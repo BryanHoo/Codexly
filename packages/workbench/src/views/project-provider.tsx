@@ -189,12 +189,16 @@ export function ProjectProvider({
     void projectRuntime.requestNotificationPermission();
   }, [projectRuntime]);
   const addProject = useCallback(
-    (rootPaths: readonly string[], relinkProjectId?: string) =>
+    (rootPaths: readonly string[], relinkProject?: Project) =>
       addProjectLockRef.current.run(async () => {
+        const relinkProjectId = relinkProject?.id;
         setIsProjectAddPending(true);
         try {
-          const response = relinkProjectId
-            ? await client.addProject(rootPaths, { relinkProjectId })
+          const response = relinkProject
+            ? await client.addProject(rootPaths, {
+                relinkProjectId: relinkProject.id,
+                expectedProject: relinkProject,
+              })
             : await client.addProject(rootPaths);
           queryClient.setQueryData<ProjectPage>(["projects"], response.projects);
           if (relinkProjectId)
@@ -235,10 +239,10 @@ export function ProjectProvider({
     [mutateProjectOrder, queryClient],
   );
   const renameProject = useCallback(
-    async (projectId: string, name: string) =>
+    async (project: Project, name: string) =>
       (await projectActionLockRef.current.run(async () => {
         try {
-          const response = await mutateProjectRename({ name, projectId });
+          const response = await mutateProjectRename({ name, project });
           queryClient.setQueryData<ProjectPage>(["projects"], response.projects);
           return true;
         } catch {
@@ -248,10 +252,15 @@ export function ProjectProvider({
     [mutateProjectRename, queryClient],
   );
   const removeProject = useCallback(
-    (projectId: string, permanent: boolean) =>
+    (project: Project, permanent: boolean) =>
       projectActionLockRef.current.run(async () => {
+        const projectId = project.id;
         try {
-          const response = await mutateProjectRemove({ projectId, permanent });
+          const response = await mutateProjectRemove({
+            projectId,
+            permanent,
+            expectedProject: project,
+          });
           // 先停止该 Project 的请求和实时连接，再从列表移除，避免旧响应回填缓存。
           await queryClient.cancelQueries({ queryKey: ["projects", projectId] });
           queryClient.removeQueries({ queryKey: ["projects", projectId] });

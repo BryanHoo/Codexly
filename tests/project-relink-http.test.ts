@@ -43,7 +43,28 @@ test("原目录改名后只能关联空闲的工作区路径，保留原项目",
       code: "PROJECT_PATH_IN_USE",
     });
     await expect(relink(taken)).rejects.toMatchObject({ status: 409, code: "PROJECT_PATH_IN_USE" });
+    // 旧弹窗仍指向最初的目录，不能覆盖另一端重新关联后的项目或永久删除其历史。
+    const stale = { expectedProject: project };
+    for (const act of [
+      () => client.renameProject(project.id, "旧窗口", stale),
+      () => client.addProject([old], { relinkProjectId: project.id, ...stale }),
+      () => client.removeProject(project.id, { permanent: true, ...stale }),
+    ]) {
+      await expect(act()).rejects.toMatchObject({ status: 409, code: "PROJECT_ROOT_CHANGED" });
+    }
     expect((await relink(old)).project).toEqual(project);
+    const [a, b] = await Promise.allSettled([
+      client.renameProject(project.id, "名称甲", stale),
+      client.renameProject(project.id, "名称乙", stale),
+    ]);
+    const changed = { status: 409, code: "PROJECT_NAME_CHANGED" };
+    expect([a, b].filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(a.status === "rejected" ? a : b).toMatchObject({ reason: changed });
+    await expect(
+      client.removeProject(project.id, { permanent: true, ...stale }),
+    ).rejects.toMatchObject(changed);
+    const updated = (await client.listProjects()).data[1];
+    expect(updated?.name).toBe(a.status === "fulfilled" ? "名称甲" : "名称乙");
     expect(await realpath(target)).toBe(linked.project.roots[0]?.path);
   } finally {
     await server.close();

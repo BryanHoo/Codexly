@@ -217,9 +217,16 @@ impl LocalCatalog {
         Ok(visible().await?.then_some(snapshot))
     }
 
-    pub async fn rename_project(&self, id: &str, name: &str) -> Result<Project, CatalogError> {
+    pub async fn rename_project(
+        &self,
+        current: &Value,
+        name: &str,
+    ) -> Result<Project, CatalogError> {
         let row = self
-            .call("project.rename", json!({"id":id,"name":name}))
+            .call(
+                "project.rename",
+                json!({"id":current["id"],"name":name,"current":current}),
+            )
             .await?;
         if row.is_null() {
             return Err(CatalogError::ProjectNotFound);
@@ -242,7 +249,7 @@ impl LocalCatalog {
             &self
                 .call(
                     "project.relink",
-                    json!({"id":id,"old":old,"path":project_path(target)}),
+                    json!({"id":id,"old":old,"path":project_path(target),"current":current}),
                 )
                 .await?,
         )

@@ -49,7 +49,11 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
     renameRequestPromise,
     renameResponsePromise,
   ]);
-  expect(parseRequestRecord(renameRequest.postData())).toEqual({ name: "本地工作台" });
+  expect(parseRequestRecord(renameRequest.postData())).toEqual({
+    name: "本地工作台",
+    expectedRootId: "root-codexly",
+    expectedName: "Codexly",
+  });
   expect(renameRequest.headers()["idempotency-key"]).toBeTruthy();
   await expect(renameResponse.json()).resolves.toMatchObject({
     project: { name: "本地工作台", roots: [{ path: "/workspace/Codexly" }] },
@@ -69,7 +73,11 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
   );
   await removeDialog.getByRole("button", { name: "移除项目" }).click();
   const removeRequest = await removeRequestPromise;
-  expect(removeRequest.postDataJSON()).toEqual({ permanent: false });
+  expect(removeRequest.postDataJSON()).toEqual({
+    permanent: false,
+    expectedRootId: "root-codexly",
+    expectedName: "本地工作台",
+  });
   expect(removeRequest.headers()["idempotency-key"]).toBeTruthy();
   await expect(page).toHaveURL(/\/p\/superwork$/u);
   await expect(sidebar.getByRole("button", { name: "切换项目 本地工作台" })).toHaveCount(0);
@@ -89,7 +97,11 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
   const permanentDialog = page.getByRole("dialog", { name: "永久删除" });
   await expect(permanentDialog).toContainText("此操作无法撤销");
   await permanentDialog.getByRole("button", { name: "永久删除" }).click();
-  expect((await removeLastProjectRequest).postDataJSON()).toEqual({ permanent: true });
+  expect((await removeLastProjectRequest).postDataJSON()).toEqual({
+    permanent: true,
+    expectedRootId: "root-superwork",
+    expectedName: "superwork",
+  });
 
   await expect(page).toHaveURL(/\/temporary$/u);
   await expect(sidebar.getByRole("button", { name: /^切换项目 /u })).toHaveCount(0);

@@ -13,7 +13,8 @@ pub fn failure(e: CatalogError) -> Response {
             "PROJECT_NOT_FOUND",
             "Project not found",
         ),
-        CatalogError::ProjectPathInUse
+        CatalogError::ProjectNameChanged
+        | CatalogError::ProjectPathInUse
         | CatalogError::ProjectRootChanged
         | CatalogError::SavedPromptChanged => {
             error(StatusCode::CONFLICT, &e.to_string(), &e.to_string())
@@ -71,6 +72,39 @@ pub async fn relink(
 ) -> Response {
     register(state, headers, input, Some(id)).await
 }
+// 身份和路径来自后台。新客户端另传打开弹窗时的根标识与名称，用于识别过期操作。
+async fn project_for_update(state: &Server, id: &str, input: &Value) -> Result<Value, Response> {
+    let row = state
+        .catalog
+        .call("project.read", json!({"id":id}))
+        .await
+        .map_err(failure)?;
+    let path = row["path"].as_str().ok_or_else(missing)?;
+    if !visibility::root(state, path).await {
+        return Err(workspace::outside_workspace());
+    }
+    if let Some(root) = input.get("expectedRootId") {
+        let path = codexly_service::local_catalog::project_path(std::path::Path::new(path));
+        if root
+            .as_str()
+            .filter(|id| !id.is_empty() && id.len() <= 64)
+            .ok_or_else(invalid)?
+            != codexly_service::project_root::root_id(&path)
+        {
+            return Err(failure(CatalogError::ProjectRootChanged));
+        }
+    }
+    if let Some(name) = input.get("expectedName") {
+        if name.as_str().is_none_or(str::is_empty) {
+            return Err(invalid());
+        }
+        if *name != row["name"] {
+            return Err(failure(CatalogError::ProjectNameChanged));
+        }
+    }
+    Ok(row)
+}
+
 async fn register(
     state: App,
     headers: HeaderMap,
@@ -96,17 +130,10 @@ async fn register(
         return invalid();
     }
     let result = if let Some(id) = &relink {
-        // 新目录和原项目都必须属于 Web 宿主允许访问的工作区。
-        let Ok(row) = state.catalog.call("project.read", json!({"id":id})).await else {
-            return invalid();
+        let row = match project_for_update(&state, id, &input).await {
+            Ok(row) => row,
+            Err(response) => return response,
         };
-        let Some(old) = row["path"].as_str() else {
-            return missing();
-        };
-        // 提交前还要核对这次读取的旧目录，防止并发重连在鉴权后改变项目归属。
-        if !visibility::root(&state, old).await {
-            return invalid();
-        }
         state.catalog.relink_project(&row, &path).await
     } else {
         state
@@ -344,7 +371,11 @@ pub async fn rename(State(state): State<App>, Path(id): Path<String>, input: Inp
     let Some(name) = input["name"].as_str() else {
         return invalid();
     };
-    let project = match state.catalog.rename_project(&id, name).await {
+    let row = match project_for_update(&state, &id, &input).await {
+        Ok(row) => row,
+        Err(response) => return response,
+    };
+    let project = match state.catalog.rename_project(&row, name).await {
         Ok(project) => project,
         Err(CatalogError::ProjectNotFound) => return missing(),
         Err(e) => return failure(e),
@@ -382,13 +413,29 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
     let Ok(Json(input)) = body else {
         return invalid();
     };
-    let permanent = input["permanent"].as_bool().unwrap_or(false);
-    if id == "temporary" || (input != json!({}) && input != json!({"permanent":permanent})) {
+    if id == "temporary"
+        || input.as_object().is_none_or(|fields| {
+            fields
+                .keys()
+                .any(|k| !matches!(k.as_str(), "permanent" | "expectedRootId" | "expectedName"))
+        })
+        || input
+            .get("permanent")
+            .is_some_and(|value| !value.is_boolean())
+    {
         return invalid();
     }
+    let permanent = input["permanent"] == true;
+    let row = match project_for_update(&state, &id, &input).await {
+        Ok(row) => row,
+        Err(response) => return response,
+    };
     match state
         .catalog
-        .call("project.remove", json!({"id":id,"permanent":permanent}))
+        .call(
+            "project.remove",
+            json!({"id":id,"permanent":permanent,"current":row}),
+        )
         .await
     {
         Ok(Value::Bool(true)) => {

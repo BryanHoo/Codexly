@@ -225,6 +225,10 @@ function guidance(reason: string, zh: boolean): string | undefined {
       return zh
         ? "此文件夹已关联项目，请选择其他文件夹。"
         : "This folder is already linked to a project. Choose a different folder.";
+    case "PROJECT_NAME_CHANGED":
+      return zh
+        ? "项目名称已在其他窗口更新。请保留输入，重新打开项目菜单核对。"
+        : "The project was renamed in another window. Keep your edits and reopen the project menu to check its current name.";
     case "PROJECT_ROOT_CHANGED":
       return zh
         ? "项目路径已更新，请刷新后重试。"

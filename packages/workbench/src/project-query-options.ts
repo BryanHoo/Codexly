@@ -10,7 +10,7 @@ import {
   engineSettingsMutation,
 } from "@codexly/frontend-core/engine-settings-query";
 import type { CodexlyClient } from "@codexly/client";
-import type { AgentProjectDefaults, AgentTaskSettings } from "@codexly/protocol";
+import type { AgentProjectDefaults, AgentTaskSettings, Project } from "@codexly/protocol";
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
 type TaskPinMutationInput = Readonly<{
@@ -27,7 +27,7 @@ type TaskRenameMutationInput = Readonly<{
 }>;
 
 type TaskArchiveMutationInput = Readonly<{ projectId: string; taskId: string }>;
-type ProjectRenameMutationInput = Readonly<{ name: string; projectId: string }>;
+type ProjectRenameMutationInput = Readonly<{ name: string; project: Project }>;
 
 // 写回执和缓存更新绑定到同一个 mutation，侧栏、标题栏和归档弹窗即使卸载也能同步结果。
 export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask">) {
@@ -96,8 +96,8 @@ export function taskDeleteMutationOptions(client: Pick<CodexlyClient, "deleteTas
 
 export function projectRenameMutationOptions(client: Pick<CodexlyClient, "renameProject">) {
   return mutationOptions({
-    mutationFn: ({ name, projectId }: ProjectRenameMutationInput) =>
-      client.renameProject(projectId, name),
+    mutationFn: ({ name, project }: ProjectRenameMutationInput) =>
+      client.renameProject(project.id, name, { expectedProject: project }),
     mutationKey: ["projects", "rename"] as const,
     scope: { id: "projects:actions" },
   });
@@ -105,9 +105,17 @@ export function projectRenameMutationOptions(client: Pick<CodexlyClient, "rename
 
 export function projectRemoveMutationOptions(client: Pick<CodexlyClient, "removeProject">) {
   return mutationOptions({
-    mutationFn: async ({ projectId, permanent }: { projectId: string; permanent: boolean }) => {
+    mutationFn: async ({
+      projectId,
+      ...options
+    }: {
+      projectId: string;
+      permanent: boolean;
+      expectedProject?: Project;
+    }) => {
+      const { permanent } = options;
       if (permanent) savedPromptsStore.assertProjectRemovalWritable(projectId);
-      const response = await client.removeProject(projectId, { permanent });
+      const response = await client.removeProject(projectId, options);
       // 远端确认删除成功后清理本机数据；请求失败时保留原提示词。
       if (permanent) savedPromptsStore.removeProject(projectId);
       return response;

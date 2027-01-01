@@ -196,7 +196,7 @@ export function ProjectSidebar({
   const addSelectedProject = async (rootPaths: readonly string[]) => {
     const project =
       typeof projectPickerMode === "object"
-        ? await addProject(rootPaths, projectPickerMode.id)
+        ? await addProject(rootPaths, projectPickerMode)
         : await addProject(rootPaths);
     if (project !== undefined) {
       setProjectPickerMode(undefined);
@@ -228,13 +228,13 @@ export function ProjectSidebar({
   };
 
   const submitProjectRename = async (project: Project, name: string) => {
-    if (await renameProject(project.id, name)) {
+    if (await renameProject(project, name)) {
       closeProjectDialog(project.id);
     }
   };
 
   const confirmProjectRemoval = async (project: Project, permanent: boolean) => {
-    const remainingProjects = await removeProject(project.id, permanent);
+    const remainingProjects = await removeProject(project, permanent);
     if (remainingProjects === undefined) {
       return;
     }

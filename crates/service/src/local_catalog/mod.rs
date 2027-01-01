@@ -692,6 +692,8 @@ pub enum CatalogError {
     SavedPromptChanged,
     #[error("PROJECT_PATH_IN_USE")]
     ProjectPathInUse,
+    #[error("PROJECT_NAME_CHANGED")]
+    ProjectNameChanged,
     #[error("PROJECT_ROOT_CHANGED")]
     ProjectRootChanged,
     #[error("task execution binding is immutable")]

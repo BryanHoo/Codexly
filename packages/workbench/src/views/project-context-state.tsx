@@ -65,7 +65,7 @@ export type ProjectDataContextValue = Readonly<{
 export type ProjectActionsContextValue = Readonly<{
   addProject: (
     rootPaths: readonly string[],
-    relinkProjectId?: string,
+    relinkProject?: Project,
   ) => Promise<Project | undefined>;
   fetchNextProjectTaskPage: (projectId: string) => Promise<void>;
   forgetTask: (projectId: string, taskId: string) => void;
@@ -73,8 +73,8 @@ export type ProjectActionsContextValue = Readonly<{
   projectRuntime: ProjectRuntimeManager;
   requestNotificationPermission: () => void;
   reorderProjects: (projectIds: readonly string[]) => Promise<boolean>;
-  removeProject: (projectId: string, permanent: boolean) => Promise<readonly Project[] | undefined>;
-  renameProject: (projectId: string, name: string) => Promise<boolean>;
+  removeProject: (project: Project, permanent: boolean) => Promise<readonly Project[] | undefined>;
+  renameProject: (project: Project, name: string) => Promise<boolean>;
   refreshProjectGitStatus: (projectId: string, rootPath: string) => Promise<void>;
   gitStatusCoordinator: ProjectGitStatusCoordinator;
   retry: () => Promise<void>;

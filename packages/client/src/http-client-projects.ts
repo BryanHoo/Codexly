@@ -57,6 +57,7 @@ import {
   type ProjectGitStatusQuery,
   type ProjectGitWorktreePage,
   type ProjectOpenCapabilitiesResponse,
+  type Project,
   type ProjectPage,
   type StopProjectFileSearchResponse,
   type SwitchProjectBranchRequest,
@@ -79,6 +80,11 @@ import {
   type ReadOptions,
 } from "./http-client-transport.js";
 import { FileCreationHttpClient } from "./http-client-file-creation.js";
+
+type ProjectMutationOptions = MutationOptions & { expectedProject?: Project };
+function expectedProject(project?: Project) {
+  return { expectedRootId: project?.roots[0]?.id, expectedName: project?.name };
+}
 
 export type ListFilesystemEntriesOptions = ReadOptions &
   Readonly<{
@@ -189,11 +195,11 @@ export class ProjectHttpClient extends FileCreationHttpClient {
 
   public async addProject(
     rootPaths: readonly string[],
-    options: MutationOptions & { relinkProjectId?: string } = {},
+    options: ProjectMutationOptions & { relinkProjectId?: string } = {},
   ): Promise<AddProjectResponse> {
     return this.mutation(
       options.relinkProjectId ? `${projectPath(options.relinkProjectId)}/relink` : "/v1/projects",
-      { roots: rootPaths.map((path) => ({ path })) },
+      { roots: rootPaths.map((path) => ({ path })), ...expectedProject(options.expectedProject) },
       AddProjectResponseSchema,
       options,
     );
@@ -202,11 +208,11 @@ export class ProjectHttpClient extends FileCreationHttpClient {
   public async renameProject(
     projectId: string,
     name: string,
-    options: MutationOptions = {},
+    options: ProjectMutationOptions = {},
   ): Promise<RenameProjectResponse> {
     return this.mutation(
       `${projectPath(projectId)}/rename`,
-      { name },
+      { name, ...expectedProject(options.expectedProject) },
       RenameProjectResponseSchema,
       options,
     );
@@ -214,11 +220,11 @@ export class ProjectHttpClient extends FileCreationHttpClient {
 
   public async removeProject(
     projectId: string,
-    options: MutationOptions & { permanent?: boolean } = {},
+    options: ProjectMutationOptions & { permanent?: boolean } = {},
   ): Promise<RemoveProjectResponse> {
     return this.mutation(
       `${projectPath(projectId)}/remove`,
-      { permanent: options.permanent ?? false },
+      { permanent: options.permanent ?? false, ...expectedProject(options.expectedProject) },
       RemoveProjectResponseSchema,
       options,
     );

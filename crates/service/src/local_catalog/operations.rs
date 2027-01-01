@@ -54,7 +54,25 @@ fn put_project(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
     .map_err(db_error)?;
     read(db, "managed_projects", id)
 }
+// 目录和权限检查涉及文件系统，不能长期占用写锁。事务内核对授权时的原始记录，
+// 避免另一端重关联、改名或隐藏后旧操作仍作用于新的项目状态。
+fn check_project(db: &Connection, input: &Value) -> Result<(), CatalogError> {
+    let row = read(db, "managed_projects", string(input, "id")?)?;
+    if row.is_null() {
+        return Err(CatalogError::ProjectNotFound);
+    }
+    if let Some(current) = input.get("current") {
+        if current["path"] != row["path"] {
+            return Err(CatalogError::ProjectRootChanged);
+        }
+        if current["name"] != row["name"] {
+            return Err(CatalogError::ProjectNameChanged);
+        }
+    }
+    Ok(())
+}
 fn relink(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
+    check_project(db, p)?;
     let id = string(p, "id")?;
     let old = string(p, "old")?;
     let new = string(p, "path")?;
@@ -328,12 +346,19 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             if name.trim().is_empty() || name.encode_utf16().take(201).count() > 200 {
                 return Err(CatalogError::InvalidMessage);
             }
-            db.execute(
-                "UPDATE managed_projects SET name=? WHERE id=?",
-                params![name.trim(), string(p, "id")?],
-            )
-            .map_err(db_error)?;
-            read(db, "managed_projects", string(p, "id")?)
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            check_project(&transaction, p)?;
+            transaction
+                .execute(
+                    "UPDATE managed_projects SET name=? WHERE id=?",
+                    params![name.trim(), string(p, "id")?],
+                )
+                .map_err(db_error)?;
+            let row = read(&transaction, "managed_projects", string(p, "id")?)?;
+            transaction.commit().map_err(db_error)?;
+            Ok(row)
         }
         "project.remove" => {
             let id = string(p, "id")?;
@@ -341,6 +366,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             let transaction = db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(db_error)?;
+            check_project(&transaction, p)?;
             let active = transaction
                 .query_row(
                     "SELECT 1 FROM visible_chat_tasks WHERE project_id=? AND status='active' LIMIT 1",
