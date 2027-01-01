@@ -7,7 +7,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { terminalStore } from "../../terminal/terminal-store.js";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
 import { WorkbenchShell } from "./workbench-shell.js";
-import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
+import { WorkbenchShortcuts } from "@codexly/workbench/views/workbench-shortcuts";
 
 const { onNewTask, initializeTerminalLayout } = vi.hoisted(() => ({
   onNewTask: vi.fn(),

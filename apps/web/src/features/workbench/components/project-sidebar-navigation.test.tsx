@@ -9,10 +9,12 @@ import {
   deriveProjectSidebarConnectionState,
   getProjectSidebarConnectionStatus,
   groupTasksByProjectId,
+} from "@codexly/workbench/project-sidebar-state";
+import {
   ProjectPickerButton,
-  ProductBrand,
   SidebarSettingsButton,
-} from "./project-sidebar.js";
+} from "@codexly/workbench/views/project-sidebar-actions";
+import { ProductBrand } from "@codexly/workbench/views/project-sidebar-header";
 import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 
 describe("ProductBrand", () => {

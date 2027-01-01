@@ -424,6 +424,35 @@ export class CodexlyTransport {
     });
   }
 
+  // 导出只消费字节流，也要复用注入的传输、401 失效通知和服务端错误映射。
+  protected async fetchResponse(
+    path: string,
+    init: RequestInit,
+    errorSchema?: TSchema,
+  ): Promise<Response> {
+    const response = await this.fetchImplementation(`${this.baseUrl}${path}`, {
+      ...init,
+      credentials: "same-origin",
+      headers: { accept: "application/json", ...(init.headers as Record<string, string>) },
+    });
+    // 响应返回后仍使用信号，让组合信号在 fetch 等待期间保持存活，并拒绝迟到响应。
+    init.signal?.throwIfAborted();
+    if (!response.ok) {
+      if (response.status === 401) {
+        // 认证失效先通知运行时卸载敏感状态，同时保留原请求错误语义。
+        for (const listener of this.unauthorizedListeners) {
+          try {
+            listener();
+          } catch {
+            // 单个页面订阅者不得改变 HTTP 错误边界。
+          }
+        }
+      }
+      throw await readHttpError(response, errorSchema, this.#projectCapacityListener);
+    }
+    return response;
+  }
+
   protected async request<T extends TSchema>(
     path: string,
     schema: T,
@@ -439,28 +468,7 @@ export class CodexlyTransport {
       requestOptions.signal === undefined
         ? timeoutSignal
         : AbortSignal.any([requestOptions.signal, timeoutSignal]);
-    const response = await this.fetchImplementation(`${this.baseUrl}${path}`, {
-      ...init,
-      credentials: "same-origin",
-      headers: { accept: "application/json", ...(init.headers as Record<string, string>) },
-      signal,
-    });
-    // 响应返回后仍使用信号，让组合信号在 fetch 等待期间保持存活，并拒绝迟到响应。
-    signal.throwIfAborted();
-    if (!response.ok) {
-      if (response.status === 401) {
-        // 认证失效先通知运行时卸载敏感状态，同时保留原请求错误语义。
-        for (const listener of this.unauthorizedListeners) {
-          try {
-            listener();
-          } catch {
-            // 单个页面订阅者不得改变 HTTP 错误边界。
-          }
-        }
-      }
-      throw await readHttpError(response, errorSchema, this.#projectCapacityListener);
-    }
-
+    const response = await this.fetchResponse(path, { ...init, signal }, errorSchema);
     let body: unknown;
     try {
       body = await response.json();

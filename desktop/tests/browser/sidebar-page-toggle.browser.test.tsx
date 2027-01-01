@@ -6,8 +6,8 @@ import { beforeEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { SidebarScheduledTasksLink as WebScheduled } from "../../../apps/web/src/features/workbench/components/sidebar-scheduled-tasks-link.js";
-import { SidebarScheduledTasksLink as DesktopScheduled } from "../../src/features/workbench/components/sidebar-scheduled-tasks-link.js";
+import { SidebarScheduledTasksLink as WebScheduled } from "@codexly/workbench/views/sidebar-scheduled-tasks-link";
+import { SidebarScheduledTasksLink as DesktopScheduled } from "@codexly/workbench/views/sidebar-scheduled-tasks-link";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import "../../src/shared/styles/globals.css";
 

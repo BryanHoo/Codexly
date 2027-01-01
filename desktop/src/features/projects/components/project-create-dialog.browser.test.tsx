@@ -6,13 +6,17 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
-import { ProjectCreateDialog } from "./project-create-dialog.js";
+import { ProjectCreateDialog } from "@codexly/workbench/views/project-create-dialog";
 import "../../../shared/styles/globals.css";
 
-afterEach(() => localStorage.removeItem("codexly:desktop:new-project-parent:v1"));
+afterEach(() => {
+  localStorage.removeItem("codexly:desktop:new-project-parent:v1");
+  localStorage.removeItem("codexly:new-project-parent:v1");
+});
 
 it("keeps the folder name when returning from the parent picker and requires explicit reuse", async () => {
   await i18n.changeLanguage("zh-CN");
+  localStorage.setItem("codexly:desktop:new-project-parent:v1", "/work");
   const client = {
     listProjectDirectories: vi.fn(async () => ({ path: "/work", parentPath: "/", roots: [], entries: [{ name: "apps", path: "/work/apps" }] })),
     createProjectDirectory: vi.fn(async () => ({ path: "/work/demo", status: "exists-directory" as const })),
@@ -23,6 +27,7 @@ it("keeps the folder name when returning from the parent picker and requires exp
     <Toaster />
     <ProjectCreateDialog client={client} onAdd={onAdd} onClose={onClose} />
   </TooltipProvider></QueryClientProvider></I18nextProvider>);
+  expect(client.listProjectDirectories).toHaveBeenCalledWith("/work", expect.anything());
   await screen.getByRole("textbox", { name: "文件夹名称" }).fill("demo");
   await screen.getByRole("button", { name: "选择…" }).click();
   await expect.element(screen.getByRole("dialog", { name: "选择父文件夹" })).toBeVisible();

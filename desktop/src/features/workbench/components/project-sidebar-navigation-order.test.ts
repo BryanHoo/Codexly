@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import webSidebarSource from "../../../../../apps/web/src/features/workbench/components/project-sidebar.tsx?raw";
-import projectSidebarSource from "./project-sidebar.tsx?raw";
+import projectSidebarSource from "../../../../../packages/workbench/src/views/project-sidebar.tsx?raw";
 import projectSidebarActionsSource from "../../../../../packages/workbench/src/views/project-sidebar-actions.tsx?raw";
 import projectSidebarTaskListSource from "../../../../../packages/workbench/src/views/project-sidebar-task-list.tsx?raw";
 
@@ -29,8 +28,9 @@ describe("ProjectSidebar navigation", () => {
   });
 });
 
-it.each([["Web", webSidebarSource], ["桌面", projectSidebarSource]])("%s 将定时任务导航注入底栏", (_platform, source) => {
-  const header = source.slice(source.indexOf("<ProjectSidebarHeader"), source.indexOf("</ProjectSidebarHeader>"));
+it("将定时任务导航注入底栏", () => {
+  const source = projectSidebarSource;
+  const header = source.slice(source.indexOf("<ProjectSidebarHeader"), source.indexOf("<nav "));
   expect(header).not.toContain("<SidebarScheduledTasksLink");
   const footer = source.slice(source.indexOf("<SidebarSettingsButton"), source.indexOf("</SidebarSettingsButton>"));
   expect(footer).toContain("<SidebarScheduledTasksLink");

@@ -10,6 +10,11 @@ import type {
 export type ProjectSidebarProps = Readonly<{
   appInfo?: SidebarAppInfo;
   appUpdate: SidebarUpdate;
+  saveConversationExport?: (file: {
+    fileName: string;
+    projectId: string;
+    taskId: string;
+  }) => Promise<string | null>;
   onPanelShortcut?: (panel: "inspector" | "search" | "sidebar") => void;
   connectionState: AgentEventConnectionState;
   onClose: () => void;

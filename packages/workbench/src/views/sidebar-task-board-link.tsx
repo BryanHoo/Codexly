@@ -1,8 +1,8 @@
-import { TEMPORARY_TASK_SCOPE_ID } from "@/protocol/index.js";
+import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { Link } from "@tanstack/react-router";
 import { Columns3 } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function SidebarTaskBoardLink({
   className,
@@ -12,7 +12,7 @@ export function SidebarTaskBoardLink({
   const { t } = useTranslation("workbench");
   const content = (
     <>
-      <Columns3 className={iconClassName} aria-hidden="true" />
+      <Columns3 aria-hidden="true" className={iconClassName} />
       {t("taskBoard.title")}
     </>
   );

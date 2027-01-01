@@ -6,9 +6,10 @@ for (const width of [390, 1280]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
     // 局域网 HTTP 上没有 randomUUID，创建仍应使用现有 UUID 回退实现。
-    await page.addInitScript(() =>
-      Object.defineProperty(crypto, "randomUUID", { value: undefined }),
-    );
+    await page.addInitScript(() => {
+      Object.defineProperty(crypto, "randomUUID", { value: undefined });
+      localStorage.setItem("codexly:web:new-project-parent:v1", "/legacy");
+    });
     let creates = 0;
     let adds = 0;
     await page.route("**/v1/project-directories**", async (route) => {
@@ -54,6 +55,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "添加项目", exact: true }).click();
     await page.getByRole("menuitem", { name: "新建项目" }).click();
     const form = page.getByRole("dialog", { name: "新建项目", exact: true });
+    await expect(form).toContainText("/legacy");
     await form.getByRole("textbox", { name: "文件夹名称" }).fill("../invalid");
     await expect(form.getByRole("button", { name: "创建并添加" })).toBeDisabled();
     await form.getByRole("textbox", { name: "文件夹名称" }).fill("my-app");
@@ -87,5 +89,8 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveURL(/\/p\/my-app$/u);
     expect(creates).toBe(1);
     expect(adds).toBe(2);
+    expect(await page.evaluate(() => localStorage.getItem("codexly:new-project-parent:v1"))).toBe(
+      "/workspace/projects",
+    );
   });
 }

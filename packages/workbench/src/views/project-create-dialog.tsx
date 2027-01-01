@@ -1,8 +1,9 @@
 import { isValidProjectDirectoryName } from "@codexly/protocol";
 import { v4 as createUuid } from "uuid";
 import { NewProjectDialog, type NewProjectClient } from "@codexly/ui/core/new-project-dialog";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
+import { useTranslation } from "react-i18next";
+import { ProjectDirectoryPickerDialog } from "./project-directory-picker-dialog.js";
+import { useRemoteFiles } from "../access-context.js";
 import type { ComponentProps } from "react";
 
 interface Props {
@@ -13,9 +14,10 @@ interface Props {
 
 export function ProjectCreateDialog({ client, onAdd, onClose }: Props) {
   const { t } = useTranslation("workbench");
-  const hostLabel = t("newProject.host", {
-    host: typeof location === "undefined" ? "Codexly" : location.host,
-  });
+  const hostLabel =
+    useRemoteFiles() && typeof location !== "undefined"
+      ? t("newProject.host", { host: location.host })
+      : t("newProject.localHost");
   return (
     <NewProjectDialog
       client={client}
@@ -42,7 +44,6 @@ export function ProjectCreateDialog({ client, onAdd, onClose }: Props) {
       }}
       createRequestId={createUuid}
       hostLabel={hostLabel}
-      storageKey="codexly:web:new-project-parent:v1"
       validateName={isValidProjectDirectoryName}
       onAdd={onAdd}
       onClose={onClose}

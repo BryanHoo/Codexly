@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DropdownMenu } from "../../../shared/components/core/dropdown-menu.js";
+import "../../../i18n/i18n.js";
 import {
   ProjectActionMenu,
   ProjectActions,
+} from "@codexly/workbench/views/project-sidebar-actions";
+import {
   TaskStatusIndicator,
   TaskActionMenu,
-} from "./project-sidebar.js";
-import { ProjectRemoveDialog } from "./project-remove-dialog.js";
-import { ProjectRenameDialog } from "./project-rename-dialog.js";
+} from "@codexly/workbench/views/project-sidebar-task-row";
+import { ProjectRemoveDialog } from "@codexly/workbench/views/project-remove-dialog";
+import { ProjectRenameDialog } from "@codexly/workbench/views/project-rename-dialog";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 
 describe("TaskActionMenu", () => {

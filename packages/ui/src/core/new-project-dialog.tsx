@@ -1,3 +1,4 @@
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { toast } from "./notifications.js";
 import { useErrorNotification } from "./use-error-notification.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -54,12 +55,13 @@ export interface NewProjectClient {
   }>;
 }
 
+const parentKey = "codexly:new-project-parent:v1";
+
 interface NewProjectDialogProps {
   createRequestId: () => string;
   client: NewProjectClient;
   labels: NewProjectLabels;
   hostLabel: string;
-  storageKey: string;
   validateName: (name: string) => boolean;
   onAdd: (paths: readonly string[]) => Promise<boolean>;
   onClose: () => void;
@@ -75,7 +77,6 @@ export function NewProjectDialog({
   client,
   labels,
   hostLabel,
-  storageKey,
   validateName,
   onAdd,
   onClose,
@@ -100,7 +101,12 @@ export function NewProjectDialog({
     const controller = new AbortController();
     let saved: string | undefined;
     try {
-      saved = localStorage.getItem(storageKey) ?? undefined;
+      // 旧版两个入口都直接写各自来源的 localStorage。下次创建成功才更新设备偏好，保留原值以便回退。
+      saved =
+        getDevicePreferenceStorage().getItem(parentKey) ??
+        localStorage.getItem("codexly:desktop:new-project-parent:v1") ??
+        localStorage.getItem("codexly:web:new-project-parent:v1") ??
+        undefined;
     } catch {
       /* 存储受限时使用主目录。 */
     }
@@ -126,7 +132,7 @@ export function NewProjectDialog({
     return () => {
       controller.abort();
     };
-  }, [client, storageKey, loadAttempt]);
+  }, [client, loadAttempt]);
 
   // 注册失败已由项目操作通知；这里保留注册状态，让重试只添加已创建的目录。
   useErrorNotification(error && error !== "addError" ? labels[error] : null);
@@ -159,7 +165,7 @@ export function NewProjectDialog({
           return;
         }
         try {
-          localStorage.setItem(storageKey, parent);
+          getDevicePreferenceStorage().setItem(parentKey, parent);
         } catch {
           /* 保存偏好失败不影响创建。 */
         }

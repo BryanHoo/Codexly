@@ -110,6 +110,25 @@ describe("CodexlyClient transport errors", () => {
     });
   });
 
+  it("invalidates expired export access and rejects a proxy login page", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(
+        new Response("<html>login</html>", { headers: { "content-type": "text/html" } }),
+      );
+    const client = new CodexlyClient({ fetch: fetchMock });
+    const onUnauthorized = vi.fn();
+    client.subscribeUnauthorized(onUnauthorized);
+    await expect(client.downloadTaskConversation("temporary", "a")).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+    await expect(client.downloadTaskConversation("temporary", "a")).rejects.toBeInstanceOf(
+      CodexlyResponseError,
+    );
+  });
+
   it("keeps a proxy's file access separate from login mode", async () => {
     const client = new CodexlyClient({
       fetch: vi

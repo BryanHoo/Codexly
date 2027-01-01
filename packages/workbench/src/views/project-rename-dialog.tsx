@@ -1,8 +1,8 @@
 /* oxlint-disable jsx-a11y/no-autofocus -- 重命名 Dialog 由用户显式打开，按交互规范聚焦唯一输入框。 */
 import { useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import {
   Dialog,
   DialogContent,
@@ -10,8 +10,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../shared/components/core/dialog.js";
-import { Input } from "../../../shared/components/core/input.js";
+} from "@codexly/ui/core/dialog";
+import { Input } from "@codexly/ui/core/input";
 
 type ProjectRenameDialogProps = Readonly<{
   initialName: string;
@@ -68,7 +68,6 @@ export function ProjectRenameDialog({
           <Input
             aria-label={t("projectDialog.name")}
             autoFocus
-            className="h-9"
             disabled={isPending}
             maxLength={200}
             onChange={(event) => {

@@ -1,12 +1,12 @@
-import type { useTaskRename } from "@codexly/workbench/use-task-rename";
-import type { Project } from "@/protocol/index.js";
+import type { useTaskRename } from "../use-task-rename.js";
+import type { Project } from "@codexly/protocol";
 import type { ComponentProps } from "react";
 
-import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
-import { ProjectCreateDialog } from "../../projects/components/project-create-dialog.js";
+import { ProjectDirectoryPickerDialog } from "./project-directory-picker-dialog.js";
+import { ProjectCreateDialog } from "./project-create-dialog.js";
 import { ProjectRemoveDialog } from "./project-remove-dialog.js";
 import { ProjectRenameDialog } from "./project-rename-dialog.js";
-import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";
+import { TaskRenameDialog } from "./task-rename-dialog.js";
 
 type ProjectSidebarDialogsProps = Readonly<{
   client: ComponentProps<typeof ProjectCreateDialog>["client"];

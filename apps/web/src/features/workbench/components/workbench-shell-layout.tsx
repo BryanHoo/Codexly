@@ -7,7 +7,7 @@ import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "reac
 
 import { Button } from "../../../shared/components/core/button.js";
 import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
-import { ProjectSidebar } from "./project-sidebar.js";
+import { ProjectSidebar } from "@codexly/workbench/views/project-sidebar";
 import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import { useNewChatPendingPrompt } from "./use-new-chat-pending-prompt.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";

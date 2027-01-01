@@ -13,7 +13,7 @@ import {
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
 import { ProjectSidebarHeader } from "@codexly/workbench/views/project-sidebar-header";
-import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
+import { WorkbenchShortcuts } from "@codexly/workbench/views/workbench-shortcuts";
 
 function Harness() {
   const [open, setOpen] = useState(false);

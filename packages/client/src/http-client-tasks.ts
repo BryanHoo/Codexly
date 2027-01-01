@@ -1,6 +1,6 @@
-import { AgentThreadMemorySchema } from "@codexly/protocol";
-import type { AgentEngine } from "@codexly/protocol";
 import {
+  AgentThreadMemorySchema,
+  type AgentEngine,
   SubmitTaskResponseSchema,
   type SubmitTaskRequest,
   type SubmitTaskResponse,
@@ -68,6 +68,7 @@ import { v4 as createUuid } from "uuid";
 
 import {
   appendQuery,
+  CodexlyResponseError,
   projectPath,
   taskPath,
   type AgentAttachmentUploadInput,
@@ -203,8 +204,13 @@ export class TaskHttpClient extends SessionHttpClient {
     );
   }
 
-  public getTaskExportUrl(projectId: string, taskId: string): string {
-    return this.baseUrl + taskPath(projectId, taskId) + "?export=conversation";
+  public async downloadTaskConversation(projectId: string, taskId: string): Promise<Blob> {
+    const path = taskPath(projectId, taskId) + "?export=conversation";
+    const response = await this.fetchResponse(path, { cache: "no-store" });
+    if (!response.headers.get("content-type")?.startsWith("application/json")) {
+      throw new CodexlyResponseError("Conversation export is not JSON");
+    }
+    return response.blob();
   }
 
   public async openTaskAttachment(

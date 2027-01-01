@@ -37,11 +37,6 @@
       "b02d0bc725606ca3": 2
     }
   },
-  "apps/web/src/features/workbench/components/project-rename-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "32bb756ef5656186": 1
-    }
-  },
   "apps/web/src/features/workbench/components/workbench-shell-header.tsx": {
     "no-atomic-style-overrides": {
       "9fac06310e04fb07": 1
@@ -189,11 +184,6 @@
   "desktop/src/features/workbench/components/project-file-creation.browser.test.tsx": {
     "require-disposable-render": {
       "887270d0cbc560af": 1
-    }
-  },
-  "desktop/src/features/workbench/components/project-rename-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "32bb756ef5656186": 1
     }
   },
   "desktop/src/features/workbench/components/task-timeline-capacity.browser.test.tsx": {

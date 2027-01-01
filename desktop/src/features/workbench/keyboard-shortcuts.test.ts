@@ -4,7 +4,7 @@ import {
   getShortcutDisplayKeys,
   matchesShortcut,
   WORKBENCH_SHORTCUTS,
-} from "./keyboard-shortcuts.js";
+} from "@codexly/frontend-core/keyboard-shortcuts";
 
 const baseEvent = {
   altKey: false,

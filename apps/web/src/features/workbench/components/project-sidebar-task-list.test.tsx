@@ -78,7 +78,6 @@ function renderProjectTaskList(
           isPending={false}
           isProjectActionPending={false}
           isProjectAddPending={false}
-          normalizedQuery=""
           onOpenProjectDraft={vi.fn(() => Promise.resolve())}
           onOpenArchived={vi.fn()}
           onOpenProjectPicker={vi.fn()}
@@ -95,7 +94,6 @@ function renderProjectTaskList(
           setRenamingTask={vi.fn()}
           taskActionPending={false}
           taskActivity={taskActivity}
-          taskSearch={{ error: null, isPending: false }}
           tasksByProjectId={new Map()}
           toggleProject={vi.fn()}
         />

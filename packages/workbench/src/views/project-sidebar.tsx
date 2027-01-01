@@ -1,49 +1,62 @@
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
+import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  TEMPORARY_TASK_SCOPE_ID,
-  type Project,
-} from "@/protocol/index.js";
+import { TEMPORARY_TASK_SCOPE_ID, type Project } from "@codexly/protocol";
 import { Send } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-import { useTranslation } from "../../../i18n/i18n.js";
-import { getPinnedTasks } from "@codexly/workbench/project-data";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { getPinnedTasks } from "../project-data.js";
 import {
   useProjectActions,
   useProjectActivity,
   useProjectData,
   usePinnedProjectTasks,
-} from "../../projects/project-context.js";
-import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
-import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
+} from "./project-context-state.js";
+import { useProjectReordering } from "../use-project-reordering.js";
+import { useSidebarTaskActions } from "../use-sidebar-task-actions.js";
+import { useCloseMobileSidebar } from "../use-close-mobile-sidebar.js";
 import {
   readExpandedProjectIds,
   resolveInitialExpandedProjectIds,
   writeExpandedProjectIds,
-} from "@codexly/workbench/project-sidebar-preferences";
-
-import { ArchivedTasksDialog, GlobalSearchDialog, KeyboardShortcutsDialog, ProjectSidebarDialogs } from "./project-sidebar-lazy-dialogs.js";
-import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
-import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
-import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
+} from "../project-sidebar-preferences.js";
+import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
+import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
+import { TaskDeleteDialog } from "./task-delete-dialog.js";
+import { SidebarSettingsButton } from "./project-sidebar-actions.js";
+import { groupTasksByProjectId } from "../project-sidebar-state.js";
 import { SidebarScheduledTasksLink } from "./sidebar-scheduled-tasks-link.js";
-import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
-import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
-import { groupTasksByProjectId } from "@codexly/workbench/project-sidebar-state";
-import { ProjectSidebarHeader } from "@codexly/workbench/views/project-sidebar-header";
-import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
-import type { ProjectSidebarProps } from "@codexly/workbench/project-sidebar-props";
-export { ProductBrand } from "@codexly/workbench/views/project-sidebar-header";
-export * from "@codexly/workbench/views/project-sidebar-actions";
-export * from "@codexly/workbench/project-sidebar-state";
-export * from "@codexly/workbench/views/project-sidebar-task-row";
+import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
+import { ProjectSidebarHeader } from "./project-sidebar-header.js";
+import type { ProjectSidebarProps } from "../project-sidebar-props.js";
 
+// 归档管理仅在打开时读取代码，普通任务导航保持轻量。
+const KeyboardShortcutsDialog = lazy(() =>
+  import("./keyboard-shortcuts-dialog.js").then((module) => ({
+    default: module.KeyboardShortcutsDialog,
+  })),
+);
+const ProjectSidebarDialogs = lazy(() =>
+  import("./project-sidebar-dialogs.js").then((module) => ({
+    default: module.ProjectSidebarDialogs,
+  })),
+);
+const ArchivedTasksDialog = lazy(() =>
+  import("./archived-tasks-dialog.js").then((module) => ({
+    default: module.ArchivedTasksDialog,
+  })),
+);
+const GlobalSearchDialog = lazy(() =>
+  import("./global-search-dialog.js").then((module) => ({
+    default: module.GlobalSearchDialog,
+  })),
+);
 const primaryActionClassName =
   "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover group";
-const primaryActionIconClassName = "size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground";
+const primaryActionIconClassName =
+  "size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground";
 export function ProjectSidebar({
   appInfo,
   appUpdate,
@@ -52,6 +65,7 @@ export function ProjectSidebar({
   onOpenSettings,
   onOpenFile,
   onPanelShortcut,
+  saveConversationExport,
   projectId,
   taskId,
 }: ProjectSidebarProps) {
@@ -68,6 +82,8 @@ export function ProjectSidebar({
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
   const navigate = useNavigate();
+  const sidebarRef = useRef<HTMLElement>(null);
+  const closeOnMobile = useCloseMobileSidebar(sidebarRef, onClose);
   const [preferenceStorage] = useState(getDevicePreferenceStorage);
   const [initialSavedExpandedProjectIds] = useState(() =>
     readExpandedProjectIds(preferenceStorage),
@@ -81,8 +97,8 @@ export function ProjectSidebar({
     ),
   );
   const expandedProjectsRef = useRef(expandedProjects);
-  const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>();
+  const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
   const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -92,18 +108,10 @@ export function ProjectSidebar({
   const [projectPickerMode, setProjectPickerMode] = useState<"existing" | "create" | Project>();
   const taskActions = useSidebarTaskActions(projectId, taskId);
   const { taskRename } = taskActions;
-  const normalizedQuery = "";
-  const taskSearch = { error: null, isPending: false };
   const agentFilter = useSidebarTaskEngines();
   const pinnedTaskQuery = usePinnedProjectTasks(agentFilter.enginesQuery);
-  const tasksByProjectId = useMemo(
-    () => groupTasksByProjectId(tasks),
-    [tasks],
-  );
-  const pinnedTasks = useMemo(
-    () => getPinnedTasks(pinnedTaskQuery.tasks),
-    [pinnedTaskQuery.tasks],
-  );
+  const tasksByProjectId = useMemo(() => groupTasksByProjectId(tasks), [tasks]);
+  const pinnedTasks = useMemo(() => getPinnedTasks(pinnedTaskQuery.tasks), [pinnedTaskQuery.tasks]);
   const {
     activeProjectId: reorderingProjectId,
     announcement: projectOrderAnnouncement,
@@ -129,7 +137,6 @@ export function ProjectSidebar({
       ? navigate({ replace: true, to: "/" })
       : navigate({ params: { projectId: nextProject.id }, replace: true, to: "/p/$projectId" }));
   }, [isPending, navigate, projectId, projects]);
-
   useEffect(() => {
     // 首次加载只展开第一个 Project；已有配置则恢复上次保存的文件夹形态。
     const projectIds = projects.map((project) => project.id);
@@ -143,7 +150,6 @@ export function ProjectSidebar({
       setExpandedProjects(initialExpandedProjectIds);
       return;
     }
-
     const availableProjectIds = new Set(projectIds);
     const currentExpandedProjectIds = expandedProjectsRef.current;
     const nextExpandedProjectIds = new Set(
@@ -184,22 +190,22 @@ export function ProjectSidebar({
       return next;
     });
   };
-
   const addSelectedProject = async (rootPaths: readonly string[]) => {
-    const project = typeof projectPickerMode === "object"
-      ? await addProject(rootPaths, projectPickerMode.id)
-      : await addProject(rootPaths);
+    const project =
+      typeof projectPickerMode === "object"
+        ? await addProject(rootPaths, projectPickerMode.id)
+        : await addProject(rootPaths);
     if (project !== undefined) {
       setProjectPickerMode(undefined);
       if (projectPickerMode === "create") await openProjectDraft(project.id);
     }
     return project !== undefined;
   };
-
   const { openDraft, onNewTaskClick } = useSidebarDraftNavigation(TEMPORARY_TASK_SCOPE_ID, (id) =>
     (id === TEMPORARY_TASK_SCOPE_ID
       ? navigate({ to: "/temporary" })
-      : navigate({ params: { projectId: id }, to: "/p/$projectId" })),
+      : navigate({ params: { projectId: id }, to: "/p/$projectId" })
+    ).then(closeOnMobile),
   );
   const openProjectDraft = async (targetProjectId: string) => {
     // 项目切换和新建入口都只打开 Project 草稿，首次提交后才展示真实 Task。
@@ -231,24 +237,39 @@ export function ProjectSidebar({
     }
     setRemovingProject(null);
   };
-
   return (
     <aside
       aria-label={t("sidebar.landmark")}
       className="workbench-sidebar z-30 grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] bg-sidebar shadow-divider"
+      ref={sidebarRef}
     >
       <WorkbenchShortcuts
-        onNewTask={() => void openDraft(TEMPORARY_TASK_SCOPE_ID)}
-        onOpenSettings={() => onOpenSettings("appearance")}
         onSearchTasks={() => {
           setSearchState("open");
         }}
-        onShowShortcuts={() => setShortcutsOpen(true)}
-        onToggleInspector={() => onPanelShortcut?.("inspector")}
-        onToggleSidebar={() => onPanelShortcut?.("sidebar")}
+        {...(onPanelShortcut && {
+          // 浏览器拥有新窗口、设置等保留按键。只有宿主提供全局面板命令时才接管这些组合。
+          onNewTask: () => void openDraft(TEMPORARY_TASK_SCOPE_ID),
+          onOpenSettings: () => {
+            onOpenSettings("appearance");
+          },
+          onShowShortcuts: () => {
+            setShortcutsOpen(true);
+          },
+          onToggleInspector: () => {
+            onPanelShortcut("inspector");
+          },
+          onToggleSidebar: () => {
+            onPanelShortcut("sidebar");
+          },
+        })}
       />
-      <ProjectSidebarHeader onClose={onClose} onSearch={() => setSearchState("open")}>
-      </ProjectSidebarHeader>
+      <ProjectSidebarHeader
+        onClose={onClose}
+        onSearch={() => {
+          setSearchState("open");
+        }}
+      />
 
       <nav className="space-y-0.5 px-2" aria-label={t("sidebar.agentNavigation")}>
         <Link className={primaryActionClassName} to="/temporary" onClick={onNewTaskClick}>
@@ -261,13 +282,13 @@ export function ProjectSidebar({
           {...(projectId === undefined ? {} : { projectId })}
         />
       </nav>
-
       <ProjectSidebarTaskList
         exportTask={(task) =>
           import("../export-task-conversation.js").then(({ exportTaskConversation }) =>
-            exportTaskConversation(task),
+            exportTaskConversation(client, task, saveConversationExport),
           )
         }
+        onTaskNavigate={closeOnMobile}
         archiveTask={taskActions.archiveTask}
         deleteTask={taskActions.requestTaskDeletion}
         expandedProjects={expandedProjects}
@@ -277,7 +298,6 @@ export function ProjectSidebar({
         isPending={isPending}
         isProjectActionPending={isProjectActionPending}
         isProjectAddPending={isProjectAddPending}
-        normalizedQuery={normalizedQuery}
         onOpenTemporaryDraft={() => void openDraft(TEMPORARY_TASK_SCOPE_ID)}
         onOpenProjectDraft={openProjectDraft}
         onOpenArchived={setArchivedProject}
@@ -300,7 +320,6 @@ export function ProjectSidebar({
         taskActionPending={taskActions.taskActionPending}
         taskActivity={taskActivity}
         {...(taskId === undefined ? {} : { taskId })}
-        taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
         agentFilter={agentFilter}
         client={client}
@@ -308,16 +327,16 @@ export function ProjectSidebar({
       />
 
       <Suspense fallback={null}>
-{archivedProject === null ? null : (
-        <ArchivedTasksDialog
-          client={client}
-          onClose={() => {
-            closeProjectDialog(archivedProject.id);
-          }}
-          project={archivedProject}
-        />
-      )}
-</Suspense>
+        {archivedProject === null ? null : (
+          <ArchivedTasksDialog
+            client={client}
+            onClose={() => {
+              closeProjectDialog(archivedProject.id);
+            }}
+            project={archivedProject}
+          />
+        )}
+      </Suspense>
 
       {taskActions.deletingTask === null ? null : (
         <TaskDeleteDialog
@@ -339,7 +358,9 @@ export function ProjectSidebar({
             projectPickerMode={projectPickerMode}
             onAddProject={addSelectedProject}
             onCloseProjectDialog={closeProjectDialog}
-            onCloseProjectPicker={() => { if (!isProjectAddPending) setProjectPickerMode(undefined); }}
+            onCloseProjectPicker={() => {
+              if (!isProjectAddPending) setProjectPickerMode(undefined);
+            }}
             onRemoveProject={(project, permanent) => {
               void confirmProjectRemoval(project, permanent);
             }}
@@ -356,30 +377,38 @@ export function ProjectSidebar({
       <div className="px-2">
         <SidebarSettingsButton
           {...appUpdate}
-          connectionState={connectionState}
           {...(appInfo === undefined ? {} : { appInfo })}
+          connectionState={connectionState}
+          onOpenShortcuts={() => {
+            setShortcutsOpen(true);
+          }}
           onOpen={onOpenSettings}
-          onOpenShortcuts={() => setShortcutsOpen(true)}
         >
-        <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
+          <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
         </SidebarSettingsButton>
       </div>
       {shortcutsOpen !== undefined ? (
         <Suspense fallback={null}>
-          <KeyboardShortcutsDialog onOpenChange={setShortcutsOpen} open={shortcutsOpen} />
-        </Suspense>
-      ) : null}
-      {searchState !== "idle" ? (
-        <Suspense fallback={null}>
-          <GlobalSearchDialog
-            open={searchState === "open"}
-            client={client}
-            projects={projects}
-            onClose={() => setSearchState("closed")}
-            onOpenFile={onOpenFile}
+          <KeyboardShortcutsDialog
+            onOpenChange={setShortcutsOpen}
+            open={shortcutsOpen}
+            platform={onPanelShortcut ? "desktop" : "web"}
           />
         </Suspense>
       ) : null}
+      {searchState === "idle" ? null : (
+        <Suspense fallback={null}>
+          <GlobalSearchDialog
+            client={client}
+            onOpenFile={onOpenFile}
+            onClose={() => {
+              setSearchState("closed");
+            }}
+            open={searchState === "open"}
+            projects={projects}
+          />
+        </Suspense>
+      )}
     </aside>
   );
 }

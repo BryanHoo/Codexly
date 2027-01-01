@@ -1,7 +1,7 @@
 import { ProjectRemovalDialog } from "@codexly/ui/core/project-removal-dialog";
-import type { Project } from "@/protocol/index.js";
+import type { Project } from "@codexly/protocol";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 type ProjectRemoveDialogProps = Readonly<{
   isPending: boolean;

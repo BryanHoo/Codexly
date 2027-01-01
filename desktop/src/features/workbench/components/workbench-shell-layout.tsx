@@ -10,7 +10,8 @@ import { lazy, Suspense, useRef, useState, type CSSProperties } from "react";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
 import { calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
-import { ProjectSidebar } from "./project-sidebar.js";
+import { saveConversationExport } from "../../../platform/tauri/conversation-export.js";
+import { ProjectSidebar } from "@codexly/workbench/views/project-sidebar";
 import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
@@ -182,6 +183,7 @@ export function WorkbenchShellLayout({
           onOpenSettings={(section) => {
             setGlobalSettingsSection(section);
           }}
+          saveConversationExport={saveConversationExport}
           onPanelShortcut={(panel) => {
             if (panel === "search") setSidebarOpen(true);
             else if (panel === "sidebar") setSidebarOpen((open) => !open);

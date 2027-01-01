@@ -57,7 +57,6 @@ type ProjectSidebarTaskListProps = Readonly<{
   isPending: boolean;
   isProjectActionPending: boolean;
   isProjectAddPending: boolean;
-  normalizedQuery: string;
   onOpenTemporaryDraft: () => void;
   onTaskNavigate?: () => void;
   onOpenProjectDraft: (projectId: string) => Promise<void>;
@@ -77,7 +76,6 @@ type ProjectSidebarTaskListProps = Readonly<{
   taskActionPending: boolean;
   taskActivity: TaskActivityMap;
   taskId?: string;
-  taskSearch: Readonly<{ error: Error | null; isPending: boolean }>;
   tasksByProjectId: ReadonlyMap<string, readonly AgentTask[]>;
   agentFilter?: SidebarTaskEngineFilter;
   client: SidebarTaskPageClient & TaskSessionClient;
@@ -95,7 +93,6 @@ export function ProjectSidebarTaskList({
   isPending,
   isProjectActionPending,
   isProjectAddPending,
-  normalizedQuery,
   onOpenTemporaryDraft,
   onTaskNavigate,
   onOpenProjectDraft: openProjectDraft,
@@ -115,7 +112,6 @@ export function ProjectSidebarTaskList({
   taskActionPending,
   taskActivity,
   taskId,
-  taskSearch,
   tasksByProjectId,
   agentFilter,
   client,
@@ -185,11 +181,7 @@ export function ProjectSidebarTaskList({
     ) => {
       const preview = getProjectTaskPreview(tasks, showAll);
       const emptyLabel =
-        normalizedQuery.length > 0
-          ? "sidebar.noMatchingTasks"
-          : scopeId === TEMPORARY_TASK_SCOPE_ID
-            ? "sidebar.noTemporaryTasks"
-            : "sidebar.noTasks";
+        scopeId === TEMPORARY_TASK_SCOPE_ID ? "sidebar.noTemporaryTasks" : "sidebar.noTasks";
 
       return (
         <>
@@ -203,16 +195,13 @@ export function ProjectSidebarTaskList({
             expanded={showAll}
             fetchNextPage={fetchNextPage}
             hasExtraTasks={tasks.length > PROJECT_TASK_PREVIEW_LIMIT}
-            hasNextPage={normalizedQuery.length === 0 && page?.hasNextPage === true}
+            hasNextPage={page?.hasNextPage === true}
             labels={paginationLabels}
             page={page}
             scopeId={scopeId}
             setExpandedScopes={setExpandedTaskProjects}
           />
-          {tasks.length === 0 &&
-          page?.isPending !== true &&
-          page?.error == null &&
-          (normalizedQuery.length === 0 || (!taskSearch.isPending && taskSearch.error === null)) ? (
+          {tasks.length === 0 && page?.isPending !== true && page?.error == null ? (
             <p className="px-2 py-1.5 text-meta text-subtle-foreground">{t(emptyLabel)}</p>
           ) : null}
         </>
@@ -292,14 +281,6 @@ export function ProjectSidebarTaskList({
           {isPending && orderedProjects.length === 0 ? (
             <LoadingSkeleton className="px-2 py-1.5" label={t("sidebar.taskLoading")} />
           ) : null}
-          {taskSearch.isPending ? (
-            <p className="px-2 py-1.5 text-meta text-subtle-foreground">{t("sidebar.searchAll")}</p>
-          ) : null}
-          {taskSearch.error === null ? null : (
-            <p className="px-2 py-1.5 text-meta leading-5 text-danger" role="alert">
-              {t("sidebar.errorSearchTasks")}
-            </p>
-          )}
           <p aria-live="polite" className="sr-only">
             {projectOrderAnnouncement}
           </p>

@@ -8,7 +8,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { KeyboardShortcutsDialog } from "@codexly/workbench/views/keyboard-shortcuts-dialog";
-import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
+import { WorkbenchShortcuts } from "@codexly/workbench/views/workbench-shortcuts";
 import "../../../shared/styles/globals.css";
 
 function shortcutEvent(key: string, extra: KeyboardEventInit = {}) {

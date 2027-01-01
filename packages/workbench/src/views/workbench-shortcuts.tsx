@@ -5,7 +5,7 @@ import {
   matchesShortcut,
   WORKBENCH_SHORTCUTS,
   type WorkbenchShortcutId,
-} from "../keyboard-shortcuts.js";
+} from "@codexly/frontend-core/keyboard-shortcuts";
 
 type ShortcutActions = Partial<Record<WorkbenchShortcutId, (() => void) | undefined>>;
 
@@ -44,11 +44,11 @@ export function WorkbenchShortcuts({
   useEffect(() => {
     const mac = /mac/i.test(navigator.platform);
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (hasKeyboardBlockingDialog()) return;
       const shortcut = WORKBENCH_SHORTCUTS.find((candidate) =>
         matchesShortcut(event, candidate, mac),
       );
-      if (shortcut === undefined || !invokeShortcut(shortcut.id)) return;
+      if (shortcut === undefined || hasKeyboardBlockingDialog() || !invokeShortcut(shortcut.id))
+        return;
 
       // 全局命令一旦命中即截断传播，避免编辑器或系统 WebView 同时处理同一组合键。
       event.preventDefault();
@@ -56,7 +56,9 @@ export function WorkbenchShortcuts({
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
   }, []);
 
   return null;
