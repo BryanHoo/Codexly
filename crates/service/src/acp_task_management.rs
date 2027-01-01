@@ -66,7 +66,7 @@ pub fn validate(method: &str, params: &Value) -> Result<(), CatalogError> {
         "session.background.cancel" => &["taskId", "target"],
         "task.fork" => &["taskId", "lastTurnId", "lastItemId", "idempotencyKey"],
         "task.pin" => &["taskId", "pinned"],
-        "task.rename" => &["taskId", "title"],
+        "task.rename" => &["taskId", "title", "expectedTitle"],
         "task.archive" | "task.unarchive" => &["taskId"],
         "task.delete" => &["taskId", "archivedFilter"],
         _ => return Ok(()),
@@ -107,9 +107,13 @@ pub fn validate(method: &str, params: &Value) -> Result<(), CatalogError> {
             .is_none_or(|filter| ArchiveFilter::parse(filter).is_ok()),
         "task.pin" => params["pinned"].is_boolean(),
         // 与前端及共享 Schema 的 UTF-16 长度一致，不把表情字符算成单个单元。
-        "task.rename" => params["title"].as_str().is_some_and(|title| {
-            !title.trim().is_empty() && title.encode_utf16().take(201).count() <= 200
-        }),
+        "task.rename" => {
+            params["title"].as_str().is_some_and(|title| {
+                !title.trim().is_empty() && title.encode_utf16().take(201).count() <= 200
+            }) && params
+                .get("expectedTitle")
+                .is_none_or(|value| value.as_str().is_some_and(|title| !title.is_empty()))
+        }
         _ => true,
     };
     if !valid_keys || !valid_input {

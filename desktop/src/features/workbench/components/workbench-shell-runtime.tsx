@@ -16,9 +16,9 @@ import type {
 } from "@/protocol/index.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import {useTaskRename} from "@codexly/workbench/use-task-rename";
 import {
   type RuntimeTaskSnapshot,
 } from "@codexly/client/runtime/task-runtime";
@@ -41,7 +41,6 @@ import {
   projectDefaultsQueryOptions,
   projectOpenCapabilitiesQueryOptions,
   skillsQueryOptions,
-  taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
 import type { SidebarSettingsSection } from "@codexly/workbench/views/project-sidebar-actions";
 import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
@@ -214,7 +213,6 @@ export function useWorkbenchShellRuntime({
     projectId: string;
     taskId: string;
   }>();
-  const [taskRenameOpen, setTaskRenameOpen] = useState(false);
   const [globalSettingsSection, setGlobalSettingsSection] = useState<SidebarSettingsSection | null>(
     null,
   );
@@ -248,8 +246,7 @@ export function useWorkbenchShellRuntime({
     tasks.find((task) => task.projectId === projectId && task.id === taskId)?.title ??
     runtime.metadata?.title ??
     t("shell.newChat");
-  const renameMutation = useMutation(taskRenameMutationOptions(client));
-  const activeTaskRenameLockRef = useRef(createAsyncActionLock());
+  const taskRename = useTaskRename(client);
   const inspectorTask = useInspectorTask(runtime.store, inspectorOpen && paneActive && !workspaceOnly, startingSnapshot);
   useInspectorContextActivation(inspectorScopeKey, inspectorOpen && paneActive && !workspaceOnly ? inspectorTask : undefined, setInspectorTab);
   const openSubagent = useCallback(
@@ -273,7 +270,6 @@ export function useWorkbenchShellRuntime({
     ? (index?.byOrigin.get(selection.origin) ?? selection)
     : selection;
   return {
-    activeTaskRenameLockRef,
     appInfoQuery,
     appUpdateMutation,
     beginNewChatSubmission,
@@ -314,7 +310,6 @@ export function useWorkbenchShellRuntime({
     projects,
     queryClient,
     refreshProjectGitStatus,
-    renameMutation,
     retry,
     runtime,
     documentWorkspace,
@@ -338,7 +333,6 @@ export function useWorkbenchShellRuntime({
     setSelectedRootId,
     selectWorkspace: draftWorkspace.select,
     setSubagentDialogSelection,
-    setTaskRenameOpen,
     sidebarOpen,
     sidebarWidth,
     skillsQuery,
@@ -346,7 +340,8 @@ export function useWorkbenchShellRuntime({
     subagents,
     taskLaunchState,
     temporary,
-    taskRenameOpen,
+    openTaskRename: taskRename.open,
+    taskRenameDialog: taskRename.dialog?.projectId === projectId && taskRename.dialog.taskId === taskId ? taskRename.dialog : null,
     tasks,
     t,
     title,

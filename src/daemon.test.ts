@@ -329,3 +329,48 @@ test("升级前的桌面首发回执与未决请求不能触发第二次执行",
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test(
+  "两个窗口从同一标题编辑时只提交一次，过期编辑不能覆盖新标题",
+  { timeout: 15_000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "daemon-rename-"));
+    const open = () => createRustWebServer({ staticRoot: join(root, "web") }, root);
+    const first = open(),
+      second = open();
+    try {
+      const [a, b] = await Promise.all([first.listen(listen), second.listen(listen)]);
+      const created = await fetch(a + "/v1/temporary/tasks", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": "create" },
+        body: JSON.stringify({ engine: "codex" }),
+      });
+      const { task } = (await created.json()) as { task: { id: string; title: string } };
+      const rename = (base: string, key: string, title: string, expectedTitle?: unknown) =>
+        fetch(base + "/v1/temporary/tasks/" + task.id + "/rename", {
+          method: "POST",
+          headers: { "content-type": "application/json", "idempotency-key": key },
+          body: JSON.stringify({ title, expectedTitle }),
+        });
+      const writes = await Promise.all([
+        rename(a, "a", "窗口甲", task.title),
+        rename(b, "b", "窗口乙", task.title),
+      ]);
+      expect(writes.map(({ status }) => status).sort((left, right) => left - right)).toEqual([
+        200, 409,
+      ]);
+      const conflict = writes[0].ok ? writes[1] : writes[0];
+      expect(await conflict.json()).toMatchObject({ code: "TASK_TITLE_CHANGED", retryable: false });
+      const winner = writes[0].ok ? "窗口甲" : "窗口乙";
+      // 同一目标重复提交不触发第二次原生写入，原值与最新标题都不匹配才提示冲突。
+      expect((await rename(a, "retry", winner, task.title)).status).toBe(200);
+      expect((await rename(a, "invalid", "覆盖", null)).status).toBe(400);
+      expect((await rename(b, "stale", "覆盖", task.title)).status).toBe(409);
+      expect((await rename(a, "fresh", "重新编辑", winner)).status).toBe(200);
+      expect((await rename(b, "old-client", "兼容旧窗口")).status).toBe(200);
+    } finally {
+      await Promise.all([first.close(), second.close()]);
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

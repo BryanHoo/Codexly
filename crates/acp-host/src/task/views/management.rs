@@ -1,4 +1,5 @@
 use super::*;
+use codexly_service::local_catalog::sidebar::task_title;
 use std::{fs, io};
 
 impl View {
@@ -19,6 +20,13 @@ impl View {
                 let title = p["title"].as_str()?.trim();
                 if task["title"] == title {
                     return Some(Value::Null);
+                }
+                // 在同一任务的视图锁内读取并比较，先拒绝过期编辑，再调用不可回滚的原生改名。
+                // 既有客户端可省略原值，已写入相同标题的重试在上方直接确认。
+                if let Some(expected) = p["expectedTitle"].as_str()
+                    && task_title(&task).ok()? != expected
+                {
+                    return Some(json!({"titleConflict":true}));
                 }
                 let stored = if task["sessionId"].is_string() {
                     host.agents
@@ -87,11 +95,7 @@ impl View {
         if !matches!(method, "task.pin" | "task.unarchive") {
             return Some(Value::Null);
         }
-        let title = saved["title"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| saved["preview"].as_str())
-            .unwrap_or("新聊天");
+        let title = task_title(&saved).ok()?;
         let updated =
             jiff::Timestamp::from_millisecond((saved["updatedAt"].as_f64()? * 1000.) as i64)
                 .ok()?;

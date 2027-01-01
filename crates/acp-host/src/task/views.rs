@@ -656,6 +656,10 @@ impl Views {
             && result.as_ref().is_ok_and(|v| v["queueConflict"] == true)
         {
             Err("QUEUE_CHANGED")
+        } else if method == "task.rename"
+            && result.as_ref().is_ok_and(|v| v["titleConflict"] == true)
+        {
+            Err("TASK_TITLE_CHANGED")
         } else if (turn || delivery)
             && let Ok(initial) = result
         {

@@ -62,7 +62,6 @@ export function useWorkbenchShellController(
   const navigateSplitTask = useNavigateSplitTask();
   const openSplitDraft = useOpenSplitDraft();
   const {
-    activeTaskRenameLockRef,
     client,
     getNewChatSubmissionStartedAt,
     globalSettingsQuery,
@@ -73,33 +72,13 @@ export function useWorkbenchShellController(
     projectDefaultsQuery,
     providerConnectionQuery,
     queryClient,
-    renameMutation,
     runtime,
     setInspectorOpen,
     workbenchShellRef,
     setPendingTaskSelection,
     setSidebarOpen,
-    setTaskRenameOpen,
     taskLaunchState,
   } = shell;
-  const closeTaskRenameDialog = () => {
-    setTaskRenameOpen(false);
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>("#workbench-task-title-rename")?.focus();
-    });
-  };
-  const renameActiveTask = (nextTitle: string) =>
-    activeTaskRenameLockRef.current.run(async () => {
-      if (taskId === undefined) {
-        return;
-      }
-      try {
-        await renameMutation.mutateAsync({ projectId, taskId, title: nextTitle });
-        closeTaskRenameDialog();
-      } catch {
-        // 根级 MutationCache 已展示失败 toast，Dialog 保留原输入供重试。
-      }
-    });
   const cacheProjectTask = useCallback(
     (startedTask: AgentTask) => cacheCreatedProjectTask(queryClient, startedTask),
     [queryClient],
@@ -302,7 +281,6 @@ export function useWorkbenchShellController(
     ...shell,
     closeInspector,
     closeSidebar,
-    closeTaskRenameDialog,
     draftSettings,
     fastModeDefault,
     fastModeAvailable,
@@ -311,7 +289,6 @@ export function useWorkbenchShellController(
     handleTaskCreated,
     handleTaskStarted,
     models,
-    renameActiveTask,
     updateDraftSettings,
     updateProjectTaskDefaults,
   };

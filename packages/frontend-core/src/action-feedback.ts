@@ -159,6 +159,10 @@ function guidance(reason: string, zh: boolean): string | undefined {
       return zh
         ? "正在处理的请求过多。请等待当前操作完成后再试。"
         : "Too many requests are in progress. Wait for current operations to finish and try again.";
+    case "TASK_TITLE_CHANGED":
+      return zh
+        ? "任务标题已在其他窗口更新。请保留输入，重新打开重命名窗口后核对。"
+        : "The task title changed in another window. Copy your draft and reopen the rename dialog to check the latest title.";
     case "IDEMPOTENCY_CONFLICT":
       return zh
         ? "请求与已有操作冲突。请刷新查看最新状态，确认后再操作。"

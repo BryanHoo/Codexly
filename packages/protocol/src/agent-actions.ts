@@ -46,7 +46,10 @@ export const PinAgentTaskResponseSchema = Type.Object(
 export type PinAgentTaskResponse = Readonly<Static<typeof PinAgentTaskResponseSchema>>;
 
 export const RenameAgentTaskRequestSchema = Type.Object(
-  { title: Type.String({ maxLength: 200, minLength: 1, pattern: "\\S" }) },
+  {
+    title: Type.String({ maxLength: 200, minLength: 1, pattern: "\\S" }),
+    expectedTitle: Type.Optional(AgentTaskSchema.properties.title),
+  },
   { additionalProperties: false },
 );
 export type RenameAgentTaskRequest = Readonly<Static<typeof RenameAgentTaskRequestSchema>>;
@@ -339,6 +342,7 @@ export type InterruptAgentTurnResponse = Readonly<Static<typeof InterruptAgentTu
 
 export const AgentMutationErrorCodeSchema = Type.Union([
   Type.Literal("QUEUE_CHANGED"),
+  Type.Literal("TASK_TITLE_CHANGED"),
   Type.Literal("PROJECT_TODO_CHANGED"),
   Type.Literal("PROJECT_TODO_NOT_FOUND"),
   Type.Literal("SUBMISSION_OUTCOME_UNKNOWN"),

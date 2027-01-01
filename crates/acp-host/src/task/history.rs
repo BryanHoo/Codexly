@@ -388,11 +388,7 @@ pub(super) async fn read(
     let task = metadata(host, scope, id, &cancel).await?;
     let engine = task["provider"].as_str()?;
     let cwd = absolute(&task["cwd"])?;
-    let title = task["title"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .or_else(|| task["preview"].as_str())
-        .unwrap_or("新聊天");
+    let title = codexly_service::local_catalog::sidebar::task_title(&task).ok()?;
     let seconds = task["updatedAt"].as_f64()?;
     let updated = jiff::Timestamp::from_millisecond((seconds * 1000.) as i64).ok()?;
     let (key, dir, acquired) = acquire(host, view, id).await?;

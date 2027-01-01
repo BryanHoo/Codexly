@@ -108,7 +108,7 @@ export function ProjectSidebar({
   const [archivedProject, setArchivedProject] = useState<ArchivedTaskScope | null>(null);
   const [projectPickerMode, setProjectPickerMode] = useState<"existing" | "create" | Project>();
   const taskActions = useSidebarTaskActions(projectId, taskId);
-  const { renamingTask, setRenamingTask } = taskActions;
+  const { taskRename } = taskActions;
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
   const agentFilter = useSidebarTaskEngines();
@@ -323,7 +323,7 @@ export function ProjectSidebar({
         projectTaskStates={projectTaskStates}
         reorderingProjectId={reorderingProjectId}
         setExpandedTaskProjects={setExpandedTaskProjects}
-        setRenamingTask={setRenamingTask}
+        setRenamingTask={taskRename.open}
         taskActionPending={taskActions.taskActionPending}
         taskActivity={taskActivity}
         {...(taskId === undefined ? {} : { taskId })}
@@ -357,7 +357,7 @@ export function ProjectSidebar({
         />
       )}
 
-      {projectPickerMode || removingProject || renamingProject || renamingTask ? (
+      {projectPickerMode || removingProject || renamingProject || taskRename.dialog ? (
         <Suspense fallback={null}>
           <ProjectSidebarDialogs
             client={client}
@@ -369,22 +369,15 @@ export function ProjectSidebar({
             onCloseProjectPicker={() => {
               if (!isProjectAddPending) setProjectPickerMode(undefined);
             }}
-            onCloseTaskRename={() => {
-              setRenamingTask(null);
-            }}
             onRemoveProject={(project, permanent) => {
               void confirmProjectRemoval(project, permanent);
             }}
             onRenameProject={(project, name) => {
               void submitProjectRename(project, name);
             }}
-            onRenameTask={(task, title) => {
-              void taskActions.renameTask(task, title);
-            }}
             removingProject={removingProject}
             renamingProject={renamingProject}
-            renamingTask={renamingTask}
-            taskRenamePending={taskActions.taskRenamePending}
+            taskRenameDialog={taskRename.dialog}
           />
         </Suspense>
       ) : null}

@@ -274,7 +274,12 @@ describe("project pagination queries", () => {
             }),
         }),
       )
-      .execute({ projectId: task.projectId, taskId: task.id, title: renamedTask.title });
+      .execute({
+        projectId: task.projectId,
+        taskId: task.id,
+        title: renamedTask.title,
+        expectedTitle: task.title,
+      });
     stale.resolve(old);
     await read;
     expect(flattenProjectTaskPages(queryClient.getQueryData(key))).toEqual([renamedTask]);

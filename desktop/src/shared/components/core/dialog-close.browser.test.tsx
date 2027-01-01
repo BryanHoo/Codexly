@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog.js";
-import { TaskRenameDialog } from "../../../features/workbench/components/task-rename-dialog.js";
+import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 import { TaskDeleteDialog as WebTaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 import { i18n } from "../../../i18n/i18n.js";

@@ -47,7 +47,7 @@ export function WorkbenchShellHeader({
     closeInspector,
     setInspectorOpen,
     setSidebarOpen,
-    setTaskRenameOpen,
+    openTaskRename,
     sidebarOpen: ownSidebarOpen,
     t,
     title,
@@ -88,8 +88,8 @@ export function WorkbenchShellHeader({
               className="group flex max-w-full items-center gap-1 rounded-control px-1 py-0.5 text-left hover:bg-control-hover focus-visible:shadow-focus"
               disabled={taskWriteBlocked}
               id={!pane?.multiple ? "workbench-task-title-rename" : `${id}-task-title-rename`}
-              onClick={() => {
-                setTaskRenameOpen(true);
+              onClick={(event) => {
+                openTaskRename({ id: taskId, projectId, title }, event.currentTarget);
               }}
               type="button"
               variant="ghost"

@@ -48,6 +48,17 @@ pub(crate) fn task_project_id(row: &Value) -> Result<&str, CatalogError> {
     }
 }
 
+// 重命名校验与目录、历史快照使用相同的展示标题，未命名任务可能显示首条消息预览。
+pub fn task_title(value: &Value) -> Result<&str, CatalogError> {
+    match string(value, "title")? {
+        "" => Ok(value["preview"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .unwrap_or("新聊天")),
+        title => Ok(title),
+    }
+}
+
 pub fn map_task(value: &Value) -> Result<AgentTask, CatalogError> {
     let seconds = value["updatedAt"]
         .as_f64()
@@ -60,14 +71,7 @@ pub fn map_task(value: &Value) -> Result<AgentTask, CatalogError> {
             .as_str()
             .unwrap_or("temporary")
             .to_owned(),
-        title: match string(value, "title")? {
-            "" => value["preview"]
-                .as_str()
-                .filter(|value| !value.is_empty())
-                .unwrap_or("新聊天")
-                .to_owned(),
-            title => title.to_owned(),
-        },
+        title: task_title(value)?.to_owned(),
         pinned: value["pinned"] == true,
         updated_at: jiff::Timestamp::from_second(seconds as i64)
             .map_err(|_| CatalogError::InvalidMessage)?

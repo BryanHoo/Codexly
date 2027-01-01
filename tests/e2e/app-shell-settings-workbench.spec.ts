@@ -457,6 +457,31 @@ test("permanently deletes the active task only after confirmation", async ({ pag
   expect(deleteRequests).toBe(1);
 });
 
+test("标题在另一个窗口变更时保留当前输入并提示核对", async ({ page }) => {
+  let request: unknown;
+  await page.route("**/v1/projects/codexly/tasks/task-1/rename", async (route) => {
+    request = route.request().postDataJSON();
+    await route.fulfill({
+      status: 409,
+      json: { code: "TASK_TITLE_CHANGED", message: "Task title changed", retryable: false },
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  await page
+    .getByRole("main", { name: "任务时间线" })
+    .getByRole("button", { name: "重命名任务 构建 macOS 工作台" })
+    .click();
+  const name = page
+    .getByRole("dialog", { name: "重命名任务" })
+    .getByRole("textbox", { name: "任务名称" });
+  await name.fill("我的标题");
+  await name.press("Enter");
+  await expect(page.getByText(/任务标题已在其他窗口更新/u).first()).toBeVisible();
+  expect(request).toEqual({ title: "我的标题", expectedTitle: "构建 macOS 工作台" });
+  await expect(name).toHaveValue("我的标题");
+  await expect(name).toBeEnabled();
+});
+
 test("renames the active task from the center title @cross-browser", async ({ page }) => {
   await page.goto("/p/codexly/t/task-1");
 

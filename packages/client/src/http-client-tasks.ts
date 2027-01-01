@@ -322,11 +322,11 @@ export class TaskHttpClient extends SessionHttpClient {
     projectId: string,
     taskId: string,
     title: string,
-    options: MutationOptions = {},
+    { expectedTitle, ...options }: MutationOptions & { expectedTitle?: string } = {},
   ): Promise<RenameAgentTaskResponse> {
     return this.mutation(
       `${taskPath(projectId, taskId)}/rename`,
-      { title },
+      { title, expectedTitle },
       RenameAgentTaskResponseSchema,
       options,
     );

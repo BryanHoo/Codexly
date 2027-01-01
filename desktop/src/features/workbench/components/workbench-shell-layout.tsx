@@ -370,7 +370,7 @@ export function WorkbenchShellLayout({
             projectId={projectId} temporary={temporary}
             {...(taskId === undefined ? {} : { taskId })} />
         ) : null}
-        {context.selectedSubagent !== null || context.taskRenameOpen ? (
+        {context.selectedSubagent !== null || context.taskRenameDialog !== null ? (
           <Suspense fallback={null}>
             <WorkbenchShellDialogs
               context={context}

@@ -73,7 +73,7 @@ type ProjectSidebarTaskListProps = Readonly<{
   projectTaskStates: ReadonlyMap<string, ProjectTaskListState>;
   reorderingProjectId: string | null;
   setExpandedTaskProjects: Dispatch<SetStateAction<ReadonlySet<string>>>;
-  setRenamingTask: Dispatch<SetStateAction<AgentTask | null>>;
+  setRenamingTask: (task: AgentTask) => void;
   taskActionPending: boolean;
   taskActivity: TaskActivityMap;
   taskId?: string;

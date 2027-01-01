@@ -2,7 +2,7 @@ import {
   TaskRenameDialog as SharedTaskRenameDialog,
   type TaskRenameDialogProps,
 } from "@codexly/ui/core/task-rename-dialog";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function TaskRenameDialog(props: TaskRenameDialogProps) {
   const { t } = useTranslation("workbench");

@@ -355,6 +355,7 @@ describe("CodexlyClient task mutations", () => {
     await expect(
       client.renameTask("codexly", task.id, "新的任务名称", {
         idempotencyKey: "rename-key",
+        expectedTitle: task.title,
       }),
     ).resolves.toMatchObject({
       task: { title: "新的任务名称" },
@@ -394,7 +395,7 @@ describe("CodexlyClient task mutations", () => {
     ]);
     expect(fetchMock.mock.calls.map((call) => call[1]?.body)).toEqual([
       JSON.stringify({ pinned: true }),
-      JSON.stringify({ title: "新的任务名称" }),
+      JSON.stringify({ title: "新的任务名称", expectedTitle: task.title }),
       "{}",
       "{}",
       "{}",

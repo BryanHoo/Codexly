@@ -8,9 +8,9 @@ import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace
 import { useProjectGitStatus } from "@codexly/workbench/use-project-git-status";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import { useTaskRename } from "@codexly/workbench/use-task-rename";
 import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import { useAccess } from "../../access/access-context.js";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
@@ -32,7 +32,6 @@ import {
   projectDefaultsQueryOptions,
   projectOpenCapabilitiesQueryOptions,
   skillsQueryOptions,
-  taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
 import { useWorkbenchAppUpdates } from "../hooks/use-workbench-app-updates.js";
 import { openProjectPath } from "@codexly/workbench/open-project-path";
@@ -263,7 +262,6 @@ export function useWorkbenchShellRuntime({
     projectId: string;
     taskId: string;
   }>();
-  const [taskRenameOpen, setTaskRenameOpen] = useState(false);
   const [globalSettingsSection, setGlobalSettingsSection] = useState<SidebarSettingsSection | null>(
     null,
   );
@@ -297,8 +295,7 @@ export function useWorkbenchShellRuntime({
     tasks.find((task) => task.projectId === projectId && task.id === taskId)?.title ??
     runtime.metadata?.title ??
     t("shell.newChat");
-  const renameMutation = useMutation(taskRenameMutationOptions(client));
-  const activeTaskRenameLockRef = useRef(createAsyncActionLock());
+  const taskRename = useTaskRename(client);
   const inspectorTask = useInspectorTask(
     runtime.store,
     inspectorOpen && paneActive && !workspaceOnly,
@@ -331,7 +328,6 @@ export function useWorkbenchShellRuntime({
     : selection;
   return {
     access,
-    activeTaskRenameLockRef,
     appInfoQuery,
     appUpdateMutation,
     appUpdateProgressQuery,
@@ -373,7 +369,6 @@ export function useWorkbenchShellRuntime({
     projects,
     queryClient,
     refreshProjectGitStatus,
-    renameMutation,
     requestNotificationPermission,
     retry,
     runtime,
@@ -398,7 +393,6 @@ export function useWorkbenchShellRuntime({
     setSelectedRootId,
     selectWorkspace: draftWorkspace.select,
     setSubagentDialogSelection,
-    setTaskRenameOpen,
     sidebarConnectionState,
     sidebarOpen,
     sidebarWidth,
@@ -407,7 +401,11 @@ export function useWorkbenchShellRuntime({
     subagents,
     taskLaunchState,
     temporary,
-    taskRenameOpen,
+    openTaskRename: taskRename.open,
+    taskRenameDialog:
+      taskRename.dialog?.projectId === projectId && taskRename.dialog.taskId === taskId
+        ? taskRename.dialog
+        : null,
     tasks,
     t,
     title,

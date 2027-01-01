@@ -1,11 +1,12 @@
-import type { AgentTask, Project } from "@/protocol/index.js";
+import type { useTaskRename } from "@codexly/workbench/use-task-rename";
+import type { Project } from "@/protocol/index.js";
 import type { ComponentProps } from "react";
 
 import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
 import { ProjectCreateDialog } from "../../projects/components/project-create-dialog.js";
 import { ProjectRemoveDialog } from "./project-remove-dialog.js";
 import { ProjectRenameDialog } from "./project-rename-dialog.js";
-import { TaskRenameDialog } from "./task-rename-dialog.js";
+import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";
 
 type ProjectSidebarDialogsProps = Readonly<{
   client: ComponentProps<typeof ProjectCreateDialog>["client"];
@@ -15,14 +16,11 @@ type ProjectSidebarDialogsProps = Readonly<{
   onAddProject: (rootPaths: readonly string[]) => Promise<boolean>;
   onCloseProjectDialog: (projectId: string) => void;
   onCloseProjectPicker: () => void;
-  onCloseTaskRename: () => void;
   onRemoveProject: (project: Project, permanent: boolean) => void;
   onRenameProject: (project: Project, name: string) => void;
-  onRenameTask: (task: AgentTask, title: string) => void;
   removingProject: Project | null;
   renamingProject: Project | null;
-  renamingTask: AgentTask | null;
-  taskRenamePending: boolean;
+  taskRenameDialog: ReturnType<typeof useTaskRename>["dialog"];
 }>;
 
 export function ProjectSidebarDialogs({
@@ -33,29 +31,15 @@ export function ProjectSidebarDialogs({
   onAddProject,
   onCloseProjectDialog,
   onCloseProjectPicker,
-  onCloseTaskRename,
   onRemoveProject,
   onRenameProject,
-  onRenameTask,
   removingProject,
   renamingProject,
-  renamingTask,
-  taskRenamePending,
+  taskRenameDialog,
 }: ProjectSidebarDialogsProps) {
   return (
     <>
-      {renamingTask === null ? null : (
-        <TaskRenameDialog
-          initialTitle={renamingTask.title}
-          isPending={taskRenamePending}
-          key={renamingTask.id}
-          onClose={onCloseTaskRename}
-          onRename={(title) => {
-            onRenameTask(renamingTask, title);
-          }}
-        />
-      )}
-
+      {taskRenameDialog && <TaskRenameDialog key={taskRenameDialog.taskId} {...taskRenameDialog} />}
       {projectPickerMode === "create" ? (
         <ProjectCreateDialog client={client} onAdd={onAddProject} onClose={onCloseProjectPicker} />
       ) : projectPickerMode ? (

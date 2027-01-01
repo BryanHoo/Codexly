@@ -20,6 +20,7 @@ type TaskPinMutationInput = Readonly<{
 }>;
 
 type TaskRenameMutationInput = Readonly<{
+  expectedTitle: string;
   projectId: string;
   taskId: string;
   title: string;
@@ -44,8 +45,13 @@ export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask">) {
 
 export function taskRenameMutationOptions(client: Pick<CodexlyClient, "renameTask">) {
   return mutationOptions({
-    mutationFn: ({ projectId, taskId, title }: TaskRenameMutationInput) =>
-      client.renameTask(projectId, taskId, title),
+    mutationFn: ({ projectId, taskId, title, expectedTitle }: TaskRenameMutationInput) =>
+      client.renameTask(projectId, taskId, title, { expectedTitle }),
+    onError: (error, { projectId }, _result, context) => {
+      if ("code" in error && error.code === "TASK_TITLE_CHANGED") {
+        void context.client.invalidateQueries({ queryKey: ["projects", projectId, "tasks"] });
+      }
+    },
     mutationKey: ["tasks", "rename"] as const,
     onSuccess: (response, _input, _result, context) => {
       replaceProjectTaskInQueryCaches(context.client, response.task, {

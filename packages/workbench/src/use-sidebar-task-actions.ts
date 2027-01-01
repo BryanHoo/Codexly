@@ -10,8 +10,9 @@ import {
   taskArchiveMutationOptions,
   taskDeleteMutationOptions,
   taskPinMutationOptions,
-  taskRenameMutationOptions,
 } from "./project-query-options.js";
+
+import { useTaskRename } from "./use-task-rename.js";
 
 export function useSidebarTaskActions(
   activeProjectId: string | undefined,
@@ -23,9 +24,8 @@ export function useSidebarTaskActions(
   const workspace = useSplitWorkspaceActions();
   const queryClient = useQueryClient();
   const [deletingTask, setDeletingTask] = useState<AgentTask | null>(null);
-  const [renamingTask, setRenamingTask] = useState<AgentTask | null>(null);
+  const taskRename = useTaskRename(client);
   const pin = useMutation(taskPinMutationOptions(client));
-  const rename = useMutation(taskRenameMutationOptions(client));
   const archive = useMutation(taskArchiveMutationOptions(client));
   const deletion = useMutation(taskDeleteMutationOptions(client));
   const lock = useRef(createAsyncActionLock());
@@ -60,19 +60,16 @@ export function useSidebarTaskActions(
     });
 
   return {
-    renamingTask,
-    setRenamingTask,
-    taskActionPending: pin.isPending || rename.isPending || archive.isPending || deletion.isPending,
-    taskRenamePending: rename.isPending,
+    taskRename,
+    taskActionPending:
+      pin.isPending ||
+      taskRename.dialog?.isPending === true ||
+      archive.isPending ||
+      deletion.isPending,
     pinTask: (task: AgentTask) =>
       run(() =>
         pin.mutateAsync({ pinned: !task.pinned, projectId: task.projectId, taskId: task.id }),
       ),
-    renameTask: (task: AgentTask, title: string) =>
-      run(async () => {
-        await rename.mutateAsync({ projectId: task.projectId, taskId: task.id, title });
-        setRenamingTask(null);
-      }),
     archiveTask: (task: AgentTask) => remove(task, "archive"),
     closeTaskDeletion: () => {
       if (!deletion.isPending) setDeletingTask(null);
