@@ -4,7 +4,7 @@ import {
   type ProjectSourcePanelProps,
 } from "@codexly/workbench/views/project-source-panel";
 import { useRouter } from "@tanstack/react-router";
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { useIsLanAccess } from "../../access/access-context.js";
 import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
 

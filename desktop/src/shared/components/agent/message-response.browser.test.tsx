@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { MessageResponse } from "./message-response.js";
-import { LazyMessageResponse } from "./lazy-message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 

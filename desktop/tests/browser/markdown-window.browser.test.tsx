@@ -3,9 +3,8 @@ import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { createTaskItemKey } from "@codexly/frontend-core";
 import { useRef } from "react";
 import { expect, it } from "vitest";
-import { MessageResponse as WebResponse } from "../../../apps/web/src/shared/components/agent/message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { HistoryNavigation as WebSearch } from "../../../apps/web/src/features/search/history-navigation.js";
-import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
 import { HistoryNavigation as DesktopSearch } from "../../src/features/search/history-navigation.js";
 import { render } from "./render-component.js";
 import "../../src/shared/styles/globals.css";
@@ -15,9 +14,9 @@ const markdown = (length: number) =>
   Array.from({ length }, (_, i) => `**${paragraph(i)}** 和 *说明*`).join("\n\n");
 const viewportStyle = { height: 320, width: 360, overflowY: "auto" } as const;
 
-for (const [name, Response, Search] of [
-  ["Web", WebResponse, WebSearch],
-  ["桌面", DesktopResponse, DesktopSearch],
+for (const [name, Search] of [
+  ["Web", WebSearch],
+  ["桌面", DesktopSearch],
 ] as const) {
   it(`${name} 普通回复不分窗，长回复仅挂载视口附近和末尾，移出后保留实测高度`, async () => {
     const buffer = new AppendOnlyTextBuffer(
@@ -25,7 +24,7 @@ for (const [name, Response, Search] of [
     );
     const view = () => (
       <div data-slot="message-scroller-viewport" style={viewportStyle}>
-        <Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />
+        <MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />
       </div>
     );
     await using screen = await render(view());
@@ -67,7 +66,7 @@ for (const [name, Response, Search] of [
     const source = new AppendOnlyTextBuffer(markdown(400)).getSnapshot();
     await using screen = await render(
       <div data-slot="message-scroller-viewport" style={viewportStyle}>
-        <Response textSource={source} mode="static" />
+        <MessageResponse textSource={source} mode="static" />
       </div>,
     );
     const viewport = screen.container.firstElementChild!;
@@ -104,7 +103,7 @@ for (const [name, Response, Search] of [
       return (
         <div ref={container} data-slot="message-scroller-viewport" style={viewportStyle}>
           <div data-conversation-anchor={createTaskItemKey("turn", "message")}>
-            <Response textSource={source} mode="static" />
+            <MessageResponse textSource={source} mode="static" />
           </div>
           {searching && (
             <Search
@@ -141,7 +140,7 @@ it("滚出视口后只保留有焦点的历史分块，失焦后释放，回读�
   ).getSnapshot();
   await using screen = await render(
     <div data-slot="message-scroller-viewport" style={viewportStyle}>
-      <DesktopResponse textSource={source} mode="streaming" isAnimating />
+      <MessageResponse textSource={source} mode="streaming" isAnimating />
     </div>,
   );
   const viewport = screen.container.firstElementChild!;
@@ -177,7 +176,7 @@ it("窄屏长回复在 Worker 收尾后跟随到底，阅读中展开上方占�
       style={{ height: 400, width: 360 }}
       renderItem={() => (
         <div data-conversation-anchor="reply">
-          <DesktopResponse textSource={source} mode="static" />
+          <MessageResponse textSource={source} mode="static" />
         </div>
       )}
     />,

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 
 const path = "D:/wuliangye/正式汇报/业主交流版/项目进度汇报_业主交流修订版.pptx";
 const citation = `:codex-file-citation{path="${path}" artifact-kind="presentation" purpose="output"}`;

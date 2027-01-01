@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
 import { CodexlyClient } from "@codexly/client";
 import {

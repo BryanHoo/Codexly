@@ -80,9 +80,12 @@ describe("Workbench 加载边界", () => {
     expect(dialogs).toContain("const LazyGlobalSettingsPage = lazy");
     expect(dialogs).toContain("loadGlobalSettingsPage()");
 
-    expect(readWebSource("shared/components/agent/lazy-message-response.tsx")).toContain(
-      'import("./message-response.js")',
-    );
+    expect(
+      readFileSync(
+        join(process.cwd(), "packages/workbench/src/views/lazy-message-response.tsx"),
+        "utf8",
+      ),
+    ).toContain('import("./message-response.js")');
     expect(
       readFileSync(join(process.cwd(), "packages/workbench/src/views/code-block.tsx"), "utf8"),
     ).toContain('from "@codexly/ui/agent/code-block"');

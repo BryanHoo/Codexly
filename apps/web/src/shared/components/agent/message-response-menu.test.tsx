@@ -1,13 +1,14 @@
+import "../../../i18n/i18n.js";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
 
 const menuActions = vi.hoisted(() => new Map<string, () => void>());
 
-vi.mock("../core/context-menu.js", () => ({
+vi.mock("@codexly/ui/core/context-menu", () => ({
   ContextMenu: ({ children }: { children: ReactNode }) => <>{children}</>,
   ContextMenuContent: ({ children }: { children: ReactNode }) => <>{children}</>,
   ContextMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,

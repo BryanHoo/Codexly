@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 
 const source = "- **持续对话： **使用 `query()` 配合 [Streaming Input](https://example.com)\n- **精确恢复：**记录原生 `sessionId`";
 

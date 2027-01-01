@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../styles/globals.css";
-import { MessageResponse } from "./message-response.js";
-import { markdownTypographyClassName } from "./markdown-typography.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
+
 
 describe("shared timeline and task window typography", () => {
   it.each(["static", "streaming"] as const)("uses only checkboxes for task items in %s mode", async (mode) => {
@@ -18,7 +18,7 @@ describe("shared timeline and task window typography", () => {
   it("keeps streamed and completed text aligned with the conversation column", async () => {
     const text = "使用 macOS 快捷键切换桌面并恢复粘贴焦点。".repeat(4);
     await using screen = await render(
-      <div className={markdownTypographyClassName} style={{ fontSize: 14 }}>
+      <div className="markdown-typography" style={{ fontSize: 14 }}>
         <p>{text}</p>
         <div data-streaming-markdown-preview="">{text}</div>
       </div>,
@@ -35,7 +35,7 @@ describe("shared timeline and task window typography", () => {
 
   it("keeps headings, quotes, code and oversized images within their layout", async () => {
     await using screen = await render(
-      <div className={markdownTypographyClassName} style={{ width: 160 }}>
+      <div className="markdown-typography" style={{ width: 160 }}>
         <h1>Title</h1>
         <h2>Section</h2>
         <h3>Detail</h3>

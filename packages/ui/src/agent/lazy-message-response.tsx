@@ -10,7 +10,7 @@ export function createLazyMessageResponse<
     textSource?: TextSnapshot;
   },
 >(loadMessageResponse: () => Promise<{ default: ComponentType<Props> }>) {
-  // 每个宿主在模块初始化时绑定一次懒加载入口，正文仍由各端的渲染器处理。
+  // 在模块初始化时绑定一次懒加载入口，避免重复创建组件丢失选区。
   const DeferredMessageResponse = lazy(loadMessageResponse);
 
   return function LazyMessageResponse(props: Props) {

@@ -25,6 +25,7 @@ const buttonVariants = cva(
         touch: "h-10 px-3 sm:h-8",
         default: "h-8 px-3",
         embedded: "h-auto p-0",
+        thumbnail: "size-40 max-w-full rounded-surface p-0",
         sm: "h-7 px-2 text-label",
         toolbar: "h-6 px-2 text-label [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 px-4 text-body",

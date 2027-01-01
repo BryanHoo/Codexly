@@ -17,7 +17,7 @@ import {
   MessageFileDownloadProvider,
   useMessageFileDownload,
   type MessageFileDownload,
-} from "../../../shared/components/agent/message-file-download.js";
+} from "@codexly/workbench/views/message-file-download";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import { useIsLanAccess } from "../../access/access-context.js";
 
@@ -27,7 +27,7 @@ import {
   summarizeFileChanges,
   type AgentFileChange,
 } from "../../diff/file-change.js";
-import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
+import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
 
 type TimelineFileDownloadContext = Readonly<{
   projectId: string;

@@ -11,7 +11,7 @@ import { StoredTimelineItemContent } from "./task-timeline-store-items.js";
 import type { TaskStore, TaskItemStore } from "@codexly/client/runtime/task-store";
 import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { useTaskRuntime, type TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";

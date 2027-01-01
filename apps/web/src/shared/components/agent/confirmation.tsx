@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/confirmation";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const Confirmation = /* @__PURE__ */ withAgentLocale(Shared.Confirmation);
 export const ConfirmationTitle = /* @__PURE__ */ withAgentLocale(Shared.ConfirmationTitle);
 export const ConfirmationRequest = /* @__PURE__ */ withAgentLocale(Shared.ConfirmationRequest);

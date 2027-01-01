@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import "@codexly/ui/agent/streaming-markdown.css";
 
 const table = "| 用途 | 链接 |\n| :--- | ---: |\n| `a\\|b` | [示例](https://example.org) |";

@@ -1,17 +1,25 @@
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { InlineCitation } from "@codexly/ui/agent/inline-citation";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { handleExternalLink } from "../../../platform/tauri/external-url.js";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { Message } from "./message.js";
 import "../../styles/globals.css";
 
-const openExternalUrl = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock("../../../platform/tauri/external-url.js", () => ({ openExternalUrl }));
+const invoke = vi.fn().mockResolvedValue(undefined);
+
+beforeEach(() => {
+  mockIPC(invoke);
+  window.addEventListener("click", handleExternalLink);
+});
 
 afterEach(async () => {
-  openExternalUrl.mockClear();
+  window.removeEventListener("click", handleExternalLink);
+  clearMocks();
+  invoke.mockClear();
   await page.viewport(1440, 900);
 });
 
@@ -28,7 +36,7 @@ describe("来源引用交互", () => {
     await link.hover();
     expect(screen.container.querySelector("[data-inline-citation]")).toBeNull();
     await link.click();
-    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith(url);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("open_external_url", { url });
     await expect.element(page.getByRole("link", { name: url })).toBeVisible();
   });
 
@@ -89,7 +97,7 @@ describe("来源引用交互", () => {
     expect(card.getBoundingClientRect().width).toBeLessThanOrEqual(358);
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
     await link.click();
-    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith(url);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("open_external_url", { url });
   });
 
   it("链接跨分片闭合后显示引用，继续输出和结束时保留历史节点", async () => {

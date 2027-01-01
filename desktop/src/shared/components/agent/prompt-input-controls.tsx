@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/prompt-input-controls";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const PromptInputCommand = /* @__PURE__ */ withAgentLocale(Shared.PromptInputCommand);
 export const PromptInputCommandList = /* @__PURE__ */ withAgentLocale(Shared.PromptInputCommandList);
 export const PromptInputCommandGroup = /* @__PURE__ */ withAgentLocale(Shared.PromptInputCommandGroup);

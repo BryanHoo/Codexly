@@ -59,11 +59,6 @@
       "b02d0bc725606ca3": 2
     }
   },
-  "apps/web/src/features/workbench/components/message-image-attachment.tsx": {
-    "no-atomic-style-overrides": {
-      "d344c91f69a0bc01": 1
-    }
-  },
   "apps/web/src/features/workbench/components/project-file-tree-row.tsx": {
     "no-atomic-style-overrides": {
       "044cdbb137818157": 1
@@ -296,11 +291,6 @@
   "desktop/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
     "no-atomic-style-overrides": {
       "18700140d0f13776": 2
-    }
-  },
-  "desktop/src/features/workbench/components/message-image-attachment.tsx": {
-    "no-atomic-style-overrides": {
-      "5d552a889a9071eb": 1
     }
   },
   "desktop/src/features/workbench/components/project-file-creation.browser.test.tsx": {

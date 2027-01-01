@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/file-tree";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const FileTree = /* @__PURE__ */ withAgentLocale(Shared.FileTree);
 export const FileTreeIcon = /* @__PURE__ */ withAgentLocale(Shared.FileTreeIcon);
 export const FileTreeName = /* @__PURE__ */ withAgentLocale(Shared.FileTreeName);

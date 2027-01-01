@@ -16,7 +16,7 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@codexly/ui/core/hover-card";
 import { SettingsDropdown } from "@codexly/ui/core/settings-dropdown";
 import { Switch } from "@codexly/ui/core/switch";
-import { MessageResponse } from "../../src/shared/components/agent/message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import "../../src/shared/styles/globals.css";
 
 describe("共享动效令牌与全系浮层转场", () => {

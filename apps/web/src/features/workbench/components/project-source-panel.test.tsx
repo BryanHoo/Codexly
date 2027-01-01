@@ -47,7 +47,10 @@ describe("project source pagination", () => {
 describe("project image previews", () => {
   it("shares interactive previews across web, desktop, and wallpaper dialogs", () => {
     const messageResponseSource = readFileSync(
-      new URL("../../../shared/components/agent/message-response.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/message-response.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
     const markdownStyles = readFileSync(
@@ -55,7 +58,10 @@ describe("project image previews", () => {
       "utf8",
     );
     const messageImageSource = readFileSync(
-      new URL("./message-image-attachment.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/message-image-attachment.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
     const projectSource = readFileSync(
@@ -71,7 +77,6 @@ describe("project image previews", () => {
       /\.markdown-typography img\s*\{\s*display: block;\s*max-width: 100%;\s*height: auto;\s*object-fit: contain;\s*\}/u,
     );
     const otherPreviews = [
-      "../../../../../../desktop/src/features/workbench/components/message-image-attachment.tsx",
       "../../settings/components/wallpaper-controls.tsx",
       "../../../../../../desktop/src/features/settings/components/wallpaper-controls.tsx",
     ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));

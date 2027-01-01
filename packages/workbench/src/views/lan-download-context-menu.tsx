@@ -1,13 +1,13 @@
 import { Download } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from "../../../shared/components/core/context-menu.js";
+} from "@codexly/ui/core/context-menu";
 
 type LanDownloadContextMenuProps = Readonly<{
   children: ReactElement;

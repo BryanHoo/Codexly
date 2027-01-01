@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "sideEffects": [
-    "./src/scheduled-task-i18n.ts"
+    "./src/scheduled-task-i18n.ts",
+    "./src/views/message-response.css"
   ],
   "exports": {
     "./views/*": {

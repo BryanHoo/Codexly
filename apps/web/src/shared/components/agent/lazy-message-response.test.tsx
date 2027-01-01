@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { LazyMessageResponse, loadMessageResponse } from "./lazy-message-response.js";
+import {
+  LazyMessageResponse,
+  loadMessageResponse,
+} from "@codexly/workbench/views/lazy-message-response";
 
 describe("LazyMessageResponse", () => {
   it("在 Markdown 实现加载前展示完整原文", () => {
@@ -36,12 +39,8 @@ describe("LazyMessageResponse", () => {
     );
 
     expect(messageSource).not.toContain('from "streamdown"');
-    expect(timelineSource).toContain(
-      'from "../../../shared/components/agent/lazy-message-response.js"',
-    );
-    expect(sourcePanelSource).toContain(
-      'from "../../../shared/components/agent/lazy-message-response.js"',
-    );
+    expect(timelineSource).toContain('from "@codexly/workbench/views/lazy-message-response"');
+    expect(sourcePanelSource).toContain('from "@codexly/workbench/views/lazy-message-response"');
     expect(sourcePanelSource).not.toContain("<Dialog");
   });
 });

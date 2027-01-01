@@ -13,7 +13,7 @@ import {
 import { Context, ContextTrigger, formatContextUsage } from "./context.js";
 import { FileTree, FileTreeFile, FileTreeFolder } from "./file-tree.js";
 import { Message, MessageAction, MessageContent } from "./message.js";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { Shimmer } from "./shimmer.js";
 import { Task, TaskTrigger } from "./task.js";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "./tool.js";

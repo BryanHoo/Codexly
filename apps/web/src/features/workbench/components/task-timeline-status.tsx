@@ -7,7 +7,7 @@ import {
   type EmptyTimelineSuggestion,
 } from "@codexly/ui/agent/empty-timeline";
 import { Subagent as SharedSubagent } from "@codexly/ui/agent/subagent";
-import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import { TraceStatusIcon } from "@codexly/ui/core/trace-status";
 import {
   formatTurnProcessingDuration,

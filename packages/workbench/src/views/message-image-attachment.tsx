@@ -1,16 +1,13 @@
 import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { MessageMarkdownImage } from "@codexly/ui/core/message-markdown-image";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { ImagePreview } from "@codexly/workbench/views/image-preview";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "../../../shared/components/core/dialog.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { ImagePreview } from "./image-preview.js";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@codexly/ui/core/dialog";
+import { useIsLanAccess } from "../access-context.js";
+import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 type MessageImageAttachmentProps = Readonly<{
   name: string;
@@ -30,36 +27,40 @@ export function MessageImageAttachment({
   url,
 }: MessageImageAttachmentProps) {
   const { t } = useTranslation("conversation");
+  const isLanAccess = useIsLanAccess();
   const [isOpen, setIsOpen] = useState(false);
   const titleId = useId();
 
   return (
     <Dialog onOpenChange={setIsOpen} open={isOpen}>
-      <DialogTrigger asChild>
-        <Button
-          aria-label={t("timeline.showImage", { name })}
-          className={
-            triggerClassName ??
-            "block size-40 max-w-full cursor-zoom-in overflow-hidden rounded-surface bg-control p-0 shadow-control transition-opacity hover:opacity-90 focus-visible:shadow-focus"
-          }
-          data-message-attachment="image"
-          type="button"
-          variant="ghost"
-        >
-          {triggerChildren ?? (
-            // 历史图片只在进入可视区时读取和解码。
-            <img
-              alt={name}
-              className="size-full object-cover"
-              decoding="async"
-              height={160}
-              loading="lazy"
-              src={thumbnail ? `${url}&thumbnail=1` : url}
-              width={160}
-            />
-          )}
-        </Button>
-      </DialogTrigger>
+      <LanDownloadContextMenu enabled={isLanAccess} name={name} url={url}>
+        <DialogTrigger asChild>
+          <Button
+            aria-label={t("timeline.showImage", { name })}
+            className={
+              triggerClassName ??
+              "block cursor-zoom-in overflow-hidden bg-control shadow-control transition-opacity hover:opacity-90"
+            }
+            size={triggerChildren === undefined ? "thumbnail" : "embedded"}
+            data-message-attachment="image"
+            type="button"
+            variant="ghost"
+          >
+            {triggerChildren ?? (
+              // 历史图片只在进入可视区时读取和解码。
+              <img
+                alt={name}
+                className="size-full object-cover"
+                decoding="async"
+                height={160}
+                loading="lazy"
+                src={thumbnail ? `${url}${url.includes("?") ? "&" : "?"}thumbnail=1` : url}
+                width={160}
+              />
+            )}
+          </Button>
+        </DialogTrigger>
+      </LanDownloadContextMenu>
       <DialogContent
         closeLabel={t("timeline.closeImagePreview")}
         aria-labelledby={titleId}
@@ -71,7 +72,7 @@ export function MessageImageAttachment({
             <DialogTitle className="min-w-0 flex-1 truncate text-body-small" id={titleId}>
               {name}
             </DialogTitle>
-            {openOriginal && (
+            {openOriginal ? (
               <Button
                 aria-label={t("timeline.openAttachment", { name })}
                 className="me-10"
@@ -82,6 +83,18 @@ export function MessageImageAttachment({
               >
                 <ExternalLink aria-hidden="true" />
               </Button>
+            ) : (
+              triggerChildren === undefined && (
+                <Button asChild className="me-10" size="icon" variant="ghost">
+                  <a
+                    href={url}
+                    download={name}
+                    aria-label={t("timeline.downloadAttachment", { name })}
+                  >
+                    <Download aria-hidden="true" />
+                  </a>
+                </Button>
+              )
             )}
           </header>
           <ImagePreview alt={name} src={url} />

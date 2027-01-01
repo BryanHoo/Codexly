@@ -1,5 +1,5 @@
 import { SubagentGroup as SharedSubagentGroup } from "@codexly/ui/agent/subagent-group";
-import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";

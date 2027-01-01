@@ -3,10 +3,9 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { MessageResponse as WebResponse } from "../../../apps/web/src/shared/components/agent/message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { TimelineImageProvider as WebProvider } from "../../../apps/web/src/features/workbench/components/timeline-image-provider.js";
 import { ProjectDataContext as WebProject } from "../../../apps/web/src/features/projects/project-context-state.js";
-import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
 import { TimelineImageProvider as DesktopProvider } from "../../src/features/workbench/components/timeline-image-provider.js";
 import { ProjectDataContext as DesktopProject } from "../../src/features/projects/project-context-state.js";
 import { render } from "./render-component.js";
@@ -14,22 +13,21 @@ import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 
 describe.each([
-  { name: "Web", Response: WebResponse, Provider: WebProvider, Project: WebProject },
+  { name: "Web", Provider: WebProvider, Project: WebProject },
   {
     name: "Desktop",
-    Response: DesktopResponse,
     Provider: DesktopProvider,
     Project: DesktopProject,
   },
-])("$name chat file preview", ({ Response, Provider, Project }) => {
+])("$name chat file preview", ({ Provider, Project }) => {
   it("点击项目外的文件链接时保留父目录、空格和行号，交由宿主授权", async () => {
     const onOpen = vi.fn();
     const resolveImage = vi.fn(() => "/preview.png");
     await using screen = await render(
       <TooltipProvider>
-        <Response mode="static" onOpenFileReference={onOpen} resolveImage={resolveImage}>
+        <MessageResponse mode="static" onOpenFileReference={onOpen} resolveImage={resolveImage}>
           {"[报告](../Downloads/报告%20明细.md:12) [表格](../../out/100%25.xlsx) [文档](..\\out\\report.docx) [沙箱](sandbox:/mnt/data/a%20b.pdf) [远端](sandbox://server/a.pdf) ![图](../out/chart.png)"}
-        </Response>
+        </MessageResponse>
       </TooltipProvider>,
     );
     await screen.getByRole("button", { name: /报告/u }).click();
@@ -64,9 +62,9 @@ describe.each([
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
             <Provider projectId="project" taskId="task" rootPath="/worktrees/task">
-              <Response mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
+              <MessageResponse mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
                 {"`variables.less`"}
-              </Response>
+              </MessageResponse>
             </Provider>
           </TooltipProvider>
         </Project.Provider>
@@ -87,9 +85,9 @@ describe.each([
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
             <Provider projectId="project" taskId="task" rootPath="/worktrees/task">
-              <Response mode="static" onOpenFileReference={onOpen} previewFileReferences>
+              <MessageResponse mode="static" onOpenFileReference={onOpen} previewFileReferences>
                 {"[missing.ts](/worktrees/task/missing.ts:23)"}
-              </Response>
+              </MessageResponse>
             </Provider>
           </TooltipProvider>
         </Project.Provider>
@@ -120,9 +118,9 @@ describe.each([
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
             <Provider projectId="project" taskId="task" rootPath="/worktrees/task">
-              <Response mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
+              <MessageResponse mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
                 {`[retry.ts](${path}:3)`}
-              </Response>
+              </MessageResponse>
             </Provider>
           </TooltipProvider>
         </Project.Provider>
@@ -164,12 +162,12 @@ describe.each([
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
             <Provider projectId="project" taskId="task" rootPath="/worktrees/task">
-              <Response mode="streaming" onOpenFileReference={onOpen}>
+              <MessageResponse mode="streaming" onOpenFileReference={onOpen}>
                 {`[Streaming] Most recent file: [live.md](${path}:85)`}
-              </Response>
-              <Response mode="static" onOpenFileReference={onOpen} previewFileReferences>
+              </MessageResponse>
+              <MessageResponse mode="static" onOpenFileReference={onOpen} previewFileReferences>
                 {`Updated [guide.md](${path}:85)`}
-              </Response>
+              </MessageResponse>
             </Provider>
           </TooltipProvider>
         </Project.Provider>

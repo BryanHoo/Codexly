@@ -16,7 +16,7 @@ import {
 } from "../../../shared/components/agent/attachments.js";
 import { cn } from "../../../shared/lib/utils.js";
 import { useIsLanAccess } from "../../access/access-context.js";
-import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
+import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
 
 type MessageFileAttachmentProps = Readonly<{
   attachment: AgentMessageAttachment;

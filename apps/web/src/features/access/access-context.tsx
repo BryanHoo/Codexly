@@ -1,7 +1,5 @@
-import type { AccessStatusResponse } from "@codexly/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import {
-  createContext,
   useContext,
   useEffect,
   useMemo,
@@ -13,21 +11,17 @@ import {
 import type { CodexlyAccessClient } from "../projects/project-queries.js";
 import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 
-export type AccessError = "load" | null;
-
-export type AccessState = Readonly<{
-  error: AccessError;
-  loading: boolean;
-  pairing: boolean;
-  status?: AccessStatusResponse;
-}>;
-
-export type AccessContextValue = AccessState &
-  Readonly<{
-    logout: () => Promise<void>;
-    pair: (code: string) => Promise<void>;
-    retry: () => void;
-  }>;
+import {
+  AccessContext,
+  type AccessState,
+  type AccessContextValue,
+} from "@codexly/workbench/access-context";
+export {
+  useIsLanAccess,
+  type AccessState,
+  type AccessContextValue,
+  type AccessError,
+} from "@codexly/workbench/access-context";
 
 const INITIAL_ACCESS_STATE: AccessState = {
   error: null,
@@ -136,8 +130,6 @@ export class AccessSessionController {
   }
 }
 
-const AccessContext = createContext<AccessContextValue | undefined>(undefined);
-
 export function AccessProvider({
   children,
   client,
@@ -182,8 +174,4 @@ export function useAccess(): AccessContextValue {
     throw new Error("useAccess must be used inside AccessProvider");
   }
   return value;
-}
-
-export function useIsLanAccess(): boolean {
-  return useContext(AccessContext)?.status?.mode === "lan";
 }

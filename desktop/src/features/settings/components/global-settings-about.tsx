@@ -14,7 +14,7 @@ import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide
 import { useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";

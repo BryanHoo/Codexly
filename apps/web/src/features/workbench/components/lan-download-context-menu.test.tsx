@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
+import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
 
 describe("LanDownloadContextMenu", () => {
   it("renders a browser download command when LAN access is enabled", () => {

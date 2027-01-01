@@ -22,7 +22,7 @@ import {
 
 import { lazy, Suspense, useState } from "react";
 
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import {

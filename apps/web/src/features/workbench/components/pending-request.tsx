@@ -1,7 +1,7 @@
 import { usePendingRequestState } from "@codexly/client/runtime/use-task-runtime";
 import { createPendingRequestViews } from "@codexly/ui/core/pending-request";
 import { createAcpQuestionDismissals } from "@codexly/ui/core/acp-question-dismissals";
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 function openExternalUrl(url: string): void {

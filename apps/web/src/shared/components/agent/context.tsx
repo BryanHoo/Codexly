@@ -1,6 +1,6 @@
 import * as Shared from "@codexly/ui/agent/context";
 import { i18n } from "../../../i18n/i18n.js";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const Context = /* @__PURE__ */ withAgentLocale(Shared.Context);
 export const ContextTrigger = /* @__PURE__ */ withAgentLocale(Shared.ContextTrigger);
 export const ContextContent = /* @__PURE__ */ withAgentLocale(Shared.ContextContent);

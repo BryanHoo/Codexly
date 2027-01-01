@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 
-import type { MessageFileReference } from "./message.js";
+import type { MessageFileReference } from "@codexly/ui/agent/message";
 
 export type MessageFileDownload = Readonly<{
   name: string;

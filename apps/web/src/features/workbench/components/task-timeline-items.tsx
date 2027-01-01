@@ -19,7 +19,7 @@ import { Button } from "../../../shared/components/core/button.js";
 import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
 import { Attachments } from "../../../shared/components/agent/attachments.js";
 import { cn } from "../../../shared/lib/utils.js";
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import {
   MessageContent,
   type MessageFileReference,
@@ -54,7 +54,7 @@ import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-sto
 import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
-import { MessageImageAttachment } from "./message-image-attachment.js";
+import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
 import { MessageSkills } from "@codexly/ui/agent/prompt-reference-token";
 import { parseSubagentOperation } from "./subagent.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";

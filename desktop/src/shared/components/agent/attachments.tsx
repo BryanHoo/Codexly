@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/attachments";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const Attachments = /* @__PURE__ */ withAgentLocale(Shared.Attachments);
 export const Attachment = /* @__PURE__ */ withAgentLocale(Shared.Attachment);
 export const AttachmentPreview = /* @__PURE__ */ withAgentLocale(Shared.AttachmentPreview);

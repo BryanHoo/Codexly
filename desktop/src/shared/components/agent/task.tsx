@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/task";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const Task = /* @__PURE__ */ withAgentLocale(Shared.Task);
 export const TaskTrigger = /* @__PURE__ */ withAgentLocale(Shared.TaskTrigger);
 export const TaskContent = /* @__PURE__ */ withAgentLocale(Shared.TaskContent);

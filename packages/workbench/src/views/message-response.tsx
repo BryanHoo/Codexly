@@ -1,3 +1,4 @@
+import "./message-response.css";
 import { MessageTable } from "@codexly/ui/agent/message-table";
 import { withAgentLocale } from "./with-agent-locale.js";
 import { MessageFilePreview } from "@codexly/ui/core/message-file-preview";
@@ -23,7 +24,7 @@ import {
   useMessageFileAbsolutePath,
   type ResolveMessageImage,
 } from "@codexly/ui/core/message-markdown-image";
-import { deferredMermaid as mermaid } from "./deferred-mermaid.js";
+import { deferredMermaid as mermaid } from "@codexly/ui/agent/deferred-mermaid";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import type { TextSnapshot } from "@codexly/frontend-core/append-only-text";
 import {
@@ -41,23 +42,23 @@ import {
   type ReactElement,
 } from "react";
 import { defaultRemarkPlugins, type Streamdown, type Components } from "streamdown";
-import { Button } from "../core/button.js";
+import { Button } from "@codexly/ui/core/button";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from "../core/context-menu.js";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { MessageMarkdownImageAttachment } from "../../../features/workbench/components/message-image-attachment.js";
+} from "@codexly/ui/core/context-menu";
+import { useTranslation } from "react-i18next";
+import { MessageMarkdownImageAttachment } from "./message-image-attachment.js";
 import { unparsedStrongRemarkPlugin } from "@codexly/frontend-core/markdown-strong";
-import { CodeComments } from "@codexly/workbench/views/code-comments";
+import { CodeComments } from "./code-comments.js";
 import { useMessageFileDownload } from "./message-file-download.js";
 import {
   useMessageRole,
   type MessageFileReference,
   type MessageFileReferenceOpenMode,
-} from "./message.js";
+} from "@codexly/ui/agent/message";
 import {
   IncrementalMessageResponseProcessor,
   RELATIVE_FILE_REFERENCE_PREFIX,
@@ -425,7 +426,7 @@ function MessageResponseContent({
     <MessageImageProvider resolveImage={resolveImage}>
       <MessageFileReferenceContext.Provider value={fileActions}>
         <StreamingMarkdown
-          {...(!enabled && props.isAnimating ? { animated: STREAMING_ANIMATION } : {})}
+          {...(streaming && !enabled && props.isAnimating ? { animated: STREAMING_ANIMATION } : {})}
           enabled={enabled}
           tree={blockTree}
           fast={

@@ -1,8 +1,9 @@
+import "../../../i18n/i18n.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 
 describe("桌面聊天生成图片", () => {
   it("缺少任务文件上下文时显示本地化失败提示", () => {

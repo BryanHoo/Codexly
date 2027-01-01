@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import type { BlockProps } from "streamdown";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
-import { MessageResponse } from "./message-response.js";
+import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { AgentEntry, AgentMotionProvider } from "@codexly/ui/agent/motion";
 import "@codexly/ui/agent/streaming-markdown.css";
 

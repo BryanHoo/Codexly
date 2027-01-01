@@ -1,5 +1,5 @@
 import * as Shared from "@codexly/ui/agent/tool";
-import { withAgentLocale } from "./with-agent-locale.js";
+import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 export const Tool = /* @__PURE__ */ withAgentLocale(Shared.Tool);
 export const ToolHeader = /* @__PURE__ */ withAgentLocale(Shared.ToolHeader);
 export const ToolBody = /* @__PURE__ */ withAgentLocale(Shared.ToolBody);

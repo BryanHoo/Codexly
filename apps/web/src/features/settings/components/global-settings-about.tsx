@@ -8,7 +8,7 @@ import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
-import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
+import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { SettingsField, type SettingsSectionId } from "./global-settings-fields.js";
