@@ -1,5 +1,6 @@
 import { selectComposerSetting } from "./fixtures/composer-settings.js";
 import {
+  projects,
   taskSnapshotRoute,
   expect,
   taskSnapshot,
@@ -15,6 +16,29 @@ import {
 } from "./app-shell-settings-navigation.test-support.js";
 
 test.describe.configure({ mode: "serial" });
+
+test("项目或任务 ID 与看板或定时页面同名时仍打开任务时间线", async ({ page }) => {
+  await page.route("**/v1/projects", (route) =>
+    route.fulfill({
+      json: {
+        data: [...projects, { ...projects[0], id: "board", name: "board" }],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/p/board");
+  await expect(page.getByRole("main", { name: "任务时间线" })).toBeVisible();
+  for (const id of ["board", "scheduled"]) {
+    await page.route(taskSnapshotRoute(id), (route) =>
+      route.fulfill({
+        json: { ...taskSnapshotResponse, snapshot: { ...taskSnapshot, id, title: `任务 ${id}` } },
+      }),
+    );
+    await page.goto(`/p/codexly/t/${id}`);
+    await expect(page.getByRole("main", { name: "任务时间线" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "任务输入" })).toBeEnabled();
+  }
+});
 
 test("renders the AI workbench landmarks with an enabled composer", async ({ page }) => {
   await page.goto("/p/codexly/t/task-1");

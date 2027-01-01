@@ -1,72 +1,20 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const webSourceRoot = join(process.cwd(), "apps/web/src");
-
-function readWebSource(path: string): string {
-  return readFileSync(join(webSourceRoot, path), "utf8");
-}
-
 describe("Workbench 加载边界", () => {
-  it("让工作台背景跨 Project 与 Task 子路由保持挂载", () => {
-    const workbenchRoute = readWebSource("app/routes/workbench-route.tsx");
-    const workbenchShell = readFileSync(
-      join(process.cwd(), "packages/workbench/src/views/workbench-shell.tsx"),
-      "utf8",
+  it("工作台背景由共同父路由持有，两个客户端均仅按需加载工作台", () => {
+    const views = join(process.cwd(), "packages/workbench/src/views");
+    expect(readFileSync(join(views, "workbench-router.tsx"), "utf8")).toContain(
+      "<WorkbenchBackground storage={storage}>",
     );
-    const router = readWebSource("app/router.tsx");
-
-    expect(workbenchRoute).toContain("export const workbenchLayoutRoute = createRoute");
-    expect(workbenchRoute).toContain("<WorkbenchBackground storage={browserWallpapers}>");
-    expect(workbenchRoute).toContain("<WorkbenchRoute");
-    expect(workbenchRoute).not.toContain("<Outlet />");
-    expect(workbenchShell).not.toContain("WorkbenchBackground");
-    expect(router).toContain("workbenchLayoutRoute.addChildren([");
-
-    for (const routeFile of [
-      "project-route.tsx",
-      "task-board-route.tsx",
-      "task-route.tsx",
-      "temporary-route.tsx",
-      "temporary-task-route.tsx",
-    ]) {
-      const source = readWebSource(`app/routes/${routeFile}`);
-      expect(source).toContain("getParentRoute: () => workbenchLayoutRoute");
-      expect(source).not.toContain("<WorkbenchRoute");
-    }
-  });
-
-  it("让所有工作台路由复用唯一动态入口", () => {
-    const workbenchRoutePath = join(webSourceRoot, "app/routes/workbench-route.tsx");
-    expect(existsSync(workbenchRoutePath)).toBe(true);
-
-    const workbenchRoute = readFileSync(workbenchRoutePath, "utf8");
-    expect(workbenchRoute).toContain("export function loadWorkbenchShell()");
-    expect(workbenchRoute).toContain(
-      'import("../../features/workbench/components/workbench-shell.js")',
+    expect(readFileSync(join(views, "workbench-shell.tsx"), "utf8")).not.toContain(
+      "WorkbenchBackground",
     );
-
-    for (const routeFile of [
-      "project-route.tsx",
-      "task-board-route.tsx",
-      "task-route.tsx",
-      "temporary-route.tsx",
-      "temporary-task-route.tsx",
-    ]) {
-      const source = readWebSource(`app/routes/${routeFile}`);
-      expect(source).toContain('from "./workbench-route.js"');
-      expect(source).not.toContain(".lazy(");
-    }
-
-    for (const oldRouteFile of [
-      "project-route.lazy.tsx",
-      "task-route.lazy.tsx",
-      "temporary-route.lazy.tsx",
-      "temporary-task-route.lazy.tsx",
-    ]) {
-      expect(existsSync(join(webSourceRoot, "app/routes", oldRouteFile))).toBe(false);
+    for (const app of ["apps/web", "desktop"]) {
+      const router = readFileSync(join(process.cwd(), app, "src/app/router.tsx"), "utf8");
+      expect(router).toContain('import("../features/workbench/components/workbench-shell.js")');
     }
   });
 

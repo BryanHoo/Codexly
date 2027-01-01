@@ -1,9 +1,4 @@
 {
-  "apps/web/src/app/routes/root-route.tsx": {
-    "no-atomic-style-overrides": {
-      "5891a1a8cbfbf241": 1
-    }
-  },
   "apps/web/src/features/access/pairing-gate.tsx": {
     "no-atomic-style-overrides": {
       "1c001b8dd86c2ac8": 1
@@ -47,11 +42,6 @@
   "desktop/scripts/windows-update-installer.test.mjs": {
     "no-test-waits": {
       "340cb12c19ecf1e8": 1
-    }
-  },
-  "desktop/src/app/routes/root-route.tsx": {
-    "no-atomic-style-overrides": {
-      "5891a1a8cbfbf241": 1
     }
   },
   "desktop/src/features/projects/components/filesystem-picker-toolbar.tsx": {

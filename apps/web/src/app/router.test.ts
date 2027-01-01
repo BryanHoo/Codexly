@@ -1,22 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { router } from "./router.js";
 
-import { projectRoute } from "./routes/project-route.js";
-import { taskRoute } from "./routes/task-route.js";
-import {
-  projectScheduledTasksRoute,
-  temporaryScheduledTasksRoute,
-} from "./routes/scheduled-tasks-route.js";
-import { workbenchLayoutRoute } from "./routes/workbench-route.js";
-
-describe("workbench route code splitting", () => {
+describe("工作台路由", () => {
   it.each([
-    ["project", projectRoute],
-    ["task", taskRoute],
-    ["project scheduled tasks", projectScheduledTasksRoute],
-    ["temporary scheduled tasks", temporaryScheduledTasksRoute],
-  ])("routes the %s page through the shared workbench boundary", (_, route) => {
-    // 叶子路由只负责参数匹配，共同父路由持有唯一 Shell，避免切换时重挂载工作台。
-    expect(workbenchLayoutRoute.options.component).toBeTypeOf("function");
+    "/p/$projectId",
+    "/p/$projectId/board",
+    "/p/$projectId/scheduled",
+    "/p/$projectId/todo/$todoId",
+    "/p/$projectId/t/$taskId",
+    "/temporary",
+    "/temporary/board",
+    "/temporary/scheduled",
+    "/temporary/t/$taskId",
+  ] as const)("路由 %s 共用父布局和动态入口", (path) => {
+    const route = router.routesByPath[path];
+    expect(route.parentRoute).toBe(router.routesByPath["/p/$projectId"].parentRoute);
+    expect(route.parentRoute.options.component).toBeTypeOf("function");
     expect(route.options.component).toBeUndefined();
     expect(route.lazyFn).toBeUndefined();
   });
