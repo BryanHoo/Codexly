@@ -16,6 +16,9 @@ import {
 } from "@codexly/frontend-core/prompt-suggestions";
 import type { AgentSkill } from "@codexly/protocol";
 
+type SubscribeChanges = (refresh: () => void) => () => void;
+let subscribeChanges: SubscribeChanges | undefined;
+let stopChanges: (() => void) | undefined;
 let remote: ReturnType<typeof createSavedPromptsSync> | undefined;
 let memory: string | null = null;
 let syncStatus: "ready" | "loading" | "error" = "ready";
@@ -48,8 +51,10 @@ export const savedPromptsStore = createSavedPromptStore({
 /** 平台仅注入传输，管理页与输入框共享唯一快照和迁移流程。 */
 export function configureSavedPrompts(
   request: (input: SavedPromptsRequest) => Promise<SharedSavedPrompt[]>,
+  subscribe?: SubscribeChanges,
 ) {
   if (typeof window === "undefined") return;
+  subscribeChanges = subscribe;
   // 浏览器禁用本地存储时仍可直接使用共享存储；旧数据保持原处，不伪造迁移成功。
   let storage: Storage | undefined;
   try {
@@ -98,9 +103,9 @@ export async function removeSharedPrompt(id: string) {
   await remote.run({ action: "remove", id });
   setSyncStatus("ready");
 }
-export const refreshSavedPrompts = () => {
-  if (document.visibilityState === "hidden") return;
-  void remote?.refresh().then(
+function syncPrompts(invalidated: boolean) {
+  if (!remote || document.visibilityState === "hidden") return;
+  void (invalidated ? remote.invalidate() : remote.refresh()).then(
     () => {
       setSyncStatus("ready");
     },
@@ -108,7 +113,13 @@ export const refreshSavedPrompts = () => {
       setSyncStatus("error");
     },
   );
-};
+}
+export function refreshSavedPrompts() {
+  syncPrompts(false);
+}
+function onChange() {
+  syncPrompts(true);
+}
 let subscriberCount = 0;
 const onStorage = (event: StorageEvent) => {
   if (event.key !== SAVED_PROMPTS_STORAGE_KEY && event.key !== null) return;
@@ -124,7 +135,8 @@ export const subscribeSavedPrompts = (listener: () => void) => {
   if (subscriberCount++ === 0) {
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", refreshSavedPrompts);
-    document.addEventListener("visibilitychange", refreshSavedPrompts);
+    document.addEventListener("visibilitychange", onChange);
+    stopChanges = subscribeChanges?.(onChange);
     refreshSavedPrompts();
     try {
       savedPromptsStore.refresh();
@@ -137,7 +149,9 @@ export const subscribeSavedPrompts = (listener: () => void) => {
     if (--subscriberCount === 0) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", refreshSavedPrompts);
-      document.removeEventListener("visibilitychange", refreshSavedPrompts);
+      document.removeEventListener("visibilitychange", onChange);
+      stopChanges?.();
+      stopChanges = undefined;
     }
   };
 };

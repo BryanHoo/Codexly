@@ -47,21 +47,25 @@ export function createSavedPromptsSync(options: {
     if (complete) options.clearLegacy();
     migrated = true;
   };
+  let reading = false;
   const run = (input: SavedPromptsRequest) =>
     enqueue(async () => {
       await initialize();
+      if (input.action === "list") reading = true;
       const prompts = await options.request(input);
       options.publish(prompts);
       return prompts;
     });
-  let refresh: Promise<SharedSavedPrompt[]> | undefined;
+  let pending: Promise<SharedSavedPrompt[]> | undefined;
+  const refresh = () =>
+    (pending ??= run({ action: "list" }).finally(() => {
+      reading = false;
+      pending = undefined;
+    }));
   return {
     run,
-    refresh() {
-      // 分屏的多个订阅和同一轮 focus/visibility 事件只发起一次刷新。
-      return (refresh ??= run({ action: "list" }).finally(() => {
-        refresh = undefined;
-      }));
-    },
+    refresh,
+    // 已发出的请求可能读到旧快照，结束后合并补读；仍在排队的读取直接复用。
+    invalidate: () => (reading && pending ? pending.then(refresh, refresh) : refresh()),
   };
 }

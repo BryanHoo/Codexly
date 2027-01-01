@@ -570,3 +570,36 @@ test("两端同步 ACP 模型和审批，迟到的允许不能覆盖已生效的
     await phone.close();
   }
 });
+
+test("提示词编辑期间实时接收另一端的变更且保留草稿 @cross-browser", async ({
+  context,
+  request,
+}) => {
+  const page = await context.newPage();
+  const api = "/v1/saved-prompts";
+  const id = crypto.randomUUID();
+  const name = "提示词" + id;
+  const save = async (content: string) => {
+    const response = await request.post(api, {
+      data: { action: "save", prompt: { id, name, content, projectId: "codexly" } },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  try {
+    await save("原始内容");
+    await page.goto("/p/codexly");
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "常用提示词", exact: true }).click();
+    await page.getByRole("button", { name: "编辑" + name }).click();
+    const draft = page.getByRole("textbox", { name: "提示词内容" });
+    await expect(draft).toHaveValue("原始内容");
+    await draft.fill("本端草稿");
+    // 弹窗保留打开状态，不通过窗口切换、重新导航或聚焦触发刷新。
+    await save("另一端的更新");
+    await expect(page.locator("#settings-panel-prompts").getByText("另一端的更新")).toBeAttached();
+    await expect(draft).toHaveValue("本端草稿");
+  } finally {
+    await page.close();
+    await request.post(api, { data: { action: "remove", id } });
+  }
+});

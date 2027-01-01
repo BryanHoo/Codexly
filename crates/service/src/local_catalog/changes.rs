@@ -37,6 +37,13 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
             "OLD.records IS NOT NEW.records",
         ),
         (
+            "saved_prompts",
+            "preferences",
+            "NULL",
+            "NULL",
+            "OLD.name IS NOT NEW.name OR OLD.content IS NOT NEW.content OR OLD.project_id IS NOT NEW.project_id",
+        ),
+        (
             "acp_application_preferences",
             "preferences",
             "NULL",
@@ -63,8 +70,8 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
             } else {
                 ""
             };
-            // 隐藏状态和项目表发布同一种事件，触发器名称必须独立且兼容已有库。
-            let trigger = if table == "hidden_projects" {
+            // 同类事件共用刷新信号，触发器名必须独立且兼容旧库。提示词不广播标题、项目或正文。
+            let trigger = if matches!(table, "hidden_projects" | "saved_prompts") {
                 table
             } else {
                 kind
@@ -233,6 +240,20 @@ mod tests {
             json!({"type":"catalog.changed","reset":false,"projects":true,"preferences":false,"tasks":["p"],"queues":[["p","t"]]})
         );
         assert!(read(&reader, cursor).unwrap().1.is_none());
+        writer
+            .execute_batch(
+                "INSERT INTO saved_prompts VALUES ('s','title','secret','p','key');
+ UPDATE saved_prompts SET name=name;
+ UPDATE saved_prompts SET content='edited';
+ DELETE FROM saved_prompts;",
+            )
+            .unwrap();
+        let (next, event) = read(&reader, cursor).unwrap();
+        assert_eq!(next, cursor + 3);
+        assert_eq!(
+            event.unwrap(),
+            json!({"type":"catalog.changed","reset":false,"projects":false,"preferences":true,"tasks":[],"queues":[]})
+        );
         writer.execute_batch("WITH RECURSIVE numbers(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM numbers WHERE x<1025) INSERT INTO native_changes(kind) SELECT 'projects' FROM numbers;").unwrap();
         assert_eq!(read(&reader, cursor).unwrap().1.unwrap()["reset"], true);
     }

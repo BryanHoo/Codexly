@@ -103,7 +103,7 @@
 - Web、移动浏览器和桌面共用服务宿主用户的 `~/.codexly/state-v2.sqlite3`；共享 SQL 在 `packages/protocol/src/saved-prompts-sql.json`，所有入口通过共享客户端读写后台目录，无需启动智能体。
 - 入口配置工作区限制时，全局提示词和已授权项目的提示词可见。后台在事务内复核项目路径，以及记录原归属和目标归属。越界导入整批回滚，客户端按项目补交可用条目，并保留本地原件供下次启动重试。
 - 两端装配统一的 `saved-prompts-sync.ts` 协调器，按单条提示词保存或删除，禁止以旧列表覆盖另一端数据。首次按 ID 分批迁移旧 localStorage；成功导入后才清理源数据，失败可重试且保留可见快照。持久导入回执独立于记录保留，避免重试复活已删除提示词。
-- 多分屏共用一份快照和一组前台监听；首个订阅、窗口聚焦及恢复可见时刷新，无后台轮询。迟到读取与保存串行，失败保留当前快照和编辑草稿；项目删除由数据库触发器清理该项目的提示词。
+- 多分屏共用一份提示词快照和现有工作台连接。首个订阅、聚焦、恢复可见、重连及项目或偏好变化时刷新，无后台轮询。提示词变更只发送 `preferences` 标志，按入口权限补读。读取期间的连续变更合并补读一次，失败保留当前快照和编辑草稿。项目删除由数据库触发器清理该项目的提示词。
 - 同步回归入口：Client `http-client-saved-prompts.test.ts`、Frontend Core `saved-prompts-sync.test.ts`、Rust `local_catalog::saved_prompts::tests`、桌面双浏览器 `saved-prompts-sync.browser.test.tsx`，Web 三浏览器 `app-shell-saved-prompts.spec.ts`。
 
 - 标题（`name`）是唯一搜索依据；`/` 保留命令与 Skills，`#` 仅列出当前项目可用的自定义提示词。两端复用 [触发解析](../../../../packages/frontend-core/src/prompt-trigger.ts) 与 [提示词存储](../../../../packages/frontend-core/src/saved-prompts.ts)，标题支持内部空格。

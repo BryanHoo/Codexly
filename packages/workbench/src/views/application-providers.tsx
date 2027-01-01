@@ -20,7 +20,18 @@ import { ProjectTodoProvider } from "./project-todo-provider.js";
 
 // 每个应用入口建立一个查询缓存。提示词同步与任务订阅必须使用同一个已配置的 SDK。
 export function createAppQueryClient(client: CodexlyClient) {
-  configureSavedPrompts((input) => client.syncSavedPrompts(input));
+  configureSavedPrompts(
+    (input) => client.syncSavedPrompts(input),
+    (refresh) =>
+      client.subscribeWorkbenchChanges((event) => {
+        // 重连、偏好或项目授权范围变化后，在当前入口重新读取可见提示词。
+        if (
+          event.type === "workbench.ready" ||
+          (event.type === "catalog.changed" && (event.reset || event.preferences || event.projects))
+        )
+          refresh();
+      }),
+  );
   const queryClient = new QueryClient({
     mutationCache: createActionMutationCache(),
     defaultOptions: {

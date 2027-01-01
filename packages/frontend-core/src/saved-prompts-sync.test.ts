@@ -74,3 +74,25 @@ test("旧提示词含无权访问的项目时保留源数据，正常导入获�
   expect(clearLegacy).not.toHaveBeenCalled();
   expect(publish).toHaveBeenLastCalledWith([common, own]);
 });
+
+test("读取时到达的连续通知只补读一次，不遗漏最后的修改", async () => {
+  const latest = { id: "id", name: "检查", content: "更新后" };
+  const first = Promise.withResolvers<(typeof latest)[]>();
+  const request = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue([latest]);
+  const publish = vi.fn();
+  const sync = createSavedPromptsSync({
+    request,
+    readLegacy: () => [],
+    clearLegacy: vi.fn(),
+    publish,
+  });
+  const initial = sync.refresh();
+  await vi.waitFor(() => {
+    expect(request).toHaveBeenCalledOnce();
+  });
+  const changes = [sync.invalidate(), sync.invalidate()];
+  first.resolve([]);
+  await Promise.all([initial, ...changes]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(publish).toHaveBeenLastCalledWith([latest]);
+});
