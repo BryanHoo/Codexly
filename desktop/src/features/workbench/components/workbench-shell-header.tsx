@@ -1,3 +1,4 @@
+import { useTaskInteractionBlocked } from "@codexly/workbench/views/task-interaction";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import { useContext, useId } from "react";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
@@ -21,7 +22,6 @@ export function WorkbenchShellHeader({
   context,
   projectId,
   taskId,
-  taskWriteBlocked,
   temporary,
   utilityView,
   viewTitle,
@@ -29,11 +29,11 @@ export function WorkbenchShellHeader({
   context: ReturnType<typeof useWorkbenchShellController>;
   projectId: string;
   taskId?: string;
-  taskWriteBlocked: boolean;
   temporary: boolean;
   utilityView: boolean;
   viewTitle: string;
 }>) {
+  const taskWriteBlocked = useTaskInteractionBlocked(projectId, taskId);
   const pane = useContext(SplitPaneContext);
   const id = useId();
   const {

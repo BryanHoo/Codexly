@@ -1,3 +1,4 @@
+import { useTaskInteractionBlocked } from "@codexly/workbench/views/task-interaction";
 import { WorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import { useContext, useId } from "react";
@@ -31,6 +32,7 @@ export function WorkbenchShellHeader({
   taskId?: string;
   temporary: boolean;
 }>) {
+  const taskWriteBlocked = useTaskInteractionBlocked(projectId, taskId);
   const pane = useContext(SplitPaneContext);
   const id = useId();
   const {
@@ -84,6 +86,7 @@ export function WorkbenchShellHeader({
             <Button
               aria-label={t("shell.renameTask", { title })}
               className="group flex max-w-full items-center gap-1 rounded-control px-1 py-0.5 text-left hover:bg-control-hover focus-visible:shadow-focus"
+              disabled={taskWriteBlocked}
               id={!pane?.multiple ? "workbench-task-title-rename" : `${id}-task-title-rename`}
               onClick={() => {
                 setTaskRenameOpen(true);

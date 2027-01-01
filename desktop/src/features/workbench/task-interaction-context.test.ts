@@ -1,8 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { TaskInteractionContext, useTaskInteractionBlocked } from "./task-interaction-context.js";
-import { SplitTaskInteractionContext } from "./split-task-interaction.js";
+import { TaskInteractionContext, useTaskInteractionBlocked, SplitTaskInteractionContext } from "@codexly/workbench/views/task-interaction";
 
 function TaskAction({ projectId, taskId }: { projectId: string; taskId: string }) {
   return createElement(
@@ -17,7 +16,7 @@ it("keeps split task ownership restrictions across the outer shell context", () 
     renderToStaticMarkup(
       createElement(
         SplitTaskInteractionContext,
-        { value: new Set([JSON.stringify(["project", "locked"])]) },
+        { value: new Map([[JSON.stringify(["project", "locked"]), 1]]) },
         createElement(
           TaskInteractionContext,
           { value: null },

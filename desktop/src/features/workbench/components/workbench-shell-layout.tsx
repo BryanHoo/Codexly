@@ -1,5 +1,5 @@
+import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
-import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
@@ -21,7 +21,6 @@ import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
-import { TaskInteractionContext } from "../task-interaction-context.js";
 
 // 看板与对话互斥，进入看板时再加载分组和列渲染逻辑。
 const TaskBoardContainer = lazy(() =>
@@ -138,11 +137,14 @@ export function WorkbenchShellLayout({
       ? t("taskBoard.title")
       : title;
   const inspectorVisible = resolveInspectorVisibility(utilityView, inspectorOpen);
-  const taskWriteBlocked =
-    workspaceContent === undefined && taskId !== undefined && runtime.writeAccess === "external";
+
   return (
-    <ComposerPromptProjectsContext value={projects}>
-    <TaskInteractionContext value={taskWriteBlocked ? JSON.stringify([projectId, taskId]) : null}>
+    <WorkbenchTaskScope
+      access={runtime.writeAccess}
+      projects={projects}
+      projectId={projectId}
+      taskId={workspaceContent === undefined ? taskId : undefined}
+    >
       <div
         className="workbench-shell h-full min-h-0 overflow-hidden bg-window"
         data-embedded={embedded}
@@ -210,7 +212,6 @@ export function WorkbenchShellLayout({
             context={context}
             projectId={projectId}
             {...(taskId === undefined ? {} : { taskId })}
-            taskWriteBlocked={taskWriteBlocked}
             temporary={temporary}
             utilityView={utilityView}
             viewTitle={viewTitle}
@@ -376,7 +377,6 @@ export function WorkbenchShellLayout({
           </Suspense>
         ) : null}
       </div>
-    </TaskInteractionContext>
-    </ComposerPromptProjectsContext>
+    </WorkbenchTaskScope>
   );
 }

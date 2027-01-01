@@ -1,3 +1,4 @@
+import { useTaskInteractionBlocked } from "@codexly/workbench/views/task-interaction";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
@@ -75,7 +76,7 @@ export function ActiveTaskLink({
 export function TaskLink({
   active,
   attention,
-  isActionPending,
+  isActionPending: actionPending,
   isAwaitingApproval,
   isRunning,
   onArchive,
@@ -89,6 +90,7 @@ export function TaskLink({
   const { t } = useTranslation("workbench");
   const workspace = useSplitWorkspace();
   const pane = { projectId: task.projectId, taskId: task.id };
+  const isActionPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
   const submissionError = useTaskPromptSubmission(taskPromptScope(task.projectId, task.id))?.error;
   if (workspace !== null && workspace.panes.length > 0)
     active = workspace.activeKey === splitPaneKey(pane);
@@ -220,7 +222,7 @@ type TaskActionMenuProps = Readonly<{
 const taskActionClassName = "h-8 w-full text-left text-foreground";
 
 export function TaskActionMenu({
-  isPending,
+  isPending: actionPending,
   isRunning,
   onArchive,
   onDelete,
@@ -230,6 +232,7 @@ export function TaskActionMenu({
   task,
 }: TaskActionMenuProps) {
   const { t } = useTranslation("workbench");
+  const isPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
   const submitting = useTaskPromptPending(task.projectId, task.id);
   const managementDisabled = isPending || isRunning === true || submitting;
   const workspace = useSplitWorkspace();

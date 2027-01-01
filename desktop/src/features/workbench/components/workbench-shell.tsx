@@ -8,8 +8,7 @@ import { getCurrentLanguage } from "../../../i18n/i18n.js";
 import { AcpComposerSettingsContext, useOpenAcpSetupSettings } from "@codexly/ui/core/acp-composer-settings";
 import {
   SplitTaskInteractionProvider,
-  useReportSplitTaskInteraction,
-} from "../split-task-interaction.js";
+} from "@codexly/workbench/views/task-interaction";
 import {
   SplitWorkspaceProvider,
   SplitWorkspaceGrid,
@@ -142,7 +141,6 @@ const WorkbenchTaskPane = memo(function WorkbenchTaskPane({
     paneOnly: true,
     paneActive: pane.active,
   });
-  useReportSplitTaskInteraction(projectId, taskId, shell.runtime.writeAccess);
   const context = useWorkbenchShellController(shell, scope);
   return (
     <WorkbenchShellLayout

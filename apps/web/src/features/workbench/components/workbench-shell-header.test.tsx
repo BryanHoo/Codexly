@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SplitPaneContext, SplitWorkspaceProvider } from "@codexly/ui/core/split-workspace";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
+import { TaskInteractionContext } from "@codexly/workbench/views/task-interaction";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 
 const context = {
@@ -17,6 +18,28 @@ const context = {
 } as unknown as Parameters<typeof WorkbenchShellHeader>[0]["context"];
 
 describe("任务标题栏的新建入口", () => {
+  it("外部会话禁止从标题栏重命名，切换到可写任务后恢复", () => {
+    const header = (taskId: string) =>
+      /<button[^>]*id="workbench-task-title-rename"[^>]*>/u.exec(
+        renderToStaticMarkup(
+          <TooltipProvider>
+            <TaskInteractionContext value={JSON.stringify(["project", "external"])}>
+              <WorkbenchShellHeader
+                board={false}
+                scheduled={false}
+                context={context}
+                projectId="project"
+                taskId={taskId}
+                temporary={false}
+              />
+            </TaskInteractionContext>
+          </TooltipProvider>,
+        ),
+      )?.[0];
+    expect(header("external")).toContain(' disabled=""');
+    expect(header("writable")).not.toContain(' disabled=""');
+  });
+
   it.each([false, true])("分屏状态 %s 下只在单窗口显示布局入口，并放在快捷打开之前", (multiple) => {
     const current = { projectId: "current-project", taskId: "current-task" };
     const markup = renderToStaticMarkup(

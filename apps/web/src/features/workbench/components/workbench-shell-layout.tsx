@@ -1,6 +1,6 @@
+import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
-import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
 import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
@@ -133,7 +133,12 @@ export function WorkbenchShellLayout({
   );
   const utilityView = board || scheduled;
   return (
-    <ComposerPromptProjectsContext value={projects}>
+    <WorkbenchTaskScope
+      access={runtime.writeAccess}
+      projects={projects}
+      projectId={projectId}
+      taskId={workspaceContent === undefined ? taskId : undefined}
+    >
       <div
         className="workbench-shell h-full min-h-0 overflow-hidden bg-window"
         data-embedded={embedded}
@@ -414,6 +419,6 @@ export function WorkbenchShellLayout({
           </Suspense>
         ) : null}
       </div>
-    </ComposerPromptProjectsContext>
+    </WorkbenchTaskScope>
   );
 }

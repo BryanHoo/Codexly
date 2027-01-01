@@ -21,7 +21,7 @@ describe("任务标题栏的新建入口", () => {
       createElement(SplitPaneContext, { value: {
         pane: current, active: true, multiple, sidebarOpen: false, toggleSidebar: () => undefined,
       } }, createElement(WorkbenchShellHeader, {
-        context, projectId: current.projectId, taskWriteBlocked: false,
+        context, projectId: current.projectId,
         temporary: false, utilityView: false, viewTitle: "当前任务",
       })),
     );
@@ -48,7 +48,7 @@ describe("任务标题栏的新建入口", () => {
         active: true, multiple, sidebarOpen: false, toggleSidebar: () => undefined,
       } }, createElement(WorkbenchShellHeader, {
         context, projectId: "current-project", taskId: "current-task",
-        taskWriteBlocked: false, temporary: true, utilityView: false, viewTitle: "当前任务",
+        temporary: true, utilityView: false, viewTitle: "当前任务",
       })),
     ));
     expect(markup).toContain('aria-label="sidebar.newTask"');

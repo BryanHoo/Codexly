@@ -17,11 +17,11 @@ import {
   TaskLink,
   TaskStatusIndicator,
 } from "./project-sidebar-task-row.js";
-import { TaskInteractionContext } from "../task-interaction-context.js";
 import {
+  TaskInteractionContext,
   SplitTaskInteractionProvider,
   useReportSplitTaskInteraction,
-} from "../split-task-interaction.js";
+} from "@codexly/workbench/views/task-interaction";
 import { toast } from "@codexly/ui/core/notifications";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { copyText } from "../../../platform/tauri/clipboard.js";
@@ -93,6 +93,32 @@ describe("TaskActionMenu", () => {
     await screen.rerender(view(JSON.stringify([task.projectId, "another-task"])));
     expect(document.querySelector('[role="menuitem"][aria-disabled="true"]')).toBeNull();
   });
+  it("同一外部会话关闭一个分屏后继续禁止修改，最后一个分屏关闭才解除", async () => {
+    await i18n.changeLanguage("zh-CN");
+    function ExternalPane() {
+      useReportSplitTaskInteraction(task.projectId, task.id, "external");
+      return null;
+    }
+    const view = (panes: number) => (
+      <SplitTaskInteractionProvider>
+        {panes >= 1 && <ExternalPane />}
+        {panes >= 2 && <ExternalPane />}
+        <DropdownMenu defaultOpen>
+          <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
+          <TaskActionMenu isPending={false} onArchive={vi.fn()} onDelete={vi.fn()}
+            onExport={vi.fn().mockResolvedValue(null)} onPin={vi.fn()} onRename={vi.fn()} task={task} />
+        </DropdownMenu>
+      </SplitTaskInteractionProvider>
+    );
+    await using screen = await render(view(2));
+    const archive = screen.getByRole("menuitem", { name: "归档", exact: true });
+    await expect.element(archive).toHaveAttribute("aria-disabled", "true");
+    await screen.rerender(view(1));
+    expect(archive.element().getAttribute("aria-disabled")).toBe("true");
+    await screen.rerender(view(0));
+    await expect.element(archive).not.toHaveAttribute("aria-disabled");
+  });
+
   it.each(["归档", "永久删除"])("分屏历史读取失败后仍可%s", async (action) => {
     await i18n.changeLanguage("zh-CN");
     const onArchive = vi.fn();

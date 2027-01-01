@@ -2,6 +2,7 @@ import {
   ROUTE_SPLIT_DRAFT_ID,
   type SplitPaneIdentity,
 } from "@codexly/frontend-core/split-workspace";
+import { SplitTaskInteractionProvider } from "@codexly/workbench/views/task-interaction";
 import { SplitInspectorProvider } from "@codexly/ui/core/split-inspector";
 import {
   WorkbenchAgentSetup,
@@ -119,7 +120,9 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const routeKey = JSON.stringify(props);
   return (
     <SplitWorkspaceProvider current={current} routeKey={routeKey}>
-      <WorkbenchShellContent {...props} />
+      <SplitTaskInteractionProvider>
+        <WorkbenchShellContent {...props} />
+      </SplitTaskInteractionProvider>
     </SplitWorkspaceProvider>
   );
 }
