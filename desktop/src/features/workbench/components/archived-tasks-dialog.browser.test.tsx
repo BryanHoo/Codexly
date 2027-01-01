@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import type { NativeArchivedTaskClient } from "../../projects/project-queries.js";
+import type { CodexlyArchivedTaskClient } from "../../projects/project-queries.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ArchivedTasksDialog } from "./archived-tasks-dialog.js";
@@ -18,24 +18,24 @@ test("confirms a fixed range and deletes only older archived tasks through the n
   const onClose = vi.fn();
   const client = {
     listTasks: vi
-      .fn<NativeArchivedTaskClient["listTasks"]>()
+      .fn<CodexlyArchivedTaskClient["listTasks"]>()
       .mockImplementation(async () => ({
         data: tasks.filter((task) => !deleted.has(task.id)),
         nextCursor: null,
       })),
-    deleteArchivedTasks: vi.fn<NativeArchivedTaskClient["deleteArchivedTasks"]>()
+    deleteArchivedTasks: vi.fn<CodexlyArchivedTaskClient["deleteArchivedTasks"]>()
       .mockImplementation(async (_project, input) => {
         const cutoff = Date.parse(input?.updatedBefore ?? "");
         for (const task of tasks) if (Date.parse(task.updatedAt) < cutoff) deleted.add(task.id);
         return { deletedCount: deleted.size, failedCount: 0 };
       }),
     deleteTask: vi
-      .fn<NativeArchivedTaskClient["deleteTask"]>()
+      .fn<CodexlyArchivedTaskClient["deleteTask"]>()
       .mockImplementation(async (_project, id) => {
         deleted.add(id);
         return { status: "deleted", taskId: id, tasks: {data: tasks.filter(task => !deleted.has(task.id)), nextCursor:null} };
       }),
-    unarchiveTask: vi.fn<NativeArchivedTaskClient["unarchiveTask"]>(),
+    unarchiveTask: vi.fn<CodexlyArchivedTaskClient["unarchiveTask"]>(),
   };
   await using screen = await render(
     <QueryClientProvider

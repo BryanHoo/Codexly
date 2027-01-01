@@ -19,7 +19,7 @@ import {
   useInspectorTask,
 } from "@codexly/workbench/use-inspector-task";
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
-import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
+import { providerConnectionQueryOptions } from "@codexly/workbench/provider-connection-queries";
 import {
   useProjectActions,
   useProjectData,
@@ -166,7 +166,7 @@ export function useWorkbenchShellRuntime({
     enabled: codexEnabled && legacyConfiguration,
   });
   const providerConnectionQuery = useQuery({
-    ...providerConnectionQueryOptions(),
+    ...providerConnectionQueryOptions(client),
     enabled: codexEnabled && legacyConfiguration,
   });
   const projectOpenCapabilitiesQuery = useQuery(

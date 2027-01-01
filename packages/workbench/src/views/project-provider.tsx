@@ -7,18 +7,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type Context,
   type ReactNode,
 } from "react";
 import i18n from "i18next";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { reorderProjectPage } from "@codexly/frontend-core/project-page";
 import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
-import {
-  useProjectRuntime,
-  type ProjectRuntimeClient,
-  type ProjectRuntimeOptions,
-} from "../use-project-runtime.js";
+import { useProjectRuntime, type ProjectRuntimeOptions } from "../use-project-runtime.js";
 import {
   capabilitiesQueryOptions,
   projectRenameMutationOptions,
@@ -27,6 +22,7 @@ import {
   projectsQueryOptions,
 } from "../project-query-options.js";
 import {
+  ProjectDataContext,
   ProjectActionsContext,
   ProjectActivityContext,
   ProjectRootSelectionContext,
@@ -41,28 +37,11 @@ import {
 } from "./project-context-state.js";
 
 const emptyProjects: readonly Project[] = [];
-type ProjectClient = ProjectRuntimeClient &
-  Pick<
-    CodexlyClient,
-    | "listProjects"
-    | "getCapabilities"
-    | "addProject"
-    | "renameProject"
-    | "removeProject"
-    | "reorderProjects"
-    | "listTasks"
-  >;
-export function ProjectProvider<Client extends ProjectClient>({
+export function ProjectProvider({
   children,
   client,
-  dataContext: ProjectDataContext,
   ...runtimeOptions
-}: ProjectRuntimeOptions &
-  Readonly<{
-    children: ReactNode;
-    client: Client;
-    dataContext: Context<ProjectDataContextValue<Client> | undefined>;
-  }>) {
+}: ProjectRuntimeOptions & Readonly<{ children: ReactNode; client: CodexlyClient }>) {
   const queryClient = useQueryClient();
   const [selectedRootIds, setSelectedRootIds] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -295,7 +274,7 @@ export function ProjectProvider<Client extends ProjectClient>({
   const retry = useCallback(async () => {
     await queryClient.invalidateQueries();
   }, [queryClient]);
-  const dataValue = useMemo<ProjectDataContextValue<Client>>(
+  const dataValue = useMemo<ProjectDataContextValue>(
     () => ({
       capabilities: capabilitiesQuery.data,
       client,

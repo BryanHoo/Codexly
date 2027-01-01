@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../i18n/i18n.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
@@ -28,7 +28,7 @@ describe("局域网未知格式预览兜底", () => {
       <QueryClientProvider client={cache}>
         <TooltipProvider>
           <ProjectSourcePanel
-            client={{ readProjectSourceFile } as unknown as CodexlyWorkbenchClient}
+            client={{ readProjectSourceFile } as unknown as CodexlyClient}
             previewKind="source"
             projectId="project-1"
             reference={{ path: "model.custom", lineNumber: null }}

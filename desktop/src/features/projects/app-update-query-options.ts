@@ -3,21 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { mutationOptions, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { nativeClient, type NativeAppUpdateClient } from "./project-query-contracts.js";
+import { getDesktopAppInfo, installDesktopUpdate } from "../../platform/tauri/application-commands.js";
 
 export const appInfoQueryKey = ["app-info"] as const;
 
-export function appInfoQueryOptions(client: NativeAppUpdateClient = nativeClient) {
+export function appInfoQueryOptions() {
   return queryOptions({
-    queryFn: ({ signal }) => client.getDesktopAppInfo({ signal }),
+    queryFn: ({ signal }) => getDesktopAppInfo({ signal }),
     queryKey: appInfoQueryKey,
     staleTime: 5 * 60_000,
   });
 }
 
-export function useDesktopAppInfo(client: NativeAppUpdateClient) {
+export function useDesktopAppInfo() {
   const queryClient = useQueryClient();
-  const options = appInfoQueryOptions(client);
+  const options = appInfoQueryOptions();
   const result = useQuery(options);
   useEffect(() => {
     let cancelled = false;
@@ -45,13 +45,13 @@ export function useDesktopAppInfo(client: NativeAppUpdateClient) {
     error: result.error,
     isPending: result.isPending,
     checkForUpdates: async () => {
-      await client.getDesktopAppInfo({ refresh: true });
+      await getDesktopAppInfo({ refresh: true });
       await queryClient.invalidateQueries({ queryKey: appInfoQueryKey });
     },
   };
 }
 
-export function appUpdateMutationOptions(client: NativeAppUpdateClient = nativeClient) {
+export function appUpdateMutationOptions() {
   return mutationOptions({
     meta: { actionNotification: false },
     mutationFn: ({
@@ -60,7 +60,7 @@ export function appUpdateMutationOptions(client: NativeAppUpdateClient = nativeC
     }: Readonly<{
       onProgress: (progress: AppUpdateInstallProgress) => void;
       version: string;
-    }>) => client.installDesktopUpdate(version, { onProgress }),
+    }>) => installDesktopUpdate(version, { onProgress }),
     mutationKey: ["app-update", "install"] as const,
     scope: { id: "app-update" },
   });

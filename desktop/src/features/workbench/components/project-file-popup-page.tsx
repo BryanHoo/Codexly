@@ -2,11 +2,9 @@ import { classifyProjectFileReference } from "@codexly/frontend-core/project-fil
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { TauriApplicationClient } from "../../../platform/tauri/application-client.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { ProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup";
 import { ProjectSourcePanel } from "./project-source-panel.js";
-
-const projectFileClient = new TauriApplicationClient();
 
 export function ProjectFilePopupPage({
   projectId,
@@ -24,7 +22,7 @@ export function ProjectFilePopupPage({
   return (
     <main className="h-full min-h-0 bg-raised">
       <ProjectSourcePanel
-        client={projectFileClient}
+        client={nativeClient}
         onClose={() => {
           void getCurrentWindow().close();
         }}

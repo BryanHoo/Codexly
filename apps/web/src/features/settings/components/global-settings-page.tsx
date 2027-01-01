@@ -8,7 +8,7 @@ import { v4 as createUuid } from "uuid";
 import { AcpGenerationSettings } from "@codexly/ui/core/acp-generation-settings";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { exportDiagnostics } from "../../../diagnostics.js";
-import { ProjectDataContext } from "../../projects/project-context-state.js";
+import { ProjectDataContext } from "@codexly/workbench/views/project-context-state";
 import { DefaultGenerationSettings } from "@codexly/ui/core/default-generation-settings";
 import { useSettingsAutosave } from "@codexly/ui/core/use-settings-autosave";
 import { SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";

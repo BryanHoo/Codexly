@@ -7,8 +7,8 @@ import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 
 const { readTask } = vi.hoisted(() => ({ readTask: vi.fn() }));
-vi.mock("../../projects/project-context-state.js", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../projects/project-context-state.js")>(),
+vi.mock("@codexly/workbench/views/project-context-state", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@codexly/workbench/views/project-context-state")>(),
   useProjectData: () => ({ client: { readTask } }),
 }));
 

@@ -1,3 +1,4 @@
+import type { AcpBackgroundTarget } from "@codexly/protocol";
 import { WorkbenchInspectorMotion } from "@codexly/ui/core/workbench-inspector-motion";
 import {
   getAvailableWorkbenchInspectorTabs,
@@ -77,7 +78,7 @@ export function WorkbenchShellInspector({
   );
   const cancelBackground =
     inspectorOpen && taskId
-      ? client.cancelAcpBackground?.bind(client, projectId, taskId)
+      ? (target: AcpBackgroundTarget) => client.cancelAcpBackground(projectId, taskId, target)
       : undefined;
   const panel = inspectorOpen ? (
     <WorkbenchInspector

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   ProjectDataContext,
   type ProjectDataContextValue,
-} from "../../projects/project-context-state.js";
+} from "@codexly/workbench/views/project-context-state";
 import { TaskSnapshotTimeline } from "./task-timeline.js";
 import { renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 

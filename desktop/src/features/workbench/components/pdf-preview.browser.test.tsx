@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { NativeSourceFileClient } from "../../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../../projects/project-query-contracts.js";
 import { MessageFileAttachment } from "./message-file-attachment.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 import "../../../shared/styles/globals.css";
@@ -49,7 +49,7 @@ it("PDF 文件预览保留任务目录，避免调用源码和图片读取", asy
     readProjectSourceFile,
     getProjectImageFileUrl,
     openProject: vi.fn(),
-  } as unknown as NativeSourceFileClient;
+  } as unknown as CodexlyClient;
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await using _rendered1 = await render(
     <QueryClientProvider client={cache}>

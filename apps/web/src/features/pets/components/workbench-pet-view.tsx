@@ -18,7 +18,7 @@ import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
 import { useProjectActivity, useProjectData } from "../../projects/project-context.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { deriveWorkbenchPetActivity, type WorkbenchPetActivity } from "../pet-activity.js";
-import { petCatalogQueryOptions } from "../pet-catalog-query.js";
+import { petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
 import {
   DEFAULT_PET_POSITION,
   clampPetPosition,
@@ -287,10 +287,10 @@ export function WorkbenchPetLayerView({
 
 export function EnabledWorkbenchPetLayer({ petId }: Readonly<{ petId: string }>) {
   const access = useAccess();
-  const { projects, tasks } = useProjectData();
+  const { client, projects, tasks } = useProjectData();
   const { taskActivity } = useProjectActivity();
   const navigate = useNavigate();
-  const catalog = useQuery(petCatalogQueryOptions());
+  const catalog = useQuery(petCatalogQueryOptions(client));
   const activity = useMemo(
     () => deriveWorkbenchPetActivity(projects, tasks, taskActivity),
     [projects, taskActivity, tasks],

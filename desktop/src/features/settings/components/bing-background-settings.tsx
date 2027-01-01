@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { BingWallpaperInfo as BingWallpaper } from "@codexly/protocol";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
+import { downloadWorkbenchBackground } from "../../../platform/tauri/application-commands.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import type { WorkbenchBackgroundPreference } from "../workbench-background-preference.js";
@@ -128,7 +129,7 @@ export function BingBackgroundSettings({ preference, onChange }: Readonly<{
   const download = (day: string) => {
     if (downloading) return;
     setDownloading(true);
-    void nativeClient.downloadWorkbenchBackground(day).then((result) => {
+    void downloadWorkbenchBackground(day).then((result) => {
       if (result.status === "saved") notifyActionSuccess(t("wallpaper.downloaded", { name: result.fileName }));
     }).catch(notifyActionError).finally(() => setDownloading(false));
   };

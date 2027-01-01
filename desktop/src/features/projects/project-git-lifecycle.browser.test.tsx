@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { expect, it } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
 import { ProjectProvider, useProjectActions } from "./project-context.js";
-import type { NativeWorkbenchClient } from "./project-queries.js";
+import type { CodexlyClient } from "./project-queries.js";
 import type { ProjectGitStatus } from "@codexly/protocol";
 
 function Refresh() {
@@ -48,7 +48,7 @@ it("StrictMode 重放挂载后仍能刷新工作树，关闭窗口释放实时�
       staged: [],
       unstaged: [],
     }),
-  } as unknown as NativeWorkbenchClient;
+  } as unknown as CodexlyClient;
   const cache = new QueryClient();
   await using screen = await render(
     <StrictMode>

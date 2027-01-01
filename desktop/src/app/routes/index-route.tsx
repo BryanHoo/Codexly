@@ -1,3 +1,4 @@
+import { exportDiagnostics } from "../../platform/tauri/diagnostics.js";
 import { useDesktopAppInfo } from "../../features/projects/app-update-query-options.js";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
@@ -40,8 +41,8 @@ function IndexPage() {
   const { client, error, isPending, projects } = useProjectData();
   const { retry } = useProjectActions();
   const navigate = useNavigate();
-  const appInfoQuery = useDesktopAppInfo(client);
-  const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
+  const appInfoQuery = useDesktopAppInfo();
+  const appUpdateMutation = useMutation(appUpdateMutationOptions());
   const engines = useSelectedEngines();
   const capabilitiesQuery = useQuery(capabilitiesQueryOptions(client));
   const agentRuntime = capabilitiesQuery.data === undefined ? "pending" : capabilitiesQuery.data.runtime ?? "legacy";
@@ -148,7 +149,7 @@ function IndexPage() {
             }}
             onRetry={() => Promise.all([capabilitiesQuery.refetch(), ...(agentRuntime === "pending" ? [] : [globalSettingsQuery.refetch()]), ...(agentRuntime === "legacy" ? [modelsQuery.refetch()] : [])])}
             onRetryAppInfo={appInfoQuery.checkForUpdates}
-            onExportDiagnostics={() => client.exportDiagnostics()}
+            onExportDiagnostics={exportDiagnostics}
             onSave={(settings, baseline = settings, idempotencyKey) =>
               globalSettingsMutation.mutateAsync({settings,baseline,...(idempotencyKey === undefined ? {} : {idempotencyKey})}).then(() => undefined)
             }

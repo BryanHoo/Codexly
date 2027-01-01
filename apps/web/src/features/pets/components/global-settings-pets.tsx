@@ -1,3 +1,4 @@
+import { useProjectData } from "@codexly/workbench/views/project-context-state";
 import type { WorkbenchPetDescriptor, WorkbenchPetSettings } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, PawPrint, RefreshCw } from "lucide-react";
@@ -10,7 +11,7 @@ import "../../../i18n/settings-pets.js";
 import {
   downloadWorkbenchPetMutationOptions,
   petCatalogQueryOptions,
-} from "../pet-catalog-query.js";
+} from "@codexly/workbench/pet-catalog-query";
 import { WorkbenchPetCanvas } from "./workbench-pet-canvas.js";
 
 const EMPTY_PETS: readonly WorkbenchPetDescriptor[] = [];
@@ -181,8 +182,9 @@ export function GlobalSettingsPets({
   settings: WorkbenchPetSettings;
 }>) {
   const queryClient = useQueryClient();
-  const catalog = useQuery(petCatalogQueryOptions());
-  const download = useMutation(downloadWorkbenchPetMutationOptions(queryClient));
+  const { client } = useProjectData();
+  const catalog = useQuery(petCatalogQueryOptions(client));
+  const download = useMutation(downloadWorkbenchPetMutationOptions(queryClient, client));
   const pets = catalog.data?.data ?? EMPTY_PETS;
   const requestedDownloadsRef = useRef(new Set<string>());
   const mutateDownload = download.mutate;

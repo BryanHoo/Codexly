@@ -11,7 +11,7 @@ import { TimelineItemContent } from "./task-timeline-items.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import type { NativeRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 import type { SubscribeAgentEventsOptions } from "../../../platform/native-client-types.js";
 import type { AgentTaskSnapshotResponse } from "../../../protocol/index.js";
 
@@ -137,9 +137,9 @@ it("分屏保持挂载时，新消息首字仍触发快照同步且迟到快照�
   let resolveSnapshot!: (response: AgentTaskSnapshotResponse) => void;
   const pending = new Promise<AgentTaskSnapshotResponse>((resolve) => { resolveSnapshot = resolve; });
   let emit: SubscribeAgentEventsOptions["onEvent"] = () => { throw new Error("尚未连接事件流"); };
-  const client: NativeRuntimeClient = {
+  const client: CodexlyRuntimeClient = {
     readTask: vi.fn(() => pending),
-    unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId, status:"unsubscribed"})),
+    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId, status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       emit = options.onEvent;
       options.onConnectionState?.("connected");

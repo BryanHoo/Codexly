@@ -12,6 +12,7 @@ import "../../../shared/styles/globals.css";
 
 const native = vi.hoisted(() => ({ listWorkbenchBackgrounds: vi.fn(), getWorkbenchBackground: vi.fn(), downloadWorkbenchBackground: vi.fn() }));
 vi.mock("../../projects/project-queries.js", () => ({ nativeClient: native }));
+vi.mock("../../../platform/tauri/application-commands.js", () => native);
 vi.mock("./bing-wallpaper-queries.js", () => ({ bingImageQuery:(day:string|null|undefined,thumbnail:boolean)=>({
  queryKey:["bing-wallpaper",day,thumbnail], enabled:day!==undefined,queryFn:async()=>(await native.getWorkbenchBackground(day,thumbnail)).assetPath,
 })}));

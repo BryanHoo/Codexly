@@ -15,7 +15,7 @@ import { ChevronLeft, ChevronRight, CircleX, LoaderCircle, Search, SearchX } fro
 import { useEffect, useRef, useState } from "react";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import type { SearchOccurrence } from "@codexly/protocol";
-import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";
 import { Checkbox } from "../../shared/components/core/checkbox.js";
@@ -42,7 +42,7 @@ function GlobalSearchDialogContent({
   onOpenFile,
 }: Readonly<{
   open: boolean;
-  client: NativeWorkbenchClient;
+  client: CodexlyClient;
   projects: readonly Project[];
   onClose: () => void;
   onOpenFile: (file: SearchFile, kind: "image" | "source" | "pdf") => void;

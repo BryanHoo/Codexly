@@ -3,7 +3,7 @@ import { useProjectFileCreation as useSharedFileCreation } from "@codexly/ui/cor
 import type { CreateProjectFileResponse } from "@codexly/protocol";
 import type { RefObject } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
-import type { NativeFileTreeClient } from "../../projects/project-query-contracts.js";
+import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
 
 export function useProjectFileCreation({
   client,
@@ -13,7 +13,7 @@ export function useProjectFileCreation({
   onCreated,
   returnFocus,
 }: Readonly<{
-  client: NativeFileTreeClient;
+  client: CodexlyFileTreeClient;
   parentPath: string | null;
   projectId: string;
   projectPath: string;

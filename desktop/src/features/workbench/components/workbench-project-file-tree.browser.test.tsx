@@ -7,7 +7,7 @@ import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { NativeFileTreeClient } from "../../projects/project-query-contracts.js";
+import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
 import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
 
 const change = {
@@ -17,7 +17,7 @@ const change = {
   stats: { additions: 1, removals: 1 },
 } as const satisfies AgentFileChange;
 
-function createClient(): NativeFileTreeClient {
+function createClient(): CodexlyFileTreeClient {
   return {
     createProjectFile: vi.fn(),
     deleteProjectFile: vi.fn(),
@@ -30,7 +30,7 @@ function createClient(): NativeFileTreeClient {
 }
 
 
-function renderTree(client: NativeFileTreeClient, onOpenProjectFile: (path: string, change?: AgentFileChange) => void) {
+function renderTree(client: CodexlyFileTreeClient, onOpenProjectFile: (path: string, change?: AgentFileChange) => void) {
   return render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nextProvider i18n={i18n}>

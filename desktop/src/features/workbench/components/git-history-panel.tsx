@@ -8,12 +8,12 @@ import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import {
   nativeClient,
   projectGitHistoryInfiniteQueryOptions,
-  type NativeGitCommitReviewClient,
-  type NativeGitHistoryClient,
+  type CodexlyGitCommitReviewClient,
+  type CodexlyGitHistoryClient,
 } from "../../projects/project-queries.js";
 import { GitHistoryContent } from "./git-history-list.js";
 
-type GitHistoryClient = NativeGitHistoryClient & NativeGitCommitReviewClient;
+type GitHistoryClient = CodexlyGitHistoryClient & CodexlyGitCommitReviewClient;
 
 export function GitHistoryPanel({
   client = nativeClient,

@@ -9,9 +9,9 @@ import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
-import type { NativeFileTreeClient } from "../../projects/project-query-contracts.js";
+import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
 
-function TreeHarness({ client }: Readonly<{ client: NativeFileTreeClient }>) {
+function TreeHarness({ client }: Readonly<{ client: CodexlyFileTreeClient }>) {
   const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(new Set());
   return (
     <WorkbenchProjectFileTree
@@ -51,7 +51,7 @@ async function mountTree() {
         path,
         entries: path === null ? [{ path: "docs", type: "directory" }] : [],
       })),
-  } satisfies NativeFileTreeClient;
+  } satisfies CodexlyFileTreeClient;
   const screen = await render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}

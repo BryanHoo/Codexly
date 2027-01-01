@@ -8,7 +8,7 @@ import { useStore } from "zustand";
 import { Message } from "../../../shared/components/agent/message.js";
 import { TurnProcessingTime } from "./task-timeline-status.js";
 import { i18n } from "../../../i18n/i18n.js";
-import { useProjectData } from "../../projects/project-context-state.js";
+import { useProjectData } from "@codexly/workbench/views/project-context-state";
 import { createTaskStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";

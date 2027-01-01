@@ -6,7 +6,7 @@ import {
 import {
   ProjectDataContext,
   ProjectRootSelectionContext,
-} from "../../projects/project-context-state.js";
+} from "@codexly/workbench/views/project-context-state";
 import { codexlyClient } from "../../projects/project-query-contracts.js";
 
 export function TimelineImageProvider(props: TimelineImageProps) {

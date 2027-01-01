@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { petCatalogQueryKey } from "../pet-catalog-query.js";
+import { petCatalogQueryKey } from "@codexly/workbench/pet-catalog-query";
 import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
 import { WorkbenchPetLayer } from "./workbench-pet-layer.js";
 import { WorkbenchPetLayerView } from "./workbench-pet-view.js";

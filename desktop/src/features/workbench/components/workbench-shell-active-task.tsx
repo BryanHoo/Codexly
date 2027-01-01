@@ -31,7 +31,7 @@ import {
 } from "@codexly/client/runtime/task-runtime";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import type { PendingPrompt } from "./pending-prompt.js";
 import type { PendingRequestResolution } from "./pending-request.js";
 import { TaskTimeline } from "./task-timeline.js";
@@ -72,7 +72,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onReviewFileChanges,
 }: Readonly<{
   capabilities: AgentCapabilities | undefined;
-  client: NativeWorkbenchClient;
+  client: CodexlyClient;
   composerRef: RefObject<WorkbenchComposerHandle | null>;
   fallbackSettings: AgentTaskSettings;
   fastModeAvailable: boolean;

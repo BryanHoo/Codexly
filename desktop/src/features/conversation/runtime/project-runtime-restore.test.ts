@@ -3,7 +3,7 @@ import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js"
 import { describe, expect, it, vi } from "vitest";
 import { getSidebarActiveTasks } from "@codexly/frontend-core/sidebar-task-shortcuts";
 
-import type { NativeRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 
@@ -38,12 +38,12 @@ it("synchronizes a generated title to the running shortcut and visible task with
   let onEvent: SubscribeAgentEventsOptions["onEvent"] = () => undefined;
   const client = {
     readTask: vi.fn(async () => createSnapshot("project-1", "task-1")),
-    unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
+    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       onEvent = options.onEvent;
       return () => undefined;
     }),
-  } as unknown as NativeRuntimeClient;
+  } as unknown as CodexlyRuntimeClient;
   const onTaskTitleChanged = vi.fn();
   const runtime = createProjectRuntimeManager(client, { onTaskTitleChanged });
   const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
@@ -70,9 +70,9 @@ describe("ProjectRuntimeManager task activity restoration", () => {
         snapshot: { ...saved, runtime: "acp", engine, writeAccess: "checking" },
       };
       let onEvent: SubscribeAgentEventsOptions["onEvent"] = () => undefined;
-      const client: NativeRuntimeClient = {
+      const client: CodexlyRuntimeClient = {
         readTask: vi.fn(async () => response),
-        unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
+        unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
         subscribeEvents: vi.fn((options) => {
           onEvent = options.onEvent;
           return () => undefined;
@@ -117,7 +117,7 @@ describe("ProjectRuntimeManager task activity restoration", () => {
         checkpoint: { sequence: 5, sessionId: "session-1" },
       })),
       subscribeEvents,
-    } as unknown as NativeRuntimeClient;
+    } as unknown as CodexlyRuntimeClient;
     const runtime = createProjectRuntimeManager(client);
     try {
       runtime.observeSnapshot(createSnapshot("project-1", "task-1"));
@@ -136,12 +136,12 @@ describe("ProjectRuntimeManager task activity restoration", () => {
       readTask: vi.fn(async (projectId: string, taskId: string) =>
         createSnapshot(projectId, taskId),
       ),
-      unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
+      unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
       subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
         onEvent = options.onEvent;
         return () => undefined;
       }),
-    } as unknown as NativeRuntimeClient;
+    } as unknown as CodexlyRuntimeClient;
     const runtime = createProjectRuntimeManager(client, { onTaskMetadataChanged });
     runtime.observeSnapshot(createSnapshot("project-1", "task-1"));
     const event: AgentEvent = {

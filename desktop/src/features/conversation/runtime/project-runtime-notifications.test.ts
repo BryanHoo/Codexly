@@ -1,12 +1,12 @@
 import { subscribeTaskNotificationsRead, type ReadTask } from "@codexly/frontend-core/task-notification-read";
 import { expect, test, vi } from "vitest";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import type { NativeRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 
 test("查看任务只回收对应系统通知，分屏隐藏后新活动不确认", () => {
   const read = vi.fn<(tasks: readonly ReadTask[]) => void>();
   const stop = subscribeTaskNotificationsRead(read);
-  const runtime = createProjectRuntimeManager({} as NativeRuntimeClient);
+  const runtime = createProjectRuntimeManager({} as CodexlyRuntimeClient);
   const task = { projectId: "project-1", taskId: "left", taskName: "分屏任务", status: "completed" as const, requiresApproval: false };
   try {
     runtime.viewTask("project-1");
@@ -31,7 +31,7 @@ test.each([false, true])("迟到活动在前台确认，后台恢复前台时回
   const target = Object.assign(new EventTarget(), { visibilityState: "hidden" });
   vi.stubGlobal("document", target); vi.stubGlobal("window", new EventTarget());
   const read = vi.fn<(tasks: readonly ReadTask[]) => void>(); const stop = subscribeTaskNotificationsRead(read);
-  const runtime = createProjectRuntimeManager({} as NativeRuntimeClient);
+  const runtime = createProjectRuntimeManager({} as CodexlyRuntimeClient);
   const task = { projectId: "project-1", taskId: "task-1", taskName: "当前任务", status: "completed" as const, requiresApproval: false };
   try {
     const baseline = runtime.getTaskActivity();
@@ -48,7 +48,7 @@ test.each([false, true])("迟到活动在前台确认，后台恢复前台时回
   } finally { runtime.dispose(); stop(); vi.unstubAllGlobals(); }
 });
 test("可见任务收到新的终态活动时确认原生活动，隐藏任务不确认", () => {
-  const runtime = createProjectRuntimeManager({} as NativeRuntimeClient);
+  const runtime = createProjectRuntimeManager({} as CodexlyRuntimeClient);
   const acknowledge = vi.fn();
   runtime.onTaskActivityViewed = acknowledge;
   const task = { version: 21, projectId: "p", taskId: "t", taskName: "任务", status: "completed" as const, requiresApproval: false };

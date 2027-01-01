@@ -1,9 +1,10 @@
+import { useProjectData } from "@codexly/workbench/views/project-context-state";
 import type { WorkbenchPetSettings } from "../../../protocol/index.js";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { configureDesktopPet } from "../../../platform/tauri/desktop-pet-client.js";
-import { petCatalogQueryOptions } from "../pet-catalog-query.js";
+import { petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
 
 function DesktopPetConfiguration({ petId }: Readonly<{ petId: string | null }>) {
   useEffect(() => {
@@ -14,7 +15,8 @@ function DesktopPetConfiguration({ petId }: Readonly<{ petId: string | null }>) 
 }
 
 function EnabledDesktopPet({ settings }: Readonly<{ settings: WorkbenchPetSettings }>) {
-  const catalog = useQuery(petCatalogQueryOptions());
+  const { client } = useProjectData();
+  const catalog = useQuery(petCatalogQueryOptions(client));
   const available = catalog.data?.data.some(
     (pet) => pet.id === settings.selectedPetId && pet.availability === "ready",
   );

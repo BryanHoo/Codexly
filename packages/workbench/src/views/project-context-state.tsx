@@ -51,9 +51,9 @@ export async function requestNextProjectTaskPage(
   await projectTaskControllers.get(projectId)?.fetchNextPage();
 }
 
-export type ProjectDataContextValue<Client> = Readonly<{
+export type ProjectDataContextValue = Readonly<{
   capabilities: AgentCapabilities | undefined;
-  client: Client;
+  client: CodexlyClient;
   error: Error | null;
   isPending: boolean;
   projectTaskStates: ReadonlyMap<string, ProjectTaskListState>;
@@ -190,35 +190,30 @@ export function useProjectRootSelection() {
   return context;
 }
 
-// 数据上下文保留注入客户端的完整类型，避免系统窗口能力混入通用 SDK。
-export function createProjectDataContext<
-  Client extends Pick<CodexlyClient, "queryCompletedTasks" | "listTaskCatalog">,
->() {
-  const ProjectDataContext = createContext<ProjectDataContextValue<Client> | undefined>(undefined);
-  function useProjectData() {
-    const context = useContext(ProjectDataContext);
-    if (context === undefined) {
-      throw new Error("useProjectData must be used inside ProjectProvider");
-    }
-    return context;
+export const ProjectDataContext = createContext<ProjectDataContextValue | undefined>(undefined);
+export function useProjectData() {
+  const context = useContext(ProjectDataContext);
+  if (context === undefined) {
+    throw new Error("useProjectData must be used inside ProjectProvider");
   }
+  return context;
+}
 
-  function useCompletedTasks(projectId: string | null): ReturnType<typeof useCompletedTaskPages> {
-    const { client, projects } = useProjectData();
-    return useCompletedTaskPages(client, projects, projectId);
-  }
+export function useCompletedTasks(
+  projectId: string | null,
+): ReturnType<typeof useCompletedTaskPages> {
+  const { client, projects } = useProjectData();
+  return useCompletedTaskPages(client, projects, projectId);
+}
 
-  function usePinnedProjectTasks(engines?: string) {
-    const { client, projects } = useProjectData();
-    const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
-    // 项目间可并行查询，每个项目只传输一次完整置顶目录。
-    return useQueries({
-      combine: combinePinnedTasks,
-      queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>
-        projectPinnedTasksQueryOptions(projectId, client, engines),
-      ),
-    });
-  }
-
-  return { ProjectDataContext, useProjectData, useCompletedTasks, usePinnedProjectTasks };
+export function usePinnedProjectTasks(engines?: string) {
+  const { client, projects } = useProjectData();
+  const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
+  // 项目间可并行查询，每个项目只传输一次完整置顶目录。
+  return useQueries({
+    combine: combinePinnedTasks,
+    queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>
+      projectPinnedTasksQueryOptions(projectId, client, engines),
+    ),
+  });
 }

@@ -32,7 +32,7 @@ import {
   cacheUnarchivedProjectTask,
   taskDeleteMutationOptions,
   taskUnarchiveMutationOptions,
-  type NativeArchivedTaskClient,
+  type CodexlyArchivedTaskClient,
 } from "../../projects/project-queries.js";
 import { archivedProjectTasksQueryOptions } from "../../projects/project-task-query-options.js";
 import { TaskDeleteConfirmationDialog } from "./task-delete-dialog.js";
@@ -208,7 +208,7 @@ export function ArchivedTasksDialog({
   onClose,
   project,
 }: Readonly<{
-  client: NativeArchivedTaskClient;
+  client: CodexlyArchivedTaskClient;
   onClose: () => void;
   project: ArchivedTaskScope;
 }>) {

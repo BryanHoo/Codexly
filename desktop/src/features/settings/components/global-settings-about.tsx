@@ -17,7 +17,7 @@ import { useTranslation } from "../../../i18n/i18n.js";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
-import { nativeClient } from "../../projects/project-query-contracts.js";
+import { setAutomaticAppUpdate } from "../../../platform/tauri/application-commands.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   notifyActionError,
@@ -319,8 +319,7 @@ export function GlobalSettingsAbout({
               const next = updateModes.find((value) => value === event.currentTarget.value);
               if (next === undefined) return;
               setSavingMode(next);
-              void nativeClient
-                .setAutomaticAppUpdate(next)
+              void setAutomaticAppUpdate(next)
                 .then(() => {
                   queryClient.setQueryData<AppInfoResponse>(appInfoQueryKey, (info) =>
                     info ? { ...info, automaticUpdate: next } : info,

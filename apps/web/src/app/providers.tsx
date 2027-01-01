@@ -1,5 +1,4 @@
 import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
-import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
 import {
   installCatalogFocusRefresh,
@@ -57,7 +56,6 @@ export function createAppQueryClient() {
 }
 
 const queryClient = createAppQueryClient();
-codexlyClient.setProjectCapacityListener(notifyAcpProjectCapacity);
 configureSavedPrompts((input) => codexlyClient.syncSavedPrompts(input));
 
 export function navigateToTaskFromNotification(projectId: string, taskId: string): void {

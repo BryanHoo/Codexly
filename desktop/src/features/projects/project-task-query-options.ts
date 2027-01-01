@@ -6,9 +6,9 @@ import {
   ARCHIVED_TASK_PAGE_SIZE,
   PROJECT_TASK_PAGE_SIZE,
   nativeClient,
-  type NativeReadClient,
-  type NativeArchivedTaskClient,
-  type NativeSnapshotClient,
+  type CodexlyReadClient,
+  type CodexlyArchivedTaskClient,
+  type CodexlySnapshotClient,
   type ProjectTaskInfiniteData,
 } from "./project-query-contracts.js";
 
@@ -16,7 +16,7 @@ export function archivedProjectTasksQueryOptions(
   projectId: string,
   cursor: string | undefined,
   searchTerm: string,
-  client: NativeArchivedTaskClient = nativeClient,
+  client: CodexlyArchivedTaskClient = nativeClient,
 ) {
   return queryOptions(sharedArchivedTasks(projectId, cursor, searchTerm, (signal) =>
     client.listTasks(
@@ -34,7 +34,7 @@ export function archivedProjectTasksQueryOptions(
 
 export function projectTasksInfiniteQueryOptions(
   projectId: string,
-  client: NativeReadClient = nativeClient,
+  client: CodexlyReadClient = nativeClient,
 ) {
   return infiniteQueryOptions<AgentTaskPage, Error, ProjectTaskInfiniteData, readonly ["projects", string, "tasks"], string | undefined>(sharedProjectTasks(projectId, (pageParam, signal) =>
     client.listTasks(
@@ -53,7 +53,7 @@ export { completedTasksInfiniteQueryOptions } from "@codexly/ui/core/completed-t
 export function taskSnapshotQueryOptions(
   projectId: string,
   taskId: string,
-  client: NativeSnapshotClient = nativeClient,
+  client: CodexlySnapshotClient = nativeClient,
 ) {
   return queryOptions(sharedTaskSnapshot(projectId, taskId, (signal) => client.readTask(projectId, taskId, { signal, summary: true })));
 }

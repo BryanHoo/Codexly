@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../shared/components/core/dialog.js";
-import type { NativeProjectDirectoryClient } from "../project-queries.js";
+import type { CodexlyProjectDirectoryClient } from "../project-queries.js";
 import { resolveProjectDirectoryAddPaths } from "@codexly/frontend-core/project-directory-add-target";
 import { setProjectRootPathChecked } from "@codexly/frontend-core/project-root-selection";
 import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
@@ -180,7 +180,7 @@ type ProjectDirectoryPickerDialogProps = Readonly<{
   mode?: "project" | "parent" | "relink";
   initialPath?: string;
   hostLabel?: string;
-  client: NativeProjectDirectoryClient;
+  client: CodexlyProjectDirectoryClient;
   isAdding: boolean;
   onAdd: (paths: readonly string[]) => unknown;
   onClose: () => void;

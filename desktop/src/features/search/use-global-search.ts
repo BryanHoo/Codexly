@@ -3,12 +3,12 @@ import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Project } from "@/protocol/index.js";
-import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { searchFiles } from "@codexly/workbench/search-files";
 
 export type SearchCategory = "all" | "tasks" | "history" | "files";
 export function useGlobalSearch(
-  client: NativeWorkbenchClient,
+  client: CodexlyClient,
   projects: readonly Project[],
   query: string,
   category: SearchCategory,

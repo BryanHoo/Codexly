@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   providerConnectionQueryOptions,
   providerConnectionRefetchInterval,
-} from "./provider-connection-queries.js";
+} from "@codexly/workbench/provider-connection-queries";
 
 const pendingStatus = {
   account: null,

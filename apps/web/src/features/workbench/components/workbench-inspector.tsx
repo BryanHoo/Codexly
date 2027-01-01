@@ -39,7 +39,7 @@ import {
   WorkbenchInspectorHeader,
   type WorkbenchInspectorTab,
 } from "./workbench-inspector-tabs.js";
-import { codexlyClient, type CodexlyWorkbenchClient } from "../../projects/project-queries.js";
+import { codexlyClient, type CodexlyClient } from "../../projects/project-queries.js";
 import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
 import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
 import {
@@ -74,7 +74,7 @@ type WorkbenchInspectorProps = Readonly<{
   gitStatusError?: Error | null;
   gitStatusPending?: boolean;
   gitStatusRefreshing?: boolean;
-  gitClient?: CodexlyWorkbenchClient;
+  gitClient?: CodexlyClient;
   onFileTreeExpandedChange?: (expandedPaths: Set<string>) => void;
   onClearGoal?: () => Promise<void>;
   onGoalStatusChange?: (status: "active" | "paused") => Promise<void>;

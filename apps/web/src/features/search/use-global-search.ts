@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Project } from "@codexly/protocol";
 
-import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { searchFiles } from "@codexly/workbench/search-files";
 
 export type SearchCategory = "all" | "tasks" | "history" | "files";
 
 export function useGlobalSearch(
-  client: CodexlyWorkbenchClient,
+  client: CodexlyClient,
   projects: readonly Project[],
   query: string,
   category: SearchCategory,

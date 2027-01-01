@@ -7,7 +7,7 @@ import { toast } from "@codexly/ui/core/notifications";
 import { SettingsSaveFeedbackProvider, SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
 import { useState } from "react";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { TauriApplicationClient } from "../../platform/tauri/application-client.js";
+import { nativeClient } from "../projects/project-query-contracts.js";
 import "../../shared/styles/globals.css";
 
 afterEach(() => toast.dismiss());
@@ -46,8 +46,7 @@ it("共享 SDK 的并发容量错误共用一条通用通知", async () => {
   mockIPC(() => frame.buffer);
   try {
     await using _rendered1 = await render(<Toaster />);
-    const client = new TauriApplicationClient();
-    const requests = [client.readTask("p","a"),client.readTask("p","b")];
+    const requests = [nativeClient.readTask("p","a"),nativeClient.readTask("p","b")];
     const results = await Promise.allSettled(requests);
     expect(results).toMatchObject([
       { status: "rejected", reason: { code: "ACP_PROJECT_CAPACITY" } },

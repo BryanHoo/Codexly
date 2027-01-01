@@ -9,8 +9,12 @@ import { i18n } from "../../src/i18n/i18n.js";
 import type { AppInfoResponse } from "../../src/protocol/index.js";
 import { render } from "./render-component.js";
 
-const native = vi.hoisted(() => ({ getDesktopAppInfo: vi.fn(), setAutomaticAppUpdate: vi.fn() }));
-vi.mock("../../src/features/projects/project-query-contracts.js", () => ({ nativeClient: native }));
+const native = vi.hoisted(() => ({
+  getDesktopAppInfo: vi.fn(),
+  installDesktopUpdate: vi.fn(),
+  setAutomaticAppUpdate: vi.fn(),
+}));
+vi.mock("../../src/platform/tauri/application-commands.js", () => native);
 
 const info: AppInfoResponse = {
   appVersion: "0.61.0",

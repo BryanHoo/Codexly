@@ -10,7 +10,10 @@ const toast = vi.hoisted(() => ({
 vi.mock("@codexly/ui/core/notifications", () => ({ toast }));
 
 import { createActionMutationCache } from "@codexly/workbench/action-notifications";
-import { downloadWorkbenchPetMutationOptions, petCatalogQueryKey } from "./pet-catalog-query.js";
+import {
+  downloadWorkbenchPetMutationOptions,
+  petCatalogQueryKey,
+} from "@codexly/workbench/pet-catalog-query";
 
 const downloadablePet: WorkbenchPetDescriptor = {
   animations: {},

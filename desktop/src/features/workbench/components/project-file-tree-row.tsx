@@ -1,6 +1,6 @@
 import type { ItemInstance } from "@headless-tree/core";
 import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@/protocol/index.js";
-import type { NativeFileTreeClient } from "../../projects/project-query-contracts.js";
+import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
 import type { collectVisibleProjectFileTreeChangeStats } from "./project-file-tree-changes.js";
 import type { ProjectFileTreeItem } from "./project-file-tree-model.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -28,7 +28,7 @@ const PROJECT_FILE_TREE_INDENT_PX = 16;
 type TreeItemProps = HTMLAttributes<HTMLDivElement> & Readonly<{ ref?: RefCallback<HTMLElement> }>;
 type ProjectFileTreeRowProps = Readonly<{
   changeStatsByPath: ReturnType<typeof collectVisibleProjectFileTreeChangeStats>;
-  client: NativeFileTreeClient;
+  client: CodexlyFileTreeClient;
   item: ItemInstance<ProjectFileTreeItem>;
   onOpenProjectPath: (appId: ProjectOpenAppId, path?: string) => void;
   onReferenceProjectPath: (entry: ProjectFileSearchEntry) => void;

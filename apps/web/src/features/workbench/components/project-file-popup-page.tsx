@@ -1,7 +1,7 @@
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
 import { useEffect, useState } from "react";
 
-import { useProjectData } from "../../projects/project-context-state.js";
+import { useProjectData } from "@codexly/workbench/views/project-context-state";
 import type { ProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 

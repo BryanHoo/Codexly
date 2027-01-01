@@ -2,8 +2,6 @@ import type { CodexlyClient } from "@codexly/client";
 import type { AgentProviderConnectionStatus } from "@codexly/protocol";
 import { queryOptions } from "@tanstack/react-query";
 
-import { codexlyClient } from "../projects/project-query-contracts.js";
-
 export const providerConnectionQueryKey = ["provider-connection"] as const;
 
 export function providerConnectionRefetchInterval(
@@ -14,9 +12,7 @@ export function providerConnectionRefetchInterval(
 
 type ProviderConnectionReadClient = Pick<CodexlyClient, "getProviderConnection">;
 
-export function providerConnectionQueryOptions(
-  client: ProviderConnectionReadClient = codexlyClient,
-) {
+export function providerConnectionQueryOptions(client: ProviderConnectionReadClient) {
   return queryOptions({
     queryFn: ({ signal }) => client.getProviderConnection({ signal }),
     queryKey: providerConnectionQueryKey,

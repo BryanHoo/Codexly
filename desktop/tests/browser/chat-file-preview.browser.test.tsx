@@ -5,21 +5,19 @@ import { page, userEvent } from "vitest/browser";
 
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { TimelineImageProvider as WebProvider } from "../../../apps/web/src/features/workbench/components/timeline-image-provider.js";
-import { ProjectDataContext as WebProject } from "../../../apps/web/src/features/projects/project-context-state.js";
+import { ProjectDataContext as Project } from "@codexly/workbench/views/project-context-state";
 import { TimelineImageProvider as DesktopProvider } from "../../src/features/workbench/components/timeline-image-provider.js";
-import { ProjectDataContext as DesktopProject } from "../../src/features/projects/project-context-state.js";
 import { render } from "./render-component.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 
 describe.each([
-  { name: "Web", Provider: WebProvider, Project: WebProject },
+  { name: "Web", Provider: WebProvider },
   {
     name: "Desktop",
     Provider: DesktopProvider,
-    Project: DesktopProject,
   },
-])("$name chat file preview", ({ Provider, Project }) => {
+])("$name chat file preview", ({ Provider }) => {
   it("点击项目外的文件链接时保留父目录、空格和行号，交由宿主授权", async () => {
     const onOpen = vi.fn();
     const resolveImage = vi.fn(() => "/preview.png");

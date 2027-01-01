@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
-import type { NativeWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { GlobalSearchDialog } from "./global-search-dialog.js";
 import { useHistoryLocation } from "./history-location.js";
 import "../../shared/styles/globals.css";
@@ -81,7 +81,7 @@ async function setup(client = createClient()) {
         <button onClick={() => setOpen(true)}>重新打开搜索</button>
         <GlobalSearchDialog
           open={open}
-          client={client as unknown as NativeWorkbenchClient}
+          client={client as unknown as CodexlyClient}
           projects={projects}
           onClose={() => {
             onClose();

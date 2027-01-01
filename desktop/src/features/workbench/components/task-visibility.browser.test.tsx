@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
 import { createProjectRuntimeManager, type ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import type { NativeRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 
 function Pane({ runtime, taskId }: { runtime: ProjectRuntimeManager; taskId: string }) {
   useTaskVisibility(runtime, "visibility-test", taskId, true);
@@ -12,7 +12,7 @@ function Pane({ runtime, taskId }: { runtime: ProjectRuntimeManager; taskId: str
 }
 
 test("分屏可见时无需点击即已读，Activity 隐藏后新通知保持未读，恢复后自动确认", async () => {
-  const runtime = createProjectRuntimeManager({} as NativeRuntimeClient);
+  const runtime = createProjectRuntimeManager({} as CodexlyRuntimeClient);
   const reads: string[] = [];
   const stop = subscribeTaskNotificationsRead(tasks => { for (const task of tasks) reads.push(task.taskId); });
   const view = (rightVisible: boolean) => <StrictMode>

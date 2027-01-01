@@ -1,4 +1,4 @@
-import type {NativeRuntimeClient} from "../../projects/project-queries.js";
+import type {CodexlyRuntimeClient} from "../../projects/project-queries.js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import type { SubscribeAgentEventsOptions } from "@/platform/native-client-types.js";
@@ -21,7 +21,7 @@ function createClientHarness() {
   let subscription!: SubscribeAgentEventsOptions;
   const client = {
     readTask: vi.fn(async () => createSnapshotResponse("task-1")),
-    unsubscribeTask: vi.fn<NativeRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
+    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       subscription = options;
       return vi.fn();

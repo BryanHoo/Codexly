@@ -9,7 +9,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
 import {
   documentTabId,
@@ -126,7 +126,7 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
       version: "a".repeat(64),
     }),
     listProjectFiles: vi.fn().mockResolvedValue({ entries: [], path: null }),
-  } as unknown as NativeWorkbenchClient;
+  } as unknown as CodexlyClient;
   const queryClient = new QueryClient();
 
   function Harness() {

@@ -8,7 +8,7 @@ import { CodexlyClient } from "@codexly/client";
 import {
   ProjectDataContext,
   ProjectRootSelectionContext,
-} from "../../../features/projects/project-context-state.js";
+} from "@codexly/workbench/views/project-context-state";
 
 describe("聊天生成图片", () => {
   it.each([

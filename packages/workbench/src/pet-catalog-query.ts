@@ -2,13 +2,11 @@ import type { CodexlyClient } from "@codexly/client";
 import type { WorkbenchPetCatalogResponse } from "@codexly/protocol";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { codexlyClient } from "../projects/project-query-contracts.js";
-
 export const petCatalogQueryKey = ["workbench-pets"] as const;
 
 type PetCatalogClient = Pick<CodexlyClient, "downloadWorkbenchPet" | "listWorkbenchPets">;
 
-export function petCatalogQueryOptions(client: PetCatalogClient = codexlyClient) {
+export function petCatalogQueryOptions(client: PetCatalogClient) {
   return queryOptions({
     queryFn: ({ signal }) => client.listWorkbenchPets({ signal }),
     queryKey: petCatalogQueryKey,
@@ -18,7 +16,7 @@ export function petCatalogQueryOptions(client: PetCatalogClient = codexlyClient)
 
 export function downloadWorkbenchPetMutationOptions(
   queryClient: QueryClient,
-  client: PetCatalogClient = codexlyClient,
+  client: PetCatalogClient,
 ) {
   return mutationOptions({
     // 宠物资源会批量后台下载，完成时仅刷新目录，不打断用户操作。

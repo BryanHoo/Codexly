@@ -1,3 +1,4 @@
+import { exportDiagnostics } from "../../../platform/tauri/diagnostics.js";
 import { lazy, Suspense } from "react";
 
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
@@ -19,7 +20,6 @@ export function WorkbenchSettingsPage({
   const {
     appInfoQuery,
     appUpdateMutation,
-    client,
     fastModeAvailable,
     globalSettingsMutation,
     globalSettingsQuery,
@@ -61,7 +61,7 @@ export function WorkbenchSettingsPage({
           ...(projectToolsEnabled ? [projectOpenCapabilitiesQuery.refetch()] : []),
         ])}
         onRetryAppInfo={appInfoQuery.checkForUpdates}
-        onExportDiagnostics={() => client.exportDiagnostics()}
+        onExportDiagnostics={exportDiagnostics}
         onSave={(settings, baseline = settings, idempotencyKey) => globalSettingsMutation.mutateAsync({settings,baseline,...(idempotencyKey === undefined ? {} : {idempotencyKey})}).then(() => undefined)}
         onUpdate={(version, onProgress) => appUpdateMutation.mutateAsync({ onProgress, version })}
         {...(globalSettingsQuery.data === undefined ? {} : { settings: globalSettingsQuery.data.settings })}

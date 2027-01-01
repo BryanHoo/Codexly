@@ -1,10 +1,10 @@
 import { conversationExportName } from "@codexly/frontend-core/conversation-export";
 import type { AgentTask } from "@codexly/protocol";
-import type { CodexlyWorkbenchClient } from "../projects/project-queries.js";
+import type { CodexlyClient } from "../projects/project-queries.js";
 import { downloadFile } from "../../shared/utils/download-file.js";
 
 export async function exportTaskConversation(
-  client: CodexlyWorkbenchClient,
+  client: CodexlyClient,
   task: AgentTask,
 ): Promise<string> {
   // 由浏览器从响应流构建 Blob，避免在 JS 堆上累积或反序列化整段历史。

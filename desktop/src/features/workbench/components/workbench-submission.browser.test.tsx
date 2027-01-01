@@ -11,7 +11,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-selectors.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import { ProjectTodoProvider } from "../project-todo-context.js";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
@@ -64,7 +64,7 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
   }));
   const client = {
     submitTask: startTurn, listQueuedSubmissions: async () => ({ data: [] }),
-  } as unknown as NativeWorkbenchClient;
+  } as unknown as CodexlyClient;
   const composerRef = createRef<WorkbenchComposerHandle>();
   function Harness() {
     const state = useStore(store);

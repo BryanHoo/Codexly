@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type * as ReactQuery from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../i18n/i18n.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
@@ -61,7 +61,7 @@ function render(path = "file.txt", rootPath: string | null = "/workspace") {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <ProjectSourcePanel
-          client={{} as CodexlyWorkbenchClient}
+          client={{} as CodexlyClient}
           previewKind="source"
           projectId="project"
           reference={{ path, lineNumber: null }}

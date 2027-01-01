@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogTitle } from "../../shared/components/core
 import { Input } from "../../shared/components/core/input.js";
 import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useIsLanAccess } from "../access/access-context.js";
-import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { useHistoryLocation } from "./history-location.js";
 import { prepareSearchFile } from "@codexly/workbench/open-search-file";
 import { SearchOccurrences } from "./search-occurrences.js";
@@ -43,7 +43,7 @@ function GlobalSearchDialogContent({
   open,
   projects,
 }: Readonly<{
-  client: CodexlyWorkbenchClient;
+  client: CodexlyClient;
   onClose: () => void;
   onOpenFile: (file: SearchFile, kind: "image" | "source" | "pdf") => void;
   open: boolean;

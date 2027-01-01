@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import type { NativeMutationClient } from "../../projects/project-queries.js";
+import type { CodexlyClient } from "../../projects/project-queries.js";
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { serializePromptSkillContent, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
 
@@ -37,7 +37,7 @@ test("queue add retries preserve identity and successful later submissions get a
   const onError = vi.fn();
   const addQueuedSubmission = vi.fn().mockRejectedValueOnce(new Error("response lost"))
     .mockResolvedValue({ queue:{data: [{...queuedSubmission,text:"旧回执"}]} });
-  const client = { getProjectAttachmentUrl:vi.fn(), addQueuedSubmission, listQueuedSubmissions: async () => ({ data: [{...queuedSubmission,text:"其他端已编辑"}] }) } as unknown as NativeMutationClient;
+  const client = { getProjectAttachmentUrl:vi.fn(), addQueuedSubmission, listQueuedSubmissions: async () => ({ data: [{...queuedSubmission,text:"其他端已编辑"}] }) } as unknown as CodexlyClient;
   const input = { type: "prompt" as const, text: "same input", attachments: [], skills: [] };
   function Harness() {
     const queue = useComposerQueue({ client, handleAttachmentsChange: vi.fn(),
@@ -63,7 +63,7 @@ test.each([undefined, "turn-a"])("排队投递绑定当前回合，丢失响应�
   const startQueuedSubmission = vi.fn().mockRejectedValueOnce(new Error("response lost"))
     .mockResolvedValue({queue: {data:[]}, turn:{id:activeTurnId ?? "next"}});
   const client = { getTaskAttachmentUrl:()=>"asset:task", getProjectAttachmentUrl:()=>"asset:project",
-    listQueuedSubmissions: async () => ({data:[queuedSubmission]}), startQueuedSubmission } as unknown as NativeMutationClient;
+    listQueuedSubmissions: async () => ({data:[queuedSubmission]}), startQueuedSubmission } as unknown as CodexlyClient;
   function Harness() {
     const queue = useComposerQueue({client, handleAttachmentsChange:vi.fn(),
       projectId:"project-a", replacePromptContent:vi.fn(), routeScope:"project-a:task-a", runtime:{activeTurnId, readSnapshot:()=>undefined},
@@ -92,7 +92,7 @@ test.each(["moved","failed"])("服务端重排后采用确认的队列，冲突�
     if (outcome==="failed") throw error;
     return {queue:{data:[a,b]}};
   });
-  const client={listQueuedSubmissions, reorderQueuedSubmissions, getProjectAttachmentUrl:()=>"asset:test"} as unknown as NativeMutationClient;
+  const client={listQueuedSubmissions, reorderQueuedSubmissions, getProjectAttachmentUrl:()=>"asset:test"} as unknown as CodexlyClient;
   function Harness() {
     const queue=useComposerQueue({client, handleAttachmentsChange:vi.fn(),projectId:"project-a",replacePromptContent:vi.fn(),
       routeScope:"project-a:task-a",runtime:undefined,skillEditorRef:{current:null},skills:[],taskId:"task-a"});
@@ -112,7 +112,7 @@ test("编辑队列时保留任务内的附件引用及选区",async()=>{
     getProjectAttachmentUrl: (_p:string, id:string)=>`asset:${id}`,
     listQueuedSubmissions:async()=>({data:[queuedSubmission]}),
     updateQueuedSubmission,
-  } as unknown as NativeMutationClient;
+  } as unknown as CodexlyClient;
   const handleAttachmentsChange = vi.fn();
   const editorRef = createRef<HTMLTextAreaElement>();
   const replacePromptContent = vi.fn((content: PromptSkillContent, offset?: number) => {

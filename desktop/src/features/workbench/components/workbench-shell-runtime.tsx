@@ -23,7 +23,7 @@ import {
 } from "@codexly/client/runtime/task-runtime";
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import {useInspectorContextActivation, useInspectorTask } from "@codexly/workbench/use-inspector-task";
-import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
+import { providerConnectionQueryOptions } from "@codexly/workbench/provider-connection-queries";
 import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";
@@ -129,15 +129,15 @@ export function useWorkbenchShellRuntime({
     coordinator:gitStatusCoordinator,inspectorOpen:inspectorOpen && !workspaceOnly && paneActive, inspectorTab,
     warn:recordInternalWarning,
   });
-  const appInfoQuery = useDesktopAppInfo(client);
-  const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
+  const appInfoQuery = useDesktopAppInfo();
+  const appUpdateMutation = useMutation(appUpdateMutationOptions());
   const engines = useSelectedEngines();
   const codexEnabled = engines?.includes("codex") ?? true;
   // ACP 使用原始会话配置；能力未确认前不预先启动旧模型和认证查询。
   const applicationRuntime = capabilities === undefined ? "pending" : capabilities.runtime ?? "legacy";
   const legacyConfiguration = applicationRuntime === "legacy";
   const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
-  const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
+  const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
   const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(projectId, client));
   const fileActions=useWorkbenchFileActions({
     client,projectId,taskId,temporary,selectedRootPath,

@@ -1,13 +1,13 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "../../../protocol/index.js";
 import { expect, test, vi } from "vitest";
-import type { NativeRuntimeClient } from "../../projects/project-queries.js";
+import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { getTaskActivity } from "@codexly/client/runtime/task-activity";
 
 test("publishes a generated title received through activity sync after switching tasks", () => {
   const readTask = vi.fn();
   const onTaskTitleChanged = vi.fn();
-  const runtime = createProjectRuntimeManager({ readTask } as unknown as NativeRuntimeClient, {
+  const runtime = createProjectRuntimeManager({ readTask } as unknown as CodexlyRuntimeClient, {
     onTaskTitleChanged,
   });
   const task = {
@@ -35,7 +35,7 @@ test("publishes a generated title received through activity sync after switching
 
 test("reconciles unopened native tasks and preserves newer local changes without reading history", () => {
   const readTask = vi.fn();
-  const runtime = createProjectRuntimeManager({ readTask } as unknown as NativeRuntimeClient);
+  const runtime = createProjectRuntimeManager({ readTask } as unknown as CodexlyRuntimeClient);
   const task = { projectId: "p", taskId: "t", taskName: "后台任务", status: "running" as const, requiresApproval: false };
   runtime.reconcileTaskActivities([task], runtime.getTaskActivity());
   expect(getTaskActivity(runtime.getTaskActivity(), "p", "t").isRunning).toBe(true);
@@ -55,7 +55,7 @@ test.each([false, true])("回答后继续输出仍清除等待，且不回退聊
   let emit: (event: AgentEvent) => void = () => undefined;
   const manager = createProjectRuntimeManager({
     subscribeEvents: (options: { onEvent: typeof emit }) => { emit = options.onEvent; return () => undefined; },
-  } as unknown as NativeRuntimeClient);
+  } as unknown as CodexlyRuntimeClient);
   const task = {
     projectId: "project-1", taskId: "task-1", taskName: "异步问答",
     status: "waiting" as const, requiresApproval,
@@ -99,7 +99,7 @@ test.each(["completed", "interrupted", "failed"] as const)(
         emit = options.onEvent;
         return () => undefined;
       },
-    } as unknown as NativeRuntimeClient);
+    } as unknown as CodexlyRuntimeClient);
     const acknowledge = vi.fn();
     runtime.onTaskActivityViewed = acknowledge;
     const task = {

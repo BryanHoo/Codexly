@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { ProjectProvider as SharedProjectProvider } from "@codexly/workbench/views/project-provider";
-import { ProjectDataContext } from "./project-context-state.js";
-import { nativeClient, type NativeWorkbenchClient } from "./project-queries.js";
-export * from "./project-context-state.js";
+import { nativeClient, type CodexlyClient } from "./project-queries.js";
+export * from "@codexly/workbench/views/project-context-state";
 import {
   applicationPerformanceMetrics,
   PERFORMANCE_MONITORING_ENABLED,
@@ -17,11 +16,10 @@ function recordVisibleDelta(event: { sessionId: string; taskId: string; sequence
 export function ProjectProvider({
   client = nativeClient,
   children,
-}: Readonly<{ client?: NativeWorkbenchClient; children: ReactNode }>) {
+}: Readonly<{ client?: CodexlyClient; children: ReactNode }>) {
   return (
     <SharedProjectProvider
       client={client}
-      dataContext={ProjectDataContext}
       onWarning={recordInternalWarning}
       {...(PERFORMANCE_MONITORING_ENABLED ? { onVisibleDelta: recordVisibleDelta } : {})}
     >
