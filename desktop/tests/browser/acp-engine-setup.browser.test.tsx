@@ -5,10 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ENGINE_SETUP_KEY } from "@codexly/frontend-core/engine-setup";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { EngineSetupGate as WebGate } from "../../../apps/web/src/features/provider-connection/components/engine-setup-gate.js";
-import { EngineSetupGate as NativeGate } from "../../src/features/runtime/components/engine-setup-gate.js";
-import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
-import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
+import { AgentRuntimeSetupGate } from "@codexly/ui/core/agent-runtime-setup-gate";
+import { productNamePreference } from "@codexly/workbench/product-name-preference";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { toast } from "@codexly/ui/core/notifications";
@@ -18,9 +17,9 @@ const oldMarker = JSON.stringify({ engines: ["codex"], complete: false });
 function Workspace() {
   return <main>已进入工作区：{useSelectedEngines()?.join(",")}</main>;
 }
-for (const [platform, Gate, client] of [
-  ["web", WebGate, codexlyClient],
-  ["desktop", NativeGate, nativeClient],
+for (const [platform, client] of [
+  ["web", codexlyClient],
+  ["desktop", nativeClient],
 ] as const) {
   it(`${platform} 启用和重新启用 CodeFree O 只读本地缓存，确认连接后同步历史`, async () => {
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -55,9 +54,9 @@ for (const [platform, Gate, client] of [
     query.setQueryData(taskKey, []);
     const screen = await render(
       <QueryClientProvider client={query}>
-        <Gate>
+        <AgentRuntimeSetupGate client={client} language="zh-CN" brandPreference={productNamePreference}>
           <Workspace />
-        </Gate>
+        </AgentRuntimeSetupGate>
       </QueryClientProvider>,
     );
     const waitForSelection = async (enabled: boolean) => {
@@ -102,7 +101,7 @@ for (const [platform, Gate, client] of [
   });
 
   it(`${platform}：首次等待目录，启用后进入工作区并保留旧记录`, async () => {
-    await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
+    await changeAppLanguage("zh-CN");
     localStorage.setItem(ENGINE_SETUP_KEY, oldMarker);
     localStorage.removeItem(PRIVATE_KEY);
     let query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -127,9 +126,9 @@ for (const [platform, Gate, client] of [
     const old = vi.spyOn(client, "getEngineProfile");
     let screen = await render(
       <QueryClientProvider client={query}>
-        <Gate>
+        <AgentRuntimeSetupGate client={client} language="zh-CN" brandPreference={productNamePreference}>
           <Workspace />
-        </Gate>
+        </AgentRuntimeSetupGate>
       </QueryClientProvider>,
     );
     try {
@@ -166,9 +165,9 @@ for (const [platform, Gate, client] of [
       query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       screen = await render(
         <QueryClientProvider client={query}>
-          <Gate>
+          <AgentRuntimeSetupGate client={client} language="zh-CN" brandPreference={productNamePreference}>
             <Workspace />
-          </Gate>
+          </AgentRuntimeSetupGate>
         </QueryClientProvider>,
       );
       await expect.poll(liveChecks).toBe(2);
@@ -188,9 +187,9 @@ for (const [platform, Gate, client] of [
       query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       screen = await render(
         <QueryClientProvider client={query}>
-          <Gate>
+          <AgentRuntimeSetupGate client={client} language="zh-CN" brandPreference={productNamePreference}>
             <Workspace />
-          </Gate>
+          </AgentRuntimeSetupGate>
         </QueryClientProvider>,
       );
       await expect.poll(() => failed.mock.calls.length).toBe(1);

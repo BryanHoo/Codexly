@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import type { ProjectTaskListState } from "../../projects/project-context.js";
+import type { ProjectTaskListState } from "@codexly/workbench/views/project-context-state";
 import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 

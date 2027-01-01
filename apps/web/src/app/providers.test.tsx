@@ -2,11 +2,9 @@ import type * as TaskNavigation from "@codexly/frontend-core/split-task-navigati
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  AccessControlledContent,
-  createAppQueryClient,
-  navigateToTaskFromNotification,
-} from "./providers.js";
+import { AccessControlledContent, navigateToTaskFromNotification } from "./providers.js";
+import { createAppQueryClient } from "@codexly/workbench/views/application-providers";
+import { codexlyClient } from "../features/projects/project-queries.js";
 import { router } from "./router.js";
 
 const { requestSplitTaskNavigation } = vi.hoisted(() => ({
@@ -19,7 +17,7 @@ vi.mock("@codexly/frontend-core/split-task-navigation", async (original) => ({
 
 describe("createAppQueryClient", () => {
   it("uses stable defaults for a local long-running project", () => {
-    const queryClient = createAppQueryClient();
+    const queryClient = createAppQueryClient(codexlyClient);
     const queryDefaults = queryClient.getDefaultOptions().queries;
 
     expect(queryDefaults?.gcTime).toBe(120_000);

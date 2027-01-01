@@ -18,7 +18,7 @@ import {
 
 import { useAccess } from "../../access/access-context.js";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
-import { useProjectActivity, useProjectData } from "../../projects/project-context.js";
+import { useProjectActivity, useProjectData } from "@codexly/workbench/views/project-context-state";
 import { useTranslation } from "@codexly/workbench/i18n";
 import {
   deriveWorkbenchPetActivity,

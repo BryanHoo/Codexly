@@ -14,10 +14,6 @@ import { recordNativeTaskActivity, recordRunningTaskActivity } from "@codexly/cl
 import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 
-vi.mock("../../projects/project-context.js", () => ({
-  useProjectData: () => ({ client: {} }),
-}));
-
 // 完成任务会渲染可导航的任务行；布局测试仅替换链接，保留真实链接及状态布局。
 // 保留其余路由导出，避免 worktree 等子组件在模块加载时因缺少 useNavigate 而失败。
 vi.mock("@tanstack/react-router", async (importOriginal) => ({

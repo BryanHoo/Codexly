@@ -2,7 +2,8 @@ import { StrictMode, useState } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
-import { ProjectProvider, useProjectActions } from "./project-context.js";
+import { ProjectProvider } from "@codexly/workbench/views/project-provider";
+import { useProjectActions } from "@codexly/workbench/views/project-context-state";
 import type { CodexlyClient } from "./project-queries.js";
 import type { ProjectGitStatus } from "@codexly/protocol";
 

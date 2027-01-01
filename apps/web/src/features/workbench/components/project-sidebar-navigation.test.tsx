@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { requestNextProjectTaskPage } from "../../projects/project-context.js";
+import { requestNextProjectTaskPage } from "@codexly/workbench/views/project-context-state";
 import {
   deriveProjectSidebarConnectionState,
   getProjectSidebarConnectionStatus,

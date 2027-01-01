@@ -8,7 +8,7 @@ import {
   buildTaskScopeCollections,
   useProjectData,
   type ProjectTaskQueryResult,
-} from "./project-context.js";
+} from "@codexly/workbench/views/project-context-state";
 
 const projects = [
   {

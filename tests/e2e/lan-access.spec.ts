@@ -8,8 +8,14 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
   const businessRequests: string[] = [];
   const sockets: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/v1/projects")) {
-      businessRequests.push(request.url());
+    const { pathname } = new URL(request.url());
+    // 验证整个工作台的鉴权边界，目录、智能体配置和历史均不能在配对前预取。
+    if (
+      pathname.startsWith("/v1/") &&
+      pathname !== "/v1/access" &&
+      pathname !== "/v1/access/pair"
+    ) {
+      businessRequests.push(pathname);
     }
   });
   page.on("websocket", (socket) => sockets.push(socket.url()));
@@ -29,6 +35,9 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
     "访问密码不正确或已失效。请使用 Codexly 启动时显示的当前密码。",
   );
   await expect(page.getByRole("button", { name: "切换项目 Codexly" })).toHaveCount(0);
+
+  expect(businessRequests).toEqual([]);
+  expect(sockets).toEqual([]);
 
   await codeInput.fill(LAN_PAIRING_CODE);
   await page.getByRole("button", { name: "配对" }).click();
