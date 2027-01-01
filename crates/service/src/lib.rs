@@ -13,7 +13,7 @@ pub mod browser;
 pub mod catalog_search;
 pub mod conversation;
 pub mod conversation_export;
-pub mod encoding;
+pub use codexly_shared::{atomic_file, encoding};
 pub mod events;
 pub mod file_change;
 mod file_patch;
@@ -27,7 +27,7 @@ pub mod sidebar;
 pub mod sqlite_journal;
 mod sqlite_migrations;
 pub mod task_activity;
-pub mod task_notification;
+mod task_notification;
 pub mod workspace;
 
 /// 与共享 AgentEngineSchema 保持一致；不允许路径片段、Unicode 混淆或空自定义标识。
@@ -48,7 +48,6 @@ pub mod acp_plan_resources;
 pub mod acp_plan_scheduler;
 pub mod acp_plan_service;
 mod asset_cache;
-pub mod atomic_file;
 pub mod bing_wallpaper;
 pub mod filesystem;
 mod pet_assets;

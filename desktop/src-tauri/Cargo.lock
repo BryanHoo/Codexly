@@ -562,6 +562,7 @@ dependencies = [
  "base64 0.23.1",
  "codexly-daemon-client",
  "codexly-service",
+ "codexly-shared",
  "desktop-pet-platform",
  "dunce",
  "filedescriptor",
@@ -618,8 +619,8 @@ dependencies = [
 name = "codexly-service"
 version = "0.1.0"
 dependencies = [
- "atomicwrites",
  "base64 0.23.1",
+ "codexly-shared",
  "dunce",
  "futures-util",
  "ignore",
@@ -640,6 +641,18 @@ dependencies = [
  "tokio-util",
  "uuid",
  "windows-process-platform",
+]
+
+[[package]]
+name = "codexly-shared"
+version = "0.1.0"
+dependencies = [
+ "atomicwrites",
+ "jiff",
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

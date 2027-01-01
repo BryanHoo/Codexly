@@ -1,5 +1,5 @@
 [workspace]
-members = ["daemon-client", "service", "web-server", "acp-host", "codefree-o-acp"]
+members = ["daemon-client", "shared", "service", "web-server", "acp-host", "codefree-o-acp"]
 resolver = "3"
 
 [profile.release]

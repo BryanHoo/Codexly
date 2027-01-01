@@ -33,7 +33,7 @@ async fn persistent_write_failure_should_bound_shutdown_and_allow_recovery() {
 
     assert!(matches!(result, Ok(Err(_))), "shutdown result: {result:?}");
     recovery.unwrap();
-    let stored = crate::infrastructure::app_storage::read_preferences(root.path())
+    let stored = codexly_service::app_storage::read_preferences(root.path())
         .await
         .unwrap();
     assert_eq!(stored.get("codeagent.draft").unwrap(), "recovered");
@@ -69,7 +69,7 @@ async fn invalid_data_should_bound_shutdown_and_keep_other_pending_updates() {
         .await
         .unwrap();
     runtime.shutdown().await.unwrap();
-    let stored = crate::infrastructure::app_storage::read_preferences(root.path())
+    let stored = codexly_service::app_storage::read_preferences(root.path())
         .await
         .unwrap();
     assert_eq!(stored.get("codeagent.draft").unwrap(), "valid");
@@ -118,7 +118,7 @@ async fn shutdown_should_wait_for_failed_writes_to_recover() {
     })
     .await
     .unwrap();
-    let stored = crate::infrastructure::app_storage::read_preferences(&root)
+    let stored = codexly_service::app_storage::read_preferences(&root)
         .await
         .unwrap();
     assert_eq!(
@@ -162,7 +162,7 @@ async fn shutdown_should_persist_accepted_updates_and_reject_new_writes() {
         .await
         .unwrap();
     runtime.shutdown().await.unwrap();
-    let stored = crate::infrastructure::app_storage::read_preferences(&root)
+    let stored = codexly_service::app_storage::read_preferences(&root)
         .await
         .unwrap();
     assert_eq!(

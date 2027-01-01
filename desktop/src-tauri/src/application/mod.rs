@@ -1,4 +1,4 @@
-use codexly_service::task_activity;
+use codexly_shared::task_activity;
 mod app_close;
 pub(crate) mod app_lifecycle;
 mod app_minimize;

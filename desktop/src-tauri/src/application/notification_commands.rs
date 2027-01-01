@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use codexly_service::task_notification::TaskNotification as Notice;
+use codexly_shared::task_activity::TaskNotification as Notice;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 

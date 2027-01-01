@@ -4,7 +4,7 @@ use tokio::sync::oneshot;
 
 use super::daemon::Daemon;
 use super::error::AppError;
-use codexly_service::temporary_workspace_settings::TemporaryWorkspaceSettings;
+use codexly_shared::TemporaryWorkspaceSettings;
 
 #[tauri::command]
 pub async fn get_temporary_workspace_settings(

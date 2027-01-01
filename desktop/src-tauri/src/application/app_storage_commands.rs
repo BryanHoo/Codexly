@@ -4,7 +4,6 @@ use super::daemon::Daemon;
 use tauri::{AppHandle, Manager, State};
 
 use super::{app_storage_runtime::AppStorageRuntime, error::AppError};
-use crate::infrastructure::app_storage;
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn initialize_app_storage(
@@ -33,8 +32,9 @@ pub async fn update_app_preferences(
     runtime: State<'_, AppStorageRuntime>,
     updates: BTreeMap<String, Option<String>>,
 ) -> Result<(), AppError> {
-    app_storage::validate_preference_updates(&updates)
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    if !codexly_shared::valid_preference_updates(&updates) {
+        return Err(AppError::FilesystemRequestFailed);
+    }
     let notifications_enabled = updates
         .get("codeagent.notification-preference")
         .and_then(Option::as_deref)

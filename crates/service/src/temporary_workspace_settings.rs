@@ -4,17 +4,12 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use serde::{Deserialize, Serialize};
+pub use codexly_shared::TemporaryWorkspaceSettings;
+use serde::Serialize;
 use tokio::{fs, sync::Mutex};
 
 static SETTINGS_LOCK: Mutex<()> = Mutex::const_new(());
 static WRITE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TemporaryWorkspaceSettings {
-    pub root_path: PathBuf,
-}
 
 pub async fn read_root(app_data: &Path) -> io::Result<PathBuf> {
     let bytes = match fs::read(app_data.join("temporary-workspace-settings.json")).await {

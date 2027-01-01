@@ -10,6 +10,7 @@ on:
     paths:
       - "desktop/**"
       - "crates/service/**"
+      - "crates/shared/**"
       - "crates/daemon-client/**"
       - "crates/web-server/**"
       - "crates/acp-host/**"

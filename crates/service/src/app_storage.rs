@@ -10,7 +10,6 @@ use tokio::{fs, sync::Mutex};
 
 const APP_STORAGE_VERSION: u8 = 1;
 pub const MAX_BACKGROUND_BYTES: usize = 20 * 1024 * 1024;
-const MAX_PREFERENCE_BYTES: usize = 1024 * 1024;
 pub const MAX_TOTAL_PREFERENCE_BYTES: usize = 8 * 1024 * 1024;
 static STORAGE_LOCK: Mutex<()> = Mutex::const_new(());
 
@@ -95,8 +94,8 @@ pub async fn update_preferences(
     updates: BTreeMap<String, Option<String>>,
 ) -> Result<(), AppStorageError> {
     let _guard = STORAGE_LOCK.lock().await;
-    for (key, value) in &updates {
-        validate_preference(key, value.as_deref().unwrap_or_default())?;
+    if !codexly_shared::valid_preference_updates(&updates) {
+        return Err(AppStorageError::InvalidData);
     }
     let mut storage = read_storage_file(app_data)
         .await?
@@ -117,15 +116,6 @@ pub async fn update_preferences(
     validate_preferences(&storage.preferences)?;
     fs::create_dir_all(app_data).await?;
     write_json_atomic(&storage_path(app_data), &storage).await
-}
-
-pub fn validate_preference_updates(
-    updates: &BTreeMap<String, Option<String>>,
-) -> Result<(), AppStorageError> {
-    for (key, value) in updates {
-        validate_preference(key, value.as_deref().unwrap_or_default())?;
-    }
-    Ok(())
 }
 
 pub async fn list_custom_backgrounds(
@@ -239,19 +229,12 @@ async fn read_background_index(app_data: &Path) -> Result<BackgroundIndex, AppSt
 fn validate_preferences(preferences: &BTreeMap<String, String>) -> Result<(), AppStorageError> {
     let mut total = 0_usize;
     for (key, value) in preferences {
-        validate_preference(key, value)?;
+        if !codexly_shared::valid_preference(key, value) {
+            return Err(AppStorageError::InvalidData);
+        }
         total = total.saturating_add(key.len()).saturating_add(value.len());
     }
     (total <= MAX_TOTAL_PREFERENCE_BYTES)
-        .then_some(())
-        .ok_or(AppStorageError::InvalidData)
-}
-
-fn validate_preference(key: &str, value: &str) -> Result<(), AppStorageError> {
-    let valid_key = (key.starts_with("codeagent.") || key.starts_with("codeagent:"))
-        && key.len() <= 512
-        && !key.contains(['\0', '\r', '\n']);
-    (valid_key && value.len() <= MAX_PREFERENCE_BYTES)
         .then_some(())
         .ok_or(AppStorageError::InvalidData)
 }

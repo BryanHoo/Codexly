@@ -21,3 +21,12 @@ void test("终端与工作区使用同一后台目录授权",()=>{
   const handler=read("../../crates/web-server/src/native.rs");
   assert.match(handler,/workspace::authorized_root/u);
 });
+
+void test("桌面生产依赖不包含智能体宿主、业务服务、SQLite 和任务调度", () => {
+  // 桌面测试可以直接验证偏好落盘。正式应用和共享库只能通过后台访问业务能力。
+  for (const path of ["../src-tauri/Cargo.toml", "../../crates/daemon-client/Cargo.toml", "../../crates/shared/Cargo.toml"]) {
+    const production = read(path).split(/(?=^\[)/mu)
+      .filter((section) => !section.startsWith("[dev-dependencies]")).join("");
+    assert.doesNotMatch(production, /^(?:acp-host|codexly-(?:service|web-server)|rusqlite|rrule)\s*=/mu, path);
+  }
+});

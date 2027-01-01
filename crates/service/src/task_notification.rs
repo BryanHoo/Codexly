@@ -1,24 +1,10 @@
 //! 同一项目只在事件首次入库时判定提醒，重放和不同终端共享判定结果。
-use serde::{Deserialize, Serialize};
+use codexly_shared::task_activity::TaskNotification;
 use serde_json::Value;
 use std::{
     collections::VecDeque,
     hash::{DefaultHasher, Hash, Hasher},
 };
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum TaskNotification {
-    Dismiss,
-    Resolved { identity: String },
-    WaitingApproval { identity: String },
-    WaitingInput { identity: String },
-    WaitingAsyncAnswer { identity: String },
-    Completed,
-    Interrupted,
-    Failed,
-    FailedWithMessage { message: String },
-}
 
 #[derive(Default)]
 pub(crate) struct Notifications {

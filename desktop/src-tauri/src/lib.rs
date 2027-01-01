@@ -1,6 +1,6 @@
 mod application;
 pub mod domain;
-use codexly_service::encoding;
+use codexly_shared::encoding;
 mod infrastructure;
 
 // 原生出站 HTTP 与 Web 服务端保持相同的产品标识。

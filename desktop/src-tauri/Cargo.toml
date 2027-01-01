@@ -15,6 +15,7 @@ default = []
 webview-tests = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 
 [dev-dependencies]
+codexly-service = { path = "../../crates/service", version = "=0.1.0" }
 tauri = { version = "2.11.5", features = ["test"] }
 
 [build-dependencies]
@@ -22,7 +23,7 @@ tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
 codexly-daemon-client = { path = "../../crates/daemon-client", version = "=0.1.0", features = ["local"] }
-codexly-service = { path = "../../crates/service", version = "=0.1.0" }
+codexly-shared = { path = "../../crates/shared", version = "=0.1.0" }
 base64 = "0.23.1"
 log = "0.4.34"
 open = { version = "5.4.2", features = ["shellexecute-on-windows"] }

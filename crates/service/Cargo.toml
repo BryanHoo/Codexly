@@ -9,6 +9,7 @@ publish = false
 e2e = []
 
 [dependencies]
+codexly-shared = { path = "../shared", version = "=0.1.0" }
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "stream", "system-proxy"] }
 # 社区 Jiff 移植保留原有 RRULE 迭代算法，来源及兼容修改见 vendor/rrule/CODEXLY.md。
 rrule = { path = "../../desktop/src-tauri/vendor/rrule", version = "0.14.0" }
@@ -32,7 +33,6 @@ tokio-util = "0.7.18"
 
 [target.'cfg(windows)'.dependencies]
 windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", version = "=0.1.0", default-features = false }
-atomicwrites = "0.4.4"
 dunce = "1.0.5"
 
 [dev-dependencies]

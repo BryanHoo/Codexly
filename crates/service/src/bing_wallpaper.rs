@@ -47,9 +47,7 @@ struct ArchiveImage {
     copyright: String,
 }
 
-pub fn is_valid_day(day: &str) -> bool {
-    day.len() == 10 && Date::strptime("%Y-%m-%d", day).is_ok_and(|date| date.to_string() == day)
-}
+pub use codexly_shared::is_valid_day;
 
 fn parse_archive(bytes: &[u8]) -> Result<Vec<BingWallpaper>, WallpaperUnavailable> {
     let archive: Archive = serde_json::from_slice(bytes).map_err(|_| WallpaperUnavailable)?;

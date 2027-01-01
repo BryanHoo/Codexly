@@ -1,5 +1,5 @@
 use super::error::AppError;
-use codexly_service::bing_wallpaper;
+use codexly_shared::is_valid_day;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -16,7 +16,7 @@ pub async fn download_workbench_background(
     app: AppHandle,
     day: String,
 ) -> Result<DownloadWorkbenchBackgroundResponse, AppError> {
-    if !bing_wallpaper::is_valid_day(&day) {
+    if !is_valid_day(&day) {
         return Err(AppError::WorkbenchBackgroundUnavailable);
     }
     let file_name = format!("Bing-{day}.jpg");
