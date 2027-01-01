@@ -4,7 +4,7 @@ import {
   deriveWorkbenchInspectorActivation,
   getAvailableWorkbenchInspectorTabs,
   shouldEnableProjectGitDetails,
-} from "./workbench-inspector-activation.js";
+} from "@codexly/workbench/workbench-inspector-activation";
 
 const gitStatus = {
   repositoryMode: "root" as const,

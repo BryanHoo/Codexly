@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { ProjectGitStatus } from "@/protocol/index.js";
-import { ProjectGitStatusCoordinator } from "./project-git-status-coordinator.js";
+import { ProjectGitStatusCoordinator } from "@codexly/workbench/project-git-status-coordinator";
 
 const status: ProjectGitStatus = {
   repositoryMode: "none", baseBranches: [], branch: null, branches: [],

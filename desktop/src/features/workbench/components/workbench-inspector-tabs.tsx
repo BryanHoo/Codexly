@@ -13,8 +13,8 @@ import {
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
 
-export type WorkbenchInspectorTab =
-  "project" | "changes" | "context" | "history" | `document:${string}`;
+import type { WorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
+export type { WorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
 
 export function WorkbenchInspectorTabs({
   activeTab,

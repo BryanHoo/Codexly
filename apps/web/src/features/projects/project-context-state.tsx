@@ -1,3 +1,4 @@
+import type { ProjectGitStatusCoordinator } from "@codexly/workbench/project-git-status-coordinator";
 import { useCompletedTaskPages } from "@codexly/ui/core/completed-task-pages";
 import {
   TEMPORARY_TASK_SCOPE_ID,
@@ -78,8 +79,7 @@ export type ProjectActionsContextValue = Readonly<{
   removeProject: (projectId: string, permanent: boolean) => Promise<readonly Project[] | undefined>;
   renameProject: (projectId: string, name: string) => Promise<boolean>;
   refreshProjectGitStatus: (projectId: string, rootPath: string) => Promise<void>;
-  observeProjectGitStatus: (projectId: string, rootPath: string, worktree: boolean) => () => void;
-  syncProjectGitStatus: (projectId: string, rootPath: string) => void;
+  gitStatusCoordinator: ProjectGitStatusCoordinator;
   retry: () => Promise<void>;
   setExpandedProjectTaskIds: (projectIds: ReadonlySet<string>) => void;
   viewTask: (projectId: string, taskId?: string) => void;

@@ -19,8 +19,8 @@ import {
   type ProjectTaskQueryResult,
   type ProjectRootSelectionContextValue,
 } from "./project-context-state.js";
-import { ProjectGitStatusCoordinator } from "./project-git-status-coordinator.js";
-import { createCachedProjectGitRuntimeHandlers } from "./project-git-runtime-handlers.js";
+import { useProjectGitActions } from "@codexly/workbench/project-git-status-coordinator";
+import { createCachedProjectGitRuntimeHandlers } from "@codexly/workbench/project-git-runtime-handlers";
 import {
   capabilitiesQueryOptions,
   cacheCompletedProjectTask,
@@ -64,10 +64,7 @@ export function ProjectProvider({
       return next;
     });
   }, []);
-  const gitStatusCoordinator = useMemo(
-    () => new ProjectGitStatusCoordinator(queryClient, client),
-    [client, queryClient],
-  );
+  const {gitStatusCoordinator,refreshProjectGitStatus}=useProjectGitActions(queryClient,client,recordInternalWarning);
   const projectRuntime = useMemo(() => {
     const taskMetadataSyncs = new Map<string, Promise<void>>();
     return createProjectRuntimeManager(client, {
@@ -382,18 +379,6 @@ export function ProjectProvider({
       }),
     [gitStatusCoordinator, mutateProjectRemove, projectRuntime, queryClient],
   );
-  const refreshProjectGitStatus = useCallback(
-    async (projectId: string, rootPath: string) => {
-      try {
-        await gitStatusCoordinator.refreshProject(projectId, rootPath);
-        notifyActionSuccess({ result: "gitRefreshed" });
-      } catch (error) {
-        recordInternalWarning("git_status_refresh_failed", error, { projectId });
-        notifyActionError(error);
-      }
-    },
-    [gitStatusCoordinator],
-  );
   const retry = useCallback(async () => {
     await queryClient.invalidateQueries();
   }, [queryClient]);
@@ -432,6 +417,7 @@ export function ProjectProvider({
       forgetTask,
       markTaskRunning,
       projectRuntime,
+      gitStatusCoordinator,
       refreshProjectGitStatus,
       removeProject,
       renameProject,
@@ -446,6 +432,7 @@ export function ProjectProvider({
       forgetTask,
       markTaskRunning,
       projectRuntime,
+      gitStatusCoordinator,
       refreshProjectGitStatus,
       removeProject,
       renameProject,

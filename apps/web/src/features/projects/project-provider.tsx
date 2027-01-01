@@ -17,8 +17,8 @@ import {
   type ProjectTaskQueryResult,
   type ProjectRootSelectionContextValue,
 } from "./project-context-state.js";
-import { ProjectGitStatusCoordinator } from "./project-git-status-coordinator.js";
-import { createProjectGitRuntimeHandlers } from "./project-git-runtime-handlers.js";
+import { useProjectGitActions } from "@codexly/workbench/project-git-status-coordinator";
+import { createCachedProjectGitRuntimeHandlers } from "@codexly/workbench/project-git-runtime-handlers";
 import {
   capabilitiesQueryOptions,
   cacheCompletedProjectTask,
@@ -37,7 +37,7 @@ import {
   updateTaskTitleInProjectListCaches,
 } from "./project-queries.js";
 import type { ProjectProviderProps } from "./project-provider-types.js";
-import type { ProjectTaskInfiniteData } from "./project-query-contracts.js";
+import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
 import { ProjectProviderView } from "./project-provider-view.js";
 const emptyProjects: readonly Project[] = [];
 export function ProjectProvider({
@@ -59,33 +59,20 @@ export function ProjectProvider({
       return next;
     });
   }, []);
-  const gitStatusCoordinator = useMemo(
-    () => new ProjectGitStatusCoordinator(queryClient, client),
-    [client, queryClient],
+  const { gitStatusCoordinator, refreshProjectGitStatus } = useProjectGitActions(
+    queryClient,
+    client,
+    recordInternalWarning,
   );
   const projectRuntime = useMemo(() => {
     const taskMetadataSyncs = new Map<string, Promise<void>>();
     return createProjectRuntimeManager(client, {
       ...(taskNotifier === undefined ? {} : { taskNotifier }),
-      ...createProjectGitRuntimeHandlers({
-        coordinator: gitStatusCoordinator,
-        getProject: (projectId) =>
-          queryClient
-            .getQueryData<ProjectPage>(["projects"])
-            ?.data.find((candidate) => candidate.id === projectId),
-        getSelectedRootIds: () => selectedRootIdsRef.current,
-        getTaskWorkspacePath: (projectId, taskId) =>
-          queryClient.getQueryData<string>([
-            "projects",
-            projectId,
-            "task-workspace-paths",
-            taskId,
-          ]) ??
-          queryClient
-            .getQueryData<ProjectTaskInfiniteData>(["projects", projectId, "tasks"])
-            ?.pages.flatMap((page) => page.data)
-            .find((task) => task.id === taskId)?.workspacePath,
-      }),
+      ...createCachedProjectGitRuntimeHandlers(
+        gitStatusCoordinator,
+        queryClient,
+        () => selectedRootIdsRef.current,
+      ),
       onQueueChanged(projectId, taskId) {
         void invalidateTaskQueue(queryClient, projectId, taskId);
       },
@@ -371,30 +358,6 @@ export function ProjectProvider({
       }),
     [gitStatusCoordinator, mutateProjectRemove, projectRuntime, queryClient],
   );
-  const refreshProjectGitStatus = useCallback(
-    async (projectId: string, rootPath: string) => {
-      try {
-        await gitStatusCoordinator.refreshProject(projectId, rootPath);
-        notifyActionSuccess({ result: "gitRefreshed" });
-      } catch (error) {
-        notifyActionError(error);
-      }
-    },
-    [gitStatusCoordinator],
-  );
-  const observeProjectGitStatus = useCallback(
-    (projectId: string, rootPath: string, worktree: boolean) =>
-      gitStatusCoordinator.observeProject(projectId, rootPath, worktree),
-    [gitStatusCoordinator],
-  );
-  const syncProjectGitStatus = useCallback(
-    (projectId: string, rootPath: string) => {
-      gitStatusCoordinator.refreshObservedProject(projectId, rootPath);
-    },
-    [gitStatusCoordinator],
-  );
-  // 整个 Web 应用共享焦点监听，分屏仅登记各自正在观察的项目根目录。
-  useEffect(() => gitStatusCoordinator.subscribeWindowFocus(), [gitStatusCoordinator]);
   const retry = useCallback(async () => {
     await queryClient.invalidateQueries();
   }, [queryClient]);
@@ -433,8 +396,8 @@ export function ProjectProvider({
       fetchNextProjectTaskPage,
       forgetTask,
       markTaskRunning,
-      observeProjectGitStatus,
       projectRuntime,
+      gitStatusCoordinator,
       refreshProjectGitStatus,
       removeProject,
       renameProject,
@@ -442,7 +405,6 @@ export function ProjectProvider({
       requestNotificationPermission,
       retry,
       setExpandedProjectTaskIds,
-      syncProjectGitStatus,
       viewTask,
     }),
     [
@@ -450,8 +412,8 @@ export function ProjectProvider({
       fetchNextProjectTaskPage,
       forgetTask,
       markTaskRunning,
-      observeProjectGitStatus,
       projectRuntime,
+      gitStatusCoordinator,
       refreshProjectGitStatus,
       removeProject,
       renameProject,
@@ -459,7 +421,6 @@ export function ProjectProvider({
       requestNotificationPermission,
       retry,
       setExpandedProjectTaskIds,
-      syncProjectGitStatus,
       viewTask,
     ],
   );

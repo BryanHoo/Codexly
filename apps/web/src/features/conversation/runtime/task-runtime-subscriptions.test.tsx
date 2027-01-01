@@ -7,7 +7,7 @@ import { snapshotResponse } from "../../projects/project-queries.test-support.js
 import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import { createTaskStore, type TaskStoreState } from "@codexly/client/runtime/task-store";
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
-import { useInspectorTask } from "../../workbench/components/use-inspector-task.js";
+import { useInspectorTask } from "@codexly/workbench/use-inspector-task";
 
 const probe = vi.hoisted(() => ({ selectors: [] as ((state: TaskStoreState) => unknown)[] }));
 

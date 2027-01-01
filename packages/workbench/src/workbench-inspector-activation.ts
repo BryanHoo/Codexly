@@ -1,7 +1,8 @@
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
-import type { ProjectGitStatus } from "@/protocol/index.js";
+import type { ProjectGitStatus } from "@codexly/protocol";
 
-import type { WorkbenchInspectorTab } from "./components/workbench-inspector-tabs.js";
+export type WorkbenchInspectorTab =
+  "project" | "changes" | "context" | "history" | `document:${string}`;
 
 type InspectorGitAvailability = Readonly<{
   repositoryMode: ProjectGitStatus["repositoryMode"];
@@ -41,11 +42,10 @@ export function deriveWorkbenchInspectorContextActivation(
   previous: WorkbenchInspectorContextArtifactState,
   current: WorkbenchInspectorContextArtifactState,
 ) {
-  const scopeChanged = previous.scopeKey !== current.scopeKey;
+  const sameTask = previous.scopeKey === current.scopeKey;
   return {
     activateContext:
-      (current.goal && (scopeChanged || !previous.goal)) ||
-      (current.plan && (scopeChanged || !previous.plan)),
+      sameTask && ((current.goal && !previous.goal) || (current.plan && !previous.plan)),
   } as const;
 }
 

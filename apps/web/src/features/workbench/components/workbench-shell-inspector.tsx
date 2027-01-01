@@ -1,5 +1,8 @@
 import { WorkbenchInspectorMotion } from "@codexly/ui/core/workbench-inspector-motion";
-import { getAvailableWorkbenchInspectorTabs } from "../workbench-inspector-activation.js";
+import {
+  getAvailableWorkbenchInspectorTabs,
+  getWorkbenchInspectorMountKey,
+} from "@codexly/workbench/workbench-inspector-activation";
 import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-toggle";
 import { i18n } from "../../../i18n/i18n.js";
 import { useContext, type RefObject } from "react";
@@ -164,7 +167,7 @@ export function WorkbenchShellInspector({
   const content = (
     <>
       <WorkbenchInspectorMotion
-        key={`${projectId}:${taskId ?? "draft"}`}
+        key={getWorkbenchInspectorMountKey({ projectId, taskId })}
         open={inspectorOpen}
         shellRef={context.workbenchShellRef}
       >

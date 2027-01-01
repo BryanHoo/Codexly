@@ -8,7 +8,7 @@ import { useSplitInspector } from "@codexly/ui/core/split-inspector";
 import { WorkbenchInspector } from "./workbench-inspector.js";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { getAvailableWorkbenchInspectorTabs, getWorkbenchInspectorMountKey } from "../workbench-inspector-activation.js";
+import { getAvailableWorkbenchInspectorTabs, getWorkbenchInspectorMountKey } from "@codexly/workbench/workbench-inspector-activation";
 
 export function WorkbenchShellInspector({ context, composerRef, projectId, taskId, temporary }: Readonly<{
   context: ReturnType<typeof useWorkbenchShellController>;

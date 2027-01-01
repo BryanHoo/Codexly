@@ -6,7 +6,7 @@ import {
   getAvailableWorkbenchInspectorTabs,
   getDefaultWorkbenchInspectorTab,
   getWorkbenchInspectorMountKey,
-} from "./workbench-inspector-activation.js";
+} from "@codexly/workbench/workbench-inspector-activation";
 
 const gitStatus = {
   repositoryMode: "root" as const,
@@ -46,6 +46,7 @@ describe("workbench inspector activation", () => {
     const goal = { ...empty, goal: true };
     const plan = { ...empty, plan: true };
 
+    expect(deriveWorkbenchInspectorContextActivation(empty, {...plan,scopeKey:"history"}).activateContext).toBe(false);
     expect(deriveWorkbenchInspectorContextActivation(empty, empty).activateContext).toBe(false);
     expect(deriveWorkbenchInspectorContextActivation(empty, goal).activateContext).toBe(true);
     expect(deriveWorkbenchInspectorContextActivation(empty, plan).activateContext).toBe(true);

@@ -1,4 +1,10 @@
-import { TEMPORARY_TASK_SCOPE_ID, type Project } from "@codexly/protocol";
+import {
+  TEMPORARY_TASK_SCOPE_ID,
+  type Project,
+  type AgentTaskPage,
+  type ProjectPage,
+} from "@codexly/protocol";
+import type { QueryClient, InfiniteData } from "@tanstack/react-query";
 
 import type {
   ProjectGitActivityReason,
@@ -10,6 +16,41 @@ type GitStatusCoordinator = Pick<
   ProjectGitStatusCoordinator,
   "handleActivity" | "handleGitMetadataChanged"
 >;
+
+export function createCachedProjectGitRuntimeHandlers(
+  coordinator: GitStatusCoordinator,
+  queryClient: QueryClient,
+  getSelectedRootIds: () => ReadonlyMap<string, string>,
+) {
+  return createProjectGitRuntimeHandlers({
+    coordinator,
+    getSelectedRootIds,
+    getProject: (projectId) =>
+      queryClient
+        .getQueryData<ProjectPage>(["projects"])
+        ?.data.find((project) => project.id === projectId),
+    getTaskWorkspacePath: (projectId, taskId) => {
+      const cached = queryClient.getQueryData<string>([
+        "projects",
+        projectId,
+        "task-workspace-paths",
+        taskId,
+      ]);
+      if (cached !== undefined) return cached;
+      const tasks = queryClient.getQueryData<InfiniteData<AgentTaskPage, string | undefined>>([
+        "projects",
+        projectId,
+        "tasks",
+      ]);
+      if (!tasks) return undefined;
+      for (const page of tasks.pages) {
+        const task = page.data.find((task) => task.id === taskId);
+        if (task) return task.workspacePath;
+      }
+      return undefined;
+    },
+  });
+}
 
 type ProjectGitRuntimeHandlerOptions = Readonly<{
   coordinator: GitStatusCoordinator;

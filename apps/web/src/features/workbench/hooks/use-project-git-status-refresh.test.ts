@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { refreshProjectGitStatusForScopeChange } from "./use-project-git-status-refresh.js";
+import { refreshProjectGitStatusForScopeChange } from "@codexly/workbench/use-project-git-status";
 
 describe("Project Git status refresh triggers", () => {
   it("refreshes when the active Task scope changes", () => {

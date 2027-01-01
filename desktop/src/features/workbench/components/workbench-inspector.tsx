@@ -46,7 +46,7 @@ import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbenc
 import {
   deriveWorkbenchInspectorActivation,
   getAvailableWorkbenchInspectorTabs,
-} from "../workbench-inspector-activation.js";
+} from "@codexly/workbench/workbench-inspector-activation";
 
 const emptyExpandedFileTreePaths = new Set<string>();
 const emptyFileChangesByPath = new Map<string, AgentFileChange>();

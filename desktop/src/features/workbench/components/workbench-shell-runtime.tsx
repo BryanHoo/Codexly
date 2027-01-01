@@ -6,7 +6,7 @@ import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
 import { useComposerWorkspaceSelection } from "@codexly/ui/core/composer-workspace";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace";
-import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
+import {useProjectGitStatus} from "@codexly/workbench/use-project-git-status";
 import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
 import type {
   AgentMessageAttachment,
@@ -15,18 +15,17 @@ import type {
 } from "@/protocol/index.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
   type RuntimeTaskSnapshot,
 } from "@codexly/client/runtime/task-runtime";
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
-import { useInspectorTask } from "./use-inspector-task.js";
+import {useInspectorContextActivation, useInspectorTask } from "@codexly/workbench/use-inspector-task";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
-import { actionErrorMessage, notifyActionError } from "@codexly/workbench/action-notifications";
+import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import { isGitUnavailableError } from "@codexly/workbench/project-git-queries";
 import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";
 import {
   useProjectActions,
@@ -39,13 +38,10 @@ import {
   modelsQueryOptions,
   projectDefaultsMutationOptions,
   projectDefaultsQueryOptions,
-  projectGitDetailedStatusQueryOptions,
-  projectGitStatusQueryOptions,
   projectOpenCapabilitiesQueryOptions,
   skillsQueryOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import { useProjectGitStatusRouteRefresh } from "../hooks/use-project-git-status-route-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
 import { openProjectFileInNewWindow } from "../project-file-popup.js";
@@ -53,13 +49,7 @@ import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
-import {
-  deriveWorkbenchInspectorActivation,
-  shouldEnableProjectGitDetails,
-  deriveWorkbenchInspectorContextActivation,
-  getDefaultWorkbenchInspectorTab,
-  type WorkbenchInspectorContextArtifactState,
-} from "../workbench-inspector-activation.js";
+import {getDefaultWorkbenchInspectorTab} from "@codexly/workbench/workbench-inspector-activation";
 import { shouldEnableWorkbenchSkills } from "../workbench-query-availability.js";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
@@ -97,7 +87,7 @@ export function useWorkbenchShellRuntime({
   const { selectedRootIds, setSelectedProjectRoot } = useProjectRootSelection();
   const selectedRoot = resolveProjectRootFromSelections(project, selectedRootIds);
   const draftWorkspace = useComposerWorkspaceSelection(projectId, taskId);
-  const { markTaskRunning, projectRuntime, refreshProjectGitStatus, retry, viewTask } =
+  const { markTaskRunning, projectRuntime, gitStatusCoordinator, refreshProjectGitStatus, retry, viewTask } =
     useProjectActions();
   const runtimeTaskId = workspaceOnly ? undefined : taskId;
   const runtime = useTaskRuntime(projectId, runtimeTaskId, projectRuntime, TurnOutputRates);
@@ -133,46 +123,12 @@ export function useWorkbenchShellRuntime({
     useWorkbenchDocuments(projectId, inspectorScopeKey, selectedRootPath, setInspectorOpen, setSidebarOpen);
   const inspectorTab =
     inspectorTabState.scopeKey === inspectorScopeKey ? inspectorTabState.tab : defaultInspectorTab;
-  const gitStatusQuery = useQuery(
-    projectGitStatusQueryOptions(
-      projectId,
-      selectedRootPath ?? "",
-      client,
-      !temporary && selectedRootPath !== undefined,
-    ),
-  );
-  useProjectGitStatusRouteRefresh(
-    inspectorScopeKey,
-    !temporary && selectedRootPath !== undefined && isRootGitProject(gitStatusQuery.data),
-    gitStatusQuery,
-  );
-  useEffect(() => {
-    if (gitStatusQuery.error === null) return;
-    recordInternalWarning("git_status_query_failed", gitStatusQuery.error, { projectId });
-    if (isGitUnavailableError(gitStatusQuery.error)) notifyActionError(gitStatusQuery.error);
-  }, [gitStatusQuery.error, projectId]);
-  const inspectorActivation = deriveWorkbenchInspectorActivation({
-    contextOnly: temporary,
-    fileOpen: false,
-    gitStatus: gitStatusQuery.data,
-    inspectorOpen: inspectorOpen && !workspaceOnly && paneActive,
-    requestedTab: inspectorTab,
-    taskId,
+  const {gitStatusQuery,gitStatusDetailsQuery}=useProjectGitStatus({
+    client, projectId, taskId, temporary, selectedRootPath,
+    worktree: activeRootId?.startsWith("worktree:")===true,
+    coordinator:gitStatusCoordinator,inspectorOpen:inspectorOpen && !workspaceOnly && paneActive, inspectorTab,
+    warn:recordInternalWarning,
   });
-  const gitStatusDetailsQuery = useQuery(
-    projectGitDetailedStatusQueryOptions(
-      projectId,
-      selectedRootPath ?? "",
-      null,
-      gitStatusQuery.data?.snapshot ?? "",
-      shouldEnableProjectGitDetails({
-        activePanel: inspectorActivation.project || inspectorActivation.changes,
-        gitStatus: gitStatusQuery.data,
-        temporary,
-      }),
-      client,
-    ),
-  );
   const appInfoQuery = useDesktopAppInfo(client);
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
@@ -288,28 +244,7 @@ export function useWorkbenchShellRuntime({
   const renameMutation = useMutation(taskRenameMutationOptions(client));
   const activeTaskRenameLockRef = useRef(createAsyncActionLock());
   const inspectorTask = useInspectorTask(runtime.store, inspectorOpen && paneActive && !workspaceOnly, startingSnapshot);
-  const hasInspectorGoal = inspectorTask?.goal !== null && inspectorTask?.goal !== undefined;
-  const hasInspectorPlan = inspectorTask?.plan !== null && inspectorTask?.plan !== undefined;
-  const previousInspectorContextArtifactState = useRef<WorkbenchInspectorContextArtifactState>({
-    goal: false,
-    plan: false,
-    scopeKey: inspectorScopeKey,
-  });
-  useEffect(() => {
-    const currentArtifactState = {
-      goal: hasInspectorGoal,
-      plan: hasInspectorPlan,
-      scopeKey: inspectorScopeKey,
-    };
-    const activation = deriveWorkbenchInspectorContextActivation(
-      previousInspectorContextArtifactState.current,
-      currentArtifactState,
-    );
-    previousInspectorContextArtifactState.current = currentArtifactState;
-    if (activation.activateContext) {
-      setInspectorTab("context");
-    }
-  }, [hasInspectorGoal, hasInspectorPlan, inspectorScopeKey, setInspectorTab]);
+  useInspectorContextActivation(inspectorScopeKey, inspectorOpen && paneActive && !workspaceOnly ? inspectorTask : undefined, setInspectorTab);
   const openSubagent = useCallback(
     (selection: SubagentSelection) => {
       if (taskId !== undefined)

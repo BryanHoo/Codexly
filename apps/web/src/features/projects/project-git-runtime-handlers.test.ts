@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createProjectGitRuntimeHandlers } from "./project-git-runtime-handlers.js";
+import { createProjectGitRuntimeHandlers } from "@codexly/workbench/project-git-runtime-handlers";
 
 const project = {
   id: "project-1",

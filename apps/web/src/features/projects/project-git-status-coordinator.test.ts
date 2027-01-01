@@ -7,7 +7,7 @@ import {
   PROJECT_GIT_STATUS_FILE_CHANGE_DEBOUNCE_MS,
   PROJECT_GIT_STATUS_POLL_INTERVAL_MS,
   ProjectGitStatusCoordinator,
-} from "./project-git-status-coordinator.js";
+} from "@codexly/workbench/project-git-status-coordinator";
 
 const gitStatus: ProjectGitStatus = {
   baseBranches: ["origin/main"],
