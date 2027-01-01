@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { ProjectRootSelector } from "./project-root-selector.js";
+import { ProjectRootSelector } from "@codexly/workbench/views/project-root-selector";
 
 describe("ProjectRootSelector", () => {
   it("stays hidden for a single root", () => {

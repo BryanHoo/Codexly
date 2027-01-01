@@ -41,7 +41,7 @@ function Harness({ currentRuntime, onSend }: Readonly<{
   onSend: (settings: AgentTaskSettings) => void;
 }>) {
   const session = useComposerSession({
-    language:"zh-CN", t:(key)=>key, notifyActionError:vi.fn(),
+    language:"zh-CN", t:(key)=>key,
     capabilities: undefined, composerDraftId: undefined, client,
     editingTodoId: undefined, gitStatus: undefined, models,
     initialDraft: undefined, onSubmissionStateChange: undefined,
@@ -96,7 +96,7 @@ test("仅启用 ACP 时仍可从授权项目插入文件引用，光标留在分
   } as unknown as typeof client;
   function FileComposer() {
     const session = useComposerSession({
-    language:"zh-CN", t:(key)=>key, notifyActionError:vi.fn(),
+    language:"zh-CN", t:(key)=>key,
       capabilities: undefined, composerDraftId: undefined, client: searchClient,
       editingTodoId: undefined, gitStatus: undefined, models,
       initialDraft: undefined, onSubmissionStateChange: undefined,

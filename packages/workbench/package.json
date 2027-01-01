@@ -5,6 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./views/*": {
+      "types": "./src/views/*.tsx",
+      "default": "./src/views/*.tsx"
+    },
     "./*": {
       "types": "./src/*.ts",
       "default": "./src/*.ts"
@@ -19,7 +23,9 @@
   "peerDependencies": {
     "@tanstack/react-query": "catalog:",
     "i18next": "catalog:",
-    "react": "catalog:"
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-i18next": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:"

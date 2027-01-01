@@ -3,14 +3,14 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import type { ProjectRoot } from "@codexly/protocol";
 import { FolderKanban } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../../../shared/components/core/select.js";
+} from "@codexly/ui/core/select";
 
 function rootName(path: string): string {
   return path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path;

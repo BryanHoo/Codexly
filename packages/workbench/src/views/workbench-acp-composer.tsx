@@ -1,20 +1,19 @@
+import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import { useMemo } from "react";
 import { useAcpSessionConfigOptions } from "@codexly/ui/core/use-acp-session";
 import { useAcpSession, type AcpSessionClient } from "@codexly/ui/core/use-acp-session";
-import {
-  AcpComposerLeading,
-  AcpComposerReasoning,
-} from "@codexly/ui/core/acp-model-selector";
+import { AcpComposerLeading, AcpComposerReasoning } from "@codexly/ui/core/acp-model-selector";
 import { useAcpTaskContinuation } from "@codexly/ui/core/acp-task-continuation";
-import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import { useTranslation } from "react-i18next";
+import type { WorkbenchComposerProps } from "../workbench-composer-contracts.js";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
+import type { AgentPromptInput } from "@codexly/protocol";
 
 export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: string }) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   const client = useMemo<AcpSessionClient>(
     () => ({
       getAcpSessionState: (...args) =>
@@ -26,8 +25,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     }),
     [props.client],
   );
-  const engine = props.runtime?.metadata?.engine ??
-    "codex";
+  const engine = props.runtime?.metadata?.engine ?? "codex";
   const session = useAcpSession({
     client,
     engine,
@@ -36,35 +34,48 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     deferConfiguration: true,
     ...(props.runtime?.store ? { source: props.runtime.store } : {}),
   });
-  const locked =
-    props.runtime?.writeAccess === "external";
   const { options, missingModel } = useAcpSessionConfigOptions(engine, session);
   const configuration = {
     engine,
     client: props.client,
     options,
-    disabled: locked || session.isPending || session.isSaving || !!props.runtime?.activeTurnId,
+    disabled:
+      props.runtime?.writeAccess === "external" ||
+      session.isPending ||
+      session.isSaving ||
+      !!props.runtime?.activeTurnId,
     error: session.error,
-    language: getCurrentLanguage(),
+    language: i18n.language,
   };
   const continuation = useAcpTaskContinuation({
     ...configuration,
     projectId: props.projectId,
     taskId: props.taskId,
     workspace: props.runtime?.metadata?.workspacePath ?? props.projectPath,
-    onSelect: (_engine, id, value) => { void session.setConfig(id, value); },
+    onSelect: (_engine, id, value) => {
+      void session.setConfig(id, value);
+    },
   });
   const controlConfiguration = continuation.target
     ? { ...configuration, engine: continuation.target, options: continuation.preview.configOptions }
     : configuration;
   const changeConfig = continuation.target ? continuation.setConfig : session.setConfig;
-  const acp: NonNullable<WorkbenchComposerProps["acp"]> = {
+  const acp = {
     // 接续发送归属目标 Agent，命令也必须出自目标草稿的协商结果。
     engine: controlConfiguration.engine,
     configOptions: controlConfiguration.options,
-    availableCommands: (continuation.target ? continuation.preview : session.session)?.availableCommands ?? [],
-    isBusy: continuation.target ? continuation.busy : session.isPending || session.isSaving || session.error !== null,
-    quotaControl: <AgentQuotaControl engine={continuation.target ?? configuration.engine} client={props.client} language={getCurrentLanguage()} />,
+    availableCommands:
+      (continuation.target ? continuation.preview : session.session)?.availableCommands ?? [],
+    isBusy: continuation.target
+      ? continuation.busy
+      : session.isPending || session.isSaving || session.error !== null,
+    quotaControl: (
+      <AgentQuotaControl
+        engine={continuation.target ?? configuration.engine}
+        client={props.client}
+        language={i18n.language}
+      />
+    ),
     trailingControls: (
       <AcpComposerReasoning
         {...controlConfiguration}
@@ -88,7 +99,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     controls: continuation.controls,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
     stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
-    submit: async (input, key, stop) => {
+    submit: async (input: AgentPromptInput, key: string, stop?: AcpPromptStopAttempt) => {
       const target = continuation.target;
       if (target) {
         return startAcpTask(props.client, {
@@ -115,24 +126,25 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
       );
     },
   };
+  // 复用编辑器和草稿；旧模型目录、全局设置及专用快速模式均不参与 ACP 发送。
   return (
     <>
-    <AcpActivity
-      key={props.taskId}
-      session={session.session}
-      turnId={props.runtime?.activeTurnId ?? null}
-      taskFailed={props.runtime?.metadata?.status === "failed"}
-      language={configuration.language}
-    />
-    <WorkbenchComposerBase
-      {...props}
-      settings={undefined}
-      acp={acp}
-      models={[]}
-      modelsPending={false}
-      modelsError={null}
-      fastModeAvailable={false}
-    />
+      <AcpActivity
+        key={props.taskId}
+        session={session.session}
+        turnId={props.runtime?.activeTurnId ?? null}
+        taskFailed={props.runtime?.metadata?.status === "failed"}
+        language={configuration.language}
+      />
+      <WorkbenchComposerBase
+        {...props}
+        settings={undefined}
+        acp={acp}
+        models={[]}
+        modelsPending={false}
+        modelsError={null}
+        fastModeAvailable={false}
+      />
     </>
   );
 }

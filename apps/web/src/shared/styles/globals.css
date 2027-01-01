@@ -12,8 +12,10 @@
 @import "./touch-controls.css";
 /* 构建时扫描工作区共享控件中的 Tailwind 类。 */
 @source "../../../../../packages/ui/src";
+@source "../../../../../packages/workbench/src";
 @source not "../../**/*.test.*";
 @source not "../../../../../packages/ui/src/**/*.test.*";
+@source not "../../../../../packages/workbench/src/**/*.test.*";
 /* 扫描按需加载的 Markdown 组件，确保生产构建保留图表与操作控件样式。 */
 @source "../../../node_modules/streamdown/dist/*.js";
 @source "../../../node_modules/@streamdown/mermaid/dist/*.js";

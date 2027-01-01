@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import {
   createComposerBranch,
   switchComposerBranch,
-} from "../hooks/use-workbench-branch-switch.js";
+} from "@codexly/workbench/use-workbench-branch-switch";
 import { rootPath } from "./workbench-composer.test-support.js";
 
 describe("WorkbenchComposer Git", () => {

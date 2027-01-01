@@ -1,3 +1,4 @@
+import { notifyActionError } from "./action-notifications.js";
 import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import {
@@ -49,7 +50,6 @@ const emptyProjectFileSearchResults: readonly ProjectFileSearchEntry[] = [];
 export function useComposerSession({
   language,
   t,
-  notifyActionError,
   acp,
   engineCommands,
   capabilities,

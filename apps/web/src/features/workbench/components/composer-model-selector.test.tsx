@@ -1,3 +1,4 @@
+import "../../../i18n/i18n.js";
 import type { AgentModel, AgentTaskSettings } from "@codexly/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import {
   ComposerModelSelector,
   resolveComposerModelSelection,
   resolveComposerReasoningSelection,
-} from "./composer-model-selector.js";
+} from "@codexly/workbench/views/composer-model-selector";
 
 const models: readonly AgentModel[] = [
   {

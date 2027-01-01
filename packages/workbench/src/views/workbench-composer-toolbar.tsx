@@ -1,10 +1,9 @@
 import { ComposerAgentLoading, ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
 import { ComposerAttachments as SharedComposerAttachments } from "@codexly/ui/agent/composer-attachments";
-import { buildProjectAttachmentUrl } from "@codexly/client";
 import type { ReactNode } from "react";
 import { ComposerModelSelector } from "./composer-model-selector.js";
 import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
-import type { WorkbenchComposerViewProps } from "./workbench-composer-view-contracts.js";
+import type { WorkbenchComposerViewProps } from "../workbench-composer-view-contracts.js";
 import type { AgentGoal } from "@codexly/protocol";
 import {
   Bookmark,
@@ -17,16 +16,12 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { PromptCommandAction } from "@codexly/workbench/prompt-command";
-import type { ComposerMode } from "@codexly/workbench/workbench-composer-contracts";
+import type { PromptCommandAction } from "../prompt-command.js";
+import type { ComposerMode } from "../workbench-composer-contracts.js";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { PromptInputButton } from "../../../shared/components/agent/prompt-input.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { PromptInputButton } from "@codexly/ui/agent/prompt-input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 
 export function PromptCommandIcon({ action }: Readonly<{ action: PromptCommandAction }>) {
   const className = "size-4 shrink-0 text-brand";
@@ -136,13 +131,12 @@ export function ComposerFastModeButton({
   );
 }
 
-export function ComposerAttachments({ projectId }: Readonly<{ projectId: string }>) {
+export function ComposerAttachments({
+  getHostUrl,
+}: Readonly<{ getHostUrl: (id: string) => string }>) {
   const { t } = useTranslation(["workbench", "conversation", "common"]);
   return (
-    <SharedComposerAttachments
-      getHostUrl={(id) => buildProjectAttachmentUrl("", projectId, id)}
-      t={(key, values) => t(key, values ?? {})}
-    />
+    <SharedComposerAttachments getHostUrl={getHostUrl} t={(key, values) => t(key, values ?? {})} />
   );
 }
 

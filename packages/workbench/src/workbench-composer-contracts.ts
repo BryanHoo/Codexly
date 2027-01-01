@@ -24,9 +24,10 @@ import type {
   ProjectRoot,
 } from "@codexly/protocol";
 import type { CodexlyClient } from "@codexly/client";
+import type { NativeAttachmentDrop } from "@codexly/ui/agent/prompt-input";
 import type { PromptInputAttachment } from "@codexly/ui/agent/prompt-input-context";
 import type { AcpProfileClient } from "@codexly/ui/core/acp-fast-mode-gate";
-import type { Ref, ReactNode } from "react";
+import type { ComponentType, Ref, ReactNode } from "react";
 import type { AcpSessionClient } from "@codexly/ui/core/use-acp-session";
 import type { AcpDraftClient } from "@codexly/ui/core/use-acp-draft";
 import type { SubmitTaskResponse } from "@codexly/protocol";
@@ -72,6 +73,9 @@ export type WorkbenchComposerHandle = Readonly<{
 }>;
 
 export type WorkbenchComposerProps = Readonly<{
+  nativeDrop?: NativeAttachmentDrop;
+  terminal?: Readonly<{ Footer: ComponentType<{ children: ReactNode }>; trigger: ReactNode }>;
+  showDeploymentHostAttachments?: boolean;
   acp?: Readonly<{
     engine?: AgentEngine;
     availableCommands?: readonly AcpAvailableCommand[];
@@ -202,7 +206,6 @@ export type WorkbenchComposerProps = Readonly<{
 export type ComposerSessionOptions = Readonly<{
   t: (key: string) => string;
   language: string;
-  notifyActionError: (error: Error) => void;
   acp?: WorkbenchComposerProps["acp"];
   engineCommands?: WorkbenchComposerProps["engineCommands"];
   capabilities: AgentCapabilities | undefined;

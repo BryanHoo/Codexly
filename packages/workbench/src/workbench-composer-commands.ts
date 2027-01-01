@@ -1,3 +1,4 @@
+import { notifyActionSuccess } from "./action-notifications.js";
 import type { AgentReviewTarget, AgentSkill } from "@codexly/protocol";
 
 import { resolveIdempotencyAttempt, startTaskReview } from "./composer-state.js";
@@ -16,7 +17,6 @@ import type { createComposerSubmission } from "./workbench-composer-submission.j
 type ComposerCommandOptions = Readonly<{
   capabilities: WorkbenchComposerProps["capabilities"];
   client: WorkbenchComposerProps["client"];
-  notifyActionSuccess: (message: string) => void;
   onRequestNotificationPermission?: WorkbenchComposerProps["onRequestNotificationPermission"];
   onTaskCreated: WorkbenchComposerProps["onTaskCreated"];
   onTaskStarted: WorkbenchComposerProps["onTaskStarted"];
@@ -31,7 +31,6 @@ export function createComposerCommands({
   capabilities,
   client,
   onRequestNotificationPermission,
-  notifyActionSuccess,
   onTaskCreated,
   onTaskStarted,
   projectId,

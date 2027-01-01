@@ -739,9 +739,15 @@ importers:
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.25.0(react@19.2.8)
       react:
         specifier: 'catalog:'
         version: 19.2.8
+      react-i18next:
+        specifier: 'catalog:'
+        version: 17.0.11(i18next@26.3.6(typescript@6.0.3))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)
     devDependencies:
       '@types/react':
         specifier: 'catalog:'

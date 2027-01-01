@@ -1,28 +1,29 @@
 import { useQueuedEdit } from "@codexly/ui/core/queued-edit";
 import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
-import * as draft from "./workbench-composer-followup.js";
+import * as draft from "../workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
-import { useAccess } from "../../access/access-context.js";
-import { useActionErrorToast } from "../../notifications/use-action-error-toast.js";
+import { createComposerHandle } from "../workbench-composer-handle.js";
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
+import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import {
   ProjectTodoComposerGate,
   useProjectTodoEditing,
 } from "@codexly/ui/core/project-todo-context";
-import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
-import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useComposerSettingsUpdate } from "../workbench-composer-settings.js";
+import { useComposerMenuDismissal } from "../workbench-composer-menus.js";
+import { useTranslation } from "react-i18next";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
-import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
-import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
+import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
+import { getTaskStoreUserMessageIds } from "@codexly/ui/core/composer-queue-state";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
-import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
+import { useWorkbenchBranchSwitch } from "../use-workbench-branch-switch.js";
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
-import { createComposerCommands } from "@codexly/workbench/workbench-composer-commands";
+import { createComposerCommands } from "../workbench-composer-commands.js";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
-import { useComposerSession } from "@codexly/workbench/workbench-composer-session";
-import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
+import type { WorkbenchComposerProps } from "../workbench-composer-contracts.js";
+import { useComposerSession } from "../workbench-composer-session.js";
+import { createComposerSubmission } from "../workbench-composer-submission.js";
 import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
 export function WorkbenchComposerBase({
@@ -32,6 +33,10 @@ export function WorkbenchComposerBase({
   composerRef,
   capabilities,
   captureSubmitVisible = true,
+  captureSubmitLabel,
+  nativeDrop,
+  terminal,
+  showDeploymentHostAttachments = false,
   client,
   composerDraftId,
   fastModeAvailable,
@@ -73,14 +78,16 @@ export function WorkbenchComposerBase({
 }: WorkbenchComposerProps) {
   const { t, i18n } = useTranslation(["workbench", "settings"]);
   const { t: questionText } = useTranslation("conversation");
-  useActionErrorToast(modelsError, t("composer.modelListFailed"));
-  const access = useAccess();
+  useErrorNotification(
+    modelsError === null
+      ? null
+      : (errorGuidance(modelsError, i18n.language) ?? t("composer.modelListFailed")),
+  );
   const todoEditing = useProjectTodoEditing(projectId, initialTodoId);
   const { editingTodoId, projectTodos, todos } = todoEditing;
   const session = useComposerSession({
     language: i18n.language,
     t,
-    notifyActionError,
     acp,
     engineCommands,
     capabilities,
@@ -193,6 +200,9 @@ export function WorkbenchComposerBase({
     taskId,
   });
   const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
+  const clearMode = () => {
+    setComposerModeState(undefined);
+  };
   const submitPrompt = createComposerSubmission({
     isCurrentSubmissionTarget: session.isCurrentSubmissionTarget,
     supportsSkills: capabilities?.skills.use === true,
@@ -220,9 +230,7 @@ export function WorkbenchComposerBase({
     onDirectSubmission,
     onSubmissionFailed,
     onCaptureSubmission,
-    onGoalStarted: () => {
-      setComposerModeState(undefined);
-    },
+    onGoalStarted: clearMode,
     onSteerAccepted: composerQueue.onSteerAccepted,
     onRequestNotificationPermission,
     onTaskCreated,
@@ -241,18 +249,17 @@ export function WorkbenchComposerBase({
     t,
     turnControlsDisabled,
   });
-  useImperativeHandle(composerRef, () => ({
-    ...draft.createComposerDraftActions(session, skills, initialDraft, acp?.captureConfigChanged),
-    buildPlan: () => {
-      setComposerModeState(undefined); // 避免后续 Turn 再次请求生成计划。
-      return submitPrompt({ files: [], text: t("composer.buildPlanPrompt") }, [], {
-        composerMode: null,
-        forceAction: "start",
-      });
-    },
-    referenceProjectPath,
-    submitCurrent: () => submitPrompt({ files: attachments, text: promptSubmission.text }),
-  }));
+  useImperativeHandle(composerRef, () =>
+    createComposerHandle({
+      ...draft.createComposerDraftActions(session, skills, initialDraft, acp?.captureConfigChanged),
+      disabled: turnControlsDisabled,
+      buildPlanPrompt: t("composer.buildPlanPrompt"),
+      clearMode,
+      referenceProjectPath,
+      submitPrompt,
+      submitCurrent: () => submitPrompt({ files: attachments, text: promptSubmission.text }),
+    }),
+  );
   const {
     executePromptCommand,
     executeReviewTarget,
@@ -260,7 +267,6 @@ export function WorkbenchComposerBase({
     selectActiveCommandItem,
     selectSkill,
   } = createComposerCommands({
-    notifyActionSuccess,
     capabilities,
     client,
     onRequestNotificationPermission,
@@ -329,6 +335,10 @@ export function WorkbenchComposerBase({
   const composerView = (
     <WorkbenchComposerView
       {...(acp ? { acp } : {})}
+      client={client}
+      nativeDrop={nativeDrop}
+      terminal={terminal}
+      captureSubmitLabel={captureSubmitLabel}
       promptOptimization={optimize}
       engineControls={engineControls}
       asyncQuestions={
@@ -394,9 +404,7 @@ export function WorkbenchComposerBase({
       modelsPending={modelsPending}
       editingQueueId={editingId}
       editQueuedPrompt={queuedEdit.request}
-      onComposerModeRemove={() => {
-        setComposerModeState(undefined);
-      }}
+      onComposerModeRemove={clearMode}
       onProjectTodoDelete={(todoId) => {
         void todoEditing.remove(todoId);
       }}
@@ -455,7 +463,7 @@ export function WorkbenchComposerBase({
       selectedModel={selectedModel}
       selectedReasoningEffort={selectedReasoningEffort}
       selectedProjectRootId={selectedProjectRootId}
-      showDeploymentHostAttachments={access.status?.mode === "lan"}
+      showDeploymentHostAttachments={showDeploymentHostAttachments}
       setActiveCommandIndex={setActiveCommandIndex}
       skills={skills}
       skillEditorRef={skillEditorRef}

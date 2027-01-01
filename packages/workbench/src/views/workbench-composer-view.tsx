@@ -1,15 +1,13 @@
-import { errorGuidance } from "@codexly/frontend-core/action-feedback";
-import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
-import { buildNativeTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
-import { ComposerWriteAccessNotice } from "@codexly/ui/core/composer-interaction-boundary";
-import { formatDisplayPath } from "@codexly/frontend-core/display-path";
+import {
+  ComposerInteractionBoundary,
+  ComposerWriteAccessNotice,
+} from "@codexly/ui/core/composer-interaction-boundary";
 import {
   ComposerSubmitActions,
   composerSubmitButtonClassName,
 } from "@codexly/ui/core/composer-submit-actions";
 import { SplitComposer } from "@codexly/ui/core/split-composer";
-import { useContext } from "react";
 import {
   AGENT_FILE_ACCEPT,
   AGENT_IMAGE_ACCEPT,
@@ -19,11 +17,10 @@ import {
   MAX_AGENT_IMAGE_BYTES,
   MAX_AGENT_IMAGE_TOTAL_BYTES,
   MAX_AGENT_TEXT_BYTES,
-} from "@/protocol/index.js";
-import { ArrowDown, ArrowUp, Folder, LoaderCircle, Pencil, Save, SendHorizontal, X } from "lucide-react";
+} from "@codexly/protocol";
+import { ArrowDown, ArrowUp, LoaderCircle, Pencil, Save, SendHorizontal, X } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { TerminalContext } from "../../terminal/components/terminal-context.js";
+import { useTranslation } from "react-i18next";
 import {
   PromptInput,
   PromptInputActionAddAttachments,
@@ -31,96 +28,29 @@ import {
   PromptInputSubmit,
   isPromptInputComposing,
   isPromptInputNewlineShortcut,
-} from "../../../shared/components/agent/prompt-input.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/components/core/tooltip.js";
+} from "@codexly/ui/agent/prompt-input";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import {
   LARGE_PASTE_CHARACTER_THRESHOLD,
   PASTED_TEXT_ATTACHMENT_NAME,
   resolveComposerPlaceholder,
-} from "@codexly/workbench/composer-state";
-import { movePromptCommandSelection } from "@codexly/workbench/prompt-command";
+} from "../composer-state.js";
+import { movePromptCommandSelection } from "../prompt-command.js";
 import { WorkbenchComposerFooter } from "./workbench-composer-footer.js";
 import { shouldNavigatePromptHistory } from "@codexly/client/runtime/prompt-history";
 import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import { PromptSkillEditor } from "@codexly/ui/core/prompt-skill-editor";
-import { ProjectRootSelector } from "./project-root-selector.js";
+import { ComposerProjectRootControls } from "./composer-project-root-controls.js";
 import { ComposerCommandMenu } from "./workbench-composer-command-menu.js";
 import { ComposerFileMenu } from "@codexly/ui/core/workbench-composer-file-menu";
 import { ComposerAttachments, ComposerConfigurationToolbar } from "./workbench-composer-toolbar.js";
 import {
   resolveQueuedPromptSummary,
   type WorkbenchComposerViewProps,
-} from "./workbench-composer-view-contracts.js";
-export {
-  ComposerFastModeButton,
-  ComposerGoalStatusTag,
-  ComposerModeTag,
-} from "./workbench-composer-toolbar.js";
-export * from "./workbench-composer-view-contracts.js";
-import { ComposerInteractionBoundary } from "./composer-interaction-boundary.js";
-
-export function ComposerProjectPathButton({
-  disabled,
-  onOpen,
-  projectPath,
-}: Readonly<{ disabled: boolean; onOpen: () => void; projectPath: string }>) {
-  const { t } = useTranslation("workbench");
-  const label = t("composer.openProjectFolder");
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          aria-label={label}
-          className="h-6 w-fit min-w-0 max-w-full shrink gap-1 rounded-control px-1 text-caption text-muted-foreground hover:bg-control-hover hover:text-foreground"
-          contentAlign="start"
-          disabled={disabled}
-          onClick={onOpen}
-          type="button"
-          variant="ghost"
-        >
-          <Folder aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{formatDisplayPath(projectPath)}</span>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-export function ComposerProjectRootControls({
-  onOpen,
-  onRootChange,
-  projectPath,
-  projectPathOpenDisabled,
-  roots,
-  selectedRootId,
-}: Readonly<{
-  onOpen: () => void;
-  onRootChange: (rootId: string) => void;
-  projectPath: string;
-  projectPathOpenDisabled: boolean;
-  roots: WorkbenchComposerViewProps["projectRoots"];
-  selectedRootId: string;
-}>) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-1" data-composer-project-root-controls="">
-      <ProjectRootSelector onChange={onRootChange} roots={roots} value={selectedRootId} />
-      <div className="min-w-0 flex-1">
-        <ComposerProjectPathButton
-          disabled={projectPathOpenDisabled}
-          onOpen={onOpen}
-          projectPath={projectPath}
-        />
-      </div>
-    </div>
-  );
-}
-
+} from "../workbench-composer-view-contracts.js";
 export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
-  const terminal = useContext(TerminalContext);
   const { t, i18n } = useTranslation(["workbench", "settings"]);
-  useErrorNotification(props.modelsError === null ? null : errorGuidance(props.modelsError, i18n.language) ?? t("composer.modelListFailed"));
   const generationRuntime = props.generationRuntime;
   // 生成状态先占位，让异步问答和引导队列仍紧邻输入框。
   const generationStatus =
@@ -136,28 +66,34 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
   const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
   const queueActionsDisabled = props.isSubmitting || props.writeAccess === "external";
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
+  const writeAccessMessage = t("composer.threadBusy");
   const submitButton = (
     <PromptInputSubmit
       aria-label={
-        props.captureSubmitLabel ??
-        (props.submitAction === "queue"
-          ? t("composer.queueMessage")
-          : props.submitAction === "steer"
-            ? t("composer.sendSteer")
-            : props.submitAction === "interrupt"
-              ? t("composer.stop")
-              : t("composer.submit"))
+        props.captureMode
+          ? (props.captureSubmitLabel ?? t("actions.save"))
+          : props.submitAction === "queue"
+            ? t("composer.queueMessage")
+            : props.submitAction === "steer"
+              ? t("composer.sendSteer")
+              : props.submitAction === "interrupt"
+                ? t("composer.stop")
+                : t("composer.submit")
       }
       disabled={
-        props.stoppingAcpPrompt === true ||
-        (!props.pendingAcpStop && props.turnControlsDisabled) ||
+        props.acpStop?.stopping === true ||
+        (!props.acpStop?.pending && props.turnControlsDisabled) ||
         props.submitAction === "blocked" ||
-        (props.submitAction === "start" &&
-          ((!props.captureMode && !props.canSubmit) ||
-            (props.acp ? props.acp.isBusy : props.selectedModel === undefined ||
-            props.selectedReasoningEffort === undefined))) ||
+        (props.submitAction !== "interrupt" &&
+          (!props.hasComposerInput ||
+            (props.submitAction !== "steer" && !props.captureMode && !props.canSubmit) ||
+            (props.acp
+              ? props.acp.isBusy
+              : props.selectedModel === undefined ||
+                props.selectedReasoningEffort === undefined))) ||
         (props.submitAction === "interrupt" &&
-          !props.pendingAcpStop && (!props.canInterrupt || props.activeTurnId === undefined))
+          !props.acpStop?.pending &&
+          (!props.canInterrupt || props.activeTurnId === undefined))
       }
       className={
         props.captureMode || props.submitAction === "interrupt"
@@ -165,7 +101,13 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
           : composerSubmitButtonClassName
       }
       onClick={props.submitAction === "interrupt" ? props.onInterrupt : undefined}
-      status={props.pendingAcpStop ? "running" : props.state === "running" && props.hasComposerInput ? "idle" : props.state}
+      status={
+        props.acpStop?.pending
+          ? "running"
+          : props.state === "running" && props.hasComposerInput
+            ? "idle"
+            : props.state
+      }
       type={props.submitAction === "interrupt" ? "button" : "submit"}
     >
       {props.captureMode ? (
@@ -176,7 +118,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
     </PromptInputSubmit>
   );
   return (
-    <ComposerInteractionBoundary access={props.writeAccess}>
+    <ComposerInteractionBoundary access={props.writeAccess} message={writeAccessMessage}>
       <SplitComposer
         collapsible={props.footerVisible}
         label={t("composer.landmark")}
@@ -184,7 +126,16 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
         collapseLabel={t("split.collapseComposer")}
         stopLabel={t("composer.stop")}
         onInterrupt={props.onInterrupt}
-        notice={<>{generationStatus}{props.asyncQuestions}</>}
+        interruptible={
+          (props.acpStop?.pending === true && !props.acpStop.stopping) ||
+          (props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined)
+        }
+        notice={
+          <>
+            {generationStatus}
+            {props.asyncQuestions}
+          </>
+        }
         footer={(controls, collapsed) => (
           <WorkbenchComposerFooter
             props={props}
@@ -195,6 +146,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                 onOpen={props.onOpenProjectPath}
                 onRootChange={props.onProjectRootChange}
                 projectPath={props.projectPath}
+                projectPathOpenAvailable={props.projectPathOpenAvailable}
                 projectPathOpenDisabled={props.projectPathOpenDisabled}
                 roots={props.projectRoots}
                 selectedRootId={props.selectedProjectRootId}
@@ -202,14 +154,14 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             }
           />
         )}
-        interruptible={
-          (props.pendingAcpStop === true && !props.stoppingAcpPrompt) ||
-          (props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined)
-        }
       >
-        {/* 底栏移出文档裁剪区时，保留 12px 留白供共享输入框的均衡阴影自然淡出。 */}
+        {/* 底栏挂载在终端面板时，留出阴影所需空间。 */}
         <div
-          className={`relative mx-auto w-full max-w-content${terminal !== null && props.footerVisible ? " pb-3" : ""}`}
+          className={
+            props.terminal && props.footerVisible
+              ? "relative mx-auto w-full max-w-content pb-3"
+              : "relative mx-auto w-full max-w-content"
+          }
           ref={props.commandSurfaceRef}
         >
           <ComposerCommandMenu props={props} />
@@ -217,6 +169,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
           {props.queuedPrompts.length === 0 ? null : (
             <div aria-label={t("composer.queuedMessages")} className="mb-2 space-y-1.5" role="list">
               {props.queuedPrompts.map((queuedPrompt, index) => {
+                const blockedByEdit = editingIndex >= 0 && index >= editingIndex;
                 const summary = resolveQueuedPromptSummary(
                   queuedPrompt,
                   t("composer.attachmentCount", { count: queuedPrompt.files.length }),
@@ -239,8 +192,26 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                         <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
                         {t("composer.waitingToSend")}
                       </span>
+                    ) : queuedPrompt.status === "editing" &&
+                      props.editingQueueId !== queuedPrompt.id ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        disabled={queueActionsDisabled || props.editingQueueId !== undefined}
+                        onClick={() => {
+                          props.editQueuedPrompt(queuedPrompt);
+                        }}
+                      >
+                        {t("composer.resumeQueuedEdit")}
+                      </Button>
                     ) : queuedPrompt.status === "editing" ? (
-                      <span className="shrink-0 text-caption text-brand" role="status">
+                      <span
+                        aria-label={t("composer.editingQueued")}
+                        className="inline-flex shrink-0 items-center gap-1 text-caption text-brand"
+                        role="status"
+                      >
+                        <Pencil aria-hidden="true" className="size-3.5" />
                         {t("composer.editingQueued")}
                       </span>
                     ) : (
@@ -249,7 +220,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                           <TooltipTrigger asChild>
                             <Button
                               aria-label={t("composer.moveQueuedUp", { summary })}
-                              disabled={queueActionsDisabled || index === 0 || index - 1 === editingIndex}
+                              disabled={queueActionsDisabled || blockedByEdit || index === 0}
                               onClick={() => {
                                 props.moveQueuedPrompt(queuedPrompt.id, -1);
                               }}
@@ -267,7 +238,9 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                             <Button
                               aria-label={t("composer.moveQueuedDown", { summary })}
                               disabled={
-                                queueActionsDisabled || index + 1 === editingIndex || index === props.queuedPrompts.length - 1
+                                queueActionsDisabled ||
+                                index === props.queuedPrompts.length - 1 ||
+                                blockedByEdit
                               }
                               onClick={() => {
                                 props.moveQueuedPrompt(queuedPrompt.id, 1);
@@ -285,7 +258,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                           <TooltipTrigger asChild>
                             <Button
                               aria-label={t("composer.editQueued", { summary })}
-                              disabled={queueActionsDisabled}
+                              disabled={queueActionsDisabled || editingIndex >= 0}
                               onClick={() => {
                                 props.editQueuedPrompt(queuedPrompt);
                               }}
@@ -304,7 +277,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                               aria-label={t("composer.steerNow", { summary })}
                               className="hover:text-brand"
                               disabled={
-                                queueActionsDisabled || (editingIndex >= 0 && index >= editingIndex) ||
+                                queueActionsDisabled ||
+                                blockedByEdit ||
                                 props.taskId === undefined ||
                                 (props.activeTurnId === undefined
                                   ? !props.canSubmit
@@ -351,23 +325,25 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             attachments={props.attachments}
             aria-busy={props.state === "submitting" || props.state === "reconnecting"}
             className="relative w-full"
-            copiedAttachmentUrl={buildNativeTaskAttachmentUrl}
+            copiedAttachmentUrl={(projectId, taskId, id) =>
+              props.client.getTaskAttachmentUrl(projectId, taskId, id)
+            }
             data-state={props.state}
             disabled={props.attachmentsDisabled}
             fileAccept={AGENT_FILE_ACCEPT}
-            globalDrop
             nativeDrop={props.nativeDrop}
-            resetKey={props.composerScope}
             onDropError={props.onViewError}
+            globalDrop
             imageAccept={AGENT_IMAGE_ACCEPT}
             largePasteCharacterThreshold={LARGE_PASTE_CHARACTER_THRESHOLD}
             maxFileSize={MAX_AGENT_FILE_BYTES}
+            maxTextSize={MAX_AGENT_TEXT_BYTES}
             maxFileTotalSize={MAX_AGENT_FILE_TOTAL_BYTES}
             maxImageSize={MAX_AGENT_IMAGE_BYTES}
             maxImages={MAX_AGENT_IMAGES}
             maxImageTotalSize={MAX_AGENT_IMAGE_TOTAL_BYTES}
-            maxTextSize={MAX_AGENT_TEXT_BYTES}
             multiple
+            resetKey={props.composerScope}
             onAttachmentsChange={props.onAttachmentsChange}
             onCopiedAttachmentError={(count) => {
               props.onViewError(new Error(t("composer.pasteAttachmentsFailed", { count })));
@@ -378,8 +354,11 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             onSubmit={props.onSubmit}
             pastedTextFileName={PASTED_TEXT_ATTACHMENT_NAME}
           >
-            <ComposerAttachments projectId={props.projectId} />
+            <ComposerAttachments
+              getHostUrl={(id) => props.client.getProjectAttachmentUrl(props.projectId, id)}
+            />
             <PromptInputBody>
+              <input name="message" type="hidden" value={props.promptSubmissionText} />
               <PromptSkillEditor
                 aria-activedescendant={props.activeCommandItemId}
                 aria-controls={
@@ -427,17 +406,20 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                     !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
                   ) {
                     const direction = event.key === "ArrowUp" ? "previous" : "next";
-                    const input = event.currentTarget;
                     if (
-                      input.selectionStart === input.selectionEnd &&
-                      shouldNavigatePromptHistory(input.value, input.selectionStart, direction) &&
+                      event.currentTarget.selectionStart === event.currentTarget.selectionEnd &&
+                      shouldNavigatePromptHistory(
+                        event.currentTarget.value,
+                        event.currentTarget.selectionStart,
+                        direction,
+                      ) &&
                       props.onPromptHistoryNavigate(direction)
                     ) {
                       event.preventDefault();
                     }
                   }
                 }}
-                placeholder={resolveComposerPlaceholder(props.taskId,t)}
+                placeholder={resolveComposerPlaceholder(props.taskId, t)}
                 ref={props.skillEditorRef}
                 skills={props.skills}
                 scope={props.composerScope}
@@ -451,6 +433,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                   className="size-8 shrink-0 px-0"
                   disabled={props.attachmentsDisabled}
                   onSelectKind={props.onSelectAttachmentKind}
+                  showDeploymentHost={props.showDeploymentHostAttachments}
                 />
               }
             >
@@ -473,11 +456,11 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                       disabled={props.draftInputDisabled || props.isSubmitting}
                       todoDisabled={!props.hasComposerInput || props.isSubmitting}
                       todoLabel={t(
-                        props.editingProjectDraftId !== undefined
+                        props.editingTodoId !== undefined
                           ? "composer.saveTodoChanges"
                           : "composer.saveAsTodo",
                       )}
-                      onSaveTodo={props.projectToolsEnabled ? props.onProjectDraftSave : undefined}
+                      onSaveTodo={props.projectToolsEnabled ? props.onProjectTodoSave : undefined}
                     >
                       {submitButton}
                     </ComposerSubmitActions>
@@ -485,8 +468,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                 ) : null}
               </>
             </ComposerConfigurationToolbar>
-            <ComposerWriteAccessNotice access={props.writeAccess}
-              message={t("composer.threadBusy")} />
+            <ComposerWriteAccessNotice access={props.writeAccess} message={writeAccessMessage} />
           </PromptInput>
         </div>
       </SplitComposer>

@@ -18,9 +18,7 @@ import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
 
-vi.mock("../hooks/use-workbench-branch-switch.js", () => ({
-  useWorkbenchBranchSwitch: () => ({ worktrees: [] }),
-}));
+
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const noop = () => {};

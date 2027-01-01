@@ -2,8 +2,8 @@ import {
   ComposerBranchSwitcher as SharedComposerBranchSwitcher,
   type ComposerBranchSwitcherProps,
 } from "@codexly/ui/core/composer-branch-switcher";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { notifyActionError } from "@codexly/workbench/action-notifications";
+import { useTranslation } from "react-i18next";
+import { notifyActionError } from "../action-notifications.js";
 export {
   resolveComposerGitSwitchTargets,
   type ComposerBranchSwitcherProps,

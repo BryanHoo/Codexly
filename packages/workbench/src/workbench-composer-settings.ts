@@ -1,6 +1,6 @@
 import type { AgentTaskSettings } from "@codexly/protocol";
 import { useRef } from "react";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 
 export function useComposerSettingsUpdate({
   routeScope,

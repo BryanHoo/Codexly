@@ -11,7 +11,7 @@
     "rootDir": "src",
     "tsBuildInfoFile": "../../.cache/types/workbench.tsbuildinfo"
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
       "path": "../protocol"

@@ -1,13 +1,9 @@
 import { Folder } from "lucide-react";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "../../../shared/components/core/tooltip.js";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { useTranslation } from "../../../i18n/i18n.js";
-import type { WorkbenchComposerViewProps } from "./workbench-composer-view-contracts.js";
+import { useTranslation } from "react-i18next";
+import type { WorkbenchComposerViewProps } from "../workbench-composer-view-contracts.js";
 import { ProjectRootSelector } from "./project-root-selector.js";
 
 export function ComposerProjectPathButton({

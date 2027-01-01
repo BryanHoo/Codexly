@@ -3,27 +3,26 @@ import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 
-import { ComposerAttachments as WebAttachments } from "../../../apps/web/src/features/workbench/components/workbench-composer-toolbar.js";
+import { ComposerAttachments } from "@codexly/workbench/views/workbench-composer-toolbar";
 import { changeAppLanguage as changeWebLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { PromptInput as WebPromptInput } from "../../../apps/web/src/shared/components/agent/prompt-input.js";
-import { ComposerAttachments as DesktopAttachments } from "../../src/features/workbench/components/workbench-composer-toolbar.js";
 import { changeAppLanguage as changeDesktopLanguage } from "../../src/i18n/i18n.js";
 import { PromptInput as DesktopPromptInput } from "../../src/shared/components/agent/prompt-input.js";
 import "../../src/shared/styles/globals.css";
 
 it.each([
-  ["web", WebPromptInput, WebAttachments, 360],
-  ["desktop", DesktopPromptInput, DesktopAttachments, 1024],
+  ["web", WebPromptInput, 360],
+  ["desktop", DesktopPromptInput, 1024],
 ] as const)(
   "previews draft images and text in the %s composer",
-  async (_, PromptInput, Attachments, width) => {
+  async (_, PromptInput, width) => {
     await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
     await page.viewport(width, 800);
     const submit = vi.fn();
     await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <PromptInput fileAccept="" imageAccept=".png" multiple onSubmit={submit}>
-          <Attachments projectId="project-1" />
+          <ComposerAttachments getHostUrl={vi.fn()} />
         </PromptInput>
       </QueryClientProvider>,
     );

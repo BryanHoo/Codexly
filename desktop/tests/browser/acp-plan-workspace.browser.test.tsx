@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { clearMocks, mockConvertFileSrc } from "@tauri-apps/api/mocks";
+import {buildProjectAttachmentUrl} from "@codexly/client";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
@@ -31,7 +31,7 @@ function ComposerProviders({ children }: { children: ReactNode }) {
 
 function fixture(){
  const save=vi.fn(async(id:string,input:Record<string,unknown>)=>({source:"web",scheduleId:id,revision:Number(input.expectedRevision)+1,definition:input.definition,state:{revision:Number(input.expectedStateRevision)+1,definitionRevision:Number(input.expectedRevision)+1,nextRunAt:null},canEdit:true,resources:[]}));
- const client={subscribeAcpPlans:vi.fn(()=>()=>{}),previewScheduledTask: vi.fn(async () => ({ dates: [Date.now() + 60000] })), submitTask: vi.fn(), createAcpTask: vi.fn(), readAcpPlanHistory: vi.fn(async () => ({ projectId:"p",data:[] })), listScheduledTasks:vi.fn(async()=>({data:[]})),subscribeScheduledTasks:vi.fn(()=>()=>{}),listAcpPlans:vi.fn(async()=>({data:[],nextCursor:null})),saveAcpPlan:save,uploadAttachment:vi.fn(),stageAcpPlanAttachment:vi.fn(),readAcpPlan:vi.fn(),deleteAcpPlan:vi.fn(),previewAcpConfig:vi.fn(async()=>({values:{flag:false},configOptions:[{id:"flag",name:"允许写入",type:"boolean",currentValue:false}]}))};
+ const client={getProjectAttachmentUrl:buildProjectAttachmentUrl.bind(null,""),subscribeAcpPlans:vi.fn(()=>()=>{}),previewScheduledTask: vi.fn(async () => ({ dates: [Date.now() + 60000] })), submitTask: vi.fn(), createAcpTask: vi.fn(), readAcpPlanHistory: vi.fn(async () => ({ projectId:"p",data:[] })), listScheduledTasks:vi.fn(async()=>({data:[]})),subscribeScheduledTasks:vi.fn(()=>()=>{}),listAcpPlans:vi.fn(async()=>({data:[],nextCursor:null})),saveAcpPlan:save,uploadAttachment:vi.fn(),stageAcpPlanAttachment:vi.fn(),readAcpPlan:vi.fn(),deleteAcpPlan:vi.fn(),previewAcpConfig:vi.fn(async()=>({values:{flag:false},configOptions:[{id:"flag",name:"允许写入",type:"boolean",currentValue:false}]}))};
  return {client,save,context:{client,capabilities:{runtime:"acp",tasks:{start:true},turns:{start:true},skills:{list:false,use:false}},projects:[{id:"p",name:"项目甲"}],models:[],modelsQuery:{},skillsQuery:{data:{data:[]}},gitStatusQuery:{},globalSettings:{},t:(key:string)=>key,navigate:vi.fn()}};
 }
 beforeEach(async () => {
@@ -125,12 +125,9 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
  });
 }
 afterEach(() => {
-  clearMocks();
   vi.restoreAllMocks();
 });
 it("附件先上传和暂存，保存只携带私有资源引用，提交期间不允许编辑",async()=>{
- // 浏览器运行器没有原生资产协议，补齐暂存附件重新渲染时使用的 Tauri 接口。
- mockConvertFileSrc("linux");
  const h=fixture();const attachment={id:"uploaded",kind:"file",name:"说明.txt",mediaType:"text/plain",size:5};
  h.client.uploadAttachment=vi.fn(async()=>({attachment}));h.client.stageAcpPlanAttachment.mockResolvedValue({token:"token",attachment:{...attachment,id:"private"},digest:"a".repeat(64),written:5,boundRevision:null} as never);
  await using screen=await render(<QueryClientProvider client={new QueryClient()}><Toaster /><ComposerProviders><Native {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider>);

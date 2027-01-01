@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
-import { WorkbenchComposerFooter as WebFooter } from "../../../apps/web/src/features/workbench/components/workbench-composer-footer.js";
-import { WorkbenchComposerFooter as DesktopFooter } from "../../src/features/workbench/components/workbench-composer-footer.js";
+import { WorkbenchComposerFooter } from "@codexly/workbench/views/workbench-composer-footer";
+import "../../src/i18n/i18n.js";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { page, userEvent } from "vitest/browser";
@@ -35,9 +35,9 @@ it("恢复本地账号只显示额度入口，展开后才查询额度", async (
   expect(client.getAgentQuota).toHaveBeenCalledOnce();
 });
 
-it.each(["web", "desktop"] as const)(
+it.each(["light","dark"] as const)(
   "%s 在上下文左侧打开额度卡片，并在原位刷新",
-  async (platform) => {
+  async (scheme) => {
     const resetAt = "2027-01-15T08:00:00.000Z";
     await page.viewport(320, 640);
     const refreshed = Promise.withResolvers<CodefreeQuotaView>();
@@ -80,14 +80,7 @@ it.each(["web", "desktop"] as const)(
     const common = { rootControls: null, controls: null, collapsed: false };
     await using screen = await render(
       <QueryClientProvider client={query}>
-        {platform === "web" ? (
-          <WebFooter {...common} props={footerProps as ComponentProps<typeof WebFooter>["props"]} />
-        ) : (
-          <DesktopFooter
-            {...common}
-            props={footerProps as ComponentProps<typeof DesktopFooter>["props"]}
-          />
-        )}
+        <WorkbenchComposerFooter {...common} props={footerProps as ComponentProps<typeof WorkbenchComposerFooter>["props"]} />
       </QueryClientProvider>,
     );
     const trigger = screen.getByRole("button", { name: "CodeFree O 剩余额度" });
@@ -116,7 +109,6 @@ it.each(["web", "desktop"] as const)(
     const bounds = card.element().getBoundingClientRect();
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(320);
-    const scheme = platform === "web" ? "light" : "dark";
     document.documentElement.dataset.theme = scheme;
     try {
       await page.screenshot({ path: `../../test-results/account-quota-${scheme}.png` });

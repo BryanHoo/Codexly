@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import { useRevealSplitComposer } from "@codexly/ui/core/split-composer";
 import { ComposerModelStatus } from "@codexly/ui/core/composer-model-status";
-import { Context, ContextTrigger } from "../../../shared/components/agent/context.js";
+import { Context, ContextTrigger } from "@codexly/ui/agent/context";
 import { ComposerBranchSwitcher } from "./composer-branch-switcher.js";
 import { ProjectTodoList } from "@codexly/ui/core/project-todo-controls";
-import type { WorkbenchComposerViewProps } from "./workbench-composer-view-contracts.js";
+import type { WorkbenchComposerViewProps } from "../workbench-composer-view-contracts.js";
 
 export function WorkbenchComposerFooter({
   props,
@@ -21,7 +21,7 @@ export function WorkbenchComposerFooter({
   const { t, i18n } = useTranslation("workbench");
   const revealComposer = useRevealSplitComposer();
   if (!props.footerVisible) return null;
-  return (
+  const bar = (
     <div className="workbench-status-bar mx-auto w-full max-w-content min-w-0 gap-3 px-1 text-caption text-muted-foreground">
       {props.projectToolsEnabled ? (
         <>
@@ -37,6 +37,7 @@ export function WorkbenchComposerFooter({
             />
           </div>
           {rootControls}
+          {props.terminal?.trigger}
         </>
       ) : null}
       {collapsed && props.activeSettings ? (
@@ -71,4 +72,6 @@ export function WorkbenchComposerFooter({
       </div>
     </div>
   );
+  const Footer = props.terminal?.Footer;
+  return Footer ? <Footer>{bar}</Footer> : bar;
 }

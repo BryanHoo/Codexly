@@ -1,9 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { useState } from "react";
-import { optimizeButton as webOptimizeButton } from "../../../apps/web/src/features/workbench/components/workbench-composer-followup.js";
-import { createComposerOptimizationButton as nativeOptimizeButton } from "../../src/features/workbench/components/workbench-composer-followup.js";
+import { useOptimizeButton } from "@codexly/workbench/workbench-composer-followup";
 import { createPromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
@@ -101,9 +99,7 @@ it.each(["edit", "switch", "unmount", "disable"])("取消并释放输入优化�
 });
 
 
-it.each([["Web", webOptimizeButton], ["桌面", nativeOptimizeButton]] as const)(
-  "%s composer 随偏好更新隐藏入口并取消优化请求",
-  async (_platform, factory) => {
+it("共享输入框随偏好更新隐藏入口并取消优化请求", async () => {
     let received: AbortSignal | undefined;
     const optimizePrompt = vi.fn((_project: string, _text: string, options?: { signal?: AbortSignal }) => {
       received = options?.signal;
@@ -126,8 +122,7 @@ it.each([["Web", webOptimizeButton], ["桌面", nativeOptimizeButton]] as const)
     const client = { optimizePrompt, getApplicationPreferences: () => Promise.resolve(settings) };
     const cache = new QueryClient();
     function ComposerAction() {
-      const enabled = useGenerationEnabled(client, "promptOptimizationEnabled");
-      return enabled ? factory(session as never, client, "p", [], "zh-CN") : null;
+      return useOptimizeButton(session as never, client, "p", [], "zh-CN");
     }
     await using screen = await render(
       <QueryClientProvider client={cache}><TooltipProvider><ComposerAction /></TooltipProvider></QueryClientProvider>,

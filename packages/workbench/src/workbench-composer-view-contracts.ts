@@ -1,6 +1,5 @@
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
-import type { ReactNode } from "react";
 import type {
   AgentContextUsage,
   AgentGoal,
@@ -11,35 +10,46 @@ import type {
   ProjectFileSearchEntry,
   ProjectGitStatus,
   ProjectRoot,
-} from "@/protocol/index.js";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+} from "@codexly/protocol";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 
 import type {
   PromptInputAttachment,
   PromptInputAttachmentKind,
   PromptInputMessage,
-} from "../../../shared/components/agent/prompt-input.js";
-import type { QueuedComposerPrompt } from "../composer-queue-state.js";
-import type { ComposerState, ComposerSubmitAction } from "@codexly/workbench/composer-state";
-import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
-import type { PromptCommandItem } from "@codexly/workbench/prompt-command";
+} from "@codexly/ui/agent/prompt-input";
+import type { QueuedComposerPrompt } from "@codexly/ui/core/composer-queue-state";
+import type { ComposerState, ComposerSubmitAction } from "./composer-state.js";
+import type { PromptCommandItem } from "./prompt-command.js";
 import type { PromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
-import type { ComposerMode, WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;
 
 export type WorkbenchComposerViewProps = Readonly<{
+  client: Pick<
+    WorkbenchComposerProps["client"],
+    "getProjectAttachmentUrl" | "getTaskAttachmentUrl"
+  >;
+  nativeDrop: WorkbenchComposerProps["nativeDrop"];
+  terminal: WorkbenchComposerProps["terminal"];
+  captureSubmitLabel: string | undefined;
+  writeAccess?: TaskRuntimeView["writeAccess"];
   acp?: Pick<
     NonNullable<WorkbenchComposerProps["acp"]>,
-    "configOptions" | "controls" | "leadingControls" | "quotaControl" | "trailingControls" | "isBusy"
+    | "configOptions"
+    | "controls"
+    | "leadingControls"
+    | "quotaControl"
+    | "trailingControls"
+    | "isBusy"
   >;
-  asyncQuestions?: ReactNode;
-  nativeDrop?: import("@codexly/ui/agent/prompt-input").NativeAttachmentDrop;
   engineControls?: ReactNode;
   generationRuntime?: TaskRuntimeView | undefined;
   promptOptimization?: ReactNode;
-  writeAccess?: import("@codexly/client/runtime/use-task-runtime").TaskRuntimeView["writeAccess"];
+  asyncQuestions?: ReactNode;
   activeCommandIndex: number;
   activeCommandItemId: string | undefined;
   activeSettings: AgentTaskSettings | undefined;
@@ -48,13 +58,11 @@ export type WorkbenchComposerViewProps = Readonly<{
   attachmentsDisabled: boolean;
   baseBranches: readonly string[];
   canInterrupt: boolean;
-  pendingAcpStop?: boolean;
-  stoppingAcpPrompt?: boolean;
+  acpStop?: { pending: boolean; stopping: boolean };
   canSteer: boolean;
   canSubmit: boolean;
-  captureMode?: boolean;
+  captureMode: boolean;
   captureSubmitVisible: boolean;
-  captureSubmitLabel?: string;
   commandMenuId: string;
   commandMenuOpen: boolean;
   commandPending?: boolean;
@@ -65,7 +73,8 @@ export type WorkbenchComposerViewProps = Readonly<{
   creatingBranch: string | undefined;
   workspace?: ComposerWorkspace;
   draftInputDisabled: boolean;
-  editingProjectDraftId: string | undefined;
+  editingTodoId: string | undefined;
+  editingQueueId?: string | undefined;
   editQueuedPrompt: (queuedPrompt: QueuedComposerPrompt) => void;
   filteredCommands: readonly PromptCommandItem[];
   filteredSkills: readonly AgentSkill[];
@@ -85,7 +94,6 @@ export type WorkbenchComposerViewProps = Readonly<{
   menuItemCount: number;
   moveQueuedPrompt: (queuedPromptId: string, offset: -1 | 1) => void;
   models: readonly AgentModel[];
-  modelsError: Error | null;
   modelsPending: boolean;
   onAttachmentsChange: (files: readonly PromptInputAttachment[]) => void;
   onBranchCreate: (branch: string) => Promise<boolean>;
@@ -98,9 +106,9 @@ export type WorkbenchComposerViewProps = Readonly<{
   onProjectRootChange: (rootId: string) => void;
   onOpenReviewBranches: () => void;
   onComposerModeRemove: () => void;
-  onProjectDraftDelete: (draftId: string) => void;
-  onProjectDraftRestore: (draftId: string) => void;
-  onProjectDraftSave: () => void;
+  onProjectTodoDelete: (todoId: string) => void;
+  onProjectTodoRestore: (todoId: string) => void;
+  onProjectTodoSave: () => void;
   onPromptChange: (
     content: PromptSkillContent,
     serializedText: string,
@@ -118,13 +126,15 @@ export type WorkbenchComposerViewProps = Readonly<{
   onSubmit: (message: PromptInputMessage) => void;
   onViewError: (error: Error) => void;
   projectPath: string;
+  projectPathOpenAvailable: boolean;
   projectPathOpenDisabled: boolean;
   projectRoots: readonly ProjectRoot[];
   projectToolsEnabled: boolean;
-  projectDrafts: readonly ProjectTodoRecord[];
   projectId: string;
   projectName: string;
+  projectTodos: readonly ProjectTodoRecord[];
   promptContent: PromptSkillContent;
+  promptSubmissionText: string;
   queuedPrompts: readonly QueuedComposerPrompt[];
   removeQueuedPrompt: (queuedPromptId: string) => void;
   reviewMenuMode: "branches" | "scopes" | null;
@@ -132,6 +142,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   selectedModel: AgentModel | undefined;
   selectedReasoningEffort: string | undefined;
   selectedProjectRootId: string;
+  showDeploymentHostAttachments: boolean;
   setActiveCommandIndex: Dispatch<SetStateAction<number>>;
   skills: readonly AgentSkill[];
   skillEditorRef: RefObject<PromptSkillEditorHandle | null>;

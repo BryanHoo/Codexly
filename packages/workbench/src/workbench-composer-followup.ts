@@ -1,6 +1,6 @@
 import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
-import { resolveComposerSubmitAction } from "@codexly/workbench/composer-state";
+import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
+import { resolveComposerSubmitAction } from "./composer-state.js";
 import type { ComposerDraft } from "@codexly/ui/core/project-todo-store";
 import { createElement } from "react";
 import { PromptOptimizationButton } from "@codexly/ui/core/prompt-optimization-button";
@@ -11,7 +11,7 @@ import {
 import { createMessageEditDraftAction } from "@codexly/frontend-core/message-edit-draft";
 import type { AgentSkill } from "@codexly/protocol";
 import { createFollowupDraftAction } from "@codexly/frontend-core/followup-draft";
-import type { useComposerSession } from "@codexly/workbench/workbench-composer-session";
+import type { useComposerSession } from "./workbench-composer-session.js";
 
 function createComposerFollowup(session: ReturnType<typeof useComposerSession>) {
   return createFollowupDraftAction({
@@ -59,22 +59,17 @@ export function createComposerDraftActions(
   };
 }
 
-/** 共享按钮只接受字符串；平台适配负责正文、Skill 和持久草稿的同步替换。 */
-export function optimizeButton(
+/** 优化只改写正文，保留编辑器中匹配的 Skill、引用和附件。 */
+export function useOptimizeButton(
   session: ReturnType<typeof useComposerSession>,
-  client: {
-    optimizePrompt?: (
-      projectId: string,
-      text: string,
-      options?: Readonly<{ signal?: AbortSignal }>,
-    ) => Promise<{ text: string }>;
-  },
+  client: Pick<WorkbenchComposerProps["client"], "optimizePrompt" | "getApplicationPreferences">,
   projectId: string,
   skills: readonly AgentSkill[],
   language: string,
 ) {
+  const enabled = useGenerationEnabled(client, "promptOptimizationEnabled");
   const generate = client.optimizePrompt?.bind(client);
-  if (!generate) return undefined;
+  if (!enabled || !generate) return undefined;
   return createElement(PromptOptimizationButton, {
     language,
     scope: session.composerScope,
@@ -100,15 +95,4 @@ export function composerAction(
   return editingId === undefined
     ? resolveComposerSubmitAction(state, hasInput, behavior, canSteer)
     : "queue";
-}
-
-export function useOptimizeButton(
-  session: ReturnType<typeof useComposerSession>,
-  client: WorkbenchComposerProps["client"],
-  projectId: string,
-  skills: readonly AgentSkill[],
-  language: string,
-) {
-  const enabled = useGenerationEnabled(client, "promptOptimizationEnabled");
-  return enabled ? optimizeButton(session, client, projectId, skills, language) : undefined;
 }

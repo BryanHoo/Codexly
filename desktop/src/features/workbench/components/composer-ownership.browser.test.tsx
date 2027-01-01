@@ -14,12 +14,12 @@ import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
 import { TerminalContext } from "../../terminal/components/terminal-context.js";
 
-vi.mock("../hooks/use-workbench-branch-switch.js", () => ({
-  useWorkbenchBranchSwitch: () => ({
-    worktrees: [], createBranch: vi.fn(), switchBranch: vi.fn(),
-    createWorktree: vi.fn(), switchWorktree: vi.fn(),
-  }),
-}));
+
+
+const capabilities={ provider: "codex", feedback: { upload: false },
+        goals: { clear: false, read: false, update: false }, skills: { list: true, use: true },
+        tasks: { fork: false, list: true, read: true, start: true },
+        turns: { compact: false, interrupt: true, review: false, start: true, steer: true } } as const;
 
 function createComposerProps(
   composerRef: NonNullable<WorkbenchComposerProps["composerRef"]>,
@@ -179,10 +179,7 @@ test("preserves immediate text selection after choosing a skill", async () => {
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
     <ProjectTodoProvider><WorkbenchComposer {...props}
-      capabilities={{ provider: "codex", feedback: { upload: false },
-        goals: { clear: false, read: false, update: false }, skills: { list: true, use: true },
-        tasks: { fork: false, list: true, read: true, start: true },
-        turns: { compact: false, interrupt: true, review: false, start: true, steer: true } }}
+      capabilities={capabilities}
       skills={[{ id: "security", name: "review-security", displayName: "Security review", description: "Review security", scope: "system" }]}
     /></ProjectTodoProvider>
   </TooltipProvider></QueryClientProvider>);
@@ -326,4 +323,42 @@ test("keeps a long model name and actions inside a narrow desktop composer", asy
   const config = screen.getByRole("dialog", { name: "输入配置" });
   await expect.element(config.getByRole("button", { name: "批准模式", exact: true })).toBeVisible();
   await expect.element(config.getByRole("button", { name: "沙盒模式", exact: true })).toBeVisible();
+});
+
+test("可在另一端继续编辑排队消息，提交时使用读到的修订号", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const edited = {
+    id: "resume-key", text: "其他设备已保存", revision: 8,
+    attachments: [], skills: [], status: "editing", clientUserMessageId: "from-web",
+  };
+  const update = vi.fn().mockResolvedValue({ queue: { data: [] } });
+  const client = {
+    listQueuedSubmissions: async () => ({ data: [edited] }),
+    updateQueuedSubmission: update,
+  } as unknown as WorkbenchComposerProps["client"];
+  const { onCaptureSubmission: _capture, ...props } =
+    createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn());
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider><ProjectTodoProvider>
+        <WorkbenchComposer {...props} capabilities={capabilities} client={client} initialDraft={{content:[], attachments:[]}}
+          projectToolsEnabled projectPathOpenAvailable={false} />
+      </ProjectTodoProvider></TooltipProvider>
+    </QueryClientProvider>
+  );
+  await expect.element(screen.getByText(edited.text, {exact:true})).toBeVisible();
+  await screen.getByRole("button", { name: "继续编辑" }).click();
+  const editor = screen.getByRole("textbox");
+  await expect.element(editor).toHaveValue(edited.text);
+  await expect.element(screen.getByRole("button",{name:i18n.t("composer.openProjectFolder",{ns:"workbench"})})).not.toBeInTheDocument();
+  const save=screen.getByRole("button", {name:i18n.t("composer.queueMessage",{ns:"workbench"}), exact:true});
+  await editor.clear();
+  await expect.element(save).toBeDisabled();
+  await editor.fill("在这里继续");
+  await save.click();
+  await vi.waitFor(() => expect(update).toHaveBeenCalledWith(
+    props.projectId, props.taskId, edited.id, expect.objectContaining({text:"在这里继续"}), "queued",
+    expect.objectContaining({expectedRevision:8, idempotencyKey:expect.any(String)}),
+  ));
+  await expect.element(editor).toHaveValue("");
 });

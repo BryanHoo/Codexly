@@ -3,8 +3,8 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import { notifyActionError, notifyActionSuccess } from "./action-notifications.js";
+import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 
 const gitStatusQueryKey = (projectId: string, rootPath: string) =>
   ["projects", projectId, rootPath, "git-status"] as const;

@@ -1,12 +1,12 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { startAcpTask } from "@codexly/frontend-core/task-submission";
-import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import type { WorkbenchComposerProps } from "../workbench-composer-contracts.js";
 
 export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   const capture = props.scheduledCapture;
   const draft = useAcpDraftComposer({
     client: props.client,
@@ -22,7 +22,7 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
     configurationLabel: t("composer.settingsTitle"),
     engineLabel: t("engine.select"),
     retryLabel: t("actions.retry"),
-    language: getCurrentLanguage(),
+    language: i18n.language,
   });
   return (
     <WorkbenchComposerBase
@@ -51,11 +51,7 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         controls: draft.controls,
         leadingControls: draft.leadingControls,
         quotaControl: (
-          <AgentQuotaControl
-            engine={draft.engine}
-            client={props.client}
-            language={getCurrentLanguage()}
-          />
+          <AgentQuotaControl engine={draft.engine} client={props.client} language={i18n.language} />
         ),
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,

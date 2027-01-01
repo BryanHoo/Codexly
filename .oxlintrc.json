@@ -87,7 +87,11 @@
   },
   "overrides": [
     {
-      "files": ["apps/web/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"],
+      "files": [
+        "apps/web/src/**/*.{ts,tsx}",
+        "packages/ui/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}"
+      ],
       "rules": {
         "codexly/no-raw-resize-observer": "error",
         "codexly/no-native-title-tooltip": "error",
@@ -298,7 +302,7 @@
       "plugins": ["typescript"]
     },
     {
-      "files": ["apps/web/**/*.{ts,tsx}"],
+      "files": ["apps/web/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
       "rules": {
         "jsx-a11y/alt-text": "error",
         "jsx-a11y/anchor-ambiguous-text": "off",

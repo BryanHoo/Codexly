@@ -105,11 +105,6 @@
       "c66105f66280d8b7": 1
     }
   },
-  "apps/web/src/features/workbench/components/workbench-composer-view.tsx": {
-    "no-atomic-style-overrides": {
-      "a361a10384c7c467": 1
-    }
-  },
   "apps/web/src/features/workbench/components/workbench-inspector-file-tree.tsx": {
     "no-atomic-style-overrides": {
       "a1b27fedb0785f7c": 1
@@ -363,11 +358,6 @@
   "desktop/src/features/workbench/components/temporary-tasks-heading.tsx": {
     "no-atomic-style-overrides": {
       "c66105f66280d8b7": 1
-    }
-  },
-  "desktop/src/features/workbench/components/workbench-composer-view.tsx": {
-    "no-atomic-style-overrides": {
-      "a361a10384c7c467": 1
     }
   },
   "desktop/src/features/workbench/components/workbench-inspector-file-tree.tsx": {

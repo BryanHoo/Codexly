@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import {
   ComposerProjectPathButton,
   ComposerProjectRootControls,
-} from "./composer-project-root-controls.js";
+} from "@codexly/workbench/views/composer-project-root-controls";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -9,14 +10,14 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import {
   ComposerBranchSwitcher,
   resolveComposerGitSwitchTargets,
-} from "./composer-branch-switcher.js";
-import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
-import { resolveQueuedPromptSummary } from "./workbench-composer-view-contracts.js";
+} from "@codexly/workbench/views/composer-branch-switcher";
+import { ComposerApprovalControls } from "@codexly/workbench/views/workbench-composer-approval-controls";
+import { resolveQueuedPromptSummary } from "@codexly/workbench/workbench-composer-view-contracts";
 import {
   ComposerFastModeButton,
   ComposerGoalStatusTag,
   ComposerModeTag,
-} from "./workbench-composer-toolbar.js";
+} from "@codexly/workbench/views/workbench-composer-toolbar";
 
 describe("WorkbenchComposerView", () => {
   it("分支弹窗只提供分支切换目标", () => {

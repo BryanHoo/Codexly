@@ -1,17 +1,17 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
-import type { AgentModel, AgentTaskSettings } from "@/protocol/index.js";
-import { ChevronDown } from "lucide-react";
+import type { AgentModel, AgentTaskSettings } from "@codexly/protocol";
+import { CompactSelectorTrigger } from "@codexly/ui/core/compact-selector";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button, type ButtonProps } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import type { ButtonProps } from "@codexly/ui/core/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "../../../shared/components/core/dropdown-menu.js";
-import { resolveReasoningEffort } from "@codexly/workbench/composer-state";
+} from "@codexly/ui/core/dropdown-menu";
+import { resolveReasoningEffort } from "../composer-state.js";
 
 type ComposerModelSelectorProps = Readonly<{
   control?: "model" | "reasoning";
@@ -43,19 +43,14 @@ function ComposerModelSelectorTrigger({
   ...triggerProps
 }: ComposerModelSelectorTriggerProps) {
   return (
-    <Button
+    <CompactSelectorTrigger
       {...triggerProps}
       aria-label={accessibleLabel}
-      className="min-w-0 max-w-36 max-workbench:shrink max-workbench:gap-0.5 max-workbench:px-1"
       data-slot={slot}
       disabled={disabled}
-      size="sm"
-      type="button"
-      variant="ghost"
     >
-      <span className="min-w-0 truncate">{label}</span>
-      <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-    </Button>
+      {label}
+    </CompactSelectorTrigger>
   );
 }
 
@@ -65,7 +60,6 @@ export function resolveComposerModelSelection(
   modelId: string,
 ): AgentTaskSettings | undefined {
   const model = models.find((candidate) => candidate.id === modelId);
-  // 切换模型时校验思考量，避免将旧模型不支持的档位提交给新模型。
   const reasoningEffort = resolveReasoningEffort(model, settings.reasoningEffort);
   if (model === undefined || reasoningEffort === undefined) {
     return undefined;
