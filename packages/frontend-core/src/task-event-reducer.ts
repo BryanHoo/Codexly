@@ -1,3 +1,4 @@
+import { mergeReplyItem } from "./interrupted-replies.js";
 import type { TaskEventModel } from "@codexly/protocol";
 import {
   applyMessageAliases,
@@ -79,11 +80,11 @@ export function createTaskEventReducer<
     state: State,
     turnId: string,
     terminalItems: readonly Item[],
+    status: TaskEventTurn["status"],
   ): readonly Item[] {
-    const currentItems = (state.itemKeysByTurnId[turnId] ?? []).flatMap((key) => {
-      const item = state.itemStoresByKey.get(key)?.read();
-      return item === undefined ? [] : [item];
-    });
+    const currentItems = (state.itemKeysByTurnId[turnId] ?? []).flatMap(
+      (key) => state.itemStoresByKey.get(key)?.read() ?? [],
+    );
     // 终态摘要可能省略服务端补充的别名，先保留身份再执行原位归并。
     terminalItems = inheritMessageAliases(currentItems, terminalItems);
     const normalizedCurrentItems = resolveMessageAliases(currentItems, terminalItems, turnId);
@@ -106,7 +107,7 @@ export function createTaskEventReducer<
     return [
       ...normalizedCurrentItems.flatMap((item) => [
         ...(terminalItemsBeforeCurrentId.get(item.id) ?? []),
-        terminalItemsById.get(item.id) ?? item,
+        mergeReplyItem(status, item, terminalItemsById.get(item.id)),
       ]),
       ...pendingTerminalItems,
     ];
@@ -401,13 +402,13 @@ export function createTaskEventReducer<
       case "turn.completed": {
         const currentTurn = state.turnsById[event.turnId];
         const completedTurn = options.resolveCompletedTurn(currentTurn, event.payload.turn);
-        const { items: terminalItems, ...normalizedTurn } = completedTurn;
-        const items = mergeTerminalTurnItems(state, event.turnId, terminalItems);
+        const { items, ...normalizedTurn } = completedTurn;
+        const merged = mergeTerminalTurnItems(state, event.turnId, items, completedTurn.status);
         return {
           checkpoint,
           ...(currentTurn === undefined
             ? {}
-            : replaceTurnItems(state, event.turnId, items, changedItemStores)),
+            : replaceTurnItems(state, event.turnId, merged, changedItemStores)),
           // CodeFree O 会把同一失败同时作为公告和请求错误返回。保留带补充说明的公告及其他会话警告。
           notices: state.notices.filter((notice) => {
             if (!options.isPersistentNotice(notice)) return false;

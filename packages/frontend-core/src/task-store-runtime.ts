@@ -3,7 +3,7 @@ import type { EventCheckpoint } from "@codexly/protocol";
 import type { CommandOutputBudget, CommandOutputBudgetUpdate } from "./command-output-budget.js";
 import { estimateRetainedBytes } from "./byte-lru.js";
 import {
-  createInterruptedReplyRecovery,
+  restoreLegacyInterruptedReplies,
   type InterruptedReplyStorage,
 } from "./interrupted-replies.js";
 import { findMessageAliasKeys } from "./message-identity.js";
@@ -26,7 +26,6 @@ import {
 import type { TurnOutputRates } from "./turn-output-rate.js";
 
 type ConnectionState = "closed" | "connected" | "connecting" | "reconnecting";
-type StoreItem = TaskEventItem & { text?: string; phase?: string };
 interface StoreMetadata {
   id: string;
   projectId: string;
@@ -86,7 +85,7 @@ type CommandOutputBudgetUpdater<ItemStore> = (input: {
 }) => CommandOutputBudgetUpdate;
 
 export function createTaskStoreRuntime<
-  Item extends StoreItem,
+  Item extends TaskEventItem,
   ItemStore extends StoreItemHandle<Item>,
   Request extends TaskEventRequest,
   Metadata extends StoreMetadata,
@@ -135,12 +134,14 @@ export function createTaskStoreRuntime<
   }
   if (initialResponse !== undefined) validateIdentity(initialResponse, "initial snapshot");
 
-  const replyRecovery = createInterruptedReplyRecovery(identity, replyStorage);
   // 活动会话在绑定事件流时注入计量器，历史预览共用 Store 但不需要计量。
   const turnOutputRates: { current?: TurnOutputRates } = {};
   const restoreReplies = (response: Response): Response => ({
     ...response,
-    snapshot: { ...response.snapshot, turns: replyRecovery.restore(response.snapshot.turns) },
+    snapshot: {
+      ...response.snapshot,
+      turns: restoreLegacyInterruptedReplies(identity, replyStorage, response.snapshot.turns),
+    },
   });
 
   function replaceSnapshot(
@@ -204,25 +205,10 @@ export function createTaskStoreRuntime<
       const changedItemStores = new Set<ItemStore>();
       set((currentState) => {
         let nextState = currentState;
-        for (const incomingEvent of events) {
-          let event = incomingEvent;
+        for (const event of events) {
           // Task、Session 与 Sequence 共同约束事件身份和顺序。
           if (!acceptTaskEvent(nextState.taskId, nextState.checkpoint, event)) {
             continue;
-          }
-          // 中断终态可能省略尚未完成的消息，先保存该回合已经接收的正文。
-          if (
-            event.type === "turn.completed" &&
-            event.provider === "codex" &&
-            event.payload.turn.status === "interrupted"
-          ) {
-            const items = (nextState.itemKeysByTurnId[event.turnId] ?? []).flatMap((key) => {
-              const item = nextState.itemStoresByKey.get(key)?.read();
-              return item === undefined ? [] : [item];
-            });
-            replyRecovery.save({ ...event.payload.turn, items });
-            const restored = replyRecovery.restore([event.payload.turn])[0];
-            if (restored !== undefined) event = { ...event, payload: { turn: restored } };
           }
           const previousState = nextState;
           const retainedEntityBytesBefore = measureEventEntityBytes(previousState, event);
@@ -400,7 +386,7 @@ function estimateNoticeBytes(notices: readonly TaskEventNotice[]): number {
 
 function measureEventEntityBytes(
   state: TaskStoreData<unknown, TaskEventRequest, unknown>,
-  event: TaskStoreEvent<StoreItem>,
+  event: TaskStoreEvent<TaskEventItem>,
 ): number {
   let retainedBytes = 0;
   if (
@@ -440,10 +426,10 @@ function measureEventEntityBytes(
 
 function getEventItemKeys(
   state: Pick<
-    TaskStoreData<StoreItemHandle<StoreItem>, unknown, unknown>,
+    TaskStoreData<StoreItemHandle<TaskEventItem>, unknown, unknown>,
     "itemKeysByTurnId" | "itemStoresByKey"
   >,
-  event: TaskStoreEvent<StoreItem>,
+  event: TaskStoreEvent<TaskEventItem>,
 ): readonly string[] {
   if (event.type === "turn.started" || event.type === "turn.completed") {
     return state.itemKeysByTurnId[event.turnId] ?? [];

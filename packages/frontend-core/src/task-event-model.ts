@@ -59,6 +59,8 @@ export interface TaskEventItem {
   id: string;
   type: string;
   role?: string;
+  text?: string;
+  phase?: string;
   identityAliases?: readonly string[];
 }
 export interface TaskEventRequest {

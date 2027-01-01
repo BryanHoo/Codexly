@@ -169,11 +169,11 @@
 
 ## 中断结果正文恢复
 
-- Codex 流式消息在收到 `item.completed` 前可能尚未进入原生历史；中断终态与历史快照中的空消息不能撤销此前已显示的正文。两端复用 `interrupted-replies.ts`，在中断终态按项目、任务、回合和消息 ID 保存非过程助手正文，正常流式输出不逐 Token 写盘。
-- 首屏创建、hydrate、reconcile 和历史续页均应用同一恢复规则，仅补充匹配的中断回合；正常完成回合以及已有非空权威消息保持原样。Web 使用当前浏览器存储，桌面注入原生 `appPreferenceStorage`；恢复记录不替代原生历史，不提供跨浏览器同步。
-- 验证入口为两端 `task-store-interrupted-replies.test.ts`（真实 Store 重建、新 session、空终态及重复恢复）、共享 `interrupted-replies.test.ts`，以及 Web `app-shell-interrupted-replies.spec.ts`（Chromium / Firefox / WebKit、390px / 1280px、停止后切换与页面重启）。
+- Rust 宿主在中断终态提交包含已收增量的回合，不能要求客户端保持连接或逐 Token 写盘。回收策略要保护原生历史缺失的正文。Codex 原生重放省略尾部回复时，只有原生回执、用户消息和中断状态均吻合才能沿用本地正文。
+- SDK 的事件合并保留已显示的正文，空占位不能清除当前增量。设备上已有的 `codeagent.interrupted-reply.v1` 仅按项目、任务、回合和消息身份读取，在首屏、恢复和历史续页补充旧的中断记录。禁止把旧值作为附件授权、回传给其他设备或覆盖已保存的非空正文。
+- 回归覆盖 [宿主重启](../../../../crates/acp-host/tests/stdio/codex.rs)、[原生重放](../../../../crates/acp-host/src/task/history/replay.rs)、[SDK 恢复](../../../../packages/client/src/runtime/task-store-interrupted-replies.test.ts) 和 [Web 停止、切换与刷新](../../../../tests/e2e/app-shell-interrupted-replies.spec.ts)。
 
 ## 虚拟列表焦点
 
 - 键盘请求的离屏目标应在虚拟行挂载后完成聚焦，不能依赖库内短时轮询或增加超时掩盖挂载竞态。初次渲染、普通滚动不得抢占输入焦点；等待期间用户移到其他输入区时取消焦点交接。
-- Web 与桌面复用 `virtual-tree-focus`；回归覆盖一万文件 End 键跳转和真实 Chromium / WebKit 渲染。
+- Web 与桌面复用 `virtual-tree-focus`；回归覆盖Chromium / WebKit 中一万文件的 End 键跳转、手动滚回首屏及继续键盘导航。虚拟窗口只额外保留焦点所在行。

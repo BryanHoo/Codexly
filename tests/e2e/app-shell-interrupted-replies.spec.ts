@@ -32,6 +32,13 @@ for (const width of [390, 1280]) {
       phase: "commentary",
       text: "正在检查保存流程",
     };
+    const partial = {
+      id: "answer",
+      type: "message",
+      role: "assistant",
+      phase: "final_answer",
+      text: "中断前已经生成的部分结果。",
+    };
     await page.route(taskSnapshotRoute("task-1"), (route) =>
       route.fulfill({
         json: {
@@ -46,7 +53,7 @@ for (const width of [390, 1280]) {
                 id: "turn-1",
                 status: interrupted ? "interrupted" : "running",
                 completedAt: null,
-                items: [process],
+                items: interrupted ? [process, partial] : [process],
               },
             ],
           },
@@ -74,13 +81,7 @@ for (const width of [390, 1280]) {
         type: "item.started",
         itemId: "answer",
         payload: {
-          item: {
-            id: "answer",
-            type: "message",
-            role: "assistant",
-            phase: "final_answer",
-            text: "",
-          },
+          item: { ...partial, text: "" },
         },
       },
       {
@@ -88,7 +89,7 @@ for (const width of [390, 1280]) {
         sequence: 2,
         type: "message.delta",
         itemId: "answer",
-        payload: { delta: "中断前已经生成的部分结果。" },
+        payload: { delta: partial.text },
       },
     ]);
     const answer = page
@@ -108,7 +109,13 @@ for (const width of [390, 1280]) {
         },
       },
     ]);
+    await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
     await expect(answer).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).some((key) => key.startsWith("codeagent.interrupted-reply.v1:")),
+      ),
+    ).toBe(false);
     await page.goto("/p/codexly/t/task-2");
     await page.goto("/p/codexly/t/task-1");
     await expect(answer).toBeVisible();

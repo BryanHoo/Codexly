@@ -1,7 +1,5 @@
-import {
-  browserInterruptedReplyStorage,
-  type InterruptedReplyStorage,
-} from "@codexly/frontend-core/interrupted-replies";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import type { InterruptedReplyStorage } from "@codexly/frontend-core/interrupted-replies";
 import { createTaskStoreRuntime } from "@codexly/frontend-core/task-store-runtime";
 import type { AgentEvent, AgentItem, AgentTaskSettings, PendingRequest } from "@codexly/protocol";
 import { createStore } from "zustand/vanilla";
@@ -21,7 +19,7 @@ import { applyAcceptedEvent, isPersistentNotice } from "./task-store-events.js";
 export function createTaskStore(
   identity: TaskStoreIdentity,
   initialResponse?: TaskStoreHydrationResponse,
-  replyStorage: InterruptedReplyStorage | undefined = browserInterruptedReplyStorage(),
+  replyStorage: InterruptedReplyStorage | undefined = getDevicePreferenceStorage(),
 ): TaskStore {
   return createStore<TaskStoreState>()((set, get) => ({
     ...createTaskStoreRuntime<
