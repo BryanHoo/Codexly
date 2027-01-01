@@ -200,6 +200,9 @@ export type WorkbenchComposerProps = Readonly<{
 }>;
 
 export type ComposerSessionOptions = Readonly<{
+  t: (key: string) => string;
+  language: string;
+  notifyActionError: (error: Error) => void;
   acp?: WorkbenchComposerProps["acp"];
   engineCommands?: WorkbenchComposerProps["engineCommands"];
   capabilities: AgentCapabilities | undefined;

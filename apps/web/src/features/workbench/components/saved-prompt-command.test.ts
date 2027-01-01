@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { getSavedPromptCommands } from "@codexly/frontend-core/saved-prompts";
-import { createComposerCommands } from "./workbench-composer-commands.js";
+import { createComposerCommands } from "@codexly/workbench/workbench-composer-commands";
 import {
   serializePromptSkillContent,
   type PromptSkillContent,

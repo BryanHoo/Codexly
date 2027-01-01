@@ -11,7 +11,7 @@ import {
 import { createMessageEditDraftAction } from "@codexly/frontend-core/message-edit-draft";
 import type { AgentSkill } from "@codexly/protocol";
 import { createFollowupDraftAction } from "@codexly/frontend-core/followup-draft";
-import type { useComposerSession } from "./workbench-composer-session.js";
+import type { useComposerSession } from "@codexly/workbench/workbench-composer-session";
 
 function createComposerFollowup(session: ReturnType<typeof useComposerSession>) {
   return createFollowupDraftAction({

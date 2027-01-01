@@ -17,7 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { PromptCommandAction } from "./prompt-command.js";
+import type { PromptCommandAction } from "@codexly/workbench/prompt-command";
 import type { ComposerMode } from "@codexly/workbench/workbench-composer-contracts";
 
 import { useTranslation } from "../../../i18n/i18n.js";

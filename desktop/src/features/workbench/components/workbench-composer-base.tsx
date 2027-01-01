@@ -17,10 +17,10 @@ import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
 import { useComposerMenuDismiss } from "../hooks/use-composer-menu-dismiss.js";
-import { createComposerCommands } from "./workbench-composer-commands.js";
+import { createComposerCommands } from "@codexly/workbench/workbench-composer-commands";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
 import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
-import { useComposerSession } from "./workbench-composer-session.js";
+import { useComposerSession } from "@codexly/workbench/workbench-composer-session";
 import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 import { createComposerHandle } from "./workbench-composer-handle.js";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
@@ -77,6 +77,7 @@ export function WorkbenchComposerBase({
   const todoEditing=useProjectTodoEditing(projectId,initialTodoId);
   const {editingTodoId:editingProjectDraftId,projectTodos: projectDraftStore,todos:projectDrafts}=todoEditing;
   const session = useComposerSession({
+    language: i18n.language, t, notifyActionError,
     acp,
     engineCommands,
     capabilities,
@@ -305,6 +306,7 @@ export function WorkbenchComposerBase({
     selectActiveCommandItem,
     selectSkill,
   } = createComposerCommands({
+    notifyActionSuccess,
     capabilities,
     client,
     onTaskCreated,

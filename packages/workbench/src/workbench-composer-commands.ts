@@ -1,16 +1,23 @@
-import type { AgentReviewTarget, AgentSkill } from "@/protocol/index.js";
+import type { AgentReviewTarget, AgentSkill } from "@codexly/protocol";
 
-import { notifyActionSuccess } from "../../notifications/action-notifications.js";
-import { resolveIdempotencyAttempt, startTaskReview } from "@codexly/workbench/composer-state";
+import { resolveIdempotencyAttempt, startTaskReview } from "./composer-state.js";
 import { getPromptCommandAvailability, type PromptCommandItem } from "./prompt-command.js";
-import { splitPromptSkillContent, normalizePromptSkillContent, createPromptSkillContent, insertPromptSkill, removePromptSlashCommand } from "@codexly/frontend-core/prompt-content";
-import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
+import {
+  createPromptSkillContent,
+  splitPromptSkillContent,
+  normalizePromptSkillContent,
+  insertPromptSkill,
+  removePromptSlashCommand,
+} from "@codexly/frontend-core/prompt-content";
+import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import type { useComposerSession } from "./workbench-composer-session.js";
-import type { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
+import type { createComposerSubmission } from "./workbench-composer-submission.js";
 
 type ComposerCommandOptions = Readonly<{
   capabilities: WorkbenchComposerProps["capabilities"];
   client: WorkbenchComposerProps["client"];
+  notifyActionSuccess: (message: string) => void;
+  onRequestNotificationPermission?: WorkbenchComposerProps["onRequestNotificationPermission"];
   onTaskCreated: WorkbenchComposerProps["onTaskCreated"];
   onTaskStarted: WorkbenchComposerProps["onTaskStarted"];
   projectId: string;
@@ -23,6 +30,8 @@ type ComposerCommandOptions = Readonly<{
 export function createComposerCommands({
   capabilities,
   client,
+  onRequestNotificationPermission,
+  notifyActionSuccess,
   onTaskCreated,
   onTaskStarted,
   projectId,
@@ -70,6 +79,7 @@ export function createComposerCommands({
   const getCommandAvailability = (command: PromptCommandItem) => {
     if (command.action === "saved-prompt") return { available: true } as const;
     const availability = getPromptCommandAvailability(
+      t,
       command,
       capabilities,
       activeTaskId !== undefined,
@@ -90,13 +100,17 @@ export function createComposerCommands({
       const range = commandSlashCommand;
       if (!range) return;
       // 只替换光标前的触发符和标题片段，保留前后正文以及 Skill、文件引用；插入不提交任务。
-      const text = command.action === "saved-prompt"
+      const text =
+        command.action === "saved-prompt"
           ? (command.content ?? "")
           : `${command.content ?? `/${command.command ?? ""}`} `;
       const cursor = range.start + text.length;
       const [before] = splitPromptSkillContent(content, range.start);
       const [, after] = splitPromptSkillContent(content, range.end);
-      replacePromptContent(normalizePromptSkillContent([...before, ...createPromptSkillContent(text), ...after]), cursor);
+      replacePromptContent(
+        normalizePromptSkillContent([...before, ...createPromptSkillContent(text), ...after]),
+        cursor,
+      );
       closeCommandMenu();
       focusEditor(cursor);
       return;
@@ -144,6 +158,9 @@ export function createComposerCommands({
     }
 
     await composerActionLock.run(async () => {
+      if (command.action === "compact") {
+        onRequestNotificationPermission?.();
+      }
       setIsSubmitting(true);
       setMutationError(null);
       const attempt = resolveIdempotencyAttempt(
@@ -184,6 +201,7 @@ export function createComposerCommands({
   const executeReviewTarget = (target: AgentReviewTarget) =>
     composerActionLock.run(async () => {
       const requestScope = routeScope;
+      onRequestNotificationPermission?.();
       closeCommandMenu();
       setIsSubmitting(true);
       setMutationError(null);

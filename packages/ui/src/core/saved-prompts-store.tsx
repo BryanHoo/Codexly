@@ -171,9 +171,11 @@ export function usePromptSuggestions<T extends SearchableCommand>(
   skills: readonly AgentSkill[],
   query: string,
   projectId?: string,
-  trigger: "/" | "#" = "/",
+  trigger?: "/" | "#",
 ) {
   const prompts = useSavedPrompts();
+  // 普通输入和 @ 文件检索无需构建命令与技能索引或排序候选。
+  if (!trigger) return { filteredCommands: [], filteredSkills: [] };
   if (savedSnapshot !== prompts) {
     savedSnapshot = prompts;
     projectIndexes.clear();

@@ -1,16 +1,13 @@
-import { notifyActionError } from "../../notifications/action-notifications.js";
 import { useAcpDraftCommands } from "@codexly/ui/core/use-acp-draft";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
-import { resolvePromptCommandTrigger, type PromptCommandTrigger } from "@codexly/frontend-core/prompt-trigger";
+import {
+  resolvePromptCommandTrigger,
+  type PromptCommandTrigger,
+} from "@codexly/frontend-core/prompt-trigger";
 import { usePromptSuggestions } from "@codexly/ui/core/saved-prompts-store";
-import type {
-  AgentTaskSettings,
-  HostFileKind,
-  ProjectFileSearchEntry,
-} from "@/protocol/index.js";
+import type { AgentTaskSettings, HostFileKind, ProjectFileSearchEntry } from "@codexly/protocol";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-
-import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
+import type { PromptInputAttachment } from "@codexly/ui/agent/prompt-input-context";
 import {
   createProjectTodoBinding,
   shouldRestoreComposerBinding,
@@ -21,29 +18,38 @@ import {
   deriveComposerState,
   resolveReasoningEffort,
   resolveThreadComposerSettings,
-} from "@codexly/workbench/composer-state";
-import { useWorkbenchComposerController } from "@codexly/workbench/use-workbench-composer-controller";
+} from "./composer-state.js";
+import { useWorkbenchComposerController } from "./use-workbench-composer-controller.js";
 import { useProjectFileSearch } from "@codexly/ui/core/use-project-file-search";
 import {
   getPromptCommandItems,
   resolvePromptFileMention,
   type PromptFileMention,
 } from "./prompt-command.js";
-import { appendPromptFileReference, fileReferencePlainText, insertPromptFileReference, isPromptTextRange, serializePromptSkillContent, toPromptSkillSubmission, type PromptSkillContent } from "@codexly/frontend-core/prompt-content";
+import {
+  appendPromptFileReference,
+  fileReferencePlainText,
+  insertPromptFileReference,
+  isPromptTextRange,
+  serializePromptSkillContent,
+  toPromptSkillSubmission,
+  type PromptSkillContent,
+} from "@codexly/frontend-core/prompt-content";
 import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import {
   collectPromptHistoryEntriesFromTaskStore,
   resolvePromptHistoryIndex,
   type PromptHistoryDirection,
 } from "@codexly/client/runtime/prompt-history";
-import type { ComposerMode } from "@codexly/workbench/workbench-composer-contracts";
-import { useComposerInputReset } from "@codexly/workbench/use-composer-input-reset";
+import type { ComposerMode } from "./workbench-composer-contracts.js";
+import { useComposerInputReset } from "./use-composer-input-reset.js";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
-
-import type {ComposerSessionOptions} from "@codexly/workbench/workbench-composer-contracts";
+import type { ComposerSessionOptions } from "./workbench-composer-contracts.js";
 const emptyProjectFileSearchResults: readonly ProjectFileSearchEntry[] = [];
-
 export function useComposerSession({
+  language,
+  t,
+  notifyActionError,
   acp,
   engineCommands,
   capabilities,
@@ -71,11 +77,11 @@ export function useComposerSession({
     () =>
       createProjectTodoBinding({
         editingTodoId,
-        projectTodos,
         projectId,
+        projectTodos,
         taskId: draftId,
       }),
-    [draftId, editingTodoId, projectTodos, projectId],
+    [draftId, editingTodoId, projectId, projectTodos],
   );
   const composerScope = composerDraftBinding.scope;
   const initialComposerDraft = initialDraft ?? composerDraftBinding.read();
@@ -101,7 +107,11 @@ export function useComposerSession({
   const [promptHistoryIndex, setPromptHistoryIndex] = useState<number | null>(null);
   const [composerModeState, setComposerModeState] =
     useState<Readonly<{ mode: ComposerMode; scope: string }>>();
-  const composerController = useWorkbenchComposerController(routeScope, notifyActionError, onSubmissionStateChange);
+  const composerController = useWorkbenchComposerController(
+    routeScope,
+    notifyActionError,
+    onSubmissionStateChange,
+  );
   const {
     isSubmitting: localSubmitting,
     mutationError,
@@ -133,8 +143,11 @@ export function useComposerSession({
       ? submittedTurnId
       : undefined);
   const activeTaskId = taskId ?? pendingTask?.id;
-  const isCurrentSubmissionTarget=useStableCallback((project:string,task:string)=>
-    composerController.isCurrentScope(routeScope) && projectId===project && activeTaskId===task
+  const isCurrentSubmissionTarget = useStableCallback(
+    (project: string, task: string) =>
+      composerController.isCurrentScope(routeScope) &&
+      projectId === project &&
+      activeTaskId === task,
   );
   const isSubmitting = useTaskPromptPending(projectId, activeTaskId) || localSubmitting;
   const { canInterrupt, canSubmit, canSteer } = deriveComposerActions(
@@ -142,18 +155,21 @@ export function useComposerSession({
     activeTaskId !== undefined,
     runtime?.metadata?.acpSession?.canSteer,
   );
-  const connectionState = runtime?.connectionState ?? "connected";
   const state = deriveComposerState({
     activeTurnId,
-    connectionState,
+    connectionState: runtime?.connectionState ?? "connected",
     isSubmitting,
     mutationFailed: mutationError !== null || runtime?.error !== null,
   });
-  const promptSubmission = toPromptSkillSubmission(promptContent);
   const threadConfiguration = runtime?.metadata?.threadConfiguration;
   const activeSettings = useMemo(
-    () => settings === undefined ? undefined : resolveThreadComposerSettings(settings, threadConfiguration,
-      settingsOverride?.scope === routeScope ? settingsOverride.settings : undefined),
+    () =>
+      settings &&
+      resolveThreadComposerSettings(
+        settings,
+        threadConfiguration,
+        settingsOverride?.scope === routeScope ? settingsOverride.settings : undefined,
+      ),
     [routeScope, settings, settingsOverride, threadConfiguration],
   );
   const composerMode = composerModeState?.scope === routeScope ? composerModeState.mode : undefined;
@@ -165,7 +181,6 @@ export function useComposerSession({
     selectedModel,
     activeSettings?.reasoningEffort ?? "",
   );
-  const contextUsage = runtime?.metadata?.contextUsage;
   const promptHistoryEntries = useMemo(
     () =>
       runtime?.store === undefined
@@ -173,7 +188,6 @@ export function useComposerSession({
         : collectPromptHistoryEntriesFromTaskStore(runtime.store.getState(), skills),
     [runtime, skills],
   );
-  const attachmentCount = attachments.length;
   const { attachmentsDisabled, draftInputDisabled, turnControlsDisabled } =
     deriveComposerInputAvailability(state, runtime?.writeAccess);
   const fileSearch = useProjectFileSearch(
@@ -184,8 +198,6 @@ export function useComposerSession({
     fileMenuOpen && projectToolsEnabled && !turnControlsDisabled,
     setActiveCommandIndex,
   );
-  const fileSearchResults = fileSearch.data?.data ?? emptyProjectFileSearchResults;
-
   const slashMenuOpen = commandMenuOpen && commandSlashCommand?.trigger === "/";
   const { data: draftCommands, isFetching: loadingCommands } = useAcpDraftCommands(
     client,
@@ -195,14 +207,19 @@ export function useComposerSession({
     slashMenuOpen,
   );
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
-    getPromptCommandItems({ projectToolsEnabled, ...(engineCommands === undefined ? {} : { engineCommands }),
-      acp: acp && draftCommands ? { ...acp, availableCommands: draftCommands } : acp,
-    }),
+    slashMenuOpen
+      ? getPromptCommandItems(t, language, {
+          projectToolsEnabled,
+          acp: acp && draftCommands ? { ...acp, availableCommands: draftCommands } : acp,
+          engineCommands,
+        })
+      : [],
     capabilities?.skills.use === true ? skills : [],
     commandQuery,
     projectId,
-    commandSlashCommand?.trigger,
+    commandMenuOpen ? commandSlashCommand?.trigger : undefined,
   );
+  const fileSearchResults = fileSearch.data?.data ?? emptyProjectFileSearchResults;
   const baseBranches = gitStatus?.baseBranches ?? [];
   const menuItemCount = fileMenuOpen
     ? fileSearchResults.length + fileSearch.actions.length
@@ -239,7 +256,7 @@ export function useComposerSession({
       ...current,
       content: nextContent,
     }));
-    // 程序化命令直接同步编辑 DOM，避免受控回写破坏 IME 组合缓冲。
+    // 程序化命令同步更新 textarea；普通输入由浏览器维护，避免干扰 IME。
     skillEditorRef.current?.replace(nextContent, cursorOffset);
   };
   const navigatePromptHistory = (direction: PromptHistoryDirection) => {
@@ -270,7 +287,7 @@ export function useComposerSession({
     }
     const currentContent = skillEditorRef.current?.getContent() ?? promptContent;
     const nextContent = insertPromptFileReference(currentContent, fileMention, file);
-    const cursorPosition = fileMention.start + fileReferencePlainText(file).length;
+    const cursorPosition = fileMention.start + fileReferencePlainText(file).length + 1;
     replacePromptContent(nextContent, cursorPosition);
     closeFileMenu();
     skillEditorRef.current?.focus(cursorPosition);
@@ -295,13 +312,15 @@ export function useComposerSession({
     } else fileSearch.actions[activeCommandIndex - fileSearchResults.length]?.run();
     return true;
   };
-  const handlePromptChange = (nextContent: PromptSkillContent, serializedText: string, cursorOffset: number) => {
+  const handlePromptChange = (
+    nextContent: PromptSkillContent,
+    serializedText: string,
+    cursorOffset: number,
+  ) => {
     setPromptContent(nextContent);
     setPromptHistoryIndex(null);
-    composerDraftBinding.update((current) => ({
-      ...current,
-      content: nextContent,
-    }));
+    composerDraftBinding.update((current) => ({ ...current, content: nextContent }));
+    // 文件检索只依赖后台授权的项目根，选择 ACP 时同样可用。
     const nextFileMention = resolvePromptFileMention(serializedText, cursorOffset);
     if (
       projectToolsEnabled &&
@@ -309,10 +328,7 @@ export function useComposerSession({
       isPromptTextRange(nextContent, nextFileMention)
     ) {
       setActiveCommandIndex(0);
-      setCommandMenuOpen(false);
-      setCommandQuery("");
-      setCommandSlashCommand(undefined);
-      setReviewMenuMode(null);
+      closeCommandMenu();
       setFileMenuOpen(true);
       setFileMention(nextFileMention);
       setFileQuery(nextFileMention.query);
@@ -325,13 +341,9 @@ export function useComposerSession({
       draftCommands ?? acp?.availableCommands,
     );
     if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
-      setCommandMenuOpen(false);
-      setReviewMenuMode(null);
-      setCommandQuery("");
-      setCommandSlashCommand(undefined);
+      closeCommandMenu();
       return;
     }
-    // `/` 展示全部命令，`#` 仅展示标题匹配的常用提示词；共用解析器保证两端行为一致。
     setActiveCommandIndex(0);
     setCommandMenuOpen(true);
     setReviewMenuMode(null);
@@ -339,12 +351,14 @@ export function useComposerSession({
     setCommandSlashCommand(slashCommand);
   };
   const { clearComposerInput, restoreComposerInput } = useComposerInputReset({
-    binding: composerDraftBinding, handleAttachmentsChange,
+    binding: composerDraftBinding,
+    handleAttachmentsChange,
     historyDraftRef: promptHistoryDraftRef,
     replacePromptContent,
     setAttachments,
     setHistoryIndex: setPromptHistoryIndex,
-    setPromptContent, skillEditorRef,
+    setPromptContent,
+    skillEditorRef,
   });
   useLayoutEffect(() => {
     if (
@@ -390,7 +404,7 @@ export function useComposerSession({
     activeSettings,
     activeTaskId,
     activeTurnId,
-    attachmentCount,
+    attachmentCount: attachments.length,
     attachmentPickerKind,
     attachments,
     attachmentsDisabled,
@@ -410,8 +424,8 @@ export function useComposerSession({
     commandSurfaceRef,
     composerController,
     composerScope,
-    connectionState,
-    contextUsage,
+    connectionState: runtime?.connectionState ?? "connected",
+    contextUsage: runtime?.metadata?.contextUsage,
     draftInputDisabled,
     filteredCommands,
     filteredSkills,
@@ -424,15 +438,15 @@ export function useComposerSession({
     fileSearchResults,
     handleAttachmentsChange,
     handlePromptChange: useStableCallback(handlePromptChange),
-    isSubmitting,
     isCurrentSubmissionTarget,
+    isSubmitting,
     menuItemCount,
     mutationError,
     navigatePromptHistory: useStableCallback(navigatePromptHistory),
     pendingTask,
     composerMode,
     promptContent,
-    promptSubmission,
+    promptSubmission: toPromptSkillSubmission(promptContent),
     referenceProjectPath,
     replacePromptContent,
     reviewMenuMode,

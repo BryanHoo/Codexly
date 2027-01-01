@@ -21,10 +21,10 @@ import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "@codexly/ui/core/use-composer-queue";
-import { createComposerCommands } from "./workbench-composer-commands.js";
+import { createComposerCommands } from "@codexly/workbench/workbench-composer-commands";
 import { createProjectTodoComposerActions } from "@codexly/ui/core/project-todo-composer-actions";
 import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
-import { useComposerSession } from "./workbench-composer-session.js";
+import { useComposerSession } from "@codexly/workbench/workbench-composer-session";
 import { createComposerSubmission } from "@codexly/workbench/workbench-composer-submission";
 import { ComposerAttachmentPicker } from "@codexly/ui/core/composer-attachment-picker";
 import { WorkbenchComposerView } from "./workbench-composer-view.js";
@@ -81,6 +81,9 @@ export function WorkbenchComposerBase({
   const todoEditing = useProjectTodoEditing(projectId, initialTodoId);
   const { editingTodoId, projectTodos, todos } = todoEditing;
   const session = useComposerSession({
+    language: i18n.language,
+    t,
+    notifyActionError,
     acp,
     engineCommands,
     capabilities,
@@ -115,8 +118,6 @@ export function WorkbenchComposerBase({
     canSubmit,
     clearComposerInput,
     restoreComposerInput,
-    closeCommandMenu,
-    closeFileMenu,
     commandMenuId,
     commandMenuOpen,
     commandSurfaceRef,
@@ -182,14 +183,7 @@ export function WorkbenchComposerBase({
     rootPath: projectPath,
     routeScope,
   });
-  useComposerMenuDismissal({
-    closeCommandMenu,
-    closeFileMenu,
-    commandMenuOpen,
-    commandSurfaceRef,
-    fileMenuOpen,
-    turnControlsDisabled,
-  });
+  useComposerMenuDismissal(session);
   const composerQueue = useComposerQueue({
     client,
     handleAttachmentsChange,
@@ -269,6 +263,7 @@ export function WorkbenchComposerBase({
     selectActiveCommandItem,
     selectSkill,
   } = createComposerCommands({
+    notifyActionSuccess,
     capabilities,
     client,
     onRequestNotificationPermission,

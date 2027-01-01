@@ -39,7 +39,7 @@ import {
   PASTED_TEXT_ATTACHMENT_NAME,
   resolveComposerPlaceholder,
 } from "@codexly/workbench/composer-state";
-import { movePromptCommandSelection } from "./prompt-command.js";
+import { movePromptCommandSelection } from "@codexly/workbench/prompt-command";
 import { WorkbenchComposerFooter } from "./workbench-composer-footer.js";
 import { shouldNavigatePromptHistory } from "@codexly/client/runtime/prompt-history";
 import { serializePromptSkillContent } from "@codexly/frontend-core/prompt-content";

@@ -1,11 +1,14 @@
-import type { AcpAvailableCommand, AcpConfigOption, AgentCommand, AgentEngine } from "@codexly/protocol";
+import type {
+  AcpAvailableCommand,
+  AcpConfigOption,
+  AgentEngine,
+  AgentCommand,
+  AgentCapabilities,
+} from "@codexly/protocol";
 import { createAcpCommandItems } from "@codexly/frontend-core/acp-command-items";
-import type { AgentCapabilities, AgentSkill } from "@/protocol/index.js";
 
-import { getCurrentLanguage, i18n } from "../../../i18n/i18n.js";
-
-import type {PromptCommandAction} from "@codexly/workbench/workbench-composer-contracts";
-export type {PromptCommandAction} from "@codexly/workbench/workbench-composer-contracts";
+import type { PromptCommandAction } from "./workbench-composer-contracts.js";
+export type { PromptCommandAction } from "./workbench-composer-contracts.js";
 export type PromptCommandItem = Readonly<{
   action: PromptCommandAction;
   command?: string;
@@ -17,20 +20,25 @@ export type PromptCommandItem = Readonly<{
   label: string;
 }>;
 
-export function getPromptCommandItems({
-  projectToolsEnabled = true,
-  engineCommands,
-  acp,
-}: Readonly<{
-  projectToolsEnabled?: boolean;
-  engineCommands?: readonly AgentCommand[];
-  acp?: Readonly<{
-    availableCommands?: readonly AcpAvailableCommand[];
-    engine?: AgentEngine;
-    configOptions?: readonly AcpConfigOption[];
-  }> | undefined;
-}> = {}): readonly PromptCommandItem[] {
-  const translate = (key: string) => i18n.t(key, { ns: "workbench" });
+export function getPromptCommandItems(
+  translate: (key: string) => string,
+  language: string,
+  {
+    projectToolsEnabled = true,
+    engineCommands,
+    acp,
+  }: Readonly<{
+    projectToolsEnabled?: boolean;
+    engineCommands?: readonly AgentCommand[] | undefined;
+    acp?:
+      | Readonly<{
+          availableCommands?: readonly AcpAvailableCommand[];
+          engine?: AgentEngine;
+          configOptions?: readonly AcpConfigOption[];
+        }>
+      | undefined;
+  }> = {},
+): readonly PromptCommandItem[] {
   const initialize: PromptCommandItem = {
     action: "initialize",
     description: translate("promptCommand.initialize.description"),
@@ -40,7 +48,7 @@ export function getPromptCommandItems({
   };
   if (acp) {
     const acpCommands = acp.availableCommands ?? [];
-    const commands = createAcpCommandItems(acpCommands, acp.engine, acp.configOptions, getCurrentLanguage());
+    const commands = createAcpCommandItems(acpCommands, acp.engine, acp.configOptions, language);
     // 项目初始化复用应用已有入口；会话公布同名命令时，交给 Agent 原生执行。
     return projectToolsEnabled &&
       !acpCommands.some(({ name }) => ["init", "initialize"].includes(name.toLowerCase()))
@@ -89,14 +97,16 @@ export function getPromptCommandItems({
     // 分叉和压缩走应用入口以保持身份、幂等与会话设置；其余命令仍由 SDK 原生执行。
     return [
       ...items.filter((item) => item.action === "fork" || item.action === "compact"),
-      ...engineCommands.filter((command) => !["fork", "compact"].includes(command.name)).map((command) => ({
-        action: "native" as const,
-        command: command.name,
-        id: `native:${command.name}`,
-        label: `/${command.name}`,
-        description: command.description,
-        keywords: [command.name],
-      })),
+      ...engineCommands
+        .filter((command) => !["fork", "compact"].includes(command.name))
+        .map((command) => ({
+          action: "native" as const,
+          command: command.name,
+          id: `native:${command.name}`,
+          label: `/${command.name}`,
+          description: command.description,
+          keywords: [command.name],
+        })),
     ];
   }
   return projectToolsEnabled
@@ -105,6 +115,7 @@ export function getPromptCommandItems({
 }
 
 export function getPromptCommandAvailability(
+  t: (key: string) => string,
   item: PromptCommandItem,
   capabilities: AgentCapabilities | undefined,
   hasTask: boolean,
@@ -114,7 +125,7 @@ export function getPromptCommandAvailability(
   if (capabilities === undefined) {
     return {
       available: false,
-      reason: i18n.t("promptCommand.availability.notReady", { ns: "workbench" }),
+      reason: t("promptCommand.availability.notReady"),
     };
   }
   if (
@@ -126,7 +137,7 @@ export function getPromptCommandAvailability(
   ) {
     return {
       available: false,
-      reason: i18n.t("promptCommand.availability.noTask", { ns: "workbench" }),
+      reason: t("promptCommand.availability.noTask"),
     };
   }
 
@@ -146,29 +157,26 @@ export function getPromptCommandAvailability(
     ? { available: true }
     : {
         available: false,
-        reason: i18n.t("promptCommand.availability.unsupported", { ns: "workbench" }),
+        reason: t("promptCommand.availability.unsupported"),
       };
 }
 
-export type PromptSlashCommand = Readonly<{
+export type PromptFileMention = Readonly<{
   end: number;
   query: string;
   start: number;
 }>;
 
-export type PromptFileMention = PromptSlashCommand;
-
-function resolvePromptTrigger(
+export function resolvePromptFileMention(
   draft: string,
   cursorPosition: number,
-  trigger: "/" | "@",
-): PromptSlashCommand | null {
+): PromptFileMention | null {
   if (cursorPosition < 0 || cursorPosition > draft.length) {
     return null;
   }
 
   const draftBeforeCursor = draft.slice(0, cursorPosition);
-  const commandStart = draftBeforeCursor.lastIndexOf(trigger);
+  const commandStart = draftBeforeCursor.lastIndexOf("@");
   if (commandStart < 0) {
     return null;
   }
@@ -180,52 +188,6 @@ function resolvePromptTrigger(
   }
 
   return { end: cursorPosition, query, start: commandStart };
-}
-
-export function resolvePromptSlashCommand(
-  draft: string,
-  cursorPosition: number,
-): PromptSlashCommand | null {
-  return resolvePromptTrigger(draft, cursorPosition, "/");
-}
-
-export function resolvePromptFileMention(
-  draft: string,
-  cursorPosition: number,
-): PromptFileMention | null {
-  return resolvePromptTrigger(draft, cursorPosition, "@");
-}
-
-export function filterPromptCommandItems<TItem extends PromptCommandItem>(
-  items: readonly TItem[],
-  query: string,
-): readonly TItem[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  if (normalizedQuery === "") {
-    return items;
-  }
-
-  return items.filter((item) =>
-    [item.label, ...item.keywords].some((candidate) =>
-      candidate.toLocaleLowerCase().includes(normalizedQuery),
-    ),
-  );
-}
-
-export function filterPromptSkills<TSkill extends AgentSkill>(
-  skills: readonly TSkill[],
-  query: string,
-): readonly TSkill[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  if (normalizedQuery === "") {
-    return skills;
-  }
-
-  return skills.filter((skill) =>
-    [skill.displayName, skill.name, skill.description].some((candidate) =>
-      candidate.toLocaleLowerCase().includes(normalizedQuery),
-    ),
-  );
 }
 
 export function movePromptCommandSelection(

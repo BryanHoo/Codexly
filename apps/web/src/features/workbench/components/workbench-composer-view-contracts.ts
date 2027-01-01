@@ -20,7 +20,7 @@ import type {
 } from "../../../shared/components/agent/prompt-input.js";
 import type { QueuedComposerPrompt } from "../composer-queue-state.js";
 import type { ComposerState, ComposerSubmitAction } from "@codexly/workbench/composer-state";
-import type { PromptCommandItem } from "./prompt-command.js";
+import type { PromptCommandItem } from "@codexly/workbench/prompt-command";
 import type { PromptSkillContent } from "@codexly/frontend-core/prompt-content";
 import type { PromptSkillEditorHandle } from "@codexly/ui/core/prompt-skill-editor";
 import type {

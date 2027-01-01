@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
-    "jsx":"react-jsx",
+    "jsx": "react-jsx",
     "emitDeclarationOnly": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "outDir": "../../.cache/types/workbench",
