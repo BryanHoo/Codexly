@@ -1,9 +1,5 @@
 //! 项目事件按宿主输出顺序编号。订阅者只持有变更通知，不为每条连接复制历史。
-use crate::{
-    runtime::AgentEvent,
-    task_activity::{TaskActivityState, is_approval_request_type},
-    task_notification::Notifications,
-};
+use crate::{task_activity::TaskActivityState, task_notification::Notifications};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -13,19 +9,6 @@ use tokio::{
     sync::{Mutex, watch},
     time::{Duration, Instant},
 };
-
-/// 后台在合并增量后统一分配序号，并在同一临界区更新活动投影和重放窗口。
-pub fn apply_delivery(
-    project: &str,
-    sequence: &mut u64,
-    activity: &mut TaskActivityState,
-    event: &mut AgentEvent,
-    viewed: bool,
-) -> bool {
-    *sequence += 1;
-    event.set_sequence(*sequence);
-    activity.apply_event_for_viewed_task(project, event, viewed)
-}
 
 #[derive(Default)]
 pub struct Events(Arc<Mutex<Streams>>);
@@ -263,6 +246,12 @@ fn merge(previous: &mut Value, next: &mut Value) -> bool {
 }
 
 impl Stream {
+    fn checkpoint(&mut self, project: &str) -> Value {
+        self.flush(project);
+        self.deadline = None;
+        json!({"sessionId":self.session,"sequence":self.sequence})
+    }
+
     fn flush(&mut self, project: &str) {
         if let Some(event) = self.pending.take() {
             self.deliver(project, event);
@@ -280,18 +269,12 @@ impl Stream {
             event["notification"] = json!(notice);
             native
         });
-        let mut event = AgentEvent::Json(event);
-        let changed = apply_delivery(
-            project,
-            &mut self.sequence,
-            &mut self.activity,
-            &mut event,
-            false,
-        );
+        self.sequence += 1;
+        event["sequence"] = json!(self.sequence);
+        let changed = self.activity.record(project, &event, self.sequence);
         // 重同步也会推进序号。只在事件实际发布时计数，重放和空序号都不重复计入。
         self.published += 1;
         self.last_published = Instant::now();
-        // AgentEvent 已实现 Serialize，无需在项目锁内再构造一份完整的 JSON 树。
         if let Ok(encoded) = serde_json::to_string(&event)
             && BATCH_START.len() + encoded.len() + BATCH_END.len() <= MAX_FRAME_BYTES
         {
@@ -433,13 +416,9 @@ impl Events {
         let Some(stream) = streams.projects.get_mut(project) else {
             return false;
         };
-        // 无终态序号时只接受当前水位，过期页面不能清除随后到达的完成通知。
-        if !stream.activity.snapshot().iter().any(|a| {
-            a.task_id == task && a.terminal_sequence.unwrap_or(stream.sequence).max(1) == version
-        }) {
-            return false;
-        }
-        stream.activity.acknowledge_at(project, task, Some(version))
+        stream
+            .activity
+            .acknowledge_at(project, task, version, stream.sequence)
     }
     pub async fn forget(&self, project: &str) {
         let mut streams = self.0.lock().await;
@@ -447,45 +426,19 @@ impl Events {
             streams.bytes -= removed.bytes;
         }
     }
-    pub async fn observe_snapshot(&self, project: &str, snapshot: &Value) {
-        let (Some(id), Some(title), Some(status)) = (
-            snapshot["id"].as_str(),
-            snapshot["title"].as_str(),
-            snapshot["status"].as_str(),
-        ) else {
-            return;
-        };
-        let pending = snapshot["pendingRequests"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|r| {
-                Some((
-                    r["requestId"].as_str()?.to_owned(),
-                    is_approval_request_type(r["type"].as_str()?),
-                ))
-            })
-            .collect();
-        let started = snapshot["turns"]
-            .as_array()
-            .and_then(|turns| turns.iter().rev().find(|t| t["status"] == "running"))
-            .and_then(|t| t["startedAt"].as_str());
+    // 读取快照与登记事件使用同一把锁。合并尾段先获得序号，快照和活动状态再共同确认水位。
+    pub async fn observe_snapshot(&self, project: &str, snapshot: &Value) -> (Value, bool) {
+        self.0.lock().await.update(project, |stream| {
+            let checkpoint = stream.checkpoint(project);
+            let changed = stream.activity.remember_task_snapshot(project, snapshot);
+            (checkpoint, changed)
+        })
+    }
+    pub async fn checkpoint(&self, project: &str) -> Value {
         self.0
             .lock()
             .await
-            .projects
-            .entry(project.to_owned())
-            .or_default()
-            .activity
-            .remember_task_snapshot(project, id, title, status, pending, started);
-    }
-    pub async fn checkpoint(&self, project: &str) -> Value {
-        self.0.lock().await.update(project, |stream| {
-            // 快照只能确认此前的内容，后续增量必须获得新的序号。
-            stream.flush(project);
-            stream.deadline = None;
-            json!({"sessionId":stream.session,"sequence":stream.sequence})
-        })
+            .update(project, |stream| stream.checkpoint(project))
     }
     pub async fn invalidate(&self) {
         let mut streams = self.0.lock().await;
@@ -631,6 +584,63 @@ mod tests {
         let visible = decode(&replay.frames(true).next().unwrap());
         assert_eq!(visible["events"][0]["notification"], native["notification"]);
         assert!(visible["events"][1].get("notification").is_none());
+    }
+
+    #[tokio::test]
+    async fn recovered_questions_do_not_consume_the_same_reply_twice() {
+        let events = Events::default();
+        let question = |id: &str| json!({"id":id,"type":"message","role":"assistant","questions":[{"title":"范围"}]});
+        let answer = json!({"id":"u","type":"message","role":"user","text":"范围\n当前文件"});
+        let read = |turn: &str, items: Value| json!({"id":"t","status":"running","title":"任务","turns":[{"status":"running","id":turn,"items":items}]});
+        let snapshot = read("one", json!([question("a"), answer, question("b")]));
+        assert!(events.observe_snapshot("p", &snapshot).await.1);
+        assert!(!events.observe_snapshot("p", &snapshot).await.1);
+        assert_eq!(events.activities().await["data"][0]["status"], "waiting");
+        assert!(events.resolve_questions("p", "t", &["b"]).await);
+        assert!(!events.observe_snapshot("p", &snapshot).await.1);
+        assert_eq!(events.activities().await["data"][0]["status"], "running");
+        let next = read("two", json!([question("a")]));
+        assert!(events.observe_snapshot("p", &next).await.1);
+        assert_eq!(events.activities().await["data"][0]["status"], "waiting");
+        assert!(
+            events
+                .observe_snapshot("p", &read("two", json!([answer])))
+                .await
+                .1
+        );
+        assert_eq!(events.activities().await["data"][0]["status"], "running");
+    }
+
+    #[tokio::test]
+    async fn snapshot_from_next_turn_clears_a_question_received_only_by_event() {
+        let events = Events::default();
+        let ask = json!({"type":"item.completed","taskId":"t","turnId":"old","payload":{"item":{"type":"message","role":"assistant","id":"q","questions":[{"title":"范围"}]}}});
+        events.publish("p", ask.clone()).await;
+        assert_eq!(events.activities().await["data"][0]["status"], "waiting");
+        let read = json!({"id":"t","title":"标题","status":"running","turns":[{"id":"new","status":"running","items":[]}]});
+        assert!(events.observe_snapshot("p", &read).await.1);
+        events.publish("p", ask).await;
+        let page = events.activities().await;
+        assert_eq!(page["data"][0]["status"], "running");
+        assert_eq!(page["data"][0]["taskName"], "标题");
+    }
+
+    #[tokio::test]
+    async fn late_ack_cannot_dismiss_a_new_turn_or_a_live_approval() {
+        let events = Events::default();
+        let complete = |id: &str| json!({"type":"turn.completed","taskId":"t","turnId":id,"payload":{"turn":{"status":"completed"}}});
+        events.publish("p", complete("one")).await;
+        let read = json!({"id":"t","title":"t","status":"running","pendingRequests":[{"requestId":"r","type":"command_approval"}]});
+        assert!(events.observe_snapshot("p", &read).await.1);
+        assert_eq!(
+            events.activities().await["data"][0]["requiresApproval"],
+            true
+        );
+        assert!(!events.acknowledge("p", "t", 1).await);
+        events.publish("p", complete("two")).await;
+        assert!(!events.acknowledge("p", "t", 1).await);
+        assert!(events.acknowledge("p", "t", 2).await);
+        assert_eq!(events.activities().await["data"], json!([]));
     }
 
     fn delta(text: &str) -> Value {

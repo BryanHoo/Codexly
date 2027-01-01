@@ -122,11 +122,13 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
         return true;
     }
     if let Some(project) = msg["snapshotProjectId"].as_str() {
-        state
+        let (checkpoint, changed) = state
             .streams
             .observe_snapshot(project, &msg["result"])
             .await;
-        let checkpoint = state.streams.checkpoint(project).await;
+        if changed {
+            state.activity_changed();
+        }
         msg["result"] = json!({"checkpoint":checkpoint,"snapshot":msg["result"].take()});
     }
     false

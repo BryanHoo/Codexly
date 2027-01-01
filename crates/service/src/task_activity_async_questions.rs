@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
-#[cfg(test)]
-use crate::conversation::{AgentItem, AgentTaskSnapshot};
-use crate::runtime::AgentEvent;
+use serde_json::Value;
 
 use super::{TaskActivityState, TaskActivityStatus};
 
@@ -10,21 +8,20 @@ use super::{TaskActivityState, TaskActivityStatus};
 pub(super) struct AsyncQuestions {
     pending: Vec<(String, Vec<String>)>,
     resolved: HashSet<String>,
+    answers: HashSet<String>,
+    turn_id: Option<String>,
 }
 
-pub fn is_question_event(event: &AgentEvent) -> bool {
-    event.as_json().is_some_and(is_question)
+fn is_question_item(item: &Value) -> bool {
+    item["type"] == "message"
+        && item["role"] == "assistant"
+        && item["questions"]
+            .as_array()
+            .is_some_and(|questions| !questions.is_empty())
 }
 
-pub fn is_question(event: &serde_json::Value) -> bool {
-    event["type"] == "item.completed"
-        && event.pointer("/payload/item").is_some_and(|item| {
-            item["type"] == "message"
-                && item["role"] == "assistant"
-                && item["questions"]
-                    .as_array()
-                    .is_some_and(|questions| !questions.is_empty())
-        })
+pub fn is_question(event: &Value) -> bool {
+    event["type"] == "item.completed" && is_question_item(&event["payload"]["item"])
 }
 
 impl AsyncQuestions {
@@ -32,14 +29,27 @@ impl AsyncQuestions {
         !self.pending.is_empty()
     }
 
-    fn observe(&mut self, event: &AgentEvent) -> bool {
-        let Some(item) = event
-            .as_json()
-            .and_then(|value| value.pointer("/payload/item"))
-        else {
-            return false;
-        };
-        if is_question_event(event) {
+    pub(super) fn restore(&mut self, turn: &Value) {
+        if let Some(id) = turn["id"].as_str() {
+            if self
+                .turn_id
+                .as_deref()
+                .is_some_and(|previous| previous != id)
+            {
+                // 重连时可能错过 turn.started，上一轮的未回答项不可带入新回合。
+                *self = Self::default();
+            }
+            if self.turn_id.is_none() {
+                self.turn_id = Some(id.to_owned());
+            }
+        }
+        for item in turn["items"].as_array().into_iter().flatten() {
+            self.observe(item);
+        }
+    }
+
+    fn observe(&mut self, item: &Value) -> bool {
+        if is_question_item(item) {
             let Some(id) = item["id"].as_str() else {
                 return false;
             };
@@ -61,6 +71,13 @@ impl AsyncQuestions {
         let Some(text) = item["text"].as_str() else {
             return false;
         };
+        // 同一份快照或事件可能再次到达。先前的回复不能消费随后同名的新问题。
+        if item["id"]
+            .as_str()
+            .is_some_and(|id| self.answers.contains(id))
+        {
+            return false;
+        }
         // 只识别问答表单生成的完整回答，普通用户消息不能提前清除待回答状态。
         let Some(index) = self
             .pending
@@ -69,6 +86,9 @@ impl AsyncQuestions {
         else {
             return false;
         };
+        if let Some(id) = item["id"].as_str() {
+            self.answers.insert(id.to_owned());
+        }
         let (id, _) = self.pending.remove(index);
         self.resolved.insert(id);
         true
@@ -113,106 +133,27 @@ pub(crate) fn matches_answer(titles: &[String], text: &str) -> bool {
 }
 
 impl TaskActivityState {
-    #[cfg(test)]
-    pub fn remember_async_question_snapshot(&mut self, snapshot: &AgentTaskSnapshot) -> bool {
-        if snapshot.status != "running" {
-            return false;
-        }
-        let record = self.ensure_activity(&snapshot.project_id, &snapshot.id);
-        let previous = record.snapshot.status;
-        for turn in snapshot
-            .turns
-            .iter()
-            .filter(|turn| turn.status == "running")
-        {
-            for item in &turn.items {
-                if let AgentItem::Message {
-                    id,
-                    role: "assistant",
-                    questions: Some(questions),
-                    ..
-                } = item
-                {
-                    if questions.is_empty()
-                        || record.async_questions.resolved.contains(id)
-                        || record
-                            .async_questions
-                            .pending
-                            .iter()
-                            .any(|(key, _)| key == id)
-                    {
-                        continue;
-                    }
-                    record.async_questions.pending.push((
-                        id.clone(),
-                        questions
-                            .iter()
-                            .map(|question| question.title.clone())
-                            .collect(),
-                    ));
-                } else if let AgentItem::Message {
-                    role: "user", text, ..
-                } = item
-                    && let Some(index) = record
-                        .async_questions
-                        .pending
-                        .iter()
-                        .rposition(|(_, titles)| matches_answer(titles, text))
-                {
-                    let (id, _) = record.async_questions.pending.remove(index);
-                    record.async_questions.resolved.insert(id);
-                }
-            }
-        }
-        // 同一份恢复快照可能同时包含问题与回答，扫描后按剩余待处理集合收敛状态。
-        record.snapshot.status =
-            if record.async_questions.is_pending() || !record.pending_request_ids.is_empty() {
-                TaskActivityStatus::Waiting
-            } else {
-                TaskActivityStatus::Running
-            };
-        previous != record.snapshot.status
-    }
-
-    pub(super) fn remember_running_activity(
-        &mut self,
-        project_id: &str,
-        task_id: &str,
-        started_at: Option<&str>,
-    ) {
-        let record = self.ensure_activity(project_id, task_id);
-        record.snapshot.status = if record.async_questions.is_pending() {
-            TaskActivityStatus::Waiting
-        } else {
-            TaskActivityStatus::Running
-        };
-        record.pending_request_ids.clear();
-        record.approval_request_ids.clear();
-        record.refresh_approval_state();
-        if let Some(started_at) = started_at {
-            record.snapshot.started_at = Some(started_at.to_owned());
-        }
-    }
-
     pub(super) fn apply_async_question_event(
         &mut self,
         project_id: &str,
         task_id: &str,
-        event: &AgentEvent,
+        event: &Value,
     ) -> bool {
-        if !is_question_event(event) && self.activity_index(project_id, task_id).is_none() {
+        if !is_question(event) && self.activity_index(project_id, task_id).is_none() {
             return false;
         }
         let record = self.ensure_activity(project_id, task_id);
-        if !record.async_questions.observe(event) {
+        if let Some(id) = event["turnId"].as_str() {
+            match record.async_questions.turn_id.as_deref() {
+                Some(current) if current != id => return false,
+                None => record.async_questions.turn_id = Some(id.to_owned()),
+                _ => {}
+            }
+        }
+        if !record.async_questions.observe(&event["payload"]["item"]) {
             return false;
         }
-        record.snapshot.status =
-            if record.async_questions.is_pending() || !record.pending_request_ids.is_empty() {
-                TaskActivityStatus::Waiting
-            } else {
-                TaskActivityStatus::Running
-            };
+        record.snapshot.status = record.active_status();
         true
     }
 
@@ -231,63 +172,5 @@ impl TaskActivityState {
             record.snapshot.status = TaskActivityStatus::Running;
         }
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::conversation::{AgentTaskSettings, AgentThreadConfiguration, AgentTurn};
-    use serde_json::json;
-
-    #[test]
-    fn async_snapshot_should_clear_answered_waiting() {
-        let mut state = TaskActivityState::default();
-        state.apply_event("p", &AgentEvent::from(json!({
-            "type": "item.completed", "taskId": "t",
-            "payload": { "item": { "id": "q", "type": "message", "role": "assistant", "questions": [{ "title": "范围" }] } }
-        })));
-        let snapshot = AgentTaskSnapshot {
-            engine: None,
-            workspace_path: None,
-            context_usage: None,
-            goal: None,
-            id: "t".into(),
-            pending_requests: vec![],
-            pinned: false,
-            plan: None,
-            project_id: "p".into(),
-            settings: AgentTaskSettings::default(),
-            thread_configuration: AgentThreadConfiguration {
-                model: None,
-                reasoning_effort: None,
-            },
-            status: "running",
-            title: "任务".into(),
-            turns_next_cursor: None,
-            updated_at: "2026-10-23T00:00:00Z".into(),
-            turns: vec![AgentTurn {
-                process_cursor: None,
-                completed_at: None,
-                error: None,
-                id: "turn".into(),
-                item_timings: None,
-                started_at: None,
-                status: "running",
-                items: vec![AgentItem::Message {
-                    identity_aliases: vec![],
-                    attachments: None,
-                    id: "answer".into(),
-                    phase: None,
-                    questions: None,
-                    role: "user",
-                    skill_expansion: false,
-                    skills: None,
-                    text: "范围\n当前文件".into(),
-                }],
-            }],
-        };
-        assert!(state.remember_async_question_snapshot(&snapshot));
-        assert_eq!(state.snapshot()[0].status, TaskActivityStatus::Running);
     }
 }

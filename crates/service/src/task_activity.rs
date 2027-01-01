@@ -2,20 +2,13 @@ use std::collections::{HashMap, HashSet};
 
 pub use codexly_shared::task_activity::{TaskActivitySnapshot, TaskActivityStatus};
 
-use crate::runtime::AgentEvent;
+use serde_json::Value;
 
 const MAX_TASK_METADATA: usize = 2_048;
 #[path = "task_activity_async_questions.rs"]
 pub mod async_questions;
 #[path = "task_activity_terminal_events.rs"]
 mod terminal_events;
-
-#[derive(Clone, Debug)]
-struct TaskMetadata {
-    project_id: String,
-    root_path: Option<String>,
-    task_name: String,
-}
 
 #[derive(Clone, Debug)]
 struct TaskActivityRecord {
@@ -33,30 +26,34 @@ impl TaskActivityRecord {
         self.snapshot.requires_approval = false;
     }
 
+    fn active_status(&self) -> TaskActivityStatus {
+        if self.async_questions.is_pending() || !self.pending_request_ids.is_empty() {
+            TaskActivityStatus::Waiting
+        } else {
+            TaskActivityStatus::Running
+        }
+    }
+
     fn refresh_approval_state(&mut self) {
         self.snapshot.requires_approval = !self.approval_request_ids.is_empty();
     }
 }
 
 #[derive(Debug, Default)]
-pub struct TaskActivityState {
+pub(crate) struct TaskActivityState {
     activities: Vec<TaskActivityRecord>,
-    metadata: HashMap<String, TaskMetadata>,
-    project_roots: HashMap<String, String>,
+    titles: HashMap<String, String>,
 }
 
 impl TaskActivityState {
-    pub fn apply_event(&mut self, project_id: &str, event: &AgentEvent) -> bool {
-        let Some(task_id) = event.task_id() else {
+    fn apply_event(&mut self, project_id: &str, event: &Value) -> bool {
+        let Some(task_id) = event["taskId"].as_str() else {
             return false;
         };
-        match event.event_type() {
+        match event["type"].as_str() {
             Some("item.completed") => self.apply_async_question_event(project_id, task_id, event),
             Some("task.metadata_changed") => {
-                let title = event
-                    .as_json()
-                    .and_then(|event| event.pointer("/payload/title"))
-                    .and_then(serde_json::Value::as_str);
+                let title = event_text(event, "/payload/title");
                 self.update_title(project_id, task_id, title)
             }
             Some("task.removed") => self.remove_task(project_id, task_id),
@@ -71,6 +68,7 @@ impl TaskActivityState {
                     || !record.pending_request_ids.is_empty()
                     || record.snapshot.started_at != started_at;
                 record.snapshot.status = TaskActivityStatus::Running;
+                record.snapshot.terminal_sequence = None;
                 record.snapshot.started_at = started_at;
                 record.clear_pending_requests();
                 changed
@@ -118,27 +116,14 @@ impl TaskActivityState {
                     self.activities.remove(index);
                     return true;
                 }
-                let failed = event
-                    .as_json()
-                    .and_then(|event| event.pointer("/payload/turn/status"))
-                    .and_then(serde_json::Value::as_str)
+                let failed = event_text(event, "/payload/turn/status")
                     .is_some_and(|status| matches!(status, "failed" | "interrupted"));
                 self.set_terminal_status(project_id, task_id, failed)
             }
-            Some("provider.error")
-                if event
-                    .as_json()
-                    .and_then(|event| event.pointer("/payload/willRetry"))
-                    .and_then(serde_json::Value::as_bool)
-                    == Some(false) =>
-            {
+            Some("provider.error") if event["payload"]["willRetry"].as_bool() == Some(false) => {
                 self.set_terminal_status(project_id, task_id, true)
             }
-            Some("task.status_updated") => match event
-                .as_json()
-                .and_then(|event| event.pointer("/payload/status"))
-                .and_then(serde_json::Value::as_str)
-            {
+            Some("task.status_updated") => match event_text(event, "/payload/status") {
                 Some("running") => {
                     let started_at = event_text(event, "/timestamp").map(str::to_owned);
                     let inserted = self.activity_index(project_id, task_id).is_none();
@@ -147,15 +132,10 @@ impl TaskActivityState {
                         record.snapshot.status,
                         TaskActivityStatus::Running | TaskActivityStatus::Waiting
                     );
-                    let status = if record.async_questions.is_pending()
-                        || !record.pending_request_ids.is_empty()
-                    {
-                        TaskActivityStatus::Waiting
-                    } else {
-                        TaskActivityStatus::Running
-                    };
+                    let status = record.active_status();
                     let mut changed = inserted || record.snapshot.status != status;
                     record.snapshot.status = status;
+                    record.snapshot.terminal_sequence = None;
                     if (inserted || !was_active || record.snapshot.started_at.is_none())
                         && started_at.is_some()
                     {
@@ -183,94 +163,66 @@ impl TaskActivityState {
         }
     }
 
-    pub fn remember_project_root(&mut self, project_id: &str, root_path: Option<&str>) {
-        let Some(root_path) = normalized(root_path) else {
-            return;
+    // 每个事件流只服务一个项目，标题缓存供尚未打开详情的后台任务和托盘复用。
+    fn update_title(&mut self, project_id: &str, task_id: &str, title: Option<&str>) -> bool {
+        let Some(name) = title.map(str::trim).filter(|name| !name.is_empty()) else {
+            return false;
         };
-        self.project_roots
-            .insert(project_id.to_owned(), root_path.to_owned());
-        for metadata in self
-            .metadata
-            .values_mut()
-            .filter(|metadata| metadata.project_id == project_id)
-        {
-            metadata.root_path = Some(root_path.to_owned());
+        if self.task_name(task_id) == Some(name) {
+            return false;
         }
-        for record in self
-            .activities
-            .iter_mut()
-            .filter(|record| record.snapshot.project_id == project_id)
-        {
-            record.snapshot.root_path = Some(root_path.to_owned());
-        }
-    }
-
-    pub fn forget_project(&mut self, project_id: &str) {
-        self.project_roots.remove(project_id);
-        self.metadata
-            .retain(|_, metadata| metadata.project_id != project_id);
-        self.activities
-            .retain(|record| record.snapshot.project_id != project_id);
-    }
-
-    pub fn remember_task(
-        &mut self,
-        project_id: &str,
-        task_id: &str,
-        task_name: &str,
-        root_path: Option<&str>,
-    ) {
-        if !self.metadata.contains_key(task_id) && self.metadata.len() >= MAX_TASK_METADATA {
+        if !self.titles.contains_key(task_id) && self.titles.len() >= MAX_TASK_METADATA {
             self.evict_inactive_metadata();
         }
-        let root_path = normalized(root_path)
-            .map(str::to_owned)
-            .or_else(|| self.project_roots.get(project_id).cloned());
-        let task_name = normalized(Some(task_name)).unwrap_or(task_id).to_owned();
-        self.metadata.insert(
-            task_id.to_owned(),
-            TaskMetadata {
-                project_id: project_id.to_owned(),
-                root_path: root_path.clone(),
-                task_name: task_name.clone(),
-            },
-        );
+        self.titles.insert(task_id.to_owned(), name.to_owned());
         if let Some(index) = self.activity_index(project_id, task_id) {
-            let snapshot = &mut self.activities[index].snapshot;
-            snapshot.root_path = root_path;
-            snapshot.task_name = task_name;
+            self.activities[index].snapshot.task_name = name.to_owned();
+            return true;
         }
+        false
     }
 
-    pub fn remember_task_snapshot(
-        &mut self,
-        project_id: &str,
-        task_id: &str,
-        task_name: &str,
-        status: &str,
-        pending_requests: Vec<(String, bool)>,
-        started_at: Option<&str>,
-    ) {
-        self.remember_task(project_id, task_id, task_name, None);
-        if !pending_requests.is_empty() {
+    pub fn remember_task_snapshot(&mut self, project_id: &str, snapshot: &Value) -> bool {
+        let (Some(task_id), Some(title), Some(status)) = (
+            snapshot["id"].as_str(),
+            snapshot["title"].as_str(),
+            snapshot["status"].as_str(),
+        ) else {
+            return false;
+        };
+        let previous = self
+            .activity_index(project_id, task_id)
+            .map(|index| self.activities[index].snapshot.clone());
+        self.update_title(project_id, task_id, Some(title));
+        let requests = snapshot["pendingRequests"].as_array();
+        if status == "running" || requests.is_some_and(|list| !list.is_empty()) {
             let record = self.ensure_activity(project_id, task_id);
-            record.snapshot.status = TaskActivityStatus::Waiting;
-            record.pending_request_ids = pending_requests
-                .iter()
-                .map(|(request_id, _)| request_id.clone())
-                .collect();
-            record.approval_request_ids = pending_requests
-                .into_iter()
-                .filter_map(|(request_id, approval)| approval.then_some(request_id))
-                .collect();
-            record.refresh_approval_state();
-            if let Some(started_at) = started_at {
-                record.snapshot.started_at = Some(started_at.to_owned());
+            record.pending_request_ids.clear();
+            record.approval_request_ids.clear();
+            for request in requests.into_iter().flatten() {
+                let Some(id) = request["requestId"].as_str() else {
+                    continue;
+                };
+                record.pending_request_ids.insert(id.to_owned());
+                if request["type"]
+                    .as_str()
+                    .is_some_and(is_approval_request_type)
+                {
+                    record.approval_request_ids.insert(id.to_owned());
+                }
             }
-            return;
-        }
-        if status == "running" {
-            self.remember_running_activity(project_id, task_id, started_at);
+            record.refresh_approval_state();
+            if let Some(turn) = snapshot["turns"]
+                .as_array()
+                .and_then(|turns| turns.iter().rev().find(|turn| turn["status"] == "running"))
+            {
+                record.async_questions.restore(turn);
+                if let Some(started) = turn["startedAt"].as_str() {
+                    record.snapshot.started_at = Some(started.to_owned());
+                }
+            }
+            record.snapshot.terminal_sequence = None;
+            record.snapshot.status = record.active_status();
         } else if let Some(index) = self.activity_index(project_id, task_id) {
             let record = &mut self.activities[index];
             // 详情只收敛活跃任务，避免历史失败重新生成提醒或被空闲快照降级。
@@ -287,19 +239,18 @@ impl TaskActivityState {
                 record.clear_pending_requests();
             }
         }
+        // 只在可见摘要变化时唤醒订阅者，否则任意一端重读详情都会触发全局刷新。
+        self.activity_index(project_id, task_id)
+            .map(|index| &self.activities[index].snapshot)
+            != previous.as_ref()
     }
 
-    pub fn snapshot(&self) -> Vec<TaskActivitySnapshot> {
-        self.activities
-            .iter()
-            .map(|record| record.snapshot.clone())
-            .collect()
+    pub fn snapshot(&self) -> impl Iterator<Item = &TaskActivitySnapshot> {
+        self.activities.iter().map(|record| &record.snapshot)
     }
 
     pub fn task_name(&self, task_id: &str) -> Option<&str> {
-        self.metadata
-            .get(task_id)
-            .map(|metadata| metadata.task_name.as_str())
+        self.titles.get(task_id).map(String::as_str)
     }
 
     fn activity_index(&self, project_id: &str, task_id: &str) -> Option<usize> {
@@ -313,7 +264,6 @@ impl TaskActivityState {
             return &mut self.activities[index];
         }
         // 运行与未查看终态是权威状态，不能按缓存容量淘汰；查看、归档和删除负责释放。
-        let metadata = self.metadata.get(task_id);
         self.activities.push(TaskActivityRecord {
             async_questions: async_questions::AsyncQuestions::default(),
             approval_request_ids: HashSet::new(),
@@ -321,14 +271,12 @@ impl TaskActivityState {
             snapshot: TaskActivitySnapshot {
                 project_id: project_id.to_owned(),
                 requires_approval: false,
-                root_path: metadata.and_then(|metadata| metadata.root_path.clone()),
+                root_path: None,
                 started_at: None,
                 terminal_sequence: None,
                 status: TaskActivityStatus::Running,
                 task_id: task_id.to_owned(),
-                task_name: metadata
-                    .map(|metadata| metadata.task_name.clone())
-                    .unwrap_or_else(|| task_id.to_owned()),
+                task_name: self.task_name(task_id).unwrap_or(task_id).to_owned(),
             },
         });
         self.activities
@@ -343,25 +291,22 @@ impl TaskActivityState {
             .map(|record| record.snapshot.task_id.as_str())
             .collect::<HashSet<_>>();
         let candidate = self
-            .metadata
+            .titles
             .keys()
             .find(|task_id| !active_ids.contains(task_id.as_str()))
             .cloned();
         if let Some(task_id) = candidate {
-            self.metadata.remove(&task_id);
+            self.titles.remove(&task_id);
         }
     }
 
     fn remove_task(&mut self, project_id: &str, task_id: &str) -> bool {
-        let metadata_removed = self
-            .metadata
-            .remove(task_id)
-            .is_some_and(|metadata| metadata.project_id == project_id);
+        self.titles.remove(task_id);
         let original_len = self.activities.len();
         self.activities.retain(|record| {
             record.snapshot.project_id != project_id || record.snapshot.task_id != task_id
         });
-        metadata_removed || self.activities.len() != original_len
+        self.activities.len() != original_len
     }
 
     fn set_terminal_status(&mut self, project_id: &str, task_id: &str, failed: bool) -> bool {
@@ -376,26 +321,9 @@ impl TaskActivityState {
         record.clear_pending_requests();
         changed
     }
-
-    fn update_title(&mut self, project_id: &str, task_id: &str, task_name: Option<&str>) -> bool {
-        let Some(task_name) = normalized(task_name) else {
-            return false;
-        };
-        let root_path = self
-            .metadata
-            .get(task_id)
-            .and_then(|metadata| metadata.root_path.as_deref())
-            .map(str::to_owned);
-        self.remember_task(project_id, task_id, task_name, root_path.as_deref());
-        true
-    }
 }
 
-fn normalized(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
-}
-
-pub fn is_approval_request_type(request_type: &str) -> bool {
+fn is_approval_request_type(request_type: &str) -> bool {
     matches!(
         request_type,
         "command_approval"
@@ -407,9 +335,6 @@ pub fn is_approval_request_type(request_type: &str) -> bool {
     )
 }
 
-fn event_text<'a>(event: &'a AgentEvent, pointer: &str) -> Option<&'a str> {
-    event
-        .as_json()
-        .and_then(|event| event.pointer(pointer))
-        .and_then(serde_json::Value::as_str)
+fn event_text<'a>(event: &'a Value, pointer: &str) -> Option<&'a str> {
+    event.pointer(pointer).and_then(Value::as_str)
 }
