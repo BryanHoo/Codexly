@@ -24,6 +24,22 @@ pub struct Host {
 }
 
 impl Host {
+    // 只询问已有宿主，不为检查空闲启动进程，也不在等待响应时阻塞前台请求。
+    pub(super) async fn idle(&self) -> bool {
+        let transport = {
+            let running = self.running.lock().await;
+            let Some(host) = running.as_ref().filter(|h| !h.worker.is_finished()) else {
+                return true;
+            };
+            host.transport.clone()
+        };
+        let probe = transport.request(
+            json!({"method":"host.pending"}),
+            Instant::now() + Duration::from_secs(30),
+        );
+        matches!(tokio::time::timeout(Duration::from_secs(2), probe).await, Ok(Ok(msg)) if msg["result"] == false)
+    }
+
     pub async fn close(&self) {
         // 后台仍持锁。先禁止新宿主启动，再停止读写让旧宿主收到 EOF。
         self.closing.cancel();
@@ -81,7 +97,7 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
         let event = msg["event"].take();
         if matches!(
             event["type"].as_str(),
-            Some("turn.completed" | "provider.error")
+            Some("turn.completed" | "provider.error" | "acp.background.updated")
         ) {
             state.activity.progress();
         }

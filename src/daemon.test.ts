@@ -18,16 +18,23 @@ test("同时冷启动只投递一次，断开所有客户端不取消已经接�
     `
     import {createInterface} from "node:readline";
     import {appendFileSync,writeFileSync} from "node:fs";
+    let busy = true;
     for await (const line of createInterface({input:process.stdin})) {
-      const {id} = JSON.parse(line);
+      const {id, method} = JSON.parse(line);
+      if (method === "host.pending") {
+        console.log(JSON.stringify({id, result:busy}));
+        continue;
+      }
       appendFileSync(new URL("./calls", import.meta.url), "start\\n");
       setTimeout(() => {
         console.log(JSON.stringify({id, result:{id:"turn",status:"running"}}));
         setTimeout(() => {
+          busy = false;
           writeFileSync(new URL("./completed", import.meta.url), "done");
           console.log(JSON.stringify({projectId:"temporary",event:{type:"turn.completed",
             taskId:"task",turnId:"turn",payload:{turn:{id:"turn",status:"completed"}}}}));
-        }, 175);
+        // 已交付回执，独立的子任务继续执行，持续时间超过两次空闲复核。
+        }, 825);
       }, 750);
     }
   `,

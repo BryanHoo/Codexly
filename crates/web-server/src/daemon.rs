@@ -54,7 +54,7 @@ impl Activity {
         });
     }
 
-    async fn idle(&self, catalog: &LocalCatalog, duration: Duration) {
+    async fn idle(&self, backend: &Backend, duration: Duration) {
         let mut changes = self.0.subscribe();
         loop {
             let Ok(snapshot) = changes
@@ -68,7 +68,9 @@ impl Activity {
                 continue;
             }
             // 后台只在无人时复核轻量 SQL。读库失败、刚接入或查询期间发生过写入均放弃退出。
-            if !matches!(catalog.has_pending_work().await, Ok(false)) {
+            if !matches!(backend.catalog.has_pending_work().await, Ok(false))
+                || !backend.host.idle().await
+            {
                 continue;
             }
             if self.0.send_if_modified(|count| {
@@ -351,7 +353,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     let signal = cli::signal()?;
     let mut connections = JoinSet::new();
     let gateways = Gateways::default();
-    let idle = shared.activity.idle(&state.catalog, idle);
+    let idle = shared.activity.idle(&shared, idle);
     tokio::pin!(signal, idle);
     *announced = true;
     let _ = ready(Ok(()));

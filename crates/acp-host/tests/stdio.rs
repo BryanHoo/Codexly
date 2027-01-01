@@ -9777,6 +9777,10 @@ async fn verify_background(
                 )
                 .await;
                 assert_eq!(busy["result"]["status"], "busy");
+                // 父任务目录已经空闲，独立宿主仍须保护等待审批的子会话。
+                let pending =
+                    task_request(peer, db, root, "temporary", "host.pending", json!({})).await;
+                assert_eq!(pending["result"], true);
                 let page = task_request(
                     peer,
                     db,
@@ -9846,6 +9850,8 @@ async fn verify_background(
     assert!(busy);
     assert_eq!(delta, "后台回复");
     wait_for_cache_release(peer, db, 5).await;
+    let pending = task_request(peer, db, root, "temporary", "host.pending", json!({})).await;
+    assert_eq!(pending["result"], false);
     assert!(
         std::fs::read_to_string(agents.join("methods"))
             .unwrap()

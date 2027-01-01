@@ -9,7 +9,7 @@ use tokio::sync::{Mutex, mpsc};
 
 #[derive(Default)]
 pub(crate) struct Background {
-    pub(in crate::task::history) writing: Mutex<()>,
+    pub(in crate::task) writing: Mutex<()>,
     // 与 SDK 回调共享活动标记。即使尚未收到正文，也不能回收已开始工作的子会话或自主目标。
     pub(crate) state: Arc<crate::agents::SessionState>,
     invalid: std::cell::Cell<bool>,

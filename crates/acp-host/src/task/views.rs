@@ -286,6 +286,20 @@ impl View {
 }
 
 impl Views {
+    // 回合结束后，子会话仍能发出审批或提交后台段。暖连接与只读视图本身不保活。
+    pub(crate) fn has_pending_work(&self) -> bool {
+        self.tasks.borrow().values().any(|entry| {
+            let Ok(view) = entry.try_lock() else {
+                return true;
+            };
+            view.running.is_some()
+                || view.failed.is_some()
+                || view.live.as_ref().is_some_and(|live| {
+                    live.background.busy() || live.background.writing.try_lock().is_err()
+                })
+        })
+    }
+
     pub(super) fn fork_target(&self, project: &str, id: &str) -> Rc<Mutex<View>> {
         self.tasks
             .borrow_mut()

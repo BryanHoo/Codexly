@@ -106,7 +106,8 @@ impl LocalCatalog {
         stores.insert(path.clone(), Arc::downgrade(&inner));
         Ok(Self { inner, path })
     }
-    /// 空闲停机只看可执行工作，不读会话正文。暂停的计划、编辑中的草稿不需要后台保活。
+    /// 只查询可执行的持久工作。自动续发由宿主的在途任务持有，不能用静态队列记录判断，
+    /// 否则等待用户处理的未知回执、缺失附件和被编辑阻塞的消息会让后台永久驻留。
     pub async fn has_pending_work(&self) -> Result<bool, CatalogError> {
         let store = self.clone();
         tokio::task::spawn_blocking(move || {
@@ -114,8 +115,6 @@ impl LocalCatalog {
                 db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM managed_tasks WHERE status='active')
                      OR EXISTS(SELECT 1 FROM acp_task_titles WHERE state='claimed')
-                     OR EXISTS(SELECT 1 FROM native_acp_queues
-                               WHERE json_extract(records,'$[0].status')='queued')
                      OR EXISTS(SELECT 1 FROM acp_plan_runs WHERE status='claimed')
                      OR EXISTS(SELECT 1 FROM acp_plan_completions)
                      OR EXISTS(SELECT 1 FROM acp_plan_state s JOIN visible_acp_plans i USING(source,schedule_id)

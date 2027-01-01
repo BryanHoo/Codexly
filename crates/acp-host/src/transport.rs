@@ -427,6 +427,21 @@ impl Host {
                 if self.requests.borrow().contains_key(&id) {
                     return Err(INVALID);
                 }
+                if frame["method"] == "host.pending" {
+                    // 在事件循环里取同一时刻的状态。请求发出回执后仍可能正在续发队列、
+                    // 写回历史或处理子任务，单看 requests 和任务目录都会漏掉这些工作。
+                    let pending = !jobs.is_empty()
+                        || !deleting.is_empty()
+                        || !deletions.is_empty()
+                        || !naming.is_empty()
+                        || !titles.is_empty()
+                        || !active.is_empty()
+                        || !probes.is_empty()
+                        || !self.catalog.borrow().is_empty()
+                        || self.views.has_pending_work();
+                    self.send(json!({"id":id,"result":pending}))?;
+                    continue;
+                }
                 // 已响应的回合与快照修复仍由事件循环驱动，单独限制总量，避免挤占前台审批和中断名额。
                 let control = is_control(&frame["method"]);
                 let limit = if control {

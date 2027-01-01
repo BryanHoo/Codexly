@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { legacyDatabase } from "./sqlite-fixture.js";
 import { createRustWebServer, registerFixtureAgents } from "./rust-web-server.js";
 
-async function fixture() {
+async function fixture(idleTimeoutMs = 3000) {
   const root = await mkdtemp(join(tmpdir(), "queue-upgrade-"));
   registerFixtureAgents(root);
   const db = legacyDatabase(join(root, "state.sqlite3"));
@@ -14,12 +14,16 @@ async function fixture() {
     db.prepare(
       "INSERT INTO managed_tasks VALUES(?,NULL,'legacy',?,'codex',NULL,1000,0,0,'idle')",
     ).run(id, root);
-  const app = createRustWebServer({ staticRoot: join(root, "web"), standaloneCwd: root }, root, {
-    ...process.env,
-    TMPDIR: root,
-    TEMP: root,
-    TMP: root,
-  });
+  const app = createRustWebServer(
+    { staticRoot: join(root, "web"), standaloneCwd: root, idleTimeoutMs },
+    root,
+    {
+      ...process.env,
+      TMPDIR: root,
+      TEMP: root,
+      TMP: root,
+    },
+  );
   const queue = (id: string, attachment?: string) => {
     const input = {
       type: "prompt",
@@ -43,7 +47,11 @@ async function fixture() {
 function start(url: string, queuedSubmissionId: string) {
   return fetch(url + "/queue/start", {
     method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": randomUUID() },
+    headers: {
+      connection: "close",
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
     body: JSON.stringify({ queuedSubmissionId }),
   });
 }
@@ -140,13 +148,25 @@ test("0.68.0 Web 升级后保留未知状态、完成回执和已转交的首发
   }
 });
 
-test("旧队列 starting 重试必须报告未知结果并保留记录", async () => {
-  const f = await fixture();
+test("旧队列 starting 不会无限保活，后台休眠前后重试都报告未知结果并保留记录", async () => {
+  const f = await fixture(350);
   try {
     f.queue("pending");
     f.db.exec(`UPDATE task_queue SET execution_json='{"state":"starting"}' WHERE id='pending'`);
     const url = await f.listen();
     for (let i = 0; i < 2; i++) {
+      if (i === 1) {
+        await expect
+          .poll(
+            () =>
+              stat(join(f.root, ".daemon-endpoint")).then(
+                () => true,
+                () => false,
+              ),
+            { timeout: 2500 },
+          )
+          .toBe(false);
+      }
       const response = await start(url, "pending");
       expect(await response.json()).toMatchObject({
         code: "SUBMISSION_OUTCOME_UNKNOWN",
