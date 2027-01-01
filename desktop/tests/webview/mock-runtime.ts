@@ -73,6 +73,8 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
     (fixtures) => {
       const bridge = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__;
       if (bridge === undefined) throw new Error("WebView test bridge is unavailable");
+      // 同一窗口可能已在启动 UI 前跑过真实 SDK 用例。清空透传，确保模拟请求留在测试桥内。
+      bridge.passthrough.clear();
       Object.assign(bridge.defaults, fixtures.defaults);
       const session = { configOptions: [], availableCommands: [] };
       const model = {

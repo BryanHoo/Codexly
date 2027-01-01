@@ -15,6 +15,11 @@ const testRoot = mkdtempSync(resolve(tmpdir(), "codexly-wdio-"));
 
 export const config: Options.Testrunner = {
   bail: 0,
+  onPrepare() {
+    // 启动器与测试进程各自加载配置。只传递启动器实际使用的隔离目录，禁止回退到用户数据。
+    process.env.CODEXLY_WDIO_DATA = resolve(testRoot, "data");
+    process.env.CODEXLY_WDIO_APP = appBinaryPath;
+  },
   capabilities: [
     {
       browserName: "tauri",

@@ -8,6 +8,7 @@ declare global {
   interface Window {
     __CODEAGENT_RUNTIME_CHANNEL__?: { onmessage: (value: unknown) => void };
     __CODEAGENT_WEBVIEW_TEST_BRIDGE__?: {
+      connect: () => Promise<import("@codexly/client").CodexlyClient>;
       calls: Record<string, unknown[]>;
       defaults: Record<string, unknown>;
       handlers: Record<string, (args: InvokeArgs, options?: InvokeOptions) => unknown>;
@@ -23,6 +24,8 @@ export async function prepareWebviewTestBridge(): Promise<void> {
 
   // 先同步发布桥接，让 WebKitGTK 驱动无需等待动态模块加载即可写入测试数据。
   const bridge: NonNullable<Window["__CODEAGENT_WEBVIEW_TEST_BRIDGE__"]> = {
+    // 只在真实跨端用例中按需加载，与工作台使用相同的 SDK 实例及 Tauri 传输。
+    connect: async () => (await import("./features/projects/project-query-contracts.js")).nativeClient,
     calls: {},
     defaults: {},
     handlers: {},
