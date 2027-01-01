@@ -1,10 +1,8 @@
-# Rust 后端迁移接口基线
+# Rust 后端接口基线
 
-对应[Rust 后端架构](./rust-backend-architecture.md)，冻结于 0.71.2（Git `9a4660e49516`）。接口命中、类型存在和业务验收分别计数。后续变更需解释差异，禁止仅重生成清单就判定通过。
+[独立后台](rust-backend-architecture.md)对各端使用同一套接口。路由注册、权限、宿主分派和实际业务结果分开验证。以下表格由测试直接读取，变更接口时应同时更新调用方、测试与对应清单。
 
-已在 macOS arm64 本地构建当前 Axum 程序，用隔离目录逐条检查下表展开的 258 组方法与路径。OPTIONS 响应的 Allow 均包含预期方法，6 组已停用入口用原方法访问均返回 404。桌面权限、宿主分派和事件联合按源码静态核对。上述结果未覆盖每条路径的完整业务行为。
-
-## Web 和移动浏览器
+## 共享业务路由
 
 来源为 [Axum 路由](../../crates/web-server/src/main.rs)、[工作区](../../crates/web-server/src/workspace.rs)、[ACP](../../crates/web-server/src/acp.rs)、[设置](../../crates/web-server/src/settings.rs)和[兼容入口](../../crates/web-server/src/compat.rs)。按显式方法与路径模板去重，展开循环和链式方法。WS 以 GET 升级入口计一次。隐式 HEAD、OPTIONS、静态文件、SPA 回退和 e2e 探针不计入下表，单独验收。
 
@@ -216,7 +214,7 @@ PUT /v1/scheduled-tasks/:taskId
 
 独立后台版本将原 102 个生产命令收敛为 39 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。`daemon_send` 只向已建立的事件连接转发最新的订阅帧。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
 
-[窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统设置、原生通知与终端目录校验仅在私有连接上安装。主窗口可读取壁纸目录、提交原始图片和首次迁移偏好，后台拒绝重复初始化。
+[窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统设置、准备安装更新、原生通知与终端目录校验仅在私有连接上安装。主窗口可读取壁纸目录、提交原始图片和首次迁移偏好，后台拒绝重复初始化。
 
 ### `main` 窗口的 30 个命令
 
@@ -309,36 +307,10 @@ Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bin
 - `turn.completed`、`turn.started`
 - `usage.updated`
 
-Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.required`。另行覆盖非会话事件，包括目录失效、任务活动、计划变更、桌面通知、终端输出和更新进度。不能把不同通道的序号合并。
+各端需验证 v3 传输帧 `connection.ready`、`events.batch`、`resync.required`。另行覆盖非会话事件，包括目录失效、任务活动、计划变更、桌面通知、终端输出和更新进度。不能把不同通道的序号合并。
 
 ## 如何使用清单
 
 复查路由注册时，按 [Web 服务测试](../../src/rust-web-server.test.ts)的方式使用临时应用目录、环回端口和[传输故障夹具](../../src/rust-acp-transport.test.ts)。将前两张表展开并去重，用 `sample` 替换路径占位符，逐条对照 `OPTIONS` 响应的 `Allow`。已停用入口使用原方法和示例任务 ID 断言 404。注册检查通过后，再使用具有不同权限的真实调用方验证业务行为。
 
-迁移前将每行关联到实际调用方、前置状态、请求样本、响应与错误、事件和持久化结果。使用相同样本在隔离目录中分别跑冻结版本与候选版本。每项记录测试路径、平台、结果、差异解释。未运行标为待验。新增或下线入口须同步更新测试和决策记录。迁移完成后按本页提交号查阅已删除的旧源码。
-
-## 阶段 0 首批复测
-
-在 macOS 27.3、Apple M1 Pro 上使用本页冻结提交的生产代码。先执行 `pnpm install --frozen-lockfile` 和 `pnpm build:node`，再从仓库根目录复测。下列检查均已通过，涉及平台条件的用例按当前系统运行。
-
-- **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 258 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
-- **桌面**。运行 `node --test desktop/scripts/tauri-acl.test.mjs desktop/scripts/git-remote-acl.test.mjs`。对照生产处理器和三个窗口的授权集合，静态核对 Agent、任务、计划和应用偏好的子操作。共享 Git 测试验证过期快照可检查，push、publish、branch、configure、integrate 和 fetch 均拒绝。
-- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 75 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 31 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
-- **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。旧宿主的复测记录以冻结提交为准，当前宿主的会话与回放回归见 [stdio 测试](../../crates/acp-host/tests/stdio.rs)。
-- **SDK 初验**。从本仓库根目录运行 `cargo run --locked --manifest-path "$SDK/Cargo.toml" --example yolo_one_shot_client --features process -- --command "node tests/fixtures/fake-acp-agent.mjs" baseline`，其中 SDK 指向独立的 agent-client-protocol 5.9.0 源码目录。该示例自动处理授权，仅对仓库模拟 Agent 运行。v1 初始化及新建会话成功，依次收到“流式”和“回复完成”，两段 messageId 均为 assistant，最终为 EndTurn。
-- **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
-
-**待验**。逐路由授权后的完整业务结果、各窗口实际 IPC、SDK 的扩展字段与回放取消、Windows 占用文件更新及回滚、旧登录项跨版本启动、Web 与桌面混合版本互斥、真实手机和桌面端到端延迟及进程资源。静态集合比对依赖当前源码结构，迁移分派实现时须同步替换检查入口并保留预期集合。
-
-## 阶段 3 双端切换与复测
-
-本轮在 macOS 上对照旧编译宿主与 Rust release 产物。测试通过 `CODEXLY_COMPILED_ACP_HOST` 指定编译路径，切换后生产入口和测试均使用 Rust 产物。
-
-- Web 平台包与桌面 sidecar 使用同一 Cargo 构建入口。macOS arm64 已比对二进制、安装本地 npm 归档并验证协议，移除旧 TS 宿主入口和 Bun 构建依赖。旧队列和附件的兼容测试改用[冻结文件](../../tests/fixtures/legacy-acp)。
-- Playwright 与 Web 开发回放通过[原生目录夹具](../../crates/service/examples/seed_workspace.rs)初始化隔离库。Chromium、Firefox、WebKit 在 390px 和 1280px 下均通过首发、刷新和继续发送的界面测试。该组用例使用模拟会话，宿主通信由另行运行的原生集成测试覆盖。
-
-- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 75 个方法、共享目录的 19 个允许操作和 31 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
-- 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
-- [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用无恢复能力的夹具验证首发、标题、任务管理与事件。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
-- 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。
-- 本机微基准使用模拟目录回调、1,000 回合本地历史和每页 20 回合，交替执行 7 轮取中位数。旧宿主与 Rust 宿主从启动到第一次 retain 分别为 19.75 和 7.90 ms，首次读取 1.21 和 0.84 ms，后续 30 次读取的中位数为 0.48 和 0.46 ms，读取后 RSS 为 51.14 和 8.72 MiB。整轮子进程 CPU 时间为 31.65 和 17.01 ms。此项不包含 Agent 推理、界面首字延迟及跨平台长会话。
+[契约测试](../../tests/rust-backend-contract.test.ts)核对宿主方法、目录操作与事件 Schema。[窗口权限测试](../../desktop/scripts/tauri-acl.test.mjs)核对生产命令集合。私有路径和桌面传输还需通过[本机 IPC](../../crates/web-server/tests/daemon_client.rs)和[真实 WebView](../../desktop/tests/webview/daemon.spec.ts)验证。具体执行方式见[迁移验收](../operations/migration-acceptance.md)。

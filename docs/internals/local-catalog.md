@@ -1,6 +1,6 @@
 # 本地目录、存储与任务
 
-Codexly 是项目目录、任务、定时计划与应用偏好的唯一权威数据源。Web 和桌面端均使用同机共享的 SQLite 仓储；各智能体负责执行回合与维护自身原生会话上下文。
+Codexly 是项目目录、任务、定时计划与应用偏好的唯一权威数据源。Daemon 统一管理同机 SQLite 仓储，各智能体负责执行回合与维护自身原生会话上下文。
 
 ## 数据目录与共享边界
 
@@ -37,7 +37,7 @@ Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平�
 | 应用偏好             | `acp_application_preferences`          | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置    |
 | 迁移完成标记         | `managed_catalog_migration`            | 与全部旧数据导入记录在同一事务提交                       |
 
-两端共用 `packages/protocol/src/sqlite-migrations.json` 的版本序列、`local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 和 5 秒 busy timeout。Web 与桌面均由 Rust 执行迁移和业务读写，业务连接使用 `synchronous=FULL`。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
+后台使用 `packages/protocol/src/sqlite-migrations.json` 的版本序列、`local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 和 5 秒 busy timeout。只有取得独占锁的后台执行迁移和业务读写，业务连接使用 `synchronous=FULL`。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
 
 ## 项目、任务标题与生命周期
 
@@ -48,11 +48,11 @@ Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平�
 - **后台辅助会话隔离**：提交信息、自动标题和提示词优化使用 Codex 只读临时线程或已登记的 ACP 后台会话，避免混入聊天历史。
 - **归档、恢复与永久删除**：归档和恢复直接更新应用目录；永久删除已绑定任务时，先核对 Agent 是否公布 `sessionCapabilities.delete`，调用 `session/delete` 成功或确认会话不存在后，再清理应用历史、附件与任务记录。
 
-Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite。Web 的全局活动接口 `GET /v1/tasks/activity` 读取当前服务的活动快照。上述查询都无需创建项目运行时。执行操作达到 ACP 项目运行时容量时会显示通用提醒，Web 客户端同时收到可重试的 `503 ACP_PROJECT_CAPACITY`。
+任务列表、目录和已完成任务查询由 Daemon 读取 SQLite。`GET /v1/tasks/activity` 返回按当前授权范围过滤的活动快照。查询无需创建项目运行时，超出执行容量的请求返回可重试的 `503 ACP_PROJECT_CAPACITY`。
 
 ## ACP 定时计划存储
 
-新 ACP 定时计划使用独立表组，按来源（`web` / `desktop`）和计划 ID 隔离：
+所有入口读取同一计划目录。后台在取得独占锁后[事务合并旧计划](../../crates/service/src/local_catalog/plan_migration.rs)。沿用 `web` 作为 SQL 存储键，客户端不选择来源。仅当旧桌面计划或运行的 ID 已被占用时才分配新 ID，在同一事务更新引用并保留历史和附件。
 
 - **定义与索引**：`acp_scheduled_plans` 保存项目身份、名称、提示词、重复规则与原始 ACP 配置（最多 1,000 项、单项 512 KiB、总计 32 MiB）；`acp_plan_index` 由 SQLite 触发器事务维护，供分页列表和到期查询快速读取而不加载正文。
 - **状态、运行与完成意图**：`acp_plan_state` 保存定义修订、下次运行游标与状态修订；`acp_plan_runs` 记录最近 20 次运行（`claimed` / `unknown` / `started` / `failed`）；`acp_plan_completions` 独立保存已确认的启动或失败完成意图，确保清理临时副本与落盘终态可幂等恢复。
@@ -65,8 +65,8 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 
 纯应用偏好与各智能体的原始 ACP 配置彻底分离：
 
-- **`acp_application_preferences`**：通过 `GET|PATCH /v1/application-preferences`（Web）和 `application_preferences_request`（桌面）读写，不启动任何智能体，不读取厂商原生配置。保存辅助生成默认智能体/模型、三类生成提示词（Git 提交信息、任务标题、提示词优化）、默认打开应用、跟进方式与宠物设置。写入在 `IMMEDIATE` 事务内按字段合并，单行上限 256 KiB。
-- **原生全局指令**：由 `GET /v1/application-preferences/instructions/targets` 与 `POST /v1/application-preferences/instructions`（及桌面对应端口）统一管理，带乐观修订校验与回滚，按已启用智能体原子写入对应的原生指令文件（如 `AGENTS.md`、`GEMINI.md` 等）。
+- **`acp_application_preferences`**：各端通过 `GET|PATCH /v1/application-preferences` 读写，不启动任何智能体，不读取厂商原生配置。保存辅助生成默认智能体/模型、三类生成提示词（Git 提交信息、任务标题、提示词优化）、默认打开应用、跟进方式与宠物设置。写入在 `IMMEDIATE` 事务内按字段合并，单行上限 256 KiB。
+- **原生全局指令**：由 `GET /v1/application-preferences/instructions/targets` 与 `POST /v1/application-preferences/instructions`统一管理，带乐观修订校验与回滚，按已启用智能体原子写入对应的原生指令文件（如 `AGENTS.md`、`GEMINI.md` 等）。
 
 ## 旧版数据升级与只读兼容
 
@@ -86,4 +86,4 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 
 - `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-service local_catalog`：目录持久化、迁移合并与任务预览。
 - `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-service acp_plan`：ACP 定时计划定义、资源分块、调度与恢复。
-- `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib local_catalog --locked`：桌面端目录、预览与 ACP 计划存储测试。
+- `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server --test daemon_client` 验证桌面私有连接与配对 Web 入口共用数据、权限隔离和休眠恢复。

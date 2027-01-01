@@ -1,6 +1,6 @@
 # 贡献指南
 
-本仓库同时维护桌面应用、Web 服务与移动浏览器界面，通过共享 Rust 宿主连接 Codex App Server 与 ACP 智能体。用户入口见[产品首页](README.md)和[文档导航](docs/README.md)。
+本仓库同时维护桌面应用、Web 服务与移动浏览器界面，使用同一套 SDK 和 Rust Daemon，通过共享 Rust 宿主连接 Codex App Server 与 ACP 智能体。用户入口见[产品首页](README.md)和[文档导航](docs/README.md)。
 
 ## 开发与验证
 
@@ -26,7 +26,7 @@ pnpm check              # 桌面完整检查
 pnpm tauri:local        # 本地无签名测试打包（跳过自动更新产物，无需 TAURI_SIGNING_PRIVATE_KEY）
 ```
 
-正式签名构建使用 `pnpm tauri build`（需配置匹配更新公钥的 `TAURI_SIGNING_PRIVATE_KEY`）。macOS 仅支持 Modern（最低 14.5，Apple Silicon / Intel），固定 `MACOSX_DEPLOYMENT_TARGET=14.5` 与 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false`，可用 `pnpm test:macos-build-output` 校验输出。Windows 便携版须保持主程序、同级 `acp-host.exe` 与 `runtime/` 目录完整。
+正式签名构建使用 `pnpm tauri build`（需配置匹配更新公钥的 `TAURI_SIGNING_PRIVATE_KEY`）。macOS 仅支持 Modern（最低 14.5，Apple Silicon / Intel），固定 `MACOSX_DEPLOYMENT_TARGET=14.5` 与 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false`，可用 `pnpm test:macos-build-output` 校验输出。Windows 便携版须保持主程序、同级 `codexly-daemon.exe`、`acp-host.exe` 与 `runtime/` 目录完整。
 
 日常开发可运行 `pnpm check:changed`。它以 `origin/main` 与当前分支的合并基点为基准，并纳入暂存、未暂存和未跟踪文件。没有 `origin/main` 时以 `HEAD` 为基准。可用 `pnpm check:changed <ref>` 指定基准，或加 `--dry-run` 查看选择结果。
 

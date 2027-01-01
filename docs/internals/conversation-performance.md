@@ -6,9 +6,9 @@ This document describes current conversation loading and resource management for
 
 ## 会话历史 / Conversation History
 
-当前 Web、移动浏览器和桌面共用 ACP 历史投影。命中缓存时从文件尾部有界读取，每页最多 20 个回合、读取窗口最多 4 MiB；继续加载通过游标读取更早回合。缓存未命中时通过原厂会话 ID 发起 `session/load`，逐回合处理历史重放并等待写盘背压，不将整个会话一次性读入内存。完整冷重放等待 `session/load` 成功响应及此前投影处理完成后提交，界面仍按本地页读取。
+桌面和浏览器从同一后台读取会话历史。缓存命中时从文件尾部有界读取，每页最多 20 个回合、读取窗口最多 4 MiB，再按游标读取更早回合。未命中时宿主按[智能体协议](agent-engines.md)加载原会话。Codex 直接调用 App Server，ACP 通过 `session/load` 逐回合处理重放。确认响应成功且此前投影已完成后才发布重建的历史。
 
-Both interfaces share the ACP history projection. Cached reads return up to 20 turns from a bounded 4 MiB tail window. A cache miss loads the original session through ACP and processes replay one turn at a time with disk backpressure. After a successful v1 `session/load` response and completion of preceding projections, the client publishes the rebuilt history. The UI reads the local history in pages.
+All clients read history from the same daemon. Cached reads return up to 20 turns from a bounded 4 MiB tail window. On a cache miss, the host loads the original conversation through Codex App Server or ACP `session/load`. The host publishes rebuilt history after a successful response and completion of earlier projections.
 
 可重放正文缓存的容量目标为同机共享 256 MiB。冷启动首读只获取当前会话的使用租约并读取所需历史页。缓存容量扫描随现有的释放维护执行，优先淘汰最久未访问的闲置会话。实际握手未确认 `loadSession` 的历史不会自动删除。活动视图、分页读取、导出和运行中会话持有跨进程保护，允许暂时超额，释放后再回收。新生成的回答续文和工具详情附件计入此目标；原厂历史、兼容性存储、用户上传附件及旧版混合仓储附件单独保留。每次重建只保留当前及一个旧代际；过期游标明确提示刷新，不改读其他版本。
 
@@ -118,15 +118,15 @@ Web, mobile and desktop clients use the local memory tier reported by the browse
 
 Each cache evicts the least recently used entries when either limit is exceeded. Oversized entries bypass the cache. Snapshot and token estimates stop once the entry exceeds its budget. A minute without a hit or insertion releases the highlight cache. Diff previews reuse a separate highlighter for one minute after the last preview unmounts. Once that minute has elapsed, the app releases it if languages and themes have finished loading. Views and sessions retain displayed code, active tasks and unsaved drafts.
 
-两端在页面或 WebView 隐藏时立即暂停 CSS 动画、看板分钟时钟和 Git 周期轮询。可见分屏按帧合并增量，隐藏后首条增量仍立即提交，后续增量按 250 ms 合并，恢复可见时切回下一帧。非增量事件会先按序提交积压内容。桌面持续隐藏 60 秒后暂停详情提交，恢复时合并回放，溢出则从快照恢复。任务通知和状态事件独立处理。空闲任务不保留事件提交的周期定时器。
+两端在页面或 WebView 隐藏时立即暂停 CSS 动画、看板分钟时钟和 Git 周期轮询。可见分屏按帧合并增量，隐藏后首条增量仍立即提交，后续增量按 250 ms 合并，恢复可见时切回下一帧。非增量事件会先按序提交积压内容。各端持续隐藏 60 秒后暂停详情提交，恢复时合并回放，溢出则从快照恢复。任务通知和状态事件独立处理。空闲任务不保留事件提交的周期定时器。
 
 运行 `pnpm --dir desktop test:browser idle-cpu --reporter verbose --silent=false` 可复测 200 个侧栏加载动画。Chromium 在相同布局下分别采样全部播放、仅视口内播放和模拟页面隐藏时约一秒的主线程任务耗时。该指标包含测试环境噪声，不能直接换算成进程 CPU 占用率。Chromium 和 WebKit 均检查滚动、隐藏与恢复时的播放数量。
 
-Both editions continue committing received task events while the page or WebView is hidden, preventing background state from stalling on animation-frame scheduling. Idle tasks do not retain periodic event-flush timers.
+Hidden clients batch deltas every 250 ms after the first update. After 60 seconds in the background, they pause detail commits. On return they replay buffered events or fetch a fresh snapshot on overflow. Notifications and status events remain independent. Idle tasks keep no periodic flush timers.
 
-两端仅在助手的完整问题消息到达时记录待回答提醒并更新任务活动，复用现有通知偏好与事件连接；普通消息与流式 Token 不触发通知或额外轮询。待回答状态允许任务继续运行，进入任务只确认通知已读，回答成功或显式关闭后才解除对应问题的等待；其他问题与审批继续保留。
+后台在助手的完整问题消息到达时记录待回答提醒并更新任务活动，各端复用现有通知偏好与事件连接。普通消息与流式 Token 不触发通知或额外轮询。待回答状态允许任务继续运行，进入任务只确认通知已读，回答成功或显式关闭后才解除对应问题的等待；其他问题与审批继续保留。
 
-Both editions record an input notification and update task activity when a complete assistant question arrives, reusing existing notification preferences and event connections. Ordinary messages and streamed tokens add no notifications or polling. Tasks can keep running while awaiting answers. Opening a task marks its notifications read; successfully answering or explicitly dismissing a question clears that question's waiting state while preserving other questions and approvals.
+The daemon updates task activity and issues an input notification when a complete assistant question arrives. Clients reuse existing notification preferences and event connections. Ordinary messages and streamed tokens add no notifications or polling. Tasks can keep running while awaiting answers. Opening a task marks its notifications read; successfully answering or explicitly dismissing a question clears that question's waiting state while preserving other questions and approvals.
 
 ## 通知资源 / Notification Resources
 
@@ -138,19 +138,19 @@ System notifications respond through event callbacks without main-thread polling
 
 In-app notification history retains up to 500 summaries within 256 KiB, prioritizing unread entries. Task deduplication and event checkpoints each retain up to 512 identities within a metadata budget. These limits also apply when restoring old data, keeping notification history from slowing typing and clicks while preserving tasks and conversation history.
 
-## Web 多设备与传输 / Web Devices and Transport
+## 多端同步与传输 / Synchronization and Transport
 
 Web 服务对任务、搜索、文件和 Git 等指定读取接口的大型 JSON 响应协商 gzip 或 Zstandard 压缩。文件下载与实时事件沿用各自的传输方式。
 
 The Web server negotiates gzip or Zstandard for large JSON responses from selected task, search, file, and Git endpoints. File downloads and live events keep their existing transports.
 
-连接同一 Web 服务的浏览器与设备通过变更通知同步项目待办与异步问答。后台页面只将相关缓存标记为失效，恢复可见后读取最新状态；首次连接和断线重连也会校准。该机制不在独立 Web 服务与桌面应用之间同步本地数据。
+桌面与不同 Web 入口的客户端共用项目事件序号。后台通知项目待办、异步问答、计划和目录变化。隐藏页面标记相关缓存失效，恢复可见、首次连接和重连时校准。客户端只保留各自有权访问的数据。
 
-Browsers and devices connected to the same Web server synchronize project todos and asynchronous questions through change notifications. Hidden pages mark related caches stale and fetch current state when visible again. Initial connections and reconnections also refresh state. This does not synchronize local data between independent Web servers and desktop apps.
+Desktop and browser clients on the same daemon share a project event sequence. Changes to todos, asynchronous questions, plans and catalogs invalidate affected caches. Clients refresh authorized data on initial connection, reconnection and return to the foreground.
 
-Web 事件批次限制数量与 UTF-8 字节数，并对慢客户端施加发送缓冲限制。不可发送的超大事件会触发客户端读取快照恢复状态。搜索连接关闭后取消后续扫描与在途 RPC；历史附件在有界后台工作线程中落盘，每个任务的通知保持顺序。
+项目事件批次限制数量与 UTF-8 字节数，并对慢客户端施加发送缓冲限制。不可发送的超大事件会触发客户端读取快照恢复状态。搜索连接关闭后取消后续扫描与在途 RPC；历史附件在有界后台工作线程中落盘，每个任务的通知保持顺序。
 
-Web event batches are bounded by both count and UTF-8 size, with send-buffer limits for slow clients. An oversized event triggers snapshot recovery on the client. Closing a search connection cancels subsequent scans and pending RPC reads. History attachments are persisted by a bounded worker pool while preserving notification order within each task.
+Project event batches are bounded by both count and UTF-8 size, with send-buffer limits for slow clients. An oversized event triggers snapshot recovery on the client. Closing a search connection cancels subsequent scans and pending RPC reads. History attachments are persisted by a bounded worker pool while preserving notification order within each task.
 
 ## 开发态 Replay 与浏览器基准
 

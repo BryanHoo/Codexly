@@ -1,46 +1,35 @@
 # Rust 后端架构
 
-Web、移动浏览器和桌面端共用 Rust 服务与[智能体宿主](agent-engines.md)。Codex 直接连接本机 App Server，其他智能体使用 ACP。浏览器访问运行 Web 服务的电脑。桌面通过 Tauri IPC 调用本机服务库，无需启动 HTTP 服务。
+同一用户数据目录由一个独立 Rust Daemon 管理。桌面、Web 和移动浏览器连接这个进程，关闭窗口、停掉 Web 入口或退出桌面应用都不会结束已接受的智能体任务。Codex 由[共享宿主](agent-engines.md)直连本机 Codex App Server，其他智能体使用 ACP。
 
-## 入口与职责
+进程分工参考 [Helmr 的桌面依赖](https://github.com/num-scope/helmr/blob/5d1ae60dcd352b91992231e33071f570d1b8c381/Cargo.toml)、[helmr-core 本机客户端](https://github.com/num-scope/helmr-core/blob/7db722117846cb7e45cc45372e5bbe9a36505c68/crates/client/src/lib.rs)和[守护进程入口](https://github.com/num-scope/helmr-core/blob/7db722117846cb7e45cc45372e5bbe9a36505c68/crates/daemon/src/main.rs)。Codexly 沿用已有的 Axum 路由、HTTP 与 WebSocket 契约、SQLite 和宿主实现。Web 平台包的可执行文件以 `--daemon` 启动独立后台，桌面签名分发同一程序，文件名为 `codexly-daemon`。
 
-| 入口                                                | 负责的工作                                                                                                                 |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [npm 启动器](../../src/cli.ts)                      | 定位与主包版本匹配的本机程序，传递命令参数。开发和集成测试通过[管道入口](../../src/rust-web-server.ts)启动隔离实例。       |
-| [Web 服务](../../crates/web-server/src)             | 解析 CLI 选项，处理更新、自启动和进程管理。向浏览器提供静态资源、HTTP 与 WebSocket，在入口校验 Host、Origin 和局域网配对。 |
-| [桌面应用](../../desktop/src-tauri/src/application) | 按窗口权限分派原生命令，将服务事件交给 WebView。打包时将宿主作为 sidecar 分发。                                            |
-| [共享服务](../../crates/service/src)                | 负责 SQLite 迁移和目录、文件与 Git、调度、提交回执、事件和宿主连接。阻塞操作离开异步执行线程。                             |
-| [智能体宿主](../../crates/acp-host/src)             | 发现、安装和启动智能体，维护会话、历史、工具调用和辅助生成。通过受限的反向调用访问共享目录。                               |
-| [CodeFree O 适配器](../../crates/codefree-o-acp)    | 将 CodeFree O 原生能力适配到 ACP，通过[独立 npm 包](../../packages/codefree-o-acp)分发。                                   |
+## 请求经过哪些层
 
-## 两端共用的操作规则
+| 层                                                                                  | 责任                                                                                                                                                           |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [共享工作台](../../packages/workbench/src)和[界面组件](../../packages/ui/src)       | 展示任务、编辑队列、审批、查看文件、操作 Git 和计划。通过宿主接口调用原生呈现能力。                                                                            |
+| [客户端 SDK](../../packages/client/src)                                             | `CodexlyClient` 和事件订阅统一处理[协议](../../packages/protocol/src)、回执、请求取消、快照和重连。桌面注入本地传输，业务调用与浏览器一致。                    |
+| [Web 入口](../../crates/web-server/src/gateway.rs)                                  | [npm 启动器](../../src/cli.ts)定位平台程序。每个入口保留自己的端口及访问策略，转发原始连接与真实对端地址。只在交付首字节前重连。                               |
+| [Tauri](../../desktop/src-tauri/src/application/daemon_transport.rs)                | 按实际窗口、方法和路径授权，接入私有 IPC。负责窗口、系统通知、托盘、桌宠、原生选择器、终端、应用更新等系统能力。生产程序不链接业务数据库和调度器。             |
+| [Daemon](../../crates/web-server/src/daemon.rs)和[服务库](../../crates/service/src) | 执行配对、鉴权、迁移、读写、调度、幂等控制和事件投影。只在此进程启动目录观察器、上传回收和计划循环。                                                           |
+| [智能体宿主](../../crates/acp-host/src)                                             | 由 Daemon 按需启动。负责发现与安装智能体、会话、历史、工具调用和辅助生成。通过受限反向调用访问目录。[CodeFree O 适配器](../../crates/codefree-o-acp)单独分发。 |
 
-- 任务目录、置顶、看板和时间线使用[共享查询与缓存](../../packages/ui/src/core/project-task-cache.tsx)。[目录服务](../../crates/service/src/local_catalog/sidebar.rs)按项目推进已完成任务的游标。打开运行记录前后都会确认任务仍属于该项目且未归档。
-- 两端通过[同一服务](../../crates/service/src/acp_task_management.rs)过滤批量删除的候选任务。宿主在 SQLite 写事务中复核归档状态和截止时间。项目改名、模型配置、搜索和提示词的长度按 UTF-16 计数。
-- 目录标识取自规范化的项目路径，文件搜索和取消都按项目隔离。Web 校验配对、工作区范围和上传标识，桌面校验窗口权限和本地文件授权。授权后的附件使用[同一转换逻辑](../../crates/service/src/workspace/prompt.rs)交给对应智能体。
-- 应用偏好共用旧配置读取和迁移顺序。定时计划的校验、预览、运行记录和执行状态共用服务。既有计划保留来源字段，领取和重试时沿用原提交身份，避免重复投递。
+## 所有权与退出
 
-## 跨进程一致性
+1. [本机连接库](../../crates/daemon-client/src/lib.rs)用 `.daemon-start.lock` 串行处理并发启动，最多等待 45 秒。后台持有 `.daemon.lock` 和旧版宿主锁 `.acp-owner-rust-v1-db2` 后才能迁移、恢复中断任务和统一计划。启动失败不得按 PID 或端点时间强行接管。
+2. 后台准备完成后原子发布 `.daemon-endpoint`。Unix 使用私有套接字，Windows 使用本地命名管道。双方核验随机凭据和协议版本，发现文件只供同一用户使用。连接库验证服务端后才传递客户端凭据与配置。私有能力不监听 TCP，也不把凭据交给 WebView。
+3. 每个 Web 入口单独注册。后台按入口校验 Host、Origin、配对、工作区范围和文件授权。辅助窗口只得到[允许的操作](rust-backend-inventory.md#桌面命令与窗口权限)。调度按计划保存的工作区执行，不继承第一个启动者的入口权限。
+4. [空闲判断](../../crates/service/src/local_catalog/mod.rs)在最后一条连接或在途写入结束、后台进度停止后等待两分钟，复核连接代次、宿主工作、活动任务、标题领取、计划领取、完成意图和仍可执行的未来计划。读库失败或有新活动时继续运行。只等用户处理的编辑项和未知提交不会永久阻止退出。安装更新可在 30 秒内跳过一次等待，仍须通过所有复核。
+5. 退出时先撤下端点，等宿主和调度循环收尾后释放锁。Web 入口可继续监听，原入口在正常休眠时保留配对状态，下次收到请求再唤醒后台。未发送数据的预连接不会触发唤醒。入口注销或撤销配对仍使相应授权失效。
 
-同一数据目录下，取得锁的进程负责启动宿主，其他进程通过本机连接复用。两端各自维护 SQLite 连接和前端事件序号。切换持锁进程时先确认旧宿主退出，再接管和恢复任务。宿主不可用时向调用方报告错误。
+## 多端协作与恢复
 
-- 浏览器与桌面共享[公开协议](../../packages/protocol/src)。[接口基线](rust-backend-inventory.md)由[契约测试](../../tests/rust-backend-contract.test.ts)读取，记录宿主分派、目录操作和事件集合。快照和事件按检查点衔接，重连超出保留窗口时重新同步。
-- 两端使用 `~/.codexly/state-v2.sqlite3`。首次升级从旧库只读取得包含已提交 WAL 的快照，保留原库和附件。升级前退出旧实例，避免两个版本分别领取同一任务。目录布局、可见性与旧数据合并见[本地目录与任务](local-catalog.md)。
-- 旧队列按消息身份合并，冲突时保留原数据。提交结果未知时保留占用和回执，只在确认未投递后允许重试。计划编辑和领取同时核对定义与状态修订，详见[调度与幂等](scheduled-task-idempotency.md)。
+- [事件流](../../crates/service/src/events.rs)按项目分配序号，客户端以快照检查点订阅增量。每条连接上报最多 64 个可见任务，按差集增减引用。最后一个视图关闭只释放观察资源。单项目最多保留 16,384 条、4 MiB，所有项目共 32 MiB。断线从已处理序号补发，超窗或无法编码时重新取快照。
+- 目录和计划失效通知、任务活动版本、项目事件序号各自独立。后台按访问范围过滤事件。任务通知由后台判定，原生系统和浏览器负责投递。确认已读时只提交看到的终态版本，避免清除其他设备刚产生的结果。
+- 用户修改任务、项目待办、队列、计划或文件时，后台按对象核对预期版本、旧值或内容摘要。冲突后重新读取。普通写入离开请求生命周期执行，客户端丢失响应后用原键核对。[调度与幂等](scheduled-task-idempotency.md)区分进程内回执、持久提交和不能重放的未知结果。
+- [本地目录与任务](local-catalog.md)说明旧库只读快照、附件、计划分区合并和历史回执。设备外观和未发送的本地输入按设备保留。切换版本前应停止写入并核对未决提交，不能用旧库覆盖升级后的新增数据。
 
 ## 验证与分发
 
-在仓库根目录执行以下命令，先构建与当前源码一致的本机程序，再做跨进程验证。
-
-```sh
-pnpm install --frozen-lockfile
-cargo test --locked --manifest-path crates/Cargo.toml
-pnpm build
-pnpm test:acp-host
-pnpm exec vitest run tests/rust-backend-contract.test.ts src/rust-*.test.ts tests/rust-storage.test.ts
-pnpm package:check
-```
-
-[迁移验收](../operations/migration-acceptance.md)记录隔离测试与手工验证范围。路由命中只验证入口。发布前还需验证手机锁屏和切网后的事件恢复、弱网上传和历史附件、双端并发领取与重启、真实智能体登录与多轮对话，以及 macOS、Windows、Ubuntu 安装升级和回滚。
-
-平台包与主包必须同版本，桌面与 Web 使用相同的宿主构建入口。按[联合发布流程](../operations/releasing.md)验证适配器、平台包和最终安装物。回滚前先停写，保留升级后的新增数据，核对未决回执与计划。禁止自动覆盖旧库或重放结果未知的提交。
+验证[接口基线](rust-backend-inventory.md)、[隔离迁移与多端协作](../operations/migration-acceptance.md)和[性能基线](../operations/performance-baseline.md)。按[联合发布流程](../operations/releasing.md)检查 npm 平台包、桌面两个 sidecar 及安装升级。跨平台的安装、权限和进程生命周期须在对应系统上验收。

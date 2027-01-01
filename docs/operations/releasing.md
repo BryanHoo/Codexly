@@ -10,9 +10,9 @@
 | Ubuntu       | x86_64                      | DEB、AppImage       | Ubuntu 24.04 LTS+                        |
 | macOS Modern | Apple Silicon、Intel x86_64 | app、DMG            | macOS 14.5+                              |
 
-Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux.conf.json` 和 `desktop/src-tauri/tauri.macos.conf.json`。Windows 便携 ZIP 使用 `--no-bundle --no-sign` 构建后打包主程序、`acp-host.exe` 与完整 `runtime/` 目录，不参与自动更新；NSIS、Ubuntu 与 macOS 构建生成 Tauri updater 签名产物与 `latest.json`（不再发布 Legacy 清单）。
+Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux.conf.json` 和 `desktop/src-tauri/tauri.macos.conf.json`。Windows 便携 ZIP 使用 `--no-bundle --no-sign` 构建后打包主程序、`codexly-daemon.exe`、`acp-host.exe` 与完整 `runtime/` 目录，不参与自动更新；NSIS、Ubuntu 与 macOS 构建生成 Tauri updater 签名产物与 `latest.json`（不再发布 Legacy 清单）。
 
-桌面 ACP 宿主使用 Cargo 编译 Rust 二进制，构建机的平台和 CPU 架构必须与 Tauri 目标匹配。macOS Intel 发布使用 `macos-15-intel`。Apple Silicon 的桌面打包、原生 WebView 检查、ACP 宿主检查和 Web 服务构建统一使用 `macos-15` ARM 镜像。桌面质量门禁在多个平台验证编译后的宿主协议。
+桌面 Daemon 与 ACP 宿主均使用 Cargo 编译，构建机的平台和 CPU 架构必须与 Tauri 目标匹配。macOS Intel 发布使用 `macos-15-intel`。Apple Silicon 的桌面打包、原生 WebView 检查、ACP 宿主检查和 Web 服务构建统一使用 `macos-15` ARM 镜像。桌面质量门禁在多个平台验证编译后的宿主协议。
 
 ## 发布环境
 
@@ -63,7 +63,7 @@ env -u CODEXLY_CODEFREE_ARCHIVE -u CODEXLY_LOCAL_CODEFREE cargo test --manifest-
 
 1. 将根目录 `package.json` 与 `desktop/package.json`、`desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml` 和 Cargo lock 中的 `codeagent` 包更新为同一递增版本号。Cargo 文件只修改 `codeagent` 的应用版本。
 2. 仅在根目录 `CHANGELOG.md` 将两端的 `Unreleased` 内容合并到对应版本，并填写发布日期；若 `Unreleased` 为空，仍须核对上次正式标签以来的提交。共用功能写一次，平台专属变化注明适用端，不再维护桌面端独立日志。更新底部版本对比链接及 `Unreleased` 的起始标签，同步核对 `README.md` 与 `README.en.md` 的用户安装和入口说明；历史测试报告保留实际验证时的版本号。
-3. 运行发布校验（包含 共享 ACP 宿主与实际桌面运行时布局）：
+3. 运行发布校验（包含独立后台、共享宿主与实际桌面运行时布局）：
 
 ```bash
 pnpm install --frozen-lockfile

@@ -23,7 +23,7 @@ Web（含移动端）与桌面应用共用同一个 Rust 宿主实现。应用�
 - **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
 - **Google Antigravity 探测**。[官方 `agy acp`](https://antigravity.google/docs/cli/acp/) 未登录时也可能完成握手。没有标准身份状态时，宿主通过限时后台会话确认登录，完成后立即关闭会话。原生会话提供有效的 `_meta.antigravity.tier.id` 时显示账号登录，成功建立会话但缺少档位标识时显示外部凭据。
 - **托管版本随 Codexly 发布**。首次安装、重装与修复使用[宿主目录快照](../../crates/acp-host/src/agents/registry-snapshot.json)与 [CodeFree O 包版本](../../packages/codefree-o-acp/package.json)。Antigravity 按 [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的六个平台清单核对版本、下载地址和 SHA-512。[Rust 安装器](../../crates/acp-host/src/agents/install.rs)按目录快照中的版本安装 `@openai/codex` 并校验平台可执行文件。桌面质量检查通过[宿主集成测试](../../crates/acp-host/tests/stdio.rs)安装三个精选 Agent 并执行握手。
-- **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，智能体宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
+- **后台准备与重启切换**。Daemon 在取得独占锁时记录时间并传给智能体宿主。宿主只选择此前已完整落盘的配套版本。后台依次准备已启用的旧托管版本，单独持锁并原子写入就绪记录。宿主重建、客户端重启都沿用当前 Daemon 的选版时间，下一次后台启动才切换就绪版本。
 - **运行时回收**。启动时若无其他宿主持有运行时共享锁，宿主会保留基础安装、当前选用的版本、待生效的更新和其他登记仍在引用的路径。确认当前版本可用后，宿主将已被取代的版本和可识别的无引用旧 npm 安装移出运行目录，交给后台删除。清理中断后，下次独占启动会继续处理。
 
 ## 进程复用与会话隔离
@@ -118,7 +118,7 @@ ACP 接入矩阵见[ACP 协议接入覆盖](./acp-integration-audit.md)。
 
 ## 桌面宿主分发
 
-`pnpm build:desktop-runtime` 按 Cargo 锁文件编译共享 Rust 宿主，并附带对应许可证。指定 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）时，构建环境的平台和架构必须与目标一致。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
+`pnpm build:desktop-runtime` 按 Cargo 锁文件编译 Rust Daemon 和共享宿主，并附带对应许可证。指定 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）时，构建环境的平台和架构必须与目标一致。两个程序作为 Tauri `externalBin` 参与签名与公证。运行时清单额外校验 `acp-host` 的 SHA-256。构建脚本原子发布可执行文件。
 
 ```text
 desktop/src-tauri/
@@ -128,10 +128,11 @@ desktop/src-tauri/
 │       ├── Apache-2.0
 │       └── Codexly-MIT
 └── binaries/
-    └── acp-host-<target>[.exe]
+    ├── acp-host-<target>[.exe]
+    └── codexly-daemon-<target>[.exe]
 ```
 
-Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime/` 目录同级完整；macOS 最低支持 14.5（Apple Silicon / Intel）。各智能体由本机发现或在「设置 → ACP」按需安装到 `~/.codexly/engines/acp/`。
+Windows 便携版必须保持主程序、`codexly-daemon.exe`、`acp-host.exe` 与 `runtime/` 目录同级完整；macOS 最低支持 14.5（Apple Silicon / Intel）。各智能体由本机发现或在「设置 → ACP」按需安装到 `~/.codexly/engines/acp/`。
 
 ## 验证入口
 
@@ -139,7 +140,7 @@ Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime/` 目录同
 - 运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp`，使用本地模拟服务验证适配器与 SDK 的 stdio 交互。
 - 运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp --test stdio -- --ignored live_codefree_session`，用已登录的 CLI 验证发送、历史回放与分支，会消耗模型额度。测试从 PATH 查找 `codefree-o`，也可用 `CODEFREE_O_PATH` 指定原生程序。
 - 运行 `pnpm test:acp-host` 编译共享宿主，验证传输、配置、目录与事件协议。
-- `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs` 与 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib acp_runtime --locked`：校验目标资源、sidecar 单份布局与原生宿主接线。
+- `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs` 与 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib acp_runtime --locked`：校验目标资源、两个 sidecar 的布局与原生宿主接线。
 - 运行 `cargo test --locked --manifest-path crates/Cargo.toml -p acp-host --test stdio -- --ignored registry_install_and_handshake --test-threads=1`，验证隔离安装与真实握手。
 
 本机验证不替代 Windows、Ubuntu、最低 macOS 版本及签名安装包的真机验收。
