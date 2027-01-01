@@ -1,5 +1,5 @@
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import {
   Dialog,
   DialogContent,
@@ -7,10 +7,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../shared/components/core/dialog.js";
+} from "@codexly/ui/core/dialog";
 import { BingBackgroundSettings } from "./bing-background-settings.js";
 import { CustomBackgroundGallery } from "./custom-background-gallery.js";
-import type { WorkbenchBackgroundSettingsProps } from "./workbench-background-settings.js";
+import type { WorkbenchBackgroundSettingsProps } from "../workbench-background-preference.js";
 
 export function BackgroundImagePicker({
   onClose,

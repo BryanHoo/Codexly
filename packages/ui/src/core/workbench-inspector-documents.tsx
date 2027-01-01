@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
 import { useCallback } from "react";
 import { documentResourceId } from "@codexly/frontend-core/document-presentation";
@@ -87,7 +88,7 @@ export function useWorkbenchDocuments(
   );
   const openFileReview = useCallback(
     (changes: readonly AgentFileChange[]) => {
-      openInspectorDocument({ id: "review:" + crypto.randomUUID(), changes, kind: "review" });
+      openInspectorDocument({ id: "review:" + createUuid(), changes, kind: "review" });
     },
     [openInspectorDocument],
   );

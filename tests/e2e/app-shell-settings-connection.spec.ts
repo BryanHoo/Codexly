@@ -191,7 +191,56 @@ test("defaults appearance to automatic and follows the system color scheme", asy
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 
-test("applies and restores a custom workbench background", async ({ page }) => {
+test("preserves the single-image workbench background when upgrading the gallery", async ({
+  page,
+}) => {
+  await useGroupedFileChanges(page);
+  await page.goto("/p/codexly/t/task-1");
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    const image = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob === null) reject(new Error("missing image"));
+        else resolve(blob);
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("codexly-workbench", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("background-images").put(image, "custom");
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error("Failed to seed gallery"));
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+    localStorage.setItem(
+      "codexly.workbench-background-preference",
+      JSON.stringify({
+        version: 2,
+        mode: "custom",
+        customImageName: "legacy.png",
+        blurPercentage: 5,
+        overlayOpacity: 57,
+      }),
+    );
+  });
+  await page.reload();
+  const background = page.locator("[data-workbench-background]");
+  await expect(background).toHaveAttribute("data-has-image", "true");
+  await page.getByRole("button", { exact: true, name: "设置" }).click();
+  await page.getByRole("button", { name: "选择图片", exact: true }).click();
+  await expect(page.getByRole("button", { name: /legacy\.png/u }).first()).toBeVisible();
+});
+
+test("applies and restores a custom workbench background @cross-browser", async ({ page }) => {
+  // 局域网 HTTP 页面仍有 getRandomValues，但不一定暴露 randomUUID。
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
+  });
   await useGroupedFileChanges(page);
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "展开上下文面板" }).click();

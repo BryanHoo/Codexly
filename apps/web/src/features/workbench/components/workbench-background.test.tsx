@@ -7,7 +7,7 @@ import {
   getWorkbenchBackgroundBlurRadius,
   getMillisecondsUntilNextLocalDay,
   WorkbenchBackgroundFrame,
-} from "./workbench-background.js";
+} from "@codexly/workbench/views/workbench-background";
 
 describe("WorkbenchBackground", () => {
   it("creates a stable same-origin URL and refresh delay for the local day", () => {
@@ -39,6 +39,7 @@ describe("WorkbenchBackground", () => {
       <WorkbenchBackgroundFrame
         backgroundTone="dark"
         imageLoaded
+        imageSource="/wallpaper.jpg"
         canvasRef={{ current: null }}
         preference={{
           blurPercentage: 57,

@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { CustomBackgroundGallery } from "./custom-background-gallery.js";
-import "../../../i18n/settings-background.js";
+import { CustomBackgroundGallery } from "@codexly/workbench/views/custom-background-gallery";
+import "../../../i18n/i18n.js";
+import "@codexly/workbench/settings-background";
 
 describe("CustomBackgroundGallery", () => {
   it("renders uploaded images as selectable thumbnails with delete actions", () => {

@@ -5,15 +5,18 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n, useTranslation } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { DEFAULT_WORKBENCH_BACKGROUND, type WorkbenchBackgroundPreference } from "../workbench-background-preference.js";
-import { SettingsPageFrame } from "./settings-page-frame.js";
-import { WorkbenchBackgroundSettings } from "./workbench-background-settings.js";
+import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";
+import type { CodexlyClient } from "@codexly/client";
+import { nativeWallpapers } from "../../../platform/tauri/wallpapers.js";
+import { WallpaperStorageContext, DEFAULT_WORKBENCH_BACKGROUND, type WorkbenchBackgroundPreference } from "@codexly/workbench/workbench-background-preference";
+import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
+import { WorkbenchBackgroundSettings } from "@codexly/workbench/views/workbench-background-settings";
 import "../../../shared/styles/globals.css";
 
 const native = vi.hoisted(() => ({ listWorkbenchBackgrounds: vi.fn(), getWorkbenchBackground: vi.fn(), downloadWorkbenchBackground: vi.fn() }));
-vi.mock("../../projects/project-queries.js", () => ({ nativeClient: native }));
 vi.mock("../../../platform/tauri/application-commands.js", () => native);
-vi.mock("./bing-wallpaper-queries.js", () => ({ bingImageQuery:(day:string|null|undefined,thumbnail:boolean)=>({
+vi.mock("../../../platform/native-asset-url.js", () => ({nativeResourceBase: () => "task-attachment://localhost", buildNativeBackgroundUrl: (id:string) => id}));
+vi.mock("@codexly/client/runtime/workbench-background", () => ({ bingWallpaperUrl: () => "", bingImageQuery:(day:string|null|undefined,thumbnail:boolean)=>({
  queryKey:["bing-wallpaper",day,thumbnail], enabled:day!==undefined,queryFn:async()=>(await native.getWorkbenchBackground(day,thumbnail)).assetPath,
 })}));
 
@@ -38,7 +41,7 @@ function Harness({ onChange = () => undefined, disabled = false, mode = "bing" }
 
 async function setup(props: Parameters<typeof Harness>[0] = {}, openPicker = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const screen = await render(<I18nextProvider i18n={i18n}><QueryClientProvider client={client}><TooltipProvider><Harness {...props} /></TooltipProvider></QueryClientProvider></I18nextProvider>);
+  const screen = await render(<I18nextProvider i18n={i18n}><QueryClientProvider client={client}><WorkbenchClientContext value={native as unknown as CodexlyClient}><WallpaperStorageContext value={nativeWallpapers}><TooltipProvider><Harness {...props} /></TooltipProvider></WallpaperStorageContext></WorkbenchClientContext></QueryClientProvider></I18nextProvider>);
   if (!openPicker) return screen;
   await screen.getByRole("button", { name: "选择图片", exact: true }).click();
   await expect.element(screen.getByRole("button", { name: "使用 2026-09-01", exact: true }), { timeout: 5_000 }).toBeInTheDocument();

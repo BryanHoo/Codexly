@@ -26,12 +26,6 @@
       "452885fcf2dc0b86": 1
     }
   },
-  "apps/web/src/features/settings/components/settings-page-frame.tsx": {
-    "no-atomic-style-overrides": {
-      "b79ae0321f04d1fc": 1,
-      "d892ae229cdbd45f": 1
-    }
-  },
   "apps/web/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
     "no-atomic-style-overrides": {
       "b02d0bc725606ca3": 2
@@ -101,12 +95,6 @@
   "desktop/src/features/settings/components/global-settings-page.tsx": {
     "no-atomic-style-overrides": {
       "6c563c5a69a2ab44": 1
-    }
-  },
-  "desktop/src/features/settings/components/settings-page-frame.tsx": {
-    "no-atomic-style-overrides": {
-      "b79ae0321f04d1fc": 1,
-      "d892ae229cdbd45f": 1
     }
   },
   "desktop/src/features/settings/components/temporary-workspace-settings-field.browser.test.tsx": {

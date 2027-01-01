@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import type { CodexlyClient } from "@codexly/client";
 import type { WorkbenchPetCatalogResponse } from "@codexly/protocol";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ export function downloadWorkbenchPetMutationOptions(
     // 宠物资源会批量后台下载，完成时仅刷新目录，不打断用户操作。
     meta: { actionNotification: { successMessage: false } },
     mutationFn: async (petId: string) => {
-      const idempotencyKey = `workbench-pet-${petId}-${globalThis.crypto.randomUUID()}`;
+      const idempotencyKey = `workbench-pet-${petId}-${createUuid()}`;
       return client.downloadWorkbenchPet(petId, { idempotencyKey });
     },
     mutationKey: ["workbench-pets", "download"] as const,

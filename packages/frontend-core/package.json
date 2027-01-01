@@ -15,6 +15,7 @@
     }
   },
   "dependencies": {
-    "@codexly/protocol": "workspace:*"
+    "@codexly/protocol": "workspace:*",
+    "uuid": "catalog:"
   }
 }

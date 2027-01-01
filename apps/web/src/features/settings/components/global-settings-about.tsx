@@ -11,7 +11,10 @@ import { useTranslation } from "../../../i18n/i18n.js";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { SettingsField, type SettingsSectionId } from "./global-settings-fields.js";
+import {
+  SettingsField,
+  type SettingsSectionId,
+} from "@codexly/workbench/views/global-settings-fields";
 
 const APP_UPDATE_PROGRESS_TRANSLATION_KEYS = {
   "backing-up": "about.progress.backingUp",

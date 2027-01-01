@@ -23,7 +23,7 @@ import {
   notifyActionError,
   notifyActionSuccess,
 } from "@codexly/workbench/action-notifications";
-import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
+import { SettingsField, SettingsSelect, type SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
 
 const externalUpdateModes = ["notify", "off"] as const;
 const automaticModes = ["restart", ...externalUpdateModes] as const;

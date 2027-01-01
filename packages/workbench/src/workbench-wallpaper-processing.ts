@@ -1,3 +1,5 @@
+import type { canvasRGBA as blurPixels } from "stackblur-canvas";
+
 export type PhysicalWallpaperSize = Readonly<{
   height: number;
   width: number;
@@ -67,14 +69,15 @@ export async function drawPreprocessedWallpaper(
   const physicalBlurRadius = Math.max(0, logicalBlurRadius * toPositiveFinite(pixelRatio, 1));
   // 按需加载兼容算法；异步加载完成后先取消旧任务，避免快速调整时旧结果覆盖新参数。
   const supportsFilter = "filter" in context;
-  const software = physicalBlurRadius > 0 && !supportsFilter
-    ? await import("./workbench-wallpaper-blur.js") : null;
+  const software =
+    physicalBlurRadius > 0 && !supportsFilter ? await import("stackblur-canvas") : null;
   if (signal?.aborted) return false;
   canvas.width = size.width;
   canvas.height = size.height;
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  if (software !== null) return software.drawSoftwareBlur(context, image, size, physicalBlurRadius);
+  if (software !== null)
+    return drawSoftwareBlur(software.canvasRGBA, context, image, size, physicalBlurRadius);
   // 扩大绘制范围，为模糊核提供边缘像素，避免画布四周出现透明暗边。
   const cover = getWallpaperCoverRect(
     image.naturalWidth,
@@ -83,16 +86,14 @@ export async function drawPreprocessedWallpaper(
     size.height,
     Math.ceil(physicalBlurRadius * 3),
   );
-  if (supportsFilter) context.filter = physicalBlurRadius > 0 ? `blur(${String(physicalBlurRadius)}px)` : "none";
+  if (supportsFilter)
+    context.filter = physicalBlurRadius > 0 ? `blur(${String(physicalBlurRadius)}px)` : "none";
   context.drawImage(image, cover.x, cover.y, cover.width, cover.height);
   if (supportsFilter) context.filter = "none";
   return true;
 }
 
-export function loadWallpaperImage(
-  source: string,
-  signal: AbortSignal,
-): Promise<HTMLImageElement> {
+export function loadWallpaperImage(source: string, signal: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = "async";
@@ -122,4 +123,39 @@ export function loadWallpaperImage(
     signal.addEventListener("abort", handleAbort, { once: true });
     image.src = source;
   });
+}
+
+function drawSoftwareBlur(
+  canvasRGBA: typeof blurPixels,
+  context: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  size: PhysicalWallpaperSize,
+  radius: number,
+): boolean {
+  // WebKit 不支持 Canvas filter；限制软件采样尺寸，避免高分屏逐像素模糊占用主线程。
+  const scale = Math.min(1, 1280 / Math.max(size.width, size.height));
+  const buffer = document.createElement("canvas");
+  buffer.width = Math.max(1, Math.ceil(size.width * scale));
+  buffer.height = Math.max(1, Math.ceil(size.height * scale));
+  const sampling = buffer.getContext("2d", { willReadFrequently: true });
+  if (sampling === null) return false;
+  const cover = getWallpaperCoverRect(
+    image.naturalWidth,
+    image.naturalHeight,
+    buffer.width,
+    buffer.height,
+    0,
+  );
+  sampling.drawImage(image, cover.x, cover.y, cover.width, cover.height);
+  // StackBlur 复用边缘像素，不会像透明边界卷积那样在画布四周产生暗边。
+  canvasRGBA(
+    buffer,
+    0,
+    0,
+    buffer.width,
+    buffer.height,
+    Math.max(1, Math.min(254, Math.round(radius * scale * 1.5))),
+  );
+  context.drawImage(buffer, 0, 0, size.width, size.height);
+  return true;
 }

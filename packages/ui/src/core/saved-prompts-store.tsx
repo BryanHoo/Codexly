@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import { createSavedPromptsSync } from "@codexly/frontend-core/saved-prompts-sync";
 import type { SavedPromptsRequest, SharedSavedPrompt } from "@codexly/protocol";
 import { validateSavedPrompt, type SavedPromptDraft } from "@codexly/frontend-core/saved-prompts";
@@ -84,7 +85,7 @@ export async function saveSharedPrompt(draft: SavedPromptDraft, id?: string) {
   const invalid = validateSavedPrompt(draft);
   if (invalid) throw new Error(invalid);
   if (!remote) return savedPromptsStore.save(draft, id);
-  const prompt = { ...draft, name: draft.name.trim(), id: id ?? crypto.randomUUID() };
+  const prompt = { ...draft, name: draft.name.trim(), id: id ?? createUuid() };
   await remote.run({ action: "save", prompt });
   setSyncStatus("ready");
   return prompt;

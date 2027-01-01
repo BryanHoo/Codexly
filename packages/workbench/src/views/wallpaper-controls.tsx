@@ -1,14 +1,10 @@
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { ImagePreview } from "@codexly/workbench/views/image-preview";
-import { Dialog, DialogContent, DialogTitle } from "../../../shared/components/core/dialog.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { ImagePreview } from "./image-preview.js";
+import { Dialog, DialogContent, DialogTitle } from "@codexly/ui/core/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import {
   DEFAULT_WORKBENCH_BACKGROUND,
   type WorkbenchBackgroundPreference,
@@ -49,14 +45,14 @@ export function useCustomWallpaperSource(image: CustomBackgroundImage | undefine
   const [blobSource, setBlobSource] = useState<Readonly<{ blob: Blob; url: string }> | null>(null);
   const blob = image?.blob;
   useEffect(() => {
-    if (blob === undefined) return;
+    if (blob === null || blob === undefined) return;
     const url = URL.createObjectURL(blob);
     setBlobSource({ blob, url });
     return () => {
       URL.revokeObjectURL(url);
     };
   }, [blob]);
-  return blob ? (blobSource?.blob === blob ? blobSource.url : null) : null;
+  return blob ? (blobSource?.blob === blob ? blobSource.url : null) : (image?.assetUrl ?? null);
 }
 
 export function WallpaperAdjustments({

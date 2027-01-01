@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 type SearchProject = Readonly<{
   id: string;
   name: string;
@@ -34,7 +35,7 @@ export async function searchFiles<File extends { path: string }>(
     if (!entry) return;
     const { root, project } = entry;
     try {
-      return await read(project.id, root.path, query, crypto.randomUUID(), {
+      return await read(project.id, root.path, query, createUuid(), {
         signal: index === start ? signal : prefetchSignal,
         ...(index === start && after ? { cursor: after } : {}),
       });

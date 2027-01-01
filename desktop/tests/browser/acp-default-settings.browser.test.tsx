@@ -8,8 +8,8 @@ import {
   acpDefaultSettingsLabels,
   type AcpDefaultsClient,
 } from "@codexly/ui/core/acp-default-settings";
-import * as webFields from "../../../apps/web/src/features/settings/components/global-settings-fields.js";
-import * as desktopFields from "../../src/features/settings/components/global-settings-fields.js";
+import * as webFields from "@codexly/workbench/views/global-settings-fields";
+import * as desktopFields from "@codexly/workbench/views/global-settings-fields";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";

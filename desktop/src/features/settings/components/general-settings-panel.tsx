@@ -22,9 +22,9 @@ import {
   SettingsGroup,
   SettingsSelect,
   type SettingsSectionId,
-} from "./global-settings-fields.js";
+} from "@codexly/workbench/views/global-settings-fields";
 
-import { BackgroundSettingsField } from "./background-settings-field.js";
+import { BackgroundSettingsField } from "@codexly/workbench/views/background-settings-field";
 import { TemporaryWorkspaceSettingsField } from "./temporary-workspace-settings-field.js";
 import { AutostartSettingsField } from "./autostart-settings-field.js";
 import { TraySettingsField } from "./tray-settings-field.js";

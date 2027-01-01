@@ -1,5 +1,5 @@
 import { SettingsCard } from "@codexly/ui/core/settings-group";
-import type { AgentModel } from "@/protocol/index.js";
+import type { AgentModel } from "@codexly/protocol";
 import {
   Bookmark,
   Bot,
@@ -7,18 +7,19 @@ import {
   ChevronDown,
   Info,
   FileText,
+  Network,
   PawPrint,
   Settings,
   type LucideIcon,
 } from "lucide-react";
-import { type ReactNode, type SelectHTMLAttributes } from "react";
+import type { ReactNode, SelectHTMLAttributes } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { PromptInputSelect } from "@codexly/workbench/views/prompt-input";
-import { Checkbox } from "../../../shared/components/core/checkbox.js";
+import { useTranslation } from "react-i18next";
+import { PromptInputSelect } from "./prompt-input.js";
+import { Checkbox } from "@codexly/ui/core/checkbox";
 
-import type { SettingsSectionId as SharedSettingsSectionId } from "@codexly/frontend-core/settings-navigation";
-export type SettingsSectionId = Exclude<SharedSettingsSectionId, "access">;
+export type { SettingsSectionId } from "@codexly/frontend-core/settings-navigation";
+import type { SettingsSectionId } from "@codexly/frontend-core/settings-navigation";
 
 export const settingsSections: readonly Readonly<{
   icon: LucideIcon;
@@ -30,6 +31,7 @@ export const settingsSections: readonly Readonly<{
   { icon: GitBranch, id: "git" },
   { icon: Bot, id: "acp" },
   { icon: FileText, id: "global-instructions" },
+  { icon: Network, id: "access" },
   { icon: Info, id: "about" },
 ];
 
@@ -72,10 +74,10 @@ export function SettingsField({
 }>) {
   // 默认配置的下拉框共用宽列，字段说明只影响文字区高度；窄屏上下排列。
   const columns = expandControl
-    ? "grid-cols-[auto_minmax(0,1fr)]"
+    ? "sm:grid-cols-[auto_minmax(0,1fr)]"
     : wideControl || description === undefined
       ? "sm:grid-cols-[minmax(9rem,1fr)_minmax(0,22rem)]"
-      : "grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
+      : "sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
   return (
     <div
       className={`settings-field-row grid min-h-14 ${columns} gap-4 py-3 ${alignStart ? "items-start" : "items-center"}`}
@@ -174,7 +176,10 @@ export function ReasoningSelect({
   );
 }
 
-export function SettingsSelect({ wide, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { wide?: boolean }) {
+export function SettingsSelect({
+  wide,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { wide?: boolean }) {
   return (
     <div className={`relative max-w-full ${wide ? "w-44" : "w-40"}`}>
       <PromptInputSelect

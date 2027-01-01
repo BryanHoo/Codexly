@@ -2,8 +2,8 @@ import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { toast } from "@codexly/ui/core/notifications";
 import { Check, Maximize2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import {
   isSupportedCustomBackgroundImage,
   type CustomBackgroundImage,
@@ -13,7 +13,7 @@ import {
   WallpaperAction,
   WallpaperImageDialog,
 } from "./wallpaper-controls.js";
-import type { WorkbenchBackgroundSettingsProps } from "./workbench-background-settings-contracts.js";
+import type { WorkbenchBackgroundSettingsProps } from "../workbench-background-preference.js";
 
 function CustomWallpaperTile({
   image,

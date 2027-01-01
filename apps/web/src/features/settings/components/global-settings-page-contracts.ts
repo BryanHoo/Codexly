@@ -9,7 +9,7 @@ import type {
   ProjectOpenApp,
 } from "@codexly/protocol";
 
-import type { SettingsSectionId } from "./global-settings-fields.js";
+import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
 
 export type GlobalSettingsPageProps<
   T extends AgentGlobalSettings | ApplicationPreferences = AgentGlobalSettings,

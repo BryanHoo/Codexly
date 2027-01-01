@@ -3,13 +3,9 @@ import { SettingsSaveFeedbackProvider } from "@codexly/ui/core/settings-save-sta
 import { Search, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { settingsSections, type SettingsSectionId } from "./global-settings-fields.js";
 
 import {
@@ -20,12 +16,14 @@ import {
 export function SettingsPageFrame({
   agentRuntime = "legacy",
   activeSection,
+  accessMode = "local",
   children,
   onBack,
   onSectionChange,
 }: Readonly<{
   agentRuntime?: "pending" | "legacy" | "acp";
   activeSection: SettingsSectionId;
+  accessMode?: "local" | "lan";
   children: ReactNode;
   onBack: () => void;
   onSectionChange: (section: SettingsSectionId) => void;
@@ -37,6 +35,7 @@ export function SettingsPageFrame({
   const query = search.trim().toLocaleLowerCase();
   const matches = settingsSections
     .filter(({ id }) => id !== "global-instructions" || agentRuntime === "acp")
+    .filter(({ id }) => id !== "access" || accessMode === "lan")
     .filter(({ id }) =>
       [
         t(`sections.${id}`),
@@ -55,7 +54,7 @@ export function SettingsPageFrame({
           <div
             role="region"
             aria-label={t("title")}
-            className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[var(--ui-layout-settings-sidebar-width)_minmax(0,1fr)] sm:grid-rows-1 overflow-hidden bg-window text-foreground"
+            className="settings-page grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[var(--ui-layout-settings-sidebar-width)_minmax(0,1fr)] sm:grid-rows-1 overflow-hidden bg-window text-foreground"
           >
             <aside className="flex min-h-0 min-w-0 flex-col border-b border-separator bg-control px-3 py-3.5 sm:border-r sm:border-b-0 sm:py-4">
               <div className="settings-search-box mb-4 flex h-9 shrink-0 items-center gap-2 rounded-control px-2.5 sm:mb-5">
@@ -63,7 +62,9 @@ export function SettingsPageFrame({
                 <input
                   aria-label={t("search.label")}
                   className="min-w-0 flex-1 bg-transparent text-body-small !outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:appearance-none"
-                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  onChange={(event) => {
+                    setSearch(event.currentTarget.value);
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === "Escape" && search !== "") {
                       event.preventDefault();
@@ -81,12 +82,12 @@ export function SettingsPageFrame({
                     <TooltipTrigger asChild>
                       <Button
                         aria-label={t("search.clear")}
-                        className="size-6 shrink-0"
+                        className="shrink-0"
                         onClick={() => {
                           setSearch("");
                           searchRef.current?.focus();
                         }}
-                        size="icon-sm"
+                        size="icon-toolbar"
                         type="button"
                         variant="ghost"
                       >
@@ -117,10 +118,14 @@ export function SettingsPageFrame({
                           return (
                             <Button
                               aria-current={active ? "page" : undefined}
-                              className={`settings-nav-item h-9 justify-start gap-2.5 px-2.5 text-body-small sm:w-full ${active ? "text-foreground" : "text-muted-foreground"}`}
+                              contentAlign="start"
+                              size="lg"
+                              className={`settings-nav-item gap-2.5 text-body-small sm:w-full ${active ? "text-foreground" : "text-muted-foreground"}`}
                               key={id}
                               onClick={() => {
-                                requestNavigation(() => onSectionChange(id));
+                                requestNavigation(() => {
+                                  onSectionChange(id);
+                                });
                                 contentRef.current?.scrollTo({ top: 0 });
                               }}
                               type="button"
@@ -143,7 +148,10 @@ export function SettingsPageFrame({
                   );
                 })}
                 {matches.length === 0 ? (
-                  <p className="px-2.5 py-4 text-center text-body-small text-muted-foreground" role="status">
+                  <p
+                    className="px-2.5 py-4 text-center text-body-small text-muted-foreground"
+                    role="status"
+                  >
                     {t("search.empty")}
                   </p>
                 ) : null}

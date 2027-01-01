@@ -3,11 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { readInitialTheme } from "@codexly/workbench/global-settings-model";
 import {
-  applyWorkbenchBackgroundPreference,
+  publishWorkbenchBackgroundPreference,
   DEFAULT_WORKBENCH_BACKGROUND,
   readWorkbenchBackgroundPreference,
   WORKBENCH_BACKGROUND_CHANGED_EVENT,
-} from "./workbench-background-preference.js";
+} from "@codexly/workbench/workbench-background-preference";
 import {
   DEFAULT_PET_POSITION,
   readPetPositionPreference,
@@ -32,35 +32,32 @@ it("provides empty storage outside the browser", () => {
   }).not.toThrow();
 });
 
-it.each(["getter", "methods"])(
-  "keeps preferences usable when storage %s throw",
-  async (failure) => {
-    const denied = (): never => {
-      throw new DOMException("Storage is blocked", "SecurityError");
-    };
-    const dispatchEvent = vi.fn();
-    vi.stubGlobal("window", {
-      get localStorage() {
-        return failure === "getter" ? denied() : { getItem: denied, setItem: denied };
-      },
-      dispatchEvent,
-    });
+it.each(["getter", "methods"])("keeps preferences usable when storage %s throw", (failure) => {
+  const denied = (): never => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  };
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal("window", {
+    get localStorage() {
+      return failure === "getter" ? denied() : { getItem: denied, setItem: denied };
+    },
+    dispatchEvent,
+  });
 
-    expect(readInitialTheme()).toBe("system");
-    expect(readWorkbenchBackgroundPreference(getDevicePreferenceStorage())).toEqual(
-      DEFAULT_WORKBENCH_BACKGROUND,
-    );
-    expect(readPetPositionPreference(getDevicePreferenceStorage())).toEqual(DEFAULT_PET_POSITION);
-    expect(() => {
-      writePetPositionPreference(getDevicePreferenceStorage(), DEFAULT_PET_POSITION);
-    }).not.toThrow();
-    const preference = { ...DEFAULT_WORKBENCH_BACKGROUND, mode: "bing" as const };
-    await applyWorkbenchBackgroundPreference(preference, { deletedImageIds: [], imagesToSave: [] });
-    expect(dispatchEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: WORKBENCH_BACKGROUND_CHANGED_EVENT,
-        detail: preference,
-      }),
-    );
-  },
-);
+  expect(readInitialTheme()).toBe("system");
+  expect(readWorkbenchBackgroundPreference(getDevicePreferenceStorage())).toEqual(
+    DEFAULT_WORKBENCH_BACKGROUND,
+  );
+  expect(readPetPositionPreference(getDevicePreferenceStorage())).toEqual(DEFAULT_PET_POSITION);
+  expect(() => {
+    writePetPositionPreference(getDevicePreferenceStorage(), DEFAULT_PET_POSITION);
+  }).not.toThrow();
+  const preference = { ...DEFAULT_WORKBENCH_BACKGROUND, mode: "bing" as const };
+  publishWorkbenchBackgroundPreference(preference);
+  expect(dispatchEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: WORKBENCH_BACKGROUND_CHANGED_EVENT,
+      detail: preference,
+    }),
+  );
+});

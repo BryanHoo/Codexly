@@ -6,9 +6,11 @@
   "sideEffects": [
     "./src/global-search-i18n.ts",
     "./src/scheduled-task-i18n.ts",
+    "./src/settings-background.ts",
     "./src/views/global-search.css",
     "./src/views/message-response.css",
-    "./src/views/task-board.css"
+    "./src/views/task-board.css",
+    "./src/views/workbench-background-settings.css"
   ],
   "exports": {
     "./views/*": {
@@ -33,6 +35,7 @@
     "mdast-util-to-string": "4.0.0",
     "radix-ui": "catalog:",
     "react-datepicker": "catalog:",
+    "stackblur-canvas": "3.0.1",
     "uuid": "catalog:"
   },
   "peerDependencies": {

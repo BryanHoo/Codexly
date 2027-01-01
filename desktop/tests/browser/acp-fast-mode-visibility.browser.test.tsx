@@ -10,7 +10,7 @@ import type { AcpAgentProfile, AcpConfigOption } from "@codexly/protocol";
 import {
   SettingsField,
   SettingsSelect,
-} from "../../src/features/settings/components/global-settings-fields.js";
+} from "@codexly/workbench/views/global-settings-fields";
 import "../../src/shared/styles/globals.css";
 const fast: AcpConfigOption = {
   id: "fast-mode",

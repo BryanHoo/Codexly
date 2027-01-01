@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import type { AgentMessageAttachment } from "@codexly/protocol";
 import type { AcpScheduledPlanDefinition } from "@codexly/protocol/acp-scheduled-plan";
 import type { AcpPlanView, SaveAcpPlan } from "@codexly/protocol/acp-plan-api";
@@ -36,7 +37,7 @@ export class AcpPlanEditorSession {
     id: string,
     definition: AcpScheduledPlanDefinition,
     ports: AcpPlanEditorPorts,
-    makeKey: () => string = () => crypto.randomUUID(),
+    makeKey: () => string = createUuid,
   ) {
     this.id = id;
     this.ports = ports;

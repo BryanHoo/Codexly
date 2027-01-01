@@ -16,12 +16,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string, protocol: string) => protocol + "://localhost/" + path,
 }));
 
+import { nativeWallpapers } from "../../platform/tauri/wallpapers.js";
 import {
-  readCustomBackgroundImages,
-  readCustomBackgroundImageSource,
   readWorkbenchBackgroundPreference,
   DEFAULT_WORKBENCH_BACKGROUND,
-} from "./workbench-background-preference.js";
+} from "@codexly/workbench/workbench-background-preference";
 
 describe("custom background assets", () => {
   it("restores a pinned Bing day instead of switching back to today's wallpaper", () => {
@@ -42,7 +41,7 @@ describe("custom background assets", () => {
       },
     ]);
 
-    await expect(readCustomBackgroundImages()).resolves.toEqual([
+    await expect(nativeWallpapers.list()).resolves.toEqual([
       {
         assetUrl: "task-attachment://localhost/v1/system/backgrounds/background-1",
         blob: null,
@@ -64,7 +63,7 @@ describe("custom background assets", () => {
       },
     ]);
 
-    await expect(readCustomBackgroundImageSource("background-2")).resolves.toBe(
+    await expect(nativeWallpapers.read("background-2")).resolves.toBe(
       "task-attachment://localhost/v1/system/backgrounds/background-2",
     );
     expect(readNativeCustomBackground).not.toHaveBeenCalled();

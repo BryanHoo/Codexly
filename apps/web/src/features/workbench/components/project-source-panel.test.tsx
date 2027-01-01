@@ -76,11 +76,14 @@ describe("project image previews", () => {
     expect(markdownStyles).toMatch(
       /\.markdown-typography img\s*\{\s*display: block;\s*max-width: 100%;\s*height: auto;\s*object-fit: contain;\s*\}/u,
     );
-    const otherPreviews = [
-      "../../settings/components/wallpaper-controls.tsx",
-      "../../../../../../desktop/src/features/settings/components/wallpaper-controls.tsx",
-    ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));
-    for (const source of [messageImageSource, projectSource, ...otherPreviews]) {
+    const wallpaperSource = readFileSync(
+      new URL(
+        "../../../../../../packages/workbench/src/views/wallpaper-controls.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    for (const source of [messageImageSource, projectSource, wallpaperSource]) {
       expect(source).toContain("<ImagePreview");
     }
   });

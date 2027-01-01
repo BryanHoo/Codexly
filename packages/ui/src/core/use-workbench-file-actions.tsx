@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import { getProjectFileManagerApp } from "@codexly/frontend-core/project-open-menu-model";
 import { useCallback, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -144,7 +145,7 @@ export function useWorkbenchFileActions({
         void resolveChatFilePath(
           reference.path,
           chatRoot,
-          (query) => client.searchProjectFiles(projectId, chatRoot, query, crypto.randomUUID()),
+          (query) => client.searchProjectFiles(projectId, chatRoot, query, createUuid()),
           function* () {
             for (const itemStore of store?.getState().itemStoresByKey.values() ?? []) {
               const item = itemStore.peek();

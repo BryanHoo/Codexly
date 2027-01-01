@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import {
   getMobileWorkspace,
   getServerMobileWorkspace,
@@ -71,7 +72,7 @@ export function TimelineResourceProvider({
             rootPath: imageRootPath,
             ...(taskId === undefined ? {} : { taskId }),
             search: (root, query, signal) =>
-              client.searchProjectFiles(projectId, root, query, crypto.randomUUID(), { signal }),
+              client.searchProjectFiles(projectId, root, query, createUuid(), { signal }),
             read: (path, cursor, signal) =>
               client.readProjectSourceFile(projectId, imageRootPath, path, cursor, {
                 signal,

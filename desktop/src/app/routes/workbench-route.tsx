@@ -5,7 +5,8 @@ import { lazy, Suspense } from "react";
 
 import { useTranslation } from "../../i18n/i18n.js";
 import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
-import { WorkbenchBackground } from "../../features/workbench/components/workbench-background.js";
+import { nativeWallpapers } from "../../platform/tauri/wallpapers.js";
+import { WorkbenchBackground } from "@codexly/workbench/views/workbench-background";
 import { rootRoute } from "./root-route.js";
 
 export const workbenchLayoutRoute = createRoute({
@@ -32,7 +33,7 @@ function WorkbenchLayout() {
 
   // Shell 与背景都归属共同父路由，切换 Task 或新建任务时保留侧栏和面板布局。
   return (
-    <WorkbenchBackground>
+    <WorkbenchBackground storage={nativeWallpapers}>
       <WorkbenchRoute
         board={routeParams.board}
         scheduled={routeParams.scheduled}

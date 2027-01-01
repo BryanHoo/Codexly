@@ -1,7 +1,7 @@
 import { SettingsActions } from "@codexly/ui/core/settings-group";
 import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-instructions-editor";
 import type { AgentEngine } from "@codexly/protocol";
-import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
+import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { createSettingsDraftPersistence } from "@codexly/frontend-core/settings-autosave";
 import { v4 as createUuid } from "uuid";
@@ -30,7 +30,7 @@ import { Button } from "../../../shared/components/core/button.js";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
-import type { SettingsSectionId } from "./global-settings-fields.js";
+import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
 import { readInitialTheme } from "@codexly/workbench/global-settings-model";
 import {
   createGlobalSettingsSaveQueue,
@@ -45,7 +45,7 @@ import {
 } from "./settings-section-loaders.js";
 import { applyBrowserSettingsChanges } from "./browser-settings-apply.js";
 import { productNamePreference } from "@codexly/workbench/product-name-preference";
-import { SettingsPageFrame } from "./settings-page-frame.js";
+import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 export { resolveGlobalSettingsModel } from "@codexly/workbench/global-settings-model";
 
 type GlobalSettingsPageProps<

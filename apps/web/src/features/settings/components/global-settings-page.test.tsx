@@ -10,7 +10,7 @@ import {
   AcpDefaultSettings,
   acpDefaultSettingsLabels,
 } from "@codexly/ui/core/acp-default-settings";
-import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
+import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
 import {
   resolveGlobalSettingsModel,
   createFallbackSettings,

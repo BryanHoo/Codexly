@@ -1,7 +1,7 @@
 import { SettingsActions } from "@codexly/ui/core/settings-group";
 import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-instructions-editor";
 import type { AgentEngine } from "@codexly/protocol";
-import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
+import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { createSettingsDraftPersistence } from "@codexly/frontend-core/settings-autosave";
 import { v4 as createUuid } from "uuid";
@@ -33,8 +33,8 @@ import {
   SETTINGS_INPUT_DEBOUNCE_MS,
 } from "./global-settings-save-queue.js";
 import type { GlobalSettingsPageProps, SettingsClient } from "./global-settings-page-contracts.js";
-import { SettingsPageFrame } from "./settings-page-frame.js";
-import type { SettingsSectionId } from "./global-settings-fields.js";
+import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
+import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
 import { GeneralSettingsPanel } from "./general-settings-panel.js";
 import { GlobalSettingsAccess } from "./global-settings-access.js";
 

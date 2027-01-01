@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 export type SavedPromptDraft = Readonly<{
   name: string;
   content: string;
@@ -127,7 +128,7 @@ export function createSavedPromptStore(storage: PromptStorage) {
         name: draft.name.trim(),
         content: draft.content,
         ...(draft.projectId === undefined ? {} : { projectId: draft.projectId }),
-        id: id ?? crypto.randomUUID(),
+        id: id ?? createUuid(),
       };
       commit(
         id && snapshot.some((item) => item.id === id)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawPreprocessedWallpaper, loadWallpaperImage } from "./workbench-wallpaper-processing.js";
+import { drawPreprocessedWallpaper, loadWallpaperImage } from "@codexly/workbench/workbench-wallpaper-processing";
 
 describe("wallpaper pixel processing", () => {
   it("blurs the actual pixels and restores the sharp image at zero", async () => {

@@ -1,8 +1,9 @@
-import "../../../i18n/settings-background.js";
+import "../settings-background.js";
 import "./workbench-background-settings.css";
 import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import type { WorkbenchBackgroundSettingsProps } from "../workbench-background-preference.js";
 import { SettingsField } from "./global-settings-fields.js";
 import { WallpaperAdjustments } from "./wallpaper-controls.js";
 import { BingBackgroundPreview, CustomBackgroundPreview } from "./background-selected-preview.js";
@@ -18,8 +19,6 @@ const backgroundModes = [
   { ariaKey: "background.bingAria", labelKey: "wallpaper.bingMode", value: "bing" },
   { ariaKey: "background.customAria", labelKey: "background.custom", value: "custom" },
 ] as const;
-
-import type { WorkbenchBackgroundSettingsProps } from "./workbench-background-settings-contracts.js";
 
 export function WorkbenchBackgroundSettings(props: WorkbenchBackgroundSettingsProps) {
   const { preference, customImages, onPreferenceChange } = props;
@@ -39,10 +38,10 @@ export function WorkbenchBackgroundSettings(props: WorkbenchBackgroundSettingsPr
               aria-label={t(ariaKey)}
               aria-pressed={preference.mode === value}
               className="settings-segmented-item min-w-0 text-body-small"
+              size="sm"
               onClick={() => {
                 onPreferenceChange({ ...preference, mode: value });
               }}
-              size="sm"
               type="button"
               variant="ghost"
             >

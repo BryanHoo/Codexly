@@ -1,14 +1,15 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { ImagePlus, ImageOff, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type {
   CustomBackgroundImage,
   WorkbenchBackgroundPreference,
 } from "../workbench-background-preference.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import { useCustomWallpaperSource } from "./wallpaper-controls.js";
 import { bingImageQuery } from "@codexly/client/runtime/workbench-background";
+import { WallpaperStorageContext } from "../workbench-background-preference.js";
 
 function Thumbnail({
   source,
@@ -60,7 +61,13 @@ export function BingBackgroundPreview({
 }: Readonly<{ preference: WorkbenchBackgroundPreference }>) {
   const { t } = useTranslation("settings");
   // 摘要只请求当前图片的缩略图，不拉取九天图库或原图。
-  const image = useQuery(bingImageQuery(preference.selectedBingDay ?? null, true));
+  const image = useQuery(
+    bingImageQuery(
+      preference.selectedBingDay ?? null,
+      true,
+      useContext(WallpaperStorageContext)?.resourceBase?.(),
+    ),
+  );
   return (
     <>
       <Thumbnail source={image.data ?? null} loading={image.isPending} />

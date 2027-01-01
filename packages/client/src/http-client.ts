@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import { OptimizePromptResponseSchema } from "@codexly/protocol";
 import {
   SavedPromptsSchema,
@@ -49,7 +50,7 @@ export class CodexlyClient extends ApplicationPreferencesHttpClient {
       OptimizePromptResponseSchema,
       {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        headers: { "content-type": "application/json", "idempotency-key": createUuid() },
         body: JSON.stringify({ text }),
       },
       undefined,
@@ -60,7 +61,7 @@ export class CodexlyClient extends ApplicationPreferencesHttpClient {
   public syncSavedPrompts(input: SavedPromptsRequest): Promise<SharedSavedPrompt[]> {
     return this.request("/v1/saved-prompts", SavedPromptsSchema, {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      headers: { "content-type": "application/json", "idempotency-key": createUuid() },
       body: JSON.stringify(input),
     });
   }

@@ -8,7 +8,7 @@ import { SettingsSaveFeedbackProvider } from "@codexly/ui/core/settings-save-sta
 import {
   SettingsField,
   SettingsSelect,
-} from "../../src/features/settings/components/global-settings-fields.js";
+} from "@codexly/workbench/views/global-settings-fields";
 import type { AcpAgentCatalogPage, AcpDefaults, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 

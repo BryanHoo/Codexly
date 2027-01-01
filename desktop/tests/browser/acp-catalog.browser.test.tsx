@@ -8,7 +8,7 @@ import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
 import {
   SettingsField,
   SettingsSelect,
-} from "../../src/features/settings/components/global-settings-fields.js";
+} from "@codexly/workbench/views/global-settings-fields";
 import { SettingsSaveFeedbackProvider } from "@codexly/ui/core/settings-save-status";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import type { AcpAgentCatalogPage, AcpAgentCatalogProgress, AcpAgentRegistration } from "@codexly/protocol";
@@ -217,7 +217,7 @@ it("目录模式保留左右配置布局，添加按钮固定在 Agent 栏底部
   await page.viewport(1280, 900);
   const { AcpSettingsPanel } = await import("@codexly/ui/core/acp-settings-panel");
   const { SettingsField, SettingsSelect } =
-    await import("../../src/features/settings/components/global-settings-fields.js");
+    await import("@codexly/workbench/views/global-settings-fields");
   const data: AcpAgentCatalogPage = {
     agents: [
       {

@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { page, userEvent } from "vitest/browser";
 import { useState } from "react";
 import "../../../shared/styles/globals.css";
-import { SettingsPageFrame } from "../../settings/components/settings-page-frame.js";
+import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import type { DesktopPetTask } from "../../../protocol/desktop-pet.js";

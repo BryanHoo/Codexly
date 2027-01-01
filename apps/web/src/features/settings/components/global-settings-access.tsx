@@ -3,7 +3,11 @@ import { useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { SettingsField, SettingsPanel, type SettingsSectionId } from "./global-settings-fields.js";
+import {
+  SettingsField,
+  SettingsPanel,
+  type SettingsSectionId,
+} from "@codexly/workbench/views/global-settings-fields";
 
 export function GlobalSettingsAccess({
   activeSection,

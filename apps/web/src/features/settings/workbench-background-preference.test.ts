@@ -6,7 +6,7 @@ import {
   removeCustomBackgroundFromDraft,
   readWorkbenchBackgroundPreference,
   saveWorkbenchBackgroundPreference,
-} from "./workbench-background-preference.js";
+} from "@codexly/workbench/workbench-background-preference";
 
 describe("workbench background preference", () => {
   it("reads valid versioned preferences and falls back for invalid values", () => {

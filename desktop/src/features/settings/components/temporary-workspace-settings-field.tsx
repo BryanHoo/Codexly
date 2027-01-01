@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTemporaryWorkspaceSettings, chooseTemporaryWorkspaceRoot } from "@/platform/tauri/temporary-workspace-client.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { SettingsField } from "./global-settings-fields.js";
+import { SettingsField } from "@codexly/workbench/views/global-settings-fields";
 
 const queryKey = ["temporary-workspace-settings"] as const;
 

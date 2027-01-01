@@ -1,24 +1,34 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { appPreferenceStorage } from "@/platform/tauri/app-storage.js";
-import { nativeResourceBase } from "@/platform/native-asset-url.js";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 import {
-  readCustomBackgroundImageSource,
+  WallpaperStorageContext,
+  type WallpaperStorage,
   readWorkbenchBackgroundPreference,
   WORKBENCH_BACKGROUND_CHANGED_EVENT,
   type WorkbenchBackgroundPreference,
-} from "../../settings/workbench-background-preference.js";
+} from "../workbench-background-preference.js";
 import {
   drawPreprocessedWallpaper,
   getPhysicalWallpaperSize,
   loadWallpaperImage,
   type PhysicalWallpaperSize,
-} from "./workbench-wallpaper-processing.js";
+} from "../workbench-wallpaper-processing.js";
 
 import { bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
-import { getBackgroundToneFromPixels, getMillisecondsUntilNextLocalDay, getWorkbenchBackgroundBlurRadius, type WorkbenchBackgroundTone } from "@codexly/frontend-core/workbench-background";
-export { getBackgroundToneFromPixels, getMillisecondsUntilNextLocalDay, getWorkbenchBackgroundBlurRadius, type WorkbenchBackgroundTone } from "@codexly/frontend-core/workbench-background";
+import {
+  getBackgroundToneFromPixels,
+  getMillisecondsUntilNextLocalDay,
+  getWorkbenchBackgroundBlurRadius,
+  type WorkbenchBackgroundTone,
+} from "@codexly/frontend-core/workbench-background";
+export {
+  getBackgroundToneFromPixels,
+  getMillisecondsUntilNextLocalDay,
+  getWorkbenchBackgroundBlurRadius,
+  type WorkbenchBackgroundTone,
+} from "@codexly/frontend-core/workbench-background";
 const BACKGROUND_SAMPLE_SIZE = 32;
 
 export function detectWorkbenchBackgroundTone(
@@ -41,8 +51,6 @@ export function detectWorkbenchBackgroundTone(
   }
 }
 
-
-
 type WallpaperViewport = PhysicalWallpaperSize & Readonly<{ pixelRatio: number }>;
 
 function readWallpaperViewport(): WallpaperViewport {
@@ -53,11 +61,14 @@ function readWallpaperViewport(): WallpaperViewport {
   };
 }
 
-function useWallpaperViewport(): WallpaperViewport {
+function useWallpaperViewport(active: boolean): WallpaperViewport {
   const [viewport, setViewport] = useState(readWallpaperViewport);
 
   useEffect(() => {
+    if (!active) return;
+    setViewport(readWallpaperViewport());
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let resolutionQuery: MediaQueryList | undefined;
     const updateViewport = () => {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
       // 合并连续窗口缩放，拖拽结束后只重新生成一次物理像素画布。
@@ -72,12 +83,21 @@ function useWallpaperViewport(): WallpaperViewport {
         );
       }, 120);
     };
+    // 跨屏后物理像素比可能单独变化，重新绑定当前分辨率的监听。
+    function watchResolution() {
+      resolutionQuery?.removeEventListener("change", watchResolution);
+      resolutionQuery = window.matchMedia(`(resolution: ${String(window.devicePixelRatio)}dppx)`);
+      resolutionQuery.addEventListener("change", watchResolution);
+      updateViewport();
+    }
+    watchResolution();
     window.addEventListener("resize", updateViewport);
     return () => {
+      resolutionQuery?.removeEventListener("change", watchResolution);
       window.removeEventListener("resize", updateViewport);
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
-  }, []);
+  }, [active]);
 
   return viewport;
 }
@@ -109,7 +129,7 @@ export function WorkbenchBackgroundFrame({
         <canvas
           aria-hidden="true"
           className="workbench-background__media"
-          data-workbench-background-image="true"
+          data-workbench-background-canvas="true"
           ref={canvasRef}
           style={{ opacity: imageLoaded ? 1 : 0 }}
         />
@@ -127,10 +147,13 @@ export function WorkbenchBackgroundFrame({
   );
 }
 
-export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode }>) {
+export function WorkbenchBackground({
+  children,
+  storage,
+}: Readonly<{ children: ReactNode; storage: WallpaperStorage }>) {
   const [backgroundTone, setBackgroundTone] = useState<WorkbenchBackgroundTone | null>(null);
   const [preference, setPreference] = useState<WorkbenchBackgroundPreference>(() =>
-    readWorkbenchBackgroundPreference(appPreferenceStorage),
+    readWorkbenchBackgroundPreference(getDevicePreferenceStorage()),
   );
   const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
   const [bingImageUrl, setBingImageUrl] = useState<string | null>(null);
@@ -140,7 +163,7 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
     source: string;
   }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const viewport = useWallpaperViewport();
+  const viewport = useWallpaperViewport(preference.mode !== "none");
 
   useEffect(() => {
     const handlePreferenceChange = (event: Event) => {
@@ -156,28 +179,28 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
   }, []);
 
   useEffect(() => {
-    // 自定义背景由 Rust 动态授权单个文件，WebView 不复制图片字节即可直接解码。
-    if (preference.mode !== "custom") {
-      setCustomImageUrl(null);
-      return;
-    }
+    // 原生资源可直接解码，浏览器创建的 Blob URL 在切换或退出工作台时释放。
+    setCustomImageUrl(null);
+    if (preference.mode !== "custom" || !preference.selectedCustomImageId) return;
     let disposed = false;
-    const selectedImageId = preference.selectedCustomImageId;
-    if (selectedImageId === null) {
-      setCustomImageUrl(null);
-      return;
-    }
-    void readCustomBackgroundImageSource(selectedImageId)
+    let url: string | undefined;
+    void storage
+      .read(preference.selectedCustomImageId)
       .then((source) => {
-        if (!disposed) setCustomImageUrl(source);
+        if (disposed) return;
+        if (source instanceof Blob) {
+          url = URL.createObjectURL(source);
+          setCustomImageUrl(url);
+        } else setCustomImageUrl(source);
       })
       .catch(() => {
         if (!disposed) setCustomImageUrl(null);
       });
     return () => {
       disposed = true;
+      if (url) URL.revokeObjectURL(url);
     };
-  }, [preference.mode, preference.selectedCustomImageId]);
+  }, [preference.mode, preference.selectedCustomImageId, storage]);
 
   useEffect(() => {
     if (preference.mode !== "bing") {
@@ -187,8 +210,10 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       const now = new Date();
-      setBingImageUrl(bingWallpaperUrl(preference.selectedBingDay, false, nativeResourceBase(), now));
-      if (preference.selectedBingDay === null) {
+      setBingImageUrl(
+        bingWallpaperUrl(preference.selectedBingDay ?? null, false, storage.resourceBase?.(), now),
+      );
+      if (!preference.selectedBingDay) {
         timeoutId = setTimeout(refresh, getMillisecondsUntilNextLocalDay(now));
       }
     };
@@ -196,7 +221,7 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
     return () => {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
-  }, [preference.mode, preference.selectedBingDay]);
+  }, [preference.mode, preference.selectedBingDay, storage]);
 
   const imageSource =
     preference.mode === "custom"
@@ -234,16 +259,20 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
       getWorkbenchBackgroundBlurRadius(preference.blurPercentage),
       viewport.pixelRatio,
       controller.signal,
-    ).then((rendered) => {
-      if (controller.signal.aborted) return;
-      setBackgroundTone(rendered ? detectWorkbenchBackgroundTone(decodedImage.image) : null);
-      setImageLoaded(rendered);
-    }).catch(() => {
-      if (controller.signal.aborted) return;
-      setBackgroundTone(null);
-      setImageLoaded(false);
-    });
-    return () => controller.abort();
+    )
+      .then((rendered) => {
+        if (controller.signal.aborted) return;
+        setBackgroundTone(rendered ? detectWorkbenchBackgroundTone(decodedImage.image) : null);
+        setImageLoaded(rendered);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setBackgroundTone(null);
+        setImageLoaded(false);
+      });
+    return () => {
+      controller.abort();
+    };
   }, [decodedImage, imageSource, preference.blurPercentage, viewport]);
 
   return (
@@ -254,7 +283,7 @@ export function WorkbenchBackground({ children }: Readonly<{ children: ReactNode
       imageSource={imageSource}
       preference={preference}
     >
-      {children}
+      <WallpaperStorageContext value={storage}>{children}</WallpaperStorageContext>
     </WorkbenchBackgroundFrame>
   );
 }

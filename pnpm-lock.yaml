@@ -403,9 +403,6 @@ importers:
       react-i18next:
         specifier: 'catalog:'
         version: 17.0.11(i18next@26.3.6(typescript@6.0.3))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)
-      stackblur-canvas:
-        specifier: 3.0.1
-        version: 3.0.1
       streamdown:
         specifier: 'catalog:'
         version: 2.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@8.1.1)
@@ -531,6 +528,9 @@ importers:
       '@codexly/protocol':
         specifier: workspace:*
         version: link:../protocol
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
 
   packages/protocol:
     dependencies:
@@ -730,6 +730,9 @@ importers:
       react-i18next:
         specifier: 'catalog:'
         version: 17.0.11(i18next@26.3.6(typescript@6.0.3))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)
+      stackblur-canvas:
+        specifier: 3.0.1
+        version: 3.0.1
       streamdown:
         specifier: 'catalog:'
         version: 2.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@8.1.1)

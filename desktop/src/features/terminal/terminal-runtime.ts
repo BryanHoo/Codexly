@@ -1,3 +1,4 @@
+import { v4 as createUuid } from "uuid";
 import { ProjectTerminalClient } from "../../platform/tauri/project-terminal-client.js";
 import type { TerminalControlEvent, TerminalMetadata, TerminalScope } from "../../protocol/project-terminal.js";
 import { createTerminalEmulator, type TerminalEmulator, type EmulatorCallbacks } from "./terminal-emulator.js";
@@ -120,7 +121,7 @@ export class TerminalRuntime {
     input = new TerminalInput(async (sequence, bytes) => { const target = await ready; if (target !== undefined) await this.client.write(target, sequence, bytes); }, fail);
     const stream = new TerminalStream({ write: (bytes, parsed) => emulator.write(bytes, parsed), ack: async (offset) => { const target = await ready; if (target !== undefined) await this.client.ack(target, offset); }, fail });
     try {
-      const created = await this.client.create({ projectId, rootId, ...(rootPath === undefined ? {} : { rootPath }), generation, requestId: crypto.randomUUID(), cols: 80, rows: 24 }, (buffer) => stream.accept(buffer));
+      const created = await this.client.create({ projectId, rootId, ...(rootPath === undefined ? {} : { rootPath }), generation, requestId: createUuid(), cols: 80, rows: 24 }, (buffer) => stream.accept(buffer));
       scope = created.metadata;
       resolveScope(scope);
       record = { emulator, stream, input, metadata: scope, release: created.dispose, resizing: false, resize: undefined };

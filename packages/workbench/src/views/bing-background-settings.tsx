@@ -1,12 +1,13 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Download, LoaderCircle, Maximize2, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { BingWallpaperInfo as BingWallpaper } from "@codexly/protocol";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { useProjectData } from "../../projects/project-context.js";
-
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { useWorkbenchClient } from "./project-context-state.js";
+import { WallpaperStorageContext } from "../workbench-background-preference.js";
+import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
 import type { WorkbenchBackgroundPreference } from "../workbench-background-preference.js";
 import { WallpaperAction, WallpaperImageDialog } from "./wallpaper-controls.js";
 import { bingImageQuery, bingWallpaperUrl } from "@codexly/client/runtime/workbench-background";
@@ -27,7 +28,9 @@ function BingWallpaperTile({
   downloading: boolean;
 }>) {
   const { t } = useTranslation("settings");
-  const thumbnail = useQuery(bingImageQuery(image.day, true));
+  const thumbnail = useQuery(
+    bingImageQuery(image.day, true, useContext(WallpaperStorageContext)?.resourceBase?.()),
+  );
   const name = image.title || image.day;
   return (
     <article className="wallpaper-tile" data-selected={selected}>
@@ -102,7 +105,9 @@ function BingImageDialog({
   downloading: boolean;
 }>) {
   const { t } = useTranslation("settings");
-  const source = useQuery(bingImageQuery(image.day, false));
+  const source = useQuery(
+    bingImageQuery(image.day, false, useContext(WallpaperStorageContext)?.resourceBase?.()),
+  );
   return (
     <WallpaperImageDialog
       source={source.data ?? null}
@@ -143,7 +148,8 @@ export function BingBackgroundSettings({
   onChange: (value: WorkbenchBackgroundPreference) => void;
 }>) {
   const { t } = useTranslation("settings");
-  const { client } = useProjectData();
+  const client = useWorkbenchClient();
+  const storage = useContext(WallpaperStorageContext);
   const catalog = useQuery({
     queryKey: ["bing-wallpapers"],
     queryFn: () => client.listWorkbenchBackgrounds(),
@@ -153,12 +159,27 @@ export function BingBackgroundSettings({
   const images = catalog.data?.slice(0, 9) ?? [];
   const selectedDay = preference.selectedBingDay ?? images[0]?.day;
   const [previewImage, setPreviewImage] = useState<BingWallpaper | null>(null);
-  const downloading = false;
+  const [downloading, setDownloading] = useState(false);
   const download = (day: string) => {
-    const link = document.createElement("a");
-    link.href = bingWallpaperUrl(day);
-    link.download = "Bing-" + day + ".jpg";
-    link.click();
+    if (downloading) return;
+    if (!storage?.save) {
+      const link = document.createElement("a");
+      link.href = bingWallpaperUrl(day);
+      link.download = "Bing-" + day + ".jpg";
+      link.click();
+      return;
+    }
+    setDownloading(true);
+    void storage
+      .save(day)
+      .then((result) => {
+        if (result.status === "saved")
+          notifyActionSuccess(t("wallpaper.downloaded", { name: result.fileName }));
+      })
+      .catch(notifyActionError)
+      .finally(() => {
+        setDownloading(false);
+      });
   };
   return (
     <>
@@ -171,7 +192,7 @@ export function BingBackgroundSettings({
           <label className="wallpaper-daily">
             <input
               type="checkbox"
-              checked={preference.selectedBingDay == null}
+              checked={!preference.selectedBingDay}
               disabled={images.length === 0}
               onChange={(event) => {
                 onChange({

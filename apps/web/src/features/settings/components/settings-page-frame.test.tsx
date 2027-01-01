@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { SettingsPageFrame } from "./settings-page-frame.js";
+import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 
 describe("SettingsPageFrame", () => {

@@ -1,10 +1,6 @@
-import {
-  appPreferenceStorage,
-  listNativeCustomBackgrounds,
-  updateNativeCustomBackgrounds,
-  type NativeCustomBackground,
-} from "../../platform/tauri/app-storage.js";
-import { buildNativeBackgroundUrl } from "../../platform/native-asset-url.js";
+import { createContext } from "react";
+import { v4 as uuid } from "uuid";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
 export type WorkbenchBackgroundMode = "bing" | "custom" | "none";
 
@@ -13,11 +9,11 @@ export type WorkbenchBackgroundPreference = Readonly<{
   mode: WorkbenchBackgroundMode;
   overlayOpacity: number;
   selectedCustomImageId: string | null;
-  selectedBingDay: string | null;
+  selectedBingDay?: string | null;
 }>;
 
 export type CustomBackgroundImage = Readonly<{
-  assetUrl: string | null;
+  assetUrl?: string;
   blob: Blob | null;
   createdAt: number;
   id: string;
@@ -34,13 +30,23 @@ export const DEFAULT_WORKBENCH_BACKGROUND: WorkbenchBackgroundPreference = {
   mode: "none",
   overlayOpacity: 60,
   selectedCustomImageId: null,
-  selectedBingDay: null,
 };
 
-export const WORKBENCH_BACKGROUND_CHANGED_EVENT = "codeagent:workbench-background-changed";
+export const WORKBENCH_BACKGROUND_CHANGED_EVENT = "codexly:workbench-background-changed";
 
-const BACKGROUND_STORAGE_KEY = "codeagent.workbench-background-preference";
+export const BACKGROUND_STORAGE_KEY = "codexly.workbench-background-preference";
 const BACKGROUND_STORAGE_VERSION = 3;
+
+export interface WallpaperStorage {
+  list(): Promise<readonly CustomBackgroundImage[]>;
+  read(id: string): Promise<Blob | string | null>;
+  update(mutation: CustomBackgroundMutation): Promise<void>;
+  resourceBase?: () => string;
+  save?: (day: string) => Promise<{ status: "saved"; fileName: string } | { status: "cancelled" }>;
+}
+
+export const WallpaperStorageContext = createContext<WallpaperStorage | undefined>(undefined);
+
 const MAX_CUSTOM_BACKGROUND_BYTES = 20 * 1024 * 1024;
 const CUSTOM_BACKGROUND_TYPES = new Set(["image/gif", "image/jpeg", "image/png", "image/webp"]);
 
@@ -60,7 +66,7 @@ export function readWorkbenchBackgroundPreference(
       typeof value === "object" &&
       value !== null &&
       "version" in value &&
-      value.version === BACKGROUND_STORAGE_VERSION &&
+      (value.version === 2 || value.version === BACKGROUND_STORAGE_VERSION) &&
       "blurPercentage" in value &&
       typeof value.blurPercentage === "number" &&
       Number.isInteger(value.blurPercentage) &&
@@ -73,16 +79,32 @@ export function readWorkbenchBackgroundPreference(
       Number.isInteger(value.overlayOpacity) &&
       value.overlayOpacity >= 0 &&
       value.overlayOpacity <= 95 &&
-      "selectedCustomImageId" in value &&
-      (value.selectedCustomImageId === null || typeof value.selectedCustomImageId === "string")
+      (value.version === 2
+        ? "customImageName" in value &&
+          (value.customImageName === null || typeof value.customImageName === "string")
+        : "selectedCustomImageId" in value &&
+          (value.selectedCustomImageId === null || typeof value.selectedCustomImageId === "string"))
     ) {
       return {
         blurPercentage: value.blurPercentage,
         mode: value.mode,
         overlayOpacity: value.overlayOpacity,
-        selectedCustomImageId: value.selectedCustomImageId,
-        selectedBingDay: "selectedBingDay" in value && typeof value.selectedBingDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.selectedBingDay)
-          ? value.selectedBingDay : null,
+        // 单图版在 IndexedDB 使用固定键 custom；首次读取旧图库时仍按该键恢复选中图。
+        selectedCustomImageId:
+          value.version === 2
+            ? value.mode === "custom" ||
+              ("customImageName" in value && value.customImageName !== null)
+              ? "custom"
+              : null
+            : "selectedCustomImageId" in value && typeof value.selectedCustomImageId === "string"
+              ? value.selectedCustomImageId
+              : null,
+        ...("selectedBingDay" in value &&
+        (value.selectedBingDay === null ||
+          (typeof value.selectedBingDay === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/u.test(value.selectedBingDay)))
+          ? { selectedBingDay: value.selectedBingDay }
+          : {}),
       };
     }
   } catch {
@@ -115,11 +137,8 @@ export function isSupportedCustomBackgroundImage(
   );
 }
 
-export function createCustomBackgroundImage(
-  file: File,
-  id = crypto.randomUUID(),
-): CustomBackgroundImage {
-  return { assetUrl: null, blob: file, createdAt: Date.now(), id, name: file.name };
+export function createCustomBackgroundImage(file: File, id = uuid()): CustomBackgroundImage {
+  return { blob: file, createdAt: Date.now(), id, name: file.name };
 }
 
 export function removeCustomBackgroundFromDraft(
@@ -140,44 +159,25 @@ export function removeCustomBackgroundFromDraft(
   };
 }
 
-export async function readCustomBackgroundImages(): Promise<readonly CustomBackgroundImage[]> {
-  const metadata = await listNativeCustomBackgrounds();
-  return metadata.map((image) => ({
-    assetUrl: buildNativeBackgroundUrl(image.id),
-    blob: null,
-    createdAt: image.createdAt,
-    id: image.id,
-    name: image.name,
-  }));
-}
-
-export async function readCustomBackgroundImageSource(id: string): Promise<string | null> {
-  const image = (await listNativeCustomBackgrounds()).find((candidate) => candidate.id === id);
-  return image === undefined ? null : buildNativeBackgroundUrl(image.id);
-}
-
-export async function applyCustomBackgroundMutation(mutation: CustomBackgroundMutation): Promise<void> {
-  if (mutation.deletedImageIds.length === 0 && mutation.imagesToSave.length === 0) return;
-  const images: NativeCustomBackground[] = await Promise.all(
-    mutation.imagesToSave.map(async (image) => {
-      if (image.blob === null) throw new Error("Custom background content is unavailable");
-      return {
-        bytes: Array.from(new Uint8Array(await image.blob.arrayBuffer())),
-        createdAt: image.createdAt,
-        id: image.id,
-        mediaType: image.blob.type,
-        name: image.name,
-      };
-    }),
-  );
-  await updateNativeCustomBackgrounds(mutation.deletedImageIds, images);
-}
-
-export function publishWorkbenchBackgroundPreference(preference: WorkbenchBackgroundPreference): void {
-  saveWorkbenchBackgroundPreference(preference, appPreferenceStorage);
+export function publishWorkbenchBackgroundPreference(
+  preference: WorkbenchBackgroundPreference,
+): void {
+  saveWorkbenchBackgroundPreference(preference, getDevicePreferenceStorage());
   window.dispatchEvent(
     new CustomEvent<WorkbenchBackgroundPreference>(WORKBENCH_BACKGROUND_CHANGED_EVENT, {
       detail: preference,
     }),
   );
 }
+
+export type WorkbenchBackgroundSettingsProps = Readonly<{
+  customImages: readonly CustomBackgroundImage[];
+  disabled: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
+  onCustomFilesAdd: (files: readonly File[]) => void;
+  onCustomImageRemove: (imageId: string) => void;
+  onCustomImageSelect: (imageId: string) => void;
+  onPreferenceChange: (preference: WorkbenchBackgroundPreference) => void;
+  preference: WorkbenchBackgroundPreference;
+}>;

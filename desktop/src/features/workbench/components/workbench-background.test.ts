@@ -5,7 +5,7 @@ import {
   drawPreprocessedWallpaper,
   getPhysicalWallpaperSize,
   getWallpaperCoverRect,
-} from "./workbench-wallpaper-processing.js";
+} from "@codexly/workbench/workbench-wallpaper-processing";
 
 it("壁纸只通过受限资源入口按日期读取", () => {
   expect(bingWallpaperUrl("2026-08-25", true, "task-attachment://localhost")).toBe("task-attachment://localhost/v1/workbench-background/bing/image?day=2026-08-25&thumbnail=true");

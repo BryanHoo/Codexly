@@ -3,16 +3,16 @@ import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
-import { SettingsPageFrame as WebFrame } from "../../../apps/web/src/features/settings/components/settings-page-frame.js";
+import { SettingsPageFrame as WebFrame } from "@codexly/workbench/views/settings-page-frame";
 import {
   SettingsField as WebField,
   SettingsSelect as WebSelect,
-} from "../../../apps/web/src/features/settings/components/global-settings-fields.js";
-import { SettingsPageFrame as NativeFrame } from "../../src/features/settings/components/settings-page-frame.js";
+} from "@codexly/workbench/views/global-settings-fields";
+import { SettingsPageFrame as NativeFrame } from "@codexly/workbench/views/settings-page-frame";
 import {
   SettingsField,
   SettingsSelect,
-} from "../../src/features/settings/components/global-settings-fields.js";
+} from "@codexly/workbench/views/global-settings-fields";
 import { changeAppLanguage } from "../../src/i18n/i18n.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import type { AcpConfigOption } from "@codexly/protocol";

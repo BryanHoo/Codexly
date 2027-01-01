@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAutostartEnabled, setAutostartEnabled } from "@/platform/tauri/autostart-client.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { SettingsField } from "./global-settings-fields.js";
+import { SettingsField } from "@codexly/workbench/views/global-settings-fields";
 
 const queryKey = ["desktop-autostart"] as const;
 
