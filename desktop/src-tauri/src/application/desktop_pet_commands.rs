@@ -321,7 +321,6 @@ mod tests {
             tasks: vec![TaskActivitySnapshot {
                 requires_approval: false,
                 started_at: None,
-                terminal_sequence: None,
                 project_id: "project-1".to_string(),
                 root_path: Some("/workspace".to_string()),
                 status: TaskActivityStatus::Waiting,

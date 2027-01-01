@@ -213,7 +213,7 @@ export class ProjectRuntimeManager {
         const visible = this.#isTaskViewed(task.projectId, task.taskId);
         // 先对照终态水位确认已读，随后用摘要携带的身份向宿主确认同一条记录。
         const viewed = terminal
-          ? this.#taskActivityRead.observe(key, checkpoint, visible)
+          ? this.#taskActivityRead.observe(key, checkpoint, visible, task.version)
           : visible;
         if (viewed && terminal && task.version !== undefined)
           this.onTaskActivityViewed?.(task.projectId, task.taskId, task.version);

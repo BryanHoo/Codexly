@@ -23,19 +23,30 @@ export function isTerminalTaskActivityEvent(
 
 /** 记录任务终态对应的事件水位，避免切页后迟到的同一终态重新变成未读。 */
 export class TaskActivityReadState {
-  readonly #terminals = new Map<string, { checkpoint: EventCheckpoint; read: boolean }>();
+  readonly #terminals = new Map<
+    string,
+    { checkpoint: EventCheckpoint; read: boolean; version: number | undefined }
+  >();
 
-  public observe(key: string, checkpoint: EventCheckpoint | undefined, viewed: boolean): boolean {
+  public observe(
+    key: string,
+    checkpoint: EventCheckpoint | undefined,
+    viewed: boolean,
+    version?: number,
+  ): boolean {
     if (checkpoint === undefined) return viewed;
     const previous = this.#terminals.get(key);
     if (
       previous?.checkpoint.sessionId === checkpoint.sessionId &&
-      previous.checkpoint.sequence === checkpoint.sequence
+      previous.checkpoint.sequence === checkpoint.sequence &&
+      (previous.version === undefined || version === undefined || previous.version === version)
     ) {
+      // 先收到实时终态时尚无摘要版本。首份摘要沿用已读状态，后续独立版本表示新回合。
+      previous.version ??= version;
       previous.read ||= viewed;
       return previous.read;
     }
-    this.#terminals.set(key, { checkpoint, read: viewed });
+    this.#terminals.set(key, { checkpoint, read: viewed, version });
     return viewed;
   }
 

@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   installTaskActivitySync,
+  TaskActivityReadState,
   reconcileActivitySnapshots,
   projectTaskActivitySnapshot,
 } from "./task-activity-sync.js";
@@ -13,6 +14,17 @@ const task: TaskActivitySnapshot = {
   requiresApproval: false,
 };
 afterEach(() => vi.useRealTimers());
+
+test("无新项目事件时不能把上次终态的已读状态应用到下一回合", () => {
+  const state = new TaskActivityReadState();
+  const checkpoint = { sessionId: "session", sequence: 5 };
+  expect(state.observe("t", checkpoint, true)).toBe(true);
+  expect(state.observe("t", checkpoint, false, 12)).toBe(true);
+  expect(state.observe("t", checkpoint, false, 13)).toBe(false);
+  state.markRead("t");
+  expect(state.observe("t", checkpoint, false, 13)).toBe(true);
+  expect(state.observe("t", { ...checkpoint, sessionId: "new" }, false, 13)).toBe(false);
+});
 
 test("coalesces invalidations, performs one follow-up read and cancels late results on dispose", async () => {
   let notify: () => void = vi.fn();

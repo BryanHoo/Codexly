@@ -29,8 +29,8 @@ impl AsyncQuestions {
         !self.pending.is_empty()
     }
 
-    pub(super) fn restore(&mut self, turn: &Value) {
-        if let Some(id) = turn["id"].as_str() {
+    pub(super) fn begin_turn(&mut self, id: Option<&str>) {
+        if let Some(id) = id {
             if self
                 .turn_id
                 .as_deref()
@@ -43,6 +43,10 @@ impl AsyncQuestions {
                 self.turn_id = Some(id.to_owned());
             }
         }
+    }
+
+    pub(super) fn restore(&mut self, turn: &Value) {
+        self.begin_turn(turn["id"].as_str());
         for item in turn["items"].as_array().into_iter().flatten() {
             self.observe(item);
         }
@@ -153,6 +157,7 @@ impl TaskActivityState {
         if !record.async_questions.observe(&event["payload"]["item"]) {
             return false;
         }
+        record.terminal = None;
         record.snapshot.status = record.active_status();
         true
     }

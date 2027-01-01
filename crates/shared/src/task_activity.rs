@@ -21,8 +21,6 @@ pub struct TaskActivitySnapshot {
     pub status: TaskActivityStatus,
     pub task_id: String,
     pub task_name: String,
-    #[serde(skip)]
-    pub terminal_sequence: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

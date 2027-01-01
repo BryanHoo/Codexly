@@ -2008,6 +2008,8 @@ test("多端复用同一事件序列，先启动的客户端退出不重启宿�
         const items=[{id:"q",type:"message",role:"assistant",questions:[{title:"范围",options:[]}]}];
         if(params.engine==="acp-answered")items.push({id:"answer",type:"message",role:"user",text:"范围\\n当前文件"});
         send({id,snapshotProjectId:"temporary",result:{id:"t",title:"重连",status:"running",pendingRequests:[],turns:[{id:"turn",status:"running",items}]}});
+      }else if(params.engine==="acp-idle"){
+        send({id,snapshotProjectId:"temporary",result:{id:"t",title:"重连",status:"idle",pendingRequests:[],turns:[]}});
       }else if(params.engine==="acp-notifications"){
         const event=(type,payload)=>send({projectId:"temporary",event:{type,taskId:"t",turnId:"turn",provider:"codex",payload}});
         event("provider.error",{message:"稍后重试",willRetry:true});
@@ -2100,6 +2102,31 @@ test("多端复用同一事件序列，先启动的客户端退出不重启宿�
     await expect
       .poll(() => changes)
       .toEqual(["workbench.ready", "task-activity.changed", "task-activity.changed"]);
+    const acknowledge = async (version: number) =>
+      (
+        await fetch(a + "/v1/tasks/activity/acknowledge", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ projectId: "temporary", taskId: "t", version }),
+        })
+      ).json();
+    const finish = async () => {
+      await inspect(a, "acp-idle");
+      const page = (await activity()) as { data: [{ version: number }] };
+      expect(page).toMatchObject({ data: [{ status: "completed", checkpoint: { sequence: 2 } }] });
+      expect(Number.isSafeInteger(page.data[0].version)).toBe(true);
+      return page.data[0].version;
+    };
+    const oldVersion = await finish();
+    await inspect(b, "acp-answered");
+    const currentVersion = await finish();
+    expect(await acknowledge(oldVersion)).toEqual({ acknowledged: false });
+    expect(await activity()).toMatchObject({ data: [{ version: currentVersion }] });
+    expect(await acknowledge(currentVersion)).toEqual({ acknowledged: true });
+    await expect
+      .poll(() => changes.filter((type) => type === "task-activity.changed").length)
+      .toBe(6);
+    expect(await activity()).toEqual({ data: [] });
     sockets[0]?.terminate();
     sockets[2]?.terminate();
     await owner.disconnect();

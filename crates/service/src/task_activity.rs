@@ -9,6 +9,7 @@ const MAX_TASK_METADATA: usize = 2_048;
 pub mod async_questions;
 #[path = "task_activity_terminal_events.rs"]
 mod terminal_events;
+use terminal_events::Terminal;
 
 #[derive(Clone, Debug)]
 struct TaskActivityRecord {
@@ -16,6 +17,7 @@ struct TaskActivityRecord {
     approval_request_ids: HashSet<String>,
     pending_request_ids: HashSet<String>,
     snapshot: TaskActivitySnapshot,
+    terminal: Option<Terminal>,
 }
 
 impl TaskActivityRecord {
@@ -68,9 +70,10 @@ impl TaskActivityState {
                     || !record.pending_request_ids.is_empty()
                     || record.snapshot.started_at != started_at;
                 record.snapshot.status = TaskActivityStatus::Running;
-                record.snapshot.terminal_sequence = None;
+                record.terminal = None;
                 record.snapshot.started_at = started_at;
                 record.clear_pending_requests();
+                record.async_questions.begin_turn(event["turnId"].as_str());
                 changed
             }
             Some("pending_request.created") => {
@@ -80,6 +83,7 @@ impl TaskActivityState {
                 let record = self.ensure_activity(project_id, task_id);
                 let mut changed = record.snapshot.status != TaskActivityStatus::Waiting;
                 record.snapshot.status = TaskActivityStatus::Waiting;
+                record.terminal = None;
                 if let Some(request_id) = request_id {
                     changed |= record.pending_request_ids.insert(request_id.clone());
                     if requires_approval {
@@ -135,7 +139,7 @@ impl TaskActivityState {
                     let status = record.active_status();
                     let mut changed = inserted || record.snapshot.status != status;
                     record.snapshot.status = status;
-                    record.snapshot.terminal_sequence = None;
+                    record.terminal = None;
                     if (inserted || !was_active || record.snapshot.started_at.is_none())
                         && started_at.is_some()
                     {
@@ -182,7 +186,12 @@ impl TaskActivityState {
         false
     }
 
-    pub fn remember_task_snapshot(&mut self, project_id: &str, snapshot: &Value) -> bool {
+    pub fn remember_task_snapshot(
+        &mut self,
+        project_id: &str,
+        snapshot: &Value,
+        sequence: u64,
+    ) -> bool {
         let (Some(task_id), Some(title), Some(status)) = (
             snapshot["id"].as_str(),
             snapshot["title"].as_str(),
@@ -221,7 +230,7 @@ impl TaskActivityState {
                     record.snapshot.started_at = Some(started.to_owned());
                 }
             }
-            record.snapshot.terminal_sequence = None;
+            record.terminal = None;
             record.snapshot.status = record.active_status();
         } else if let Some(index) = self.activity_index(project_id, task_id) {
             let record = &mut self.activities[index];
@@ -235,7 +244,7 @@ impl TaskActivityState {
                 } else {
                     TaskActivityStatus::Completed
                 };
-                record.snapshot.terminal_sequence = None;
+                record.terminal = Some(Terminal::new(sequence));
                 record.clear_pending_requests();
             }
         }
@@ -245,8 +254,13 @@ impl TaskActivityState {
             != previous.as_ref()
     }
 
-    pub fn snapshot(&self) -> impl Iterator<Item = &TaskActivitySnapshot> {
-        self.activities.iter().map(|record| &record.snapshot)
+    pub fn snapshot(&self, latest: u64) -> impl Iterator<Item = (&TaskActivitySnapshot, u64, u64)> {
+        self.activities.iter().map(move |record| {
+            let (sequence, version) = record
+                .terminal
+                .map_or((latest, latest.max(1)), |t| (t.sequence, t.version));
+            (&record.snapshot, sequence, version)
+        })
     }
 
     pub fn task_name(&self, task_id: &str) -> Option<&str> {
@@ -268,12 +282,12 @@ impl TaskActivityState {
             async_questions: async_questions::AsyncQuestions::default(),
             approval_request_ids: HashSet::new(),
             pending_request_ids: HashSet::new(),
+            terminal: None,
             snapshot: TaskActivitySnapshot {
                 project_id: project_id.to_owned(),
                 requires_approval: false,
                 root_path: None,
                 started_at: None,
-                terminal_sequence: None,
                 status: TaskActivityStatus::Running,
                 task_id: task_id.to_owned(),
                 task_name: self.task_name(task_id).unwrap_or(task_id).to_owned(),

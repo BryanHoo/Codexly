@@ -1,14 +1,32 @@
 use super::{TaskActivityState, TaskActivityStatus, event_text};
 use serde_json::Value;
+use std::sync::{
+    LazyLock,
+    atomic::{AtomicU64, Ordering},
+};
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Terminal {
+    pub sequence: u64,
+    pub version: u64,
+}
+
+impl Terminal {
+    pub fn new(sequence: u64) -> Self {
+        // 事件序号会在重启后从头计数，纯快照恢复也可能没有新事件。已读凭证单独分配，
+        // 进程启动时随机化起点并预留 52 位递增空间，保证旧客户端仍可用 JS 安全整数原样回传。
+        static NEXT: LazyLock<AtomicU64> = LazyLock::new(|| {
+            AtomicU64::new((uuid::Uuid::new_v4().as_u128() as u64) & ((1 << 52) - 1))
+        });
+        Self {
+            sequence,
+            version: NEXT.fetch_add(1, Ordering::Relaxed) + 1,
+        }
+    }
+}
 
 impl TaskActivityState {
-    pub fn acknowledge_at(
-        &mut self,
-        project_id: &str,
-        task_id: &str,
-        version: u64,
-        latest: u64,
-    ) -> bool {
+    pub fn acknowledge_at(&mut self, project_id: &str, task_id: &str, version: u64) -> bool {
         let Some(index) = self.activity_index(project_id, task_id) else {
             return false;
         };
@@ -20,11 +38,8 @@ impl TaskActivityState {
         }
         // 切换任务时发出的确认可能迟到，不能消费随后结束的新回合。
         if self.activities[index]
-            .snapshot
-            .terminal_sequence
-            .unwrap_or(latest)
-            .max(1)
-            != version
+            .terminal
+            .is_none_or(|current| current.version != version)
         {
             return false;
         }
@@ -54,9 +69,8 @@ impl TaskActivityState {
         };
         // 摘要引用终态事件的序号，项目中其他任务的新事件不会改变已读身份。
         if let Some(index) = self.activity_index(project_id, task_id) {
-            let snapshot = &mut self.activities[index].snapshot;
-            let previous = snapshot.terminal_sequence.replace(sequence);
-            return changed || previous != Some(sequence);
+            self.activities[index].terminal = Some(Terminal::new(sequence));
+            return true;
         }
         changed
     }

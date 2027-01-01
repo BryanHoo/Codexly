@@ -389,10 +389,9 @@ impl Events {
         let streams = self.0.lock().await;
         let mut data = vec![];
         for stream in streams.projects.values() {
-            for activity in stream.activity.snapshot() {
-                let sequence = activity.terminal_sequence.unwrap_or(stream.sequence);
+            for (activity, sequence, version) in stream.activity.snapshot(stream.sequence) {
                 let mut item = json!(activity);
-                item["version"] = json!(sequence.max(1));
+                item["version"] = json!(version);
                 item["checkpoint"] = json!({"sessionId":stream.session,"sequence":sequence});
                 data.push(item);
             }
@@ -416,9 +415,7 @@ impl Events {
         let Some(stream) = streams.projects.get_mut(project) else {
             return false;
         };
-        stream
-            .activity
-            .acknowledge_at(project, task, version, stream.sequence)
+        stream.activity.acknowledge_at(project, task, version)
     }
     pub async fn forget(&self, project: &str) {
         let mut streams = self.0.lock().await;
@@ -430,7 +427,10 @@ impl Events {
     pub async fn observe_snapshot(&self, project: &str, snapshot: &Value) -> (Value, bool) {
         self.0.lock().await.update(project, |stream| {
             let checkpoint = stream.checkpoint(project);
-            let changed = stream.activity.remember_task_snapshot(project, snapshot);
+            let changed =
+                stream
+                    .activity
+                    .remember_task_snapshot(project, snapshot, stream.sequence);
             (checkpoint, changed)
         })
     }
@@ -626,20 +626,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn acknowledgement_is_bound_to_a_single_terminal_across_daemon_restarts() {
+        let complete = json!({"type":"turn.completed","taskId":"t","turnId":"one","payload":{"turn":{"status":"completed"}}});
+        let old = Events::default();
+        old.publish("p", complete.clone()).await;
+        let stale = old.activities().await["data"][0]["version"]
+            .as_u64()
+            .unwrap();
+        let restarted = Events::default();
+        restarted.publish("p", complete).await;
+        assert!(!restarted.acknowledge("p", "t", stale).await);
+        let current = restarted.activities().await["data"][0]["version"]
+            .as_u64()
+            .unwrap();
+        assert!((1..=9_007_199_254_740_991).contains(&current));
+        assert!(restarted.acknowledge("p", "t", current).await);
+    }
+
+    #[tokio::test]
+    async fn snapshot_terminal_is_stable_until_another_turn_even_without_project_events() {
+        let events = Events::default();
+        let task = |status: &str| json!({"id":"t","title":"t","status":status,"turns":[]});
+        events.observe_snapshot("p", &task("running")).await;
+        events.observe_snapshot("p", &task("idle")).await;
+        let first = events.activities().await["data"][0].clone();
+        events
+            .publish("p", json!({"type":"queue.changed","taskId":"another"}))
+            .await;
+        events
+            .publish("p", json!({"type":"queue.changed","taskId":"another"}))
+            .await;
+        assert_eq!(events.activities().await["data"][0], first);
+        events.observe_snapshot("p", &task("running")).await;
+        events.observe_snapshot("p", &task("idle")).await;
+        let second = events.activities().await["data"][0]["version"]
+            .as_u64()
+            .unwrap();
+        events.observe_snapshot("p", &task("running")).await;
+        events.observe_snapshot("p", &task("idle")).await;
+        assert!(!events.acknowledge("p", "t", second).await);
+    }
+
+    #[tokio::test]
     async fn late_ack_cannot_dismiss_a_new_turn_or_a_live_approval() {
         let events = Events::default();
         let complete = |id: &str| json!({"type":"turn.completed","taskId":"t","turnId":id,"payload":{"turn":{"status":"completed"}}});
         events.publish("p", complete("one")).await;
+        let first = events.activities().await["data"][0]["version"]
+            .as_u64()
+            .unwrap();
         let read = json!({"id":"t","title":"t","status":"running","pendingRequests":[{"requestId":"r","type":"command_approval"}]});
         assert!(events.observe_snapshot("p", &read).await.1);
         assert_eq!(
             events.activities().await["data"][0]["requiresApproval"],
             true
         );
-        assert!(!events.acknowledge("p", "t", 1).await);
+        assert!(!events.acknowledge("p", "t", first).await);
         events.publish("p", complete("two")).await;
-        assert!(!events.acknowledge("p", "t", 1).await);
-        assert!(events.acknowledge("p", "t", 2).await);
+        assert!(!events.acknowledge("p", "t", first).await);
+        let second = events.activities().await["data"][0]["version"]
+            .as_u64()
+            .unwrap();
+        assert!(events.acknowledge("p", "t", second).await);
         assert_eq!(events.activities().await["data"], json!([]));
     }
 
