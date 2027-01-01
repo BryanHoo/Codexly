@@ -1,8 +1,5 @@
 import { createTaskViewState } from "@codexly/frontend-core/task-view-state";
-import {
-  isTaskNotificationReadEvent,
-  markTaskNotificationsRead,
-} from "@codexly/frontend-core/task-notification-read";
+import { markTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 import type { AgentTask, AgentTaskSnapshotResponse, EventCheckpoint } from "@codexly/protocol";
 import type { TaskNotifier, RuntimeDiagnostics } from "./project-runtime-history.js";
 import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
@@ -373,22 +370,28 @@ export class ProjectRuntimeManager {
             // 标题由 Provider 在 Turn 结束时生成，后台 Task 也必须通知列表读取最新元数据。
             this.#onTaskMetadataChanged(eventProjectId, event.taskId, "turn_completed");
           }
-          try {
-            this.#taskNotifier?.notify(
-              eventProjectId,
-              event,
-              this.#taskTitles.get(createProjectTaskKey(eventProjectId, event.taskId)) ?? "Task",
-            );
-          } catch (error) {
-            this.#warn("task_notification_failed", error, {
-              projectId: eventProjectId,
-              taskId: event.taskId,
-            });
-          }
           const visible = this.#isTaskViewed(eventProjectId, event.taskId);
-          // 可见任务收到新的提醒事件时立即回收系统通知。
-          if (isTaskNotificationReadEvent(event) && visible)
-            markTaskNotificationsRead(eventProjectId, event.taskId);
+          if (event.notification) {
+            try {
+              this.#taskNotifier?.notify(
+                eventProjectId,
+                event,
+                this.#taskTitles.get(createProjectTaskKey(eventProjectId, event.taskId)) ?? "Task",
+              );
+            } catch (error) {
+              this.#warn("task_notification_failed", error, {
+                projectId: eventProjectId,
+                taskId: event.taskId,
+              });
+            }
+            // 只对实际签发的提醒回收系统通知。过期的旧请求不能误清同任务的新提醒。
+            if (
+              visible &&
+              event.notification.kind !== "resolved" &&
+              event.notification.kind !== "dismiss"
+            )
+              markTaskNotificationsRead(eventProjectId, event.taskId);
+          }
           let viewed = visible;
           if (event.type !== "task.removed") {
             const key = createProjectTaskKey(eventProjectId, event.taskId);

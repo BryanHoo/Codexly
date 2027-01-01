@@ -28,6 +28,7 @@ function createTurnCompletedEvent(
     taskId: "task-1",
     timestamp: "2026-07-30T00:00:01.000Z",
     turnId: "turn-1",
+    notification: { kind: status },
     type: "turn.completed",
     version: 2,
   };
@@ -42,12 +43,17 @@ function createProviderErrorEvent(willRetry: boolean): AgentEvent {
     taskId: "task-1",
     timestamp: "2026-07-30T00:00:00.500Z",
     turnId: "turn-1",
+    ...(!willRetry
+      ? { notification: { kind: "failedWithMessage" as const, message: "模型服务不可用" } }
+      : {}),
     type: "provider.error",
     version: 2,
   };
 }
 
-function createPendingRequestEvent(type: PendingRequest["type"]): AgentEvent {
+function createPendingRequestEvent(
+  type: PendingRequest["type"],
+): Extract<AgentEvent, { type: "pending_request.created" }> {
   type CreatedPendingRequest = Extract<
     AgentEvent,
     { type: "pending_request.created" }
@@ -169,6 +175,10 @@ function createPendingRequestEvent(type: PendingRequest["type"]): AgentEvent {
     taskId: request.taskId,
     timestamp: "2026-07-30T00:00:02.000Z",
     turnId: request.turnId,
+    notification: {
+      kind: type === "user_input" ? "waitingInput" : "waitingApproval",
+      identity: request.requestId,
+    },
     type: "pending_request.created",
     version: 2,
   };
@@ -340,6 +350,23 @@ describe("browser task notifier", () => {
     expect(harness.handle.close).toHaveBeenCalledOnce();
   });
 
+  it("晚到的旧审批结果不能关闭同一任务的新提醒", () => {
+    const harness = createHarness();
+    const pending = createPendingRequestEvent("command_approval");
+    const resolved = (identity: string): AgentEvent => ({
+      ...pending,
+      type: "pending_request.resolved",
+      payload: { request: { ...pending.payload.request, requestId: identity, status: "resolved" } },
+      notification: { kind: "resolved", identity },
+    });
+    harness.notifier.notify("project-1", pending, "审批");
+    harness.notifier.notify("project-1", resolved("old"), "审批");
+    expect(harness.handle.close).not.toHaveBeenCalled();
+    harness.notifier.notify("project-1", resolved(pending.payload.request.requestId), "审批");
+    expect(harness.handle.close).toHaveBeenCalledOnce();
+    harness.notifier.dispose?.();
+  });
+
   it("requests permission only from the default state and stays inert before it is granted", async () => {
     const harness = createHarness("default");
 
@@ -359,8 +386,8 @@ describe("browser task notifier", () => {
 
     harness.notifier.notify("project-1", createProviderErrorEvent(true), "完善通知功能");
     harness.notifier.notify("project-1", createProviderErrorEvent(false), "完善通知功能");
-    harness.notifier.notify("project-1", createProviderErrorEvent(false), "完善通知功能");
-    harness.notifier.notify("project-1", createTurnCompletedEvent("failed"), "完善通知功能");
+    const { notification: _notice, ...terminal } = createTurnCompletedEvent("failed");
+    harness.notifier.notify("project-1", terminal, "完善通知功能");
 
     expect(harness.api.show).toHaveBeenCalledOnce();
     expect(harness.api.show).toHaveBeenCalledWith(
@@ -406,6 +433,7 @@ it("异步问题发送一次待回答系统通知并支持点击导航", () => {
     ...createTurnCompletedEvent("completed"),
     type: "item.completed",
     turnId: "turn-1",
+    notification: { kind: "waitingAsyncAnswer", identity: "question-1" },
     itemId: "question-1",
     payload: {
       item: {
@@ -418,7 +446,8 @@ it("异步问题发送一次待回答系统通知并支持点击导航", () => {
     },
   };
   harness.notifier.notify("project-1", event, "异步任务");
-  harness.notifier.notify("project-1", event, "异步任务");
+  const { notification: _notice, ...duplicate } = event;
+  harness.notifier.notify("project-1", duplicate, "异步任务");
   expect(harness.api.show).toHaveBeenCalledOnce();
   expect(harness.api.show).toHaveBeenCalledWith(
     "Codexly · 异步任务",

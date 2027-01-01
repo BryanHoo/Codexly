@@ -412,7 +412,9 @@ describe("CodexlyClient realtime events", () => {
       sessionId: "runtime-1",
     });
 
-    expect(sockets[0]?.url).toBe("ws://127.0.0.1:3210/v1/temporary/events?afterSequence=0");
+    expect(sockets[0]?.url).toBe(
+      "ws://127.0.0.1:3210/v1/temporary/events?afterSequence=0&notifications=1",
+    );
     unsubscribe();
   });
 
@@ -430,7 +432,9 @@ describe("CodexlyClient realtime events", () => {
       sessionId: "runtime-1",
     });
     const socket = sockets[0];
-    expect(socket?.url).toBe("ws://127.0.0.1:3210/v1/projects/codexly/events?afterSequence=3");
+    expect(socket?.url).toBe(
+      "ws://127.0.0.1:3210/v1/projects/codexly/events?afterSequence=3&notifications=1",
+    );
     socket?.open();
     socket?.receive(ready);
     socket?.receive(eventBatch(messageEvent(3, "重复"), messageEvent(4)));
@@ -439,7 +443,20 @@ describe("CodexlyClient realtime events", () => {
       version: 3,
       events: [{ type: "event.hidden", sequence: 5, sessionId: ready.sessionId }, messageEvent(6)],
     });
-    expect(events).toEqual([messageEvent(4), messageEvent(6)]);
+    const failure: AgentEvent = {
+      version: 2,
+      sequence: 7,
+      provider: "codex",
+      sessionId: ready.sessionId,
+      taskId: "task-1",
+      turnId: "turn-1",
+      timestamp: "2026-07-23T00:00:00.000Z",
+      type: "provider.error",
+      notification: { kind: "failedWithMessage", message: "网络失败" },
+      payload: { message: "网络失败", willRetry: false },
+    };
+    socket?.receive(eventBatch(failure));
+    expect(events).toEqual([messageEvent(4), messageEvent(6), failure]);
     expect(states).toEqual(["connecting", "connected"]);
     unsubscribe();
     expect(socket?.readyState).toBe(WebSocket.CLOSED);
@@ -567,7 +584,9 @@ describe("CodexlyClient realtime events", () => {
 
     expect(states.at(-1)).toBe("reconnecting");
     await vi.advanceTimersByTimeAsync(100);
-    expect(sockets[1]?.url).toBe("ws://127.0.0.1:3210/v1/projects/codexly/events?afterSequence=4");
+    expect(sockets[1]?.url).toBe(
+      "ws://127.0.0.1:3210/v1/projects/codexly/events?afterSequence=4&notifications=1",
+    );
     sockets[1]?.serverClose();
     unsubscribe();
     await vi.runAllTimersAsync();

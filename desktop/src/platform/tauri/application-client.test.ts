@@ -71,7 +71,7 @@ it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",asyn
   });
   const [cmd, {path,requestId,onEvent}]=invoke.mock.calls[0]!;
   expect(cmd).toBe("daemon_subscribe");
-  expect(path).toBe("/v1/projects/p/events?afterSequence=7");
+  expect(path).toBe("/v1/projects/p/events?afterSequence=7&notifications=1");
   onEvent.onmessage({streamId:2,deliveryId:0,data:null});
   onEvent.onmessage({streamId:2,deliveryId:1,data:JSON.stringify({version:3,type:"connection.ready",sessionId:"s",latestSequence:7})});
   expect(state).toHaveBeenCalledWith("connected");

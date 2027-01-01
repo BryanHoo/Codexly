@@ -72,6 +72,7 @@ export function createTurnCompletedEvent(
     taskId,
     timestamp: "2026-07-28T00:00:01.000Z",
     turnId: `turn-${taskId}`,
+    notification: { kind: status },
     type: "turn.completed",
     version: 2,
   };

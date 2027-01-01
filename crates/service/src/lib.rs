@@ -27,6 +27,7 @@ pub mod sidebar;
 pub mod sqlite_journal;
 mod sqlite_migrations;
 pub mod task_activity;
+pub mod task_notification;
 pub mod workspace;
 
 /// 与共享 AgentEngineSchema 保持一致；不允许路径片段、Unicode 混淆或空自定义标识。

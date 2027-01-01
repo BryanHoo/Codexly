@@ -112,20 +112,12 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
                 .events
                 .send(json!({"type":"async-questions.changed","projectId":project,"taskId":task}));
         }
-        let notification = (state.native_events.receiver_count() > 0)
-            .then(|| native::notification(&event))
-            .flatten();
-        if state.streams.publish(&project, event).await {
+        let delivery = state.streams.publish(&project, event).await;
+        if delivery.activity_changed {
             state.activity_changed();
         }
-        if let Some(event) = notification {
-            let name = state
-                .streams
-                .task_name(&project, event["taskId"].as_str().unwrap_or_default())
-                .await;
-            let _ = state
-                .native_events
-                .send(json!({"projectId":project,"event":event,"taskName":name}));
+        if let Some(notification) = delivery.notification {
+            let _ = state.native_events.send(notification);
         }
         return true;
     }

@@ -2004,6 +2004,12 @@ test("多端复用同一事件序列，先启动的客户端退出不重启宿�
         emit("第一");
         send({id,snapshotProjectId:"temporary",result:{pid:process.pid,turns:[]}});
         emit("第二");
+      }else if(params.engine==="acp-notifications"){
+        const event=(type,payload)=>send({projectId:"temporary",event:{type,taskId:"t",turnId:"turn",provider:"codex",payload}});
+        event("provider.error",{message:"稍后重试",willRetry:true});
+        event("provider.error",{message:"网络失败",willRetry:false});
+        event("turn.completed",{turn:{id:"turn",status:"failed"}});
+        send({id,result:{pid:process.pid,engine:params.engine}});
       }else send({id,result:{pid:process.pid,engine:params.engine}});
     }
   `,
@@ -2017,9 +2023,9 @@ test("多端复用同一事件序列，先启动的客户端退出不重启宿�
     const options = { host: "127.0.0.1", port: 0 };
     const a = await owner.listen(options),
       b = await peer.listen(options);
-    const watch = async (origin: string) => {
+    const watch = async (origin: string, extra = "") => {
       const socket = new WebSocket(
-        origin.replace("http:", "ws:") + "/v1/temporary/events?afterSequence=0",
+        origin.replace("http:", "ws:") + "/v1/temporary/events?afterSequence=0" + extra,
         { origin },
       );
       sockets.push(socket);
@@ -2084,6 +2090,17 @@ test("多端复用同一事件序列，先启动的客户端退出不重启宿�
         },
       ],
     });
+    const liveNotices = await watch(b, "&notifications=1");
+    await inspect(b, "acp-notifications");
+    const replayNotices = await watch(b, "&notifications=1");
+    for (const frames of [liveNotices, replayNotices, remote]) {
+      const received = () => frames.flatMap((frame) => frame.events ?? []);
+      await expect.poll(() => received().length).toBe(5);
+      const events = received() as { notification?: { kind: string } }[];
+      expect(events.flatMap((event) => event.notification ?? [])).toEqual(
+        frames === remote ? [] : [{ kind: "failedWithMessage", message: "网络失败" }],
+      );
+    }
   } finally {
     for (const socket of sockets) socket.terminate();
     await Promise.all([owner.close(), peer.close()]);

@@ -4,6 +4,38 @@ import { DateTimeSchema } from "./project-entity.js";
 
 // 所有传输使用后台分配的同一事件序号和时间戳。
 export const AgentEventEnvelopeProperties = {
+  // 通知由后台随事件一起编号并重放。没有这个字段时，展示层不得自行推断或补发。
+  notification: Type.Optional(
+    Type.Union([
+      Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal("completed"),
+            Type.Literal("interrupted"),
+            Type.Literal("failed"),
+            Type.Literal("dismiss"),
+          ]),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal("waitingApproval"),
+            Type.Literal("waitingInput"),
+            Type.Literal("waitingAsyncAnswer"),
+            Type.Literal("resolved"),
+          ]),
+          identity: Type.String({ minLength: 1 }),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        { kind: Type.Literal("failedWithMessage"), message: Type.String({ maxLength: 4096 }) },
+        { additionalProperties: false },
+      ),
+    ]),
+  ),
   provider: Type.String({ minLength: 1 }),
   sequence: Type.Integer({ minimum: 0 }),
   sessionId: Type.String({ minLength: 1 }),

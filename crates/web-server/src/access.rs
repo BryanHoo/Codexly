@@ -384,6 +384,7 @@ pub async fn events(
     let after = query
         .get("afterSequence")
         .and_then(|n| n.parse::<u64>().ok());
+    let notifications = query.get("notifications").is_some_and(|s| s == "1");
     if project.is_some() && after.is_none() {
         return invalid();
     }
@@ -408,7 +409,7 @@ pub async fn events(
         };
         let deliver=async {
             if let Some(project)=project {
-                project_events(&state,&project,after.unwrap_or_default(),&mut socket).await;
+                project_events(&state,&project,after.unwrap_or_default(),notifications,&mut socket).await;
                 return;
             }
             let initial=topic.unwrap_or("workbench.ready");
@@ -432,7 +433,13 @@ pub async fn events(
     })
 }
 
-async fn project_events(state: &App, project: &str, mut after: u64, socket: &mut WebSocket) {
+async fn project_events(
+    state: &App,
+    project: &str,
+    mut after: u64,
+    notifications: bool,
+    socket: &mut WebSocket,
+) {
     let mut heartbeat = Heartbeat::new();
     heartbeat.views = Some(views::Subscription::new(state, project));
     let mut ready = false;
@@ -464,7 +471,7 @@ async fn project_events(state: &App, project: &str, mut after: u64, socket: &mut
                 .restrict(|id| async move { visibility::task(state, project, &id).await.is_ok() })
                 .await;
         }
-        for frame in replay.frames() {
+        for frame in replay.frames(notifications) {
             let write = socket.send(Message::Text(frame.into()));
             match tokio::time::timeout(Duration::from_secs(30), write).await {
                 Ok(Ok(())) => (),

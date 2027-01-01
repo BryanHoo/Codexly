@@ -2,6 +2,7 @@
 use crate::{
     runtime::AgentEvent,
     task_activity::{TaskActivityState, is_approval_request_type},
+    task_notification::Notifications,
 };
 use serde_json::{Value, json};
 use std::{
@@ -71,6 +72,7 @@ impl Streams {
 
 struct Stream {
     activity: TaskActivityState,
+    notifications: Notifications,
     session: String,
     sequence: u64,
     slow: u64,
@@ -94,6 +96,7 @@ impl Default for Stream {
             #[cfg(not(feature = "e2e"))]
             session: uuid::Uuid::new_v4().to_string(),
             activity: TaskActivityState::default(),
+            notifications: Notifications::default(),
             sequence: 0,
             slow: 0,
             received: 0,
@@ -109,6 +112,12 @@ impl Default for Stream {
         }
     }
 }
+#[derive(Default)]
+pub struct Delivery {
+    pub activity_changed: bool,
+    pub notification: Option<Value>,
+}
+
 pub struct Replay {
     pub latest: u64,
     pub session: String,
@@ -160,9 +169,23 @@ impl Replay {
         }
     }
 
-    // 在项目锁外按需组帧，既不重新解析事件，也不为慢连接一次性复制整个重放窗口。
-    pub fn frames(&mut self) -> impl Iterator<Item = String> {
-        let mut events = self.events.drain(..).peekable();
+    // 锁外逐帧交付共享编码。早期 SDK 严格拒绝额外字段，仅对未声明能力的订阅剥离通知。
+    pub fn frames(&mut self, notifications: bool) -> impl Iterator<Item = String> {
+        let mut events = self
+            .events
+            .drain(..)
+            .map(move |event| {
+                if !notifications
+                    && event.contains(r#""notification":"#)
+                    && let Ok(mut value) = serde_json::from_str::<Value>(&event)
+                    && let Some(object) = value.as_object_mut()
+                    && object.remove("notification").is_some()
+                {
+                    return Arc::from(value.to_string());
+                }
+                event
+            })
+            .peekable();
         std::iter::from_fn(move || {
             let first = events.next()?;
             let mut frame =
@@ -246,10 +269,17 @@ impl Stream {
         }
     }
 
-    fn deliver(&mut self, project: &str, mut event: Value) -> bool {
+    fn deliver(&mut self, project: &str, mut event: Value) -> Delivery {
         event["sessionId"] = json!(self.session);
         event["version"] = json!(2);
         event["timestamp"] = json!(jiff::Timestamp::now().to_string());
+        // 只有后台可签发通知，不能把宿主提供的同名字段透传给浏览器或原生通道。
+        let notification = self.notifications.classify(&event).map(|notice| {
+            let task = event["taskId"].as_str().unwrap_or_default();
+            let native = json!({"projectId":project,"taskId":task,"taskName":self.activity.task_name(task),"notification":notice});
+            event["notification"] = json!(notice);
+            native
+        });
         let mut event = AgentEvent::Json(event);
         let changed = apply_delivery(
             project,
@@ -278,7 +308,10 @@ impl Stream {
             self.bytes = 0;
         }
         self.changed.send_replace(self.sequence);
-        changed
+        Delivery {
+            activity_changed: changed,
+            notification,
+        }
     }
 }
 
@@ -311,10 +344,11 @@ impl Events {
         json!({"version":1,"projects":projects})
     }
 
-    pub async fn publish(&self, project: &str, mut event: Value) -> bool {
-        if !event.is_object() {
-            return false;
-        }
+    pub async fn publish(&self, project: &str, mut event: Value) -> Delivery {
+        let Some(fields) = event.as_object_mut() else {
+            return Delivery::default();
+        };
+        fields.remove("notification");
         self.0.lock().await.update(project, |stream| {
             stream.received += 1;
             if event.get("provider").is_none() {
@@ -334,7 +368,7 @@ impl Events {
                     {
                         stream.pending_bytes += bytes;
                         stream.coalesced += 1;
-                        return false;
+                        return Delivery::default();
                     }
                     // A-B-A 不能跨过 B 拼接。切换时立即发布旧尾段，复用本窗口的定时器。
                     stream.flush(project);
@@ -360,23 +394,13 @@ impl Events {
                 }
                 stream.pending = Some(event);
                 stream.pending_bytes = bytes;
-                return false;
+                return Delivery::default();
             }
             // 首段零等待，只有同一窗口出现第二段才需要定时唤醒。
             stream.flush(project);
             stream.deadline = Some(now + Duration::from_millis(16));
             stream.deliver(project, event)
         })
-    }
-    pub async fn task_name(&self, project: &str, task: &str) -> Option<String> {
-        self.0
-            .lock()
-            .await
-            .projects
-            .get(project)?
-            .activity
-            .task_name(task)
-            .map(str::to_owned)
     }
     pub async fn activities(&self) -> Value {
         let streams = self.0.lock().await;
@@ -582,6 +606,33 @@ mod tests {
         assert_eq!(events.replay("15", 0).await.reason, None);
     }
 
+    #[tokio::test]
+    async fn notifications_are_projected_once_and_follow_event_permissions() {
+        let events = Events::default();
+        let input = json!({"type":"pending_request.created","taskId":"a","payload":{"request":{"requestId":"r","type":"command","command":"secret"}}});
+        let delivery = events.publish("p", input).await;
+        let native = delivery.notification.unwrap();
+        assert_eq!(
+            native["notification"],
+            json!({"kind":"waitingApproval","identity":"r"})
+        );
+        assert!(!native.to_string().contains("secret"));
+        let mut restricted = events.replay("p", 0).await;
+        restricted.restrict(|_| async { false }).await;
+        let hidden = decode(&restricted.frames(true).next().unwrap());
+        assert_eq!(
+            hidden["events"][0],
+            json!({"type":"event.hidden","sequence":1,"sessionId":restricted.session})
+        );
+        let mut spoofed = delta("text");
+        spoofed["notification"] = json!({"kind":"completed"});
+        assert!(events.publish("p", spoofed).await.notification.is_none());
+        let mut replay = events.replay("p", 0).await;
+        let visible = decode(&replay.frames(true).next().unwrap());
+        assert_eq!(visible["events"][0]["notification"], native["notification"]);
+        assert!(visible["events"][1].get("notification").is_none());
+    }
+
     fn delta(text: &str) -> Value {
         json!({"type":"message.delta","itemId":"i","taskId":"t","turnId":"r","payload":{"delta":text}})
     }
@@ -749,7 +800,7 @@ mod tests {
         assert_eq!(replay.latest, 15_000);
         let mut sequence = 0;
         let mut batches = 0;
-        for frame in replay.frames() {
+        for frame in replay.frames(true) {
             let batch = decode(&frame);
             assert_eq!(batch["type"], "events.batch");
             assert_eq!(batch["version"], 3);
@@ -793,7 +844,7 @@ mod tests {
         assert_eq!(replay.reason, None);
         assert_eq!(
             replay
-                .frames()
+                .frames(true)
                 .inspect(|f| assert!(f.len() <= MAX_FRAME_BYTES))
                 .count(),
             13

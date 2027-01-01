@@ -53,6 +53,7 @@ function createEventUrl(baseUrl: string, projectId: string, afterSequence: numbe
   const httpUrl = baseUrl ? new URL(`${baseUrl}${path}`) : new URL(path, globalThis.location.href);
   httpUrl.protocol = httpUrl.protocol === "https:" ? "wss:" : "ws:";
   httpUrl.searchParams.set("afterSequence", String(afterSequence));
+  httpUrl.searchParams.set("notifications", "1");
   return httpUrl.toString();
 }
 

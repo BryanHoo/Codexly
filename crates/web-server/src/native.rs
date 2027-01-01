@@ -207,30 +207,6 @@ impl Backend {
     }
 }
 
-// 只保留系统通知所需字段。原始问题、审批参数和命令输出不能进入通知队列。
-pub fn notification(event: &Value) -> Option<Value> {
-    let payload = &event["payload"];
-    let fields = match event["type"].as_str()? {
-        "task.removed" | "turn.started" => Value::Null,
-        "pending_request.created" | "pending_request.resolved" | "pending_request.expired" => {
-            json!({"request":{"requestId":payload["request"]["requestId"],"type":payload["request"]["type"]}})
-        }
-        "provider.error" if payload["willRetry"] == false => {
-            json!({"willRetry":false,"message":payload["message"].as_str()?.chars().take(2048).collect::<String>()})
-        }
-        "turn.completed" => {
-            json!({"turn":{"status":payload["turn"]["status"],"stopReason":payload["turn"]["stopReason"]}})
-        }
-        "item.completed" if codexly_service::task_activity::async_questions::is_question(event) => {
-            json!({"item":{"id":payload["item"]["id"],"role":"assistant","type":"message","questions":[{}]}})
-        }
-        _ => return None,
-    };
-    Some(
-        json!({"type":event["type"],"taskId":event["taskId"].as_str()?,"turnId":event["turnId"],"payload":fields}),
-    )
-}
-
 async fn events(State(s): State<App>, ws: WebSocketUpgrade) -> Response {
     let Some(lease) = s.activity.enter() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -260,17 +236,4 @@ async fn events(State(s): State<App>, ws: WebSocketUpgrade) -> Response {
                 next = change;
             }
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn native_notifications_exclude_agent_content() {
-        let event = json!({"type":"pending_request.created","taskId":"a","payload":{"request":{"requestId":"r","type":"command","command":"secret"}}});
-        let notice = notification(&event).unwrap();
-        assert_eq!(notice["payload"]["request"]["requestId"], "r");
-        assert!(!notice.to_string().contains("secret"));
-        assert!(notification(&json!({"type":"message.delta","taskId":"t"})).is_none());
-    }
 }

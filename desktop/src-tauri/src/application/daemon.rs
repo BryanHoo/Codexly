@@ -157,13 +157,17 @@ async fn render(app: &AppHandle, mut message: Value) -> Result<(), AppError> {
         if message["permanent"] == true {
             super::terminal_project::remove_preferences(app, project).await?;
         }
-    } else if message["event"].is_object() {
-        let event = message["event"].take().into();
-        if let Some(project) = message["projectId"].as_str() {
+    } else if message["notification"].is_object() {
+        let notice = serde_json::from_value(message["notification"].take())
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        if let (Some(project), Some(task)) =
+            (message["projectId"].as_str(), message["taskId"].as_str())
+        {
             notification_commands::observe_task_notification(
                 app,
-                &event,
+                notice,
                 project,
+                task,
                 message["taskName"].as_str(),
             )
             .await;
