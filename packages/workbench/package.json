@@ -29,9 +29,12 @@
     "i18next": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
-    "react-i18next": "catalog:"
+    "react-dom": "catalog:",
+    "react-i18next": "catalog:",
+    "streamdown": "catalog:"
   },
   "devDependencies": {
-    "@types/react": "catalog:"
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
   }
 }

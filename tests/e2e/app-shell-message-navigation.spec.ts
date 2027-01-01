@@ -100,6 +100,13 @@ test("用户消息快捷导航保持显示并跳转到对应消息 @cross-browse
         width: element.getBoundingClientRect().width,
       };
     });
+  // 恢复滚动位置时，首个刻度会从当前项过渡到普通项。取样前先等定位和 CSS 过渡结束。
+  await expect(navigationItems.first()).not.toHaveAttribute("aria-current", "location");
+  await firstNavigationMarker.evaluate((marker) =>
+    Promise.allSettled(marker.getAnimations().map((animation) => animation.finished)).then(
+      () => undefined,
+    ),
+  );
   const markerStyle = await readMarkerStyle();
   expect(markerStyle.width).toBe(8);
   expect(markerStyle.height).toBe(2);
@@ -167,8 +174,9 @@ test("用户消息快捷导航保持显示并跳转到对应消息 @cross-browse
   await expect(firstMessage).toBeInViewport();
   await firstMessage.getByRole("button", { name: "复制消息", exact: true }).click();
   await expect(navigationItems.first()).toHaveAttribute("aria-current", "location");
-  const currentMarkerStyle = await readMarkerStyle();
-  expect(currentMarkerStyle.effectiveAlpha).toBeGreaterThan(markerStyle.effectiveAlpha);
+  await expect
+    .poll(async () => (await readMarkerStyle()).effectiveAlpha)
+    .toBeGreaterThan(markerStyle.effectiveAlpha);
 
   await page.getByRole("button", { name: "收起项目侧栏" }).click();
   await expect(navigation).toBeVisible();

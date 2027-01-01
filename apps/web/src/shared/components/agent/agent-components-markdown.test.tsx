@@ -82,6 +82,17 @@ describe("agent Markdown components", () => {
     },
   );
 
+  it("共享渲染保留中文标签的粗体和空格，跳过转义和代码", () => {
+    const markup = renderToStaticMarkup(
+      <MessageResponse mode="static">
+        {"**持续对话： **使用 `**代码： **` 和 \\*\\*原文： \\*\\*"}
+      </MessageResponse>,
+    );
+    expect(markup).toContain('data-streamdown="strong">持续对话：</span> 使用');
+    expect(markup).toContain("**代码： **</code>");
+    expect(markup).toContain("**原文： **");
+  });
+
   it("renders streamed-style strong emphasis before adjacent Chinese text", () => {
     const markup = renderToStaticMarkup(
       <MessageResponse>

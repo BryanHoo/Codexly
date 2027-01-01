@@ -16,7 +16,7 @@ const sidebarCss = readFileSync(
   "utf8",
 );
 const codeCommentsSource = readFileSync(
-  new URL("../components/agent/code-comments.tsx", import.meta.url),
+  new URL("../../../../../packages/workbench/src/views/code-comments.tsx", import.meta.url),
   "utf8",
 );
 const promptControlsSource = readFileSync(

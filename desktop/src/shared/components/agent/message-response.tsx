@@ -46,15 +46,15 @@ import {
   IncrementalMessageResponseProcessor,
   RELATIVE_FILE_REFERENCE_PREFIX,
   UNC_FILE_REFERENCE_PREFIX,
-} from "./message-response-processing.js";
+} from "@codexly/frontend-core/message-response-processing";
 import type { TextSnapshot } from "../../lib/append-only-text.js";
-import { unparsedStrongRemarkPlugin } from "./markdown-strong-plugin.js";
+import { unparsedStrongRemarkPlugin } from "@codexly/frontend-core/markdown-strong";
 import { InteractiveMessageBlock, StreamingMarkdown, useStreamingMarkdownTree } from "@codexly/ui/agent/streaming-markdown";
 import { openMarkdownLink } from "./markdown-link-navigation.js";
 import "../../styles/streamdown.css";
 
 const CodeComments = lazy(() =>
-  import("./code-comments.js").then(({ CodeComments }) => ({ default: CodeComments })),
+  import("@codexly/workbench/views/code-comments").then(({ CodeComments }) => ({ default: CodeComments })),
 );
 
 type MarkdownLinkProps = ComponentProps<"a"> & {

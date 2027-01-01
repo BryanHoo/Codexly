@@ -1,6 +1,6 @@
 import { bench, describe } from "vitest";
 import { createTaskItemStore } from "@codexly/client/runtime/task-store-core";
-import { IncrementalMessageResponseProcessor } from "../src/shared/components/agent/message-response-processing.js";
+import { IncrementalMessageResponseProcessor } from "@codexly/frontend-core/message-response-processing";
 import { createIncrementalMarkdownBlockParser } from "../src/shared/components/agent/incremental-markdown-blocks.js";
 
 const options = { iterations: 5, time: 0, warmupIterations: 2, warmupTime: 0 };

@@ -4,12 +4,12 @@ import { separateBoldTitleFromNumberedList } from "@codexly/frontend-core/markdo
 import type { MarkdownBlockTree } from "@codexly/frontend-core/incremental-markdown-blocks";
 import { describe, expect, it, vi } from "vitest";
 
+import { createIncrementalMarkdownBlockParser as createTreeParser } from "@codexly/frontend-core/incremental-markdown-blocks";
+import { normalizeMarkdownEmphasisBoundaries } from "@codexly/frontend-core/markdown-emphasis";
 import {
-  createIncrementalMarkdownBlockParser as createTreeParser,
   IncrementalMessageResponseProcessor,
-  normalizeMarkdownEmphasisBoundaries,
   preprocessMessageResponse,
-} from "./message-response-processing.js";
+} from "@codexly/frontend-core/message-response-processing";
 
 function flatten(tree: MarkdownBlockTree): string[] {
   if (tree === null) return [];

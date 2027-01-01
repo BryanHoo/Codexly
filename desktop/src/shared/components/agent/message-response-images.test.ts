@@ -8,7 +8,7 @@ describe("桌面聊天生成图片", () => {
   it("缺少任务文件上下文时显示本地化失败提示", () => {
     const markup = renderToStaticMarkup(createElement(MessageResponse, { mode: "static" }, "![本地预览](./missing.png)"));
     expect(markup).toContain("附件读取失败：本地预览");
-    expect(markup).not.toContain("/__codeagent_relative__/");
+    expect(markup).not.toContain("/__codexly_relative__/");
   });
   it.each([
     ["static", false],
@@ -23,7 +23,7 @@ describe("桌面聊天生成图片", () => {
     }, source));
     expect(resolveImage).toHaveBeenCalledWith("outputs/icon-designs/comparison.png");
     expect(markup).toContain('src="asset://localhost/cached-comparison.png"');
-    expect(markup).not.toContain("/__codeagent_relative__/");
+    expect(markup).not.toContain("/__codexly_relative__/");
     expect(markup).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*><img[^>]*alt="新旧图标对比"[^>]*\/><\/button>/);
     expect(markup).toContain("cursor-zoom-in");
     expect(markup).toContain("h-auto w-full");

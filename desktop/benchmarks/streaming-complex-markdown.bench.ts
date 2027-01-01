@@ -1,6 +1,6 @@
 import { bench, describe } from "vitest";
 import { createIncrementalMarkdownBlockParser } from "../src/shared/components/agent/incremental-markdown-blocks.js";
-import type { ProcessedMessageResponse } from "../src/shared/components/agent/message-response-processing.js";
+import type { ProcessedMessageResponse } from "@codexly/frontend-core/message-response-processing";
 
 // 直接调用生产分块器，仅统计整段流的累计耗时，不把该数值当作单帧延迟。
 for (const count of [1_000, 2_000, 4_000]) {

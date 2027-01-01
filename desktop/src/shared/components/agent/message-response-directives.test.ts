@@ -6,9 +6,9 @@ import { MessageResponse } from "./message-response.js";
 import {
   IncrementalMessageResponseProcessor,
   preprocessMessageResponse,
-} from "./message-response-processing.js";
+} from "@codexly/frontend-core/message-response-processing";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
-import { parseCodeCommentDirective } from "./code-comment-parser.js";
+import { parseCodeComment as parseCodeCommentDirective } from "@codexly/frontend-core/code-comment-directive";
 
 function markup(source: string, streaming = false) {
   return renderToStaticMarkup(

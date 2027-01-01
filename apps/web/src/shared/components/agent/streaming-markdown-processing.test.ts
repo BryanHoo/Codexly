@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import {
   IncrementalMessageResponseProcessor,
   preprocessMessageResponse,
-} from "./message-response-processing.js";
+} from "@codexly/frontend-core/message-response-processing";
 
 it.each([
   "**0.164.0 支持 `feedback/save`。**之前我把本地检出的版本误当成了 0.164.0。",

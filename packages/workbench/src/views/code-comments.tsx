@@ -1,22 +1,11 @@
-import {
-  parseCodeComment,
-  getCodeCommentRemainder,
-  type CodeCommentDirective,
-} from "@codexly/frontend-core/code-comment-directive";
-import { IncrementalMessageResponseProcessor as SharedMessageProcessor } from "@codexly/frontend-core/incremental-message-response";
 import { MessageSquareText } from "lucide-react";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Streamdown } from "streamdown";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
-export type CodeComment = CodeCommentDirective;
-
-export type ParsedCodeComments = Readonly<{
-  comments: CodeComment[];
-  markdown: string;
-}>;
+import type { CodeCommentDirective as CodeComment } from "@codexly/frontend-core/code-comment-directive";
 
 const PROJECT_RELATIVE_PATH_MARKERS = ["/apps/", "/packages/", "/src/", "/tests/", "/.superwork/"];
 const COMMENT_TOOLTIP_GAP = 8;
@@ -26,17 +15,6 @@ type CommentTooltipPosition = Readonly<{
   left: number;
   top: number;
 }>;
-
-export const parseCodeCommentDirective = parseCodeComment;
-
-export function parseCodeComments(markdown: string): ParsedCodeComments {
-  const response = new SharedMessageProcessor({
-    parseComment: parseCodeComment,
-    commentRemainder: getCodeCommentRemainder,
-    normalizeReferences: (source) => source,
-  }).process(markdown);
-  return { comments: response.comments, markdown: response.markdown };
-}
 
 function getProjectRelativePath(file: string): string {
   for (const marker of PROJECT_RELATIVE_PATH_MARKERS) {

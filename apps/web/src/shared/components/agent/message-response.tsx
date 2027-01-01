@@ -50,7 +50,8 @@ import {
 } from "../core/context-menu.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { MessageMarkdownImageAttachment } from "../../../features/workbench/components/message-image-attachment.js";
-import { CodeComments } from "./code-comments.js";
+import { unparsedStrongRemarkPlugin } from "@codexly/frontend-core/markdown-strong";
+import { CodeComments } from "@codexly/workbench/views/code-comments";
 import { useMessageFileDownload } from "./message-file-download.js";
 import {
   useMessageRole,
@@ -61,7 +62,7 @@ import {
   IncrementalMessageResponseProcessor,
   RELATIVE_FILE_REFERENCE_PREFIX,
   UNC_FILE_REFERENCE_PREFIX,
-} from "./message-response-processing.js";
+} from "@codexly/frontend-core/message-response-processing";
 import { promptReferenceTokenClassName } from "@codexly/ui/agent/prompt-reference-token";
 type MarkdownLinkProps = ComponentProps<"a"> & {
   node?: unknown;
@@ -413,6 +414,7 @@ function MessageResponseContent({
       assistantDirectiveRemarkPlugin,
       fileRemarkPlugin,
       rawMarkupRemarkPlugin,
+      unparsedStrongRemarkPlugin,
       ...(promptFileReferences ? [promptFileReferenceRemarkPlugin] : []),
       ...(remarkPlugins ?? []),
     ],

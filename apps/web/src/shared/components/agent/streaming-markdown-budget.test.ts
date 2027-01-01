@@ -4,10 +4,8 @@ import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import type { MarkdownBlockTree } from "@codexly/frontend-core/incremental-markdown-blocks";
 import { parseFinalMarkdownBlocks } from "@codexly/frontend-core/incremental-markdown-blocks";
 
-import {
-  createIncrementalMarkdownBlockParser,
-  IncrementalMessageResponseProcessor,
-} from "./message-response-processing.js";
+import { createIncrementalMarkdownBlockParser } from "@codexly/frontend-core/incremental-markdown-blocks";
+import { IncrementalMessageResponseProcessor } from "@codexly/frontend-core/message-response-processing";
 
 it.each(["ordinary text ", "**bold** long paragraph text ", "- **bold** list item\n"])(
   "bounds cumulative parser input across 1,000 appends: %s",
