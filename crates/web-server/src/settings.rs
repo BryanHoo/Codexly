@@ -4,6 +4,7 @@ use axum::{
     http::{HeaderMap, Uri},
     routing::put,
 };
+use codexly_service::local_catalog::CatalogError;
 use std::collections::HashMap;
 type Params = HashMap<String, String>;
 type Reply = Result<Response, Response>;
@@ -40,13 +41,21 @@ async fn storage(state: &Server, path: &Params, mut values: Value) -> Result<Val
     };
     values["projectId"] = json!(path.get("id"));
     values["taskId"] = json!(path.get("task"));
-    state.catalog.call(op, values).await.map_err(|_| {
-        error(
+    state.catalog.call(op, values).await.map_err(failure)
+}
+pub fn failure(err: CatalogError) -> Response {
+    match err {
+        CatalogError::TaskRunning => error(
+            StatusCode::BAD_GATEWAY,
+            "PROVIDER_ERROR",
+            "Live permission control unavailable",
+        ),
+        _ => error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "PROVIDER_ERROR",
             "Settings storage unavailable",
-        )
-    })
+        ),
+    }
 }
 async fn owner(state: &Server, path: &Params) -> Result<Value, Response> {
     if let Some(id) = path.get("id") {
@@ -201,6 +210,7 @@ async fn save(
         .as_str()
         .unwrap_or(engine(&query).ok_or_else(invalid)?);
     let turn = uri.path().ends_with("/turns");
+    let turn_key = turn.then(|| submissions::key(&headers)).transpose()?;
     let both = uri.path().ends_with("/settings-and-defaults");
     let global = !path.contains_key("id");
     let task = path.contains_key("task");
@@ -240,6 +250,12 @@ async fn save(
     if resolved != settings {
         return Err(invalid());
     }
+    if let Some(key) = turn_key {
+        let prompt = json!({"type":"acp-prompt","taskId":path["task"],"input":input["input"],"engine":agent});
+        let origin = submissions::Source::LegacyTurn(input["options"].clone());
+        let value = submissions::start(&state, &path["id"], key, prompt, origin).await?;
+        return Ok((StatusCode::CREATED, Json(value)).into_response());
+    }
     let mut updates = json!({});
     if global {
         // 对同一全局配置串行比较及写入。宿主拒绝权限或模型变更时，不能保存本地成功快照。
@@ -265,17 +281,6 @@ async fn save(
         return read(State(state.clone()), Path(path), Query(query)).await;
     }
     if task {
-        if !turn
-            && record["status"] == "running"
-            && storage(&state, &path, Value::Null).await?["task"]["approvalsReviewer"]
-                != settings["approvalsReviewer"]
-        {
-            return Err(error(
-                StatusCode::BAD_GATEWAY,
-                "PROVIDER_ERROR",
-                "Live permission control unavailable",
-            ));
-        }
         updates["task"] = settings.clone();
     }
     let mut response = json!({"settings":settings});
@@ -288,10 +293,5 @@ async fn save(
         updates["project"] = settings
     }
     storage(&state, &path, updates).await?;
-    if turn {
-        let key = submissions::key(&headers)?;
-        let value=submissions::start(&state,&path["id"],key,json!({"type":"acp-prompt","taskId":path["task"],"input":input["input"],"engine":agent}),None).await?;
-        return Ok((StatusCode::CREATED, Json(value)).into_response());
-    }
     Ok(Json(response).into_response())
 }

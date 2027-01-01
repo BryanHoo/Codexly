@@ -114,3 +114,66 @@ async fn acp_submission_should_preserve_unknown_and_completed_results_across_reo
         json!({"status":"completed","result":{"id":"turn-one"}})
     );
 }
+
+#[tokio::test]
+async fn legacy_turn_should_reserve_and_change_settings_together_only_once() {
+    let root = tempfile::tempdir().unwrap();
+    let _owner = crate::app_data_migration::prepare(root.path(), &[]).unwrap();
+    let store = LocalCatalog::at(root.path()).unwrap();
+    let call = |op, params| store.call(op, params);
+    call(
+        "project.put",
+        json!({"id":"p","name":"项目","path":"/work","createdAt":"2026-10-15T00:00:00Z"}),
+    )
+    .await
+    .unwrap();
+    call(
+        "task.put",
+        json!({"id":"t","projectId":"p","provider":"codex","title":"t","cwd":"/work",
+        "updatedAt":1,"pinned":false,"archived":false,"status":"active"}),
+    )
+    .await
+    .unwrap();
+    let options = json!({"approvalPolicy":"on-request","approvalsReviewer":"user","reasoningEffort":"","model":"original","sandboxMode":"read-only"});
+    let turn = json!({"projectId":"p","taskId":"t","key":"k","fingerprint":"with-options","previousTurnFingerprint":"plain","turnOptions":options});
+    // 活跃回合不允许用新设置占用发送权，拒绝后不应留下未决回执。
+    assert!(matches!(
+        call("acp.submission.begin", turn.clone()).await,
+        Err(CatalogError::TaskRunning)
+    ));
+    assert_eq!(
+        call("acp.submission.read", turn.clone()).await.unwrap()["status"],
+        "available"
+    );
+    call("task.patch", json!({"id":"t","status":"idle"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        call("acp.submission.begin", turn.clone()).await.unwrap()["status"],
+        "reserved"
+    );
+    call("acp.submission.retry", turn.clone()).await.unwrap();
+    let mut edit = json!({"projectId":"p","taskId":"t","task":options});
+    edit["task"]["model"] = json!("another-client");
+    call("settings.write", edit.clone()).await.unwrap();
+    assert_eq!(
+        call("acp.submission.begin", turn.clone()).await.unwrap()["status"],
+        "reserved"
+    );
+
+    // 旧版已交付的回执仍可读取。升级旧指纹不能再执行一次同轮设置。
+    let mut old = json!({"projectId":"p","taskId":"t","key":"old","fingerprint":"plain"});
+    call("acp.submission.begin", old.clone()).await.unwrap();
+    old["result"] = json!({"id":"accepted"});
+    call("acp.submission.complete", old).await.unwrap();
+    let mut replay = turn;
+    replay["key"] = json!("old");
+    assert_eq!(
+        call("acp.submission.begin", replay).await.unwrap()["result"]["id"],
+        "accepted"
+    );
+    assert_eq!(
+        call("settings.read", edit).await.unwrap()["task"]["model"],
+        "another-client"
+    );
+}

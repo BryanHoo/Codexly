@@ -77,23 +77,45 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    let now = jiff::Timestamp::now().to_string();
     if let Some(v) = p.get("global") {
+        let now = jiff::Timestamp::now().to_string();
         tx.execute("INSERT INTO global_settings(id,prompt_optimization_prompt,task_title_prompt,default_agent,approval_policy,approvals_reviewer,commit_message_model,commit_message_prompt,model,reasoning_effort,sandbox_mode,default_open_app_id,fast_mode,follow_up_behavior,pet_enabled,pet_id,updated_at)
  VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
  prompt_optimization_prompt=excluded.prompt_optimization_prompt,task_title_prompt=excluded.task_title_prompt,default_agent=excluded.default_agent,approval_policy=excluded.approval_policy,approvals_reviewer=excluded.approvals_reviewer,commit_message_model=excluded.commit_message_model,commit_message_prompt=excluded.commit_message_prompt,model=excluded.model,reasoning_effort=excluded.reasoning_effort,sandbox_mode=excluded.sandbox_mode,default_open_app_id=excluded.default_open_app_id,fast_mode=excluded.fast_mode,follow_up_behavior=excluded.follow_up_behavior,pet_enabled=excluded.pet_enabled,pet_id=excluded.pet_id,updated_at=excluded.updated_at",
  params![v["promptOptimizationPrompt"].as_str().unwrap_or(""),v["taskTitlePrompt"].as_str().unwrap_or(""),v["defaultAgent"].as_str(),policy(v),v["approvalsReviewer"].as_str(),v["defaultModel"].as_str(),v["commitMessagePrompt"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),v["defaultOpenAppId"].as_str(),v["fastMode"].as_bool(),v["followUpBehavior"].as_str(),v["pet"]["enabled"].as_bool(),v["pet"]["selectedPetId"].as_str(),now]).map_err(db_error)?;
     }
     if let Some(v) = p.get("task") {
-        tx.execute("INSERT INTO task_settings(project_id,task_id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at) VALUES(?,?,?,?,?,?,?,?)
- ON CONFLICT(project_id,task_id) DO UPDATE SET approval_policy=excluded.approval_policy,approvals_reviewer=excluded.approvals_reviewer,model=excluded.model,reasoning_effort=excluded.reasoning_effort,sandbox_mode=excluded.sandbox_mode,updated_at=excluded.updated_at",
- params![id,task,policy(v),v["approvalsReviewer"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),now]).map_err(db_error)?;
+        write_task(&tx, p, v)?;
     }
     if let Some(v) = p.get("project") {
         tx.execute("INSERT INTO native_project_defaults(project_id,settings) VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET settings=excluded.settings",params![id,v.to_string()]).map_err(db_error)?;
     }
     tx.commit().map_err(db_error)?;
     Ok(Value::Null)
+}
+
+// 在同一写事务里复核任务归属、运行状态和当前审批人，防止另一端在请求校验后
+// 启动回合或删除任务。这里只保存长期选项，回合专属的快速模式等不会污染后续回合。
+pub(super) fn write_task(
+    tx: &rusqlite::Transaction<'_>,
+    p: &Value,
+    v: &Value,
+) -> Result<(), CatalogError> {
+    let id = string(p, "projectId")?;
+    let task = string(p, "taskId")?;
+    let change_while_active: bool = tx.query_row(
+        "SELECT status='active' AND (SELECT approvals_reviewer FROM task_settings
+          WHERE project_id=?1 AND task_id=?2) IS NOT ?3 FROM managed_tasks WHERE project_id=?1 AND id=?2",
+        params![id, task, string(v,"approvalsReviewer")?], |row| row.get(0)
+    ).map_err(db_error)?;
+    if change_while_active {
+        return Err(CatalogError::TaskRunning);
+    }
+    let now = jiff::Timestamp::now().to_string();
+    tx.execute("INSERT INTO task_settings(project_id,task_id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(project_id,task_id) DO UPDATE SET approval_policy=excluded.approval_policy,approvals_reviewer=excluded.approvals_reviewer,model=excluded.model,reasoning_effort=excluded.reasoning_effort,sandbox_mode=excluded.sandbox_mode,updated_at=excluded.updated_at",
+ params![id,task,policy(v),v["approvalsReviewer"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),now]).map_err(db_error)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -104,7 +126,9 @@ mod tests {
     fn rejected_defaults_roll_back_task_settings_in_the_same_transaction() {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(
-            "CREATE TABLE task_settings(project_id TEXT, task_id TEXT,
+            "CREATE TABLE managed_tasks(id TEXT PRIMARY KEY, project_id TEXT, status TEXT);
+          INSERT INTO managed_tasks VALUES('t','p','idle');
+          CREATE TABLE task_settings(project_id TEXT, task_id TEXT,
           approval_policy TEXT, approvals_reviewer TEXT,model TEXT,reasoning_effort TEXT,
           sandbox_mode TEXT,updated_at TEXT,engine_options TEXT,PRIMARY KEY(project_id,task_id));
           CREATE TABLE native_project_defaults(project_id TEXT PRIMARY KEY,settings TEXT);

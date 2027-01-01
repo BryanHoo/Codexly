@@ -379,12 +379,35 @@ test("旧设置读写沿用 ACP 模型和任务归属，拒绝无效写入", asy
   expect((await request.get("/v1/projects/missing/tasks/" + taskId + "/settings")).status()).toBe(
     404,
   );
-  const turn = await request.post(url + "/turns", {
-    headers: { "idempotency-key": crypto.randomUUID() },
-    data: { input: { type: "prompt", text: "hello", attachments: [], skills: [] }, options: task },
-  });
+  const key = crypto.randomUUID();
+  const send = (options: object, path = "/turns", token: string = key) =>
+    request.post(url + path, {
+      headers: { "idempotency-key": token },
+      data: { input: { type: "prompt", text: "等待中断", attachments: [], skills: [] }, options },
+    });
+  const limited = { ...task, sandboxMode: "read-only" };
+  const turn = await send(limited);
   expect(turn.status(), await turn.text()).toBe(201);
-  expect(await turn.json()).toMatchObject({ taskId });
+  const receipt = (await turn.json()) as { taskId: string; turn: { id: string } };
+  expect(receipt.taskId).toBe(taskId);
+  const read = async (): Promise<unknown> => (await request.get(url + "/settings")).json();
+  expect(await read()).toEqual({ settings: limited });
+  const reviewer = { ...limited, approvalsReviewer: "auto_review" };
+  expect((await put(url + "/settings", reviewer)).status()).toBe(502);
+  const stopped = await request.post(url + "/turns/" + receipt.turn.id + "/interrupt", {
+    headers: { "idempotency-key": crypto.randomUUID() },
+    data: { taskId },
+  });
+  expect(stopped.ok()).toBe(true);
+  const edited = { ...limited, sandboxMode: "workspace-write" };
+  expect((await put(url + "/settings", edited)).ok()).toBe(true);
+  // 等价入口不会命中同一份 HTTP 缓存。核对持久回执时不能再次应用旧权限。
+  const again = await send(limited, "/turns?engine=codex");
+  expect(await again.json()).toMatchObject({ taskId, turn: { id: receipt.turn.id } });
+  expect(await read()).toEqual({ settings: edited });
+  expect((await send(reviewer, "/turns?engine=%63odex")).status()).toBe(409);
+  expect((await send(reviewer, "/turns", "k".repeat(129))).status()).toBe(400);
+  expect(await read()).toEqual({ settings: edited });
 });
 
 test("队列立即发送迟到时不创建新回合，原消息仍可手动发送", async ({ request }) => {

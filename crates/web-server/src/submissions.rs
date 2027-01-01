@@ -67,7 +67,7 @@ pub async fn submit(
     let Json(input) = body.map_err(|_| invalid())?;
     let id = catalog::scope(&path).ok_or_else(missing)?;
     let key = key(&headers)?;
-    let result = start(&state, id, key, input, None).await?;
+    let result = start(&state, id, key, input, Source::Client).await?;
     Ok((StatusCode::CREATED, Json(result)).into_response())
 }
 
@@ -115,12 +115,18 @@ pub fn identity(id: &str, task: &str, key: &str, input: &Value) -> Value {
     identity
 }
 
+pub enum Source {
+    Client,
+    Plan(Value),
+    LegacyTurn(Value),
+}
+
 pub async fn start(
     state: &Server,
     id: &str,
     key: &str,
     input: Value,
-    restored: Option<Value>,
+    origin: Source,
 ) -> Result<Value, Response> {
     if input["type"] != "acp-prompt"
         || !codexly_service::acp_task_management::valid_prompt_config(&input)
@@ -226,6 +232,21 @@ pub async fn start(
         input["taskId"].as_str().ok_or_else(invalid)?.to_owned()
     };
     let mut identity = identity(id, &task, key, &input);
+    let restored = match origin {
+        Source::Plan(prompt) => Some(prompt),
+        Source::Client => None,
+        Source::LegacyTurn(mut options) => {
+            // 原回执只绑定正文。兼容该指纹，新回执额外绑定全部选项。选项仅取自
+            // 已通过宿主校验的回合入口，普通提交不能向账本注入任务设置。
+            options.sort_all_objects();
+            let previous = identity["fingerprint"].take();
+            let turn = json!(["turn.start", previous, options]);
+            identity["fingerprint"] = json!(encode_lower_hex(Sha256::digest(turn.to_string())));
+            identity["previousTurnFingerprint"] = previous;
+            identity["turnOptions"] = options;
+            None
+        }
+    };
     // 上传在成功后不再可读，跨实例或重启重试须先核对持久回执。计划使用独立的资源副本。
     let uploads = restored.is_none()
         && input["input"]["attachments"]
@@ -343,7 +364,13 @@ pub async fn deliver(
     let mut receipt = store
         .call("acp.submission.begin", identity.clone())
         .await
-        .map_err(|_| conflict())?;
+        .map_err(|e| {
+            if identity.get("turnOptions").is_some() {
+                settings::failure(e)
+            } else {
+                conflict()
+            }
+        })?;
     match receipt["status"].as_str() {
         Some("reserved") => (),
         Some("completed") => return Ok(receipt["result"].take()),

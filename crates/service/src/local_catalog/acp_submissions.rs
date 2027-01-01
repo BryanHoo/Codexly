@@ -66,7 +66,10 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
     if let Some((stored_task, stored_fingerprint, _, _)) = &current
         && (stored_task != task || stored_fingerprint != fingerprint)
     {
-        if stored_task != task || p["previousFingerprint"].as_str() != Some(stored_fingerprint) {
+        if stored_task != task
+            || (p["previousFingerprint"].as_str() != Some(stored_fingerprint)
+                && p["previousTurnFingerprint"].as_str() != Some(stored_fingerprint))
+        {
             return Ok(json!({"status":"conflict"}));
         }
         // 正文不可逆，必须等同一任务的相同输入再次出现后才可在持锁事务中升级旧指纹。
@@ -159,6 +162,13 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
                     params![project, key, task, fingerprint, now, op == "acp.submission.begin"],
                 )
                 .map_err(db_error)?;
+                // 旧回合 API 将任务设置与投递合并。只在首次占用发送权时一起落库。
+                // 键冲突、未决、重连或明确未发送后的重试都不能覆盖其他端后改的设置。
+                if op == "acp.submission.begin"
+                    && let Some(options) = p.get("turnOptions")
+                {
+                    super::settings::write_task(&tx, p, options)?;
+                }
                 json!({"status":if op == "acp.submission.prepare" {"available"}else{"reserved"}})
             }
         },

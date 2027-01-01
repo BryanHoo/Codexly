@@ -366,8 +366,14 @@ async fn execute(state: &App, id: String, run_id: String) -> Result<Value, PlanE
                 && let Ok(scope) = Plan::resolve(state, id.clone()).await
                 && scope.project.as_deref() == Some(project)
             {
-                let _result =
-                    submissions::start(&scope.state, project, &key, input, Some(prompt)).await;
+                let _result = submissions::start(
+                    &scope.state,
+                    project,
+                    &key,
+                    input,
+                    submissions::Source::Plan(prompt),
+                )
+                .await;
             }
             phase = store.call("acp.submission.read", identity).await?;
         }
