@@ -6,7 +6,7 @@ import type { useWorkbenchShellController } from "./workbench-shell-controller.j
 
 // 子代理完整执行记录只在查看详情时加载，普通对话和重命名不需要这部分时间线。
 const SubagentOutputDialog = lazy(() =>
-  import("./subagent-output-dialog.js").then((module) => ({
+  import("@codexly/workbench/views/subagent-output-dialog").then((module) => ({
     default: module.SubagentOutputDialog,
   })),
 );

@@ -26,7 +26,10 @@
     "@codexly/protocol": "workspace:*",
     "@codexly/ui": "workspace:*",
     "date-fns": "catalog:",
-    "react-datepicker": "catalog:"
+    "mdast-util-from-markdown": "2.0.3",
+    "mdast-util-to-string": "4.0.0",
+    "react-datepicker": "catalog:",
+    "uuid": "catalog:"
   },
   "peerDependencies": {
     "@tanstack/react-query": "catalog:",

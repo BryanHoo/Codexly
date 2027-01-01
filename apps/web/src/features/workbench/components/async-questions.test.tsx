@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { TimelineItemContent } from "./task-timeline-items.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 import { questionItem } from "./async-question-test-fixtures.js";
 
 test("renders structured questions in history without duplicate fallback text", () => {

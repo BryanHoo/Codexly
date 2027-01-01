@@ -1,7 +1,8 @@
+import "../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
-import { TaskSnapshotTimeline } from "../workbench/components/task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import {
   projectTasksInfiniteQueryOptions,
   type ProjectTaskInfiniteData,

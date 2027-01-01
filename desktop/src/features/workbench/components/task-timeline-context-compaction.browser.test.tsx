@@ -6,7 +6,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage, initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 
 test.each([undefined, "running", "completed"] as const)(
   "folds context compaction and restores its finished entry (item status: %s)",

@@ -1,13 +1,13 @@
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
-import { acpQuestionDismissals } from "@codexly/workbench/views/pending-request";
+import { acpQuestionDismissals } from "./pending-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
-import { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
-export { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
+import { StorePendingRequestList } from "./pending-request.js";
+export { StorePendingRequestList } from "./pending-request.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
+import { TimelineResourceProvider } from "./timeline-resource-provider.js";
 import {
   groupVisibleTimelineItems,
   rootTimelineItems,
@@ -24,25 +24,25 @@ import {
   type TimelineTurnRow,
 } from "@codexly/frontend-core/timeline-turn-groups";
 import { StoredAssistantGroup } from "./task-timeline-store-assistant.js";
-import type { HistoryAnchor } from "@codexly/workbench/views/history-navigation";
+import type { HistoryAnchor } from "./history-navigation.js";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 
-import { ConversationList } from "@codexly/workbench/views/conversation";
-import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
-import type { TaskStore } from "@codexly/client/runtime/task-store";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
+import { ConversationList } from "./conversation.js";
+import { Message, type MessageFileReference } from "./message.js";
+import { createTaskItemKey, type TaskStore } from "@codexly/client/runtime/task-store";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { PendingRequestResolution } from "./pending-request.js";
 
-import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
-import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
+import type { BuildPlanAction, ForkTaskAction } from "../task-timeline-contracts.js";
+import { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
 import { getTaskTimelineNavigationItems } from "./task-timeline-navigation.js";
 import { TaskTimelineSearchNavigation } from "./task-timeline-search-navigation.js";
 import {
   acpNoticeDismissals,
   getTimelineNotices,
   StoreTaskNoticeList,
-} from "@codexly/workbench/views/task-timeline-notices";
+} from "./task-timeline-notices.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
 import { StoredUserMessage } from "./task-timeline-store-items.js";
@@ -64,6 +64,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   localStartedAt,
   pendingPrompt,
   hasNextSubmission = false,
+  searchItemId,
 }: Readonly<{
   onBuildPlan?: BuildPlanAction;
   onForkTask?: ForkTaskAction;
@@ -79,6 +80,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   localStartedAt?: string | undefined;
   pendingPrompt?: PendingPrompt;
   hasNextSubmission?: boolean;
+  searchItemId?: string;
 }>) {
   const turn = useStore(store, (state) => state.turnsById[turnId]);
   const sourceItemKeys = useStore(store, (state) => state.itemKeysByTurnId[turnId]);
@@ -86,7 +88,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     conversationDisplayPreferences,
     "independentFileDiffs",
   );
-  const [processExpanded, setProcessExpanded] = useState(false);
+  const [expanded, setProcessExpanded] = useState<boolean>();
   const itemStoresByKey = store.getState().itemStoresByKey;
   const delegation = useStore(store, (state) => subagentIndex(state).turns.get(turnId));
   const failedError = turn?.status === "failed" ? (turn.error ?? "") : null;
@@ -114,6 +116,10 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     turn,
     delegation,
   );
+  // 历史定位必须先让命中的消息挂载，其他回合仍按正常折叠规则渲染。用户可手动收起。
+  const processExpanded =
+    expanded ??
+    (searchItemId !== undefined && processItemKeys.has(createTaskItemKey(turnId, searchItemId)));
   const processTurns = turn.processCursor !== undefined && turn.status !== "running" ? [turn] : [];
   const timelineGroups = groupVisibleTimelineItems(
     itemKeys,
@@ -158,7 +164,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
             {...(turn.status === "completed" && onBuildPlan !== undefined ? { onBuildPlan } : {})}
             onOpenFileDiff={onOpenFileDiff}
             onToggleProcess={() => {
-              setProcessExpanded((expanded) => !expanded);
+              setProcessExpanded(!processExpanded);
             }}
             {...(turn.status !== "running" && onForkTask !== undefined ? { onForkTask } : {})}
             onOpenSourceFile={onOpenSourceFile}
@@ -205,7 +211,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
             completedAt={turn.completedAt}
             expanded={processExpanded}
             onToggle={() => {
-              setProcessExpanded((value) => !value);
+              setProcessExpanded(!processExpanded);
             }}
           />
           {processTurns.map((source) => (
@@ -342,6 +348,7 @@ export function TaskStoreTimeline({
         taskId={taskId}
         turnId={row.id}
         turnIndex={turnIndex}
+        {...(row.id === searchTarget?.turnId && { searchItemId: searchTarget.itemId })}
         hasNextSubmission={row.hasNextSubmission}
         suppressEmptyRunningStatus={row.pending}
         localStartedAt={row.submissionStartedAt}
@@ -351,6 +358,7 @@ export function TaskStoreTimeline({
     [
       canFork,
       connected,
+      searchTarget,
       onBuildPlan,
       onForkTask,
       onOpenFileDiff,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 it("omits completed file change wrappers while retaining the reply and file summary", () => {

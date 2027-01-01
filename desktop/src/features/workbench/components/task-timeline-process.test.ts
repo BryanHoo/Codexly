@@ -2,8 +2,8 @@ import type { AgentItem } from "@/protocol/index.js";
 import { describe, expect, it } from "vitest";
 
 import { createTaskItemStore } from "@codexly/client/runtime/task-store";
-import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
-import { groupStoredTurnTimelineItems } from "./task-timeline-store-items.js";
+import { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
+import { groupStoredTurnTimelineItems } from "@codexly/workbench/views/task-timeline-store-items";
 
 describe("completed turn process projection", () => {
   it("将已完成 ACP 回合中的迟到工具折叠到执行过程", () => {

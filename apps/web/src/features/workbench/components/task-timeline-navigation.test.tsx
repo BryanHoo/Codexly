@@ -6,7 +6,7 @@ import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import {
   TaskTimelineNavigation,
   getTaskTimelineNavigationItems,
-} from "./task-timeline-navigation.js";
+} from "@codexly/workbench/views/task-timeline-navigation";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 // 此处继续校验启用后的目录；默认关闭、设置切换和刷新恢复由端到端用例覆盖。

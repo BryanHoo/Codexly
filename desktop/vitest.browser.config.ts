@@ -61,9 +61,8 @@ export default defineConfig({
       "@xterm/addon-webgl",
       "@codexly/ui > marked",
       "@codexly/ui > react-zoom-pan-pinch",
-      // 双端时间线共用此浏览器套件；从 Web 包定位其私有依赖，避免中途预打包重载 React。
-      "../../apps/web > mdast-util-from-markdown",
-      "../../apps/web > mdast-util-to-string",
+      "@codexly/workbench > mdast-util-from-markdown",
+      "@codexly/workbench > mdast-util-to-string",
       "@codexly/ui > @streamdown/mermaid",
     ],
   },

@@ -4,17 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, MapPin, RotateCcw } from "lucide-react";
 import { useMemo } from "react";
 
-import { useTranslation } from "../../i18n/i18n.js";
-import type { MessageFileReference } from "@codexly/workbench/views/message";
-import { Button } from "../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import type { MessageFileReference } from "./message.js";
+import { Button } from "@codexly/ui/core/button";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import type { AgentFileChange } from "../diff/file-change.js";
-import { useProjectData } from "../projects/project-context.js";
-import type { ForkTaskAction } from "../workbench/components/task-timeline-contracts.js";
-import { TaskStoreTimeline } from "../workbench/components/task-timeline-store.js";
-import { useHistoryLocation, type HistoryLocation } from "@codexly/workbench/history-location";
-import { resolveHistoryTarget } from "@codexly/workbench/history-target";
-import { SearchHighlight } from "@codexly/workbench/views/search-highlight";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { useProjectData } from "./project-context-state.js";
+import type { ForkTaskAction } from "../task-timeline-contracts.js";
+import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { useHistoryLocation, type HistoryLocation } from "../history-location.js";
+import { resolveHistoryTarget } from "../history-target.js";
+import { SearchHighlight } from "./search-highlight.js";
 
 const ignoreDiff = (_change: AgentFileChange) => undefined;
 const ignoreFile = (_reference: MessageFileReference) => undefined;
@@ -111,6 +111,7 @@ export function HistoryTaskTimeline({
       ) : null}
       {store !== null && target !== null ? (
         <TaskStoreTimeline
+          key={JSON.stringify([target.turnId, target.itemId])}
           connected={false}
           {...(onForkTask === undefined ? {} : { onForkTask })}
           onOpenFileDiff={onOpenFileDiff}

@@ -3,10 +3,10 @@ import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 
-import { EmptyTimeline as WebEmptyTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-status.js";
+import { EmptyTimeline as WebEmptyTimeline } from "@codexly/workbench/views/task-timeline-status";
 import "../../../shared/styles/globals.css";
 import { i18n } from "../../../i18n/i18n.js";
-import { EmptyTimeline } from "./task-timeline-status.js";
+import { EmptyTimeline } from "@codexly/workbench/views/task-timeline-status";
 
 const projects = [
   { createdAt: "2026-07-22T06:00:00.000Z", id: "codexly", name: "Codexly", roots: [] },

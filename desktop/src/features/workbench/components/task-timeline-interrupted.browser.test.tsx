@@ -3,7 +3,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 
 test.each(["interrupted", "failed"] as const)("folds %s output on submission and allows reopening", async (status) => {
   await i18n.changeLanguage("zh-CN");

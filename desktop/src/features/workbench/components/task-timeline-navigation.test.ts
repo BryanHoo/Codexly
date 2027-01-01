@@ -1,9 +1,10 @@
+import "../../../i18n/i18n.js";
 import { createElement, createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TaskTimelineNavigation } from "./task-timeline-navigation.js";
+import { TaskTimelineNavigation } from "@codexly/workbench/views/task-timeline-navigation";
 
 // 此用例校验启用后的目录布局，默认关闭与实时切换由浏览器集成测试覆盖。
 vi.mock("@codexly/ui/core/conversation-display-preferences", () => ({

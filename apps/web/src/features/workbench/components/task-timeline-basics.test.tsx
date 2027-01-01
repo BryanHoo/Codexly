@@ -6,7 +6,7 @@ import {
   resolveMessageResponseRendering,
   TaskSnapshotTimeline,
   TaskTimeline,
-} from "./task-timeline.js";
+} from "@codexly/workbench/views/task-timeline";
 import { FileChangeButton } from "@codexly/workbench/views/task-timeline-file-changes";
 import {
   renderToStaticMarkup,

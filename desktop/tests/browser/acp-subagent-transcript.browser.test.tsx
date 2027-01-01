@@ -1,12 +1,10 @@
-import { i18n } from "../../../apps/web/src/i18n/i18n.js";
-import { i18n as desktopI18n } from "../../src/i18n/i18n.js";
+import { i18n } from "../../src/i18n/i18n.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { expect, it } from "vitest";
 import { render } from "./render-component.js";
-import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";
-import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import "../../src/shared/styles/globals.css";
 
 const childItems = (sessionId: string, title: string, text: string): AgentItem[] => [
@@ -55,13 +53,10 @@ const snapshot = {
   ],
 };
 
-it.each([
-  ["Web", WebTimeline],
-  ["桌面", DesktopTimeline],
-] as const)("%s 主时间线展示两个子代理的任务行，正文留在详情", async (_platform, Timeline) => {
+it("主时间线展示两个子代理的任务行，正文留在详情", async () => {
   await using screen = await render(
     <div style={{ height: 540 }}>
-      <Timeline snapshot={snapshot} />
+      <TaskSnapshotTimeline snapshot={snapshot} />
     </div>,
   );
   await expect.element(screen.getByText("根会话答复")).toBeVisible();
@@ -70,11 +65,8 @@ it.each([
   await expect.element(screen.getByText("第二位审阅者")).toBeVisible();
 });
 
-it.each([
-  ["Web", WebTimeline, i18n],
-  ["桌面", DesktopTimeline, desktopI18n],
-] as const)("%s 最终答复后完成的单个子代理随执行过程收起，展开可回看", async (_platform, Timeline, locale) => {
-  await locale.changeLanguage("zh-CN");
+it("最终答复后完成的单个子代理随执行过程收起，展开可回看", async () => {
+  await i18n.changeLanguage("zh-CN");
   const turn = snapshot.turns[0]!;
   const items: AgentItem[] = [
     turn.items[0]!,
@@ -86,7 +78,7 @@ it.each([
   ];
   await using screen = await render(
     <div style={{ height: 540 }}>
-      <Timeline snapshot={{ ...snapshot, turns: [{ ...turn, items }] }} />
+      <TaskSnapshotTimeline snapshot={{ ...snapshot, turns: [{ ...turn, items }] }} />
     </div>,
   );
   const row = screen.getByText(/子代理 · 独立审阅/u);

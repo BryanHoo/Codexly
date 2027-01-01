@@ -7,8 +7,8 @@ import {
   filterRenderableTimelineItemKeys,
   groupConsecutiveTimelineOperations,
   summarizeTimelineOperations,
-} from "./task-timeline-operation-groups.js";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+} from "@codexly/workbench/views/task-timeline-operation-groups";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 function command(id: string, status: Extract<AgentItem, { type: "command" }>["status"]): AgentItem {

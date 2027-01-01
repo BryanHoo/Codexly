@@ -39,19 +39,16 @@ describe("共享 UI 边界", () => {
       ] as const) {
         checkReExport(join(root, app, "src", path), shared);
       }
-      const viewer = readFileSync(
-        join(root, "packages/workbench/src/views/code-block.tsx"),
-        "utf8",
-      );
-      expect(viewer).toContain("@codexly/ui/agent/code-block");
-      expect(viewer).not.toMatch(/new CodeTokenCache|createContext|tokenizeCode/u);
-      const timeline = readFileSync(
-        join(root, app, "src/features/workbench/components/task-timeline-navigation.tsx"),
-        "utf8",
-      );
-      expect(timeline).toContain("@codexly/frontend-core/timeline-navigation");
-      expect(timeline).not.toContain("state.turnIds.forEach");
     }
+    const viewer = readFileSync(join(root, "packages/workbench/src/views/code-block.tsx"), "utf8");
+    expect(viewer).toContain("@codexly/ui/agent/code-block");
+    expect(viewer).not.toMatch(/new CodeTokenCache|createContext|tokenizeCode/u);
+    const timeline = readFileSync(
+      join(root, "packages/workbench/src/views/task-timeline-navigation.tsx"),
+      "utf8",
+    );
+    expect(timeline).toContain("@codexly/frontend-core/timeline-navigation");
+    expect(timeline).not.toContain("state.turnIds.forEach");
   });
 
   it("两端基础控件只从独立包导出，不保留实现副本", () => {
@@ -83,19 +80,13 @@ describe("共享 UI 边界", () => {
     }
   });
 
-  it("Message 展示共用实现，分支文案仍由各端提供", () => {
-    expect(existsSync(join(uiRoot, "src/agent/message.tsx"))).toBe(true);
+  it("Message 展示与分支文案分别由 UI 和共享工作台提供", () => {
     const shared = readFileSync(join(uiRoot, "src/agent/message.tsx"), "utf8");
     expect(shared).not.toMatch(/useTranslation|@tauri-apps|@codexly\/client/u);
-    for (const app of ["desktop", "apps/web"]) {
-      const local = readFileSync(
-        join(root, app, "src/shared/components/agent/message.tsx"),
-        "utf8",
-      );
-      expect(local).toContain("@codexly/ui/agent/message");
-      expect(local).toContain('useTranslation("conversation")');
-      expect(local).not.toContain("createContext");
-    }
+    const message = readFileSync(join(root, "packages/workbench/src/views/message.tsx"), "utf8");
+    expect(message).toContain("@codexly/ui/agent/message");
+    expect(message).toContain('useTranslation("conversation")');
+    expect(message).not.toContain("createContext");
   });
 
   it("两端共用补丁规范化和 Diff 渲染", () => {

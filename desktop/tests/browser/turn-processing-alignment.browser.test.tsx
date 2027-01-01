@@ -3,21 +3,17 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
-import { TurnProcessingTime as WebTimer } from "../../../apps/web/src/features/workbench/components/task-timeline-status.js";
-import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
-import { TurnProcessingTime as DesktopTimer } from "../../src/features/workbench/components/task-timeline-status.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
+import { TurnProcessingTime } from "@codexly/workbench/views/task-timeline-status";
 import "../../src/shared/styles/globals.css";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage } from "../../src/i18n/i18n.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率，完成后隐藏", async (platform) => {
+it("在窄屏任务整个运行过程中显示速率，完成后隐藏", async () => {
   // 只控制事件和读数使用的时间，浏览器渲染与共享秒级时钟照常运行。
   const startedAt = Date.now();
   let now = startedAt;
@@ -32,12 +28,10 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
     turns: [turn],
   } };
   const actions = { onOpenFileDiff: () => {}, onOpenSourceFile: () => {}, onReviewFileChanges: () => {}, onResolvePendingRequest: async () => {} };
-  const web = createWebStore(identity, response);
-  const desktop = createDesktopStore(identity, response);
-  const store = platform === "web" ? web : desktop;
+  const store = createTaskStore(identity, response);
   store.getState().turnOutputRates.current = new TurnOutputRates();
   await using screen = await render(<TooltipProvider><div style={{ width: 360, height: 450 }}>
-    {platform === "web" ? <WebTimeline connected store={web} {...actions} /> : <DesktopTimeline connected store={desktop} {...actions} />}
+    <TaskStoreTimeline connected store={store} {...actions} />
     <div data-test-queue>待发送的引导消息</div>
     <section data-test-questions>待回答的问题</section>
     <TurnGenerationStatus
@@ -107,53 +101,51 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
   await screen.unmount();
 }, 10_000);
 
-for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] as const) {
-  it(`${platform} 执行过程标题只显示耗时`, async () => {
-    await using screen = await render(<Timer status="running" startedAt={null} completedAt={null} />);
-    const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]");
-    expect(timer?.textContent).not.toContain("t/s");
-    expect(timer?.querySelector("time")).toBeNull();
-    await screen.unmount();
-  });
-  it(`${platform} 显示持续计时和完成耗时，不把折叠动作当作标题`, async () => {
-    await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
-    const start = new Date(Date.now() - 3000).toISOString();
-    await using screen = await render(<Timer status="running" startedAt={start} completedAt={null} onToggle={() => undefined} />);
-    const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
-    const first = timer.querySelector("time")!.textContent;
-    // Shared clock ticks once a second. Allow time for the browser to render the next tick.
-    await expect.poll(() => timer.querySelector("time")!.textContent, { timeout: 4_000 }).not.toBe(first);
-    await screen.rerender(<Timer status="completed" startedAt={start} completedAt={new Date(Date.parse(start) + 12000).toISOString()} onToggle={() => undefined} />);
-    expect(timer.textContent).toContain("已完成");
-    expect(timer.querySelector("time")!.textContent).toBe("12s");
-    expect(timer.textContent).not.toContain("展开执行过程");
-    await screen.rerender(<Timer status="completed" startedAt={null} completedAt={null} onToggle={() => undefined} />);
-    expect(timer.textContent).toContain("已完成");
-    expect(timer.textContent).toContain("耗时未知");
-    expect(timer.querySelector("time")).toBeNull();
-    await screen.unmount();
-  });
-  it.each([360, 1280])(`${platform} 计时栏在 %ipx 宽度下垂直居中`, async (width) => {
-    await using screen = await render(
-      <div style={{ width }}>
-        <Timer status="completed" startedAt="2026-11-06T00:00:00Z"
-          completedAt="2026-11-06T00:03:58Z" onToggle={() => undefined} />
-      </div>,
-    );
-    const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
-    const bounds = timer.getBoundingClientRect();
-    const center = bounds.top + bounds.height / 2;
-    // 测量真实布局而非类名，确保图标、文字、耗时和箭头均位于整栏的垂直中心。
-    expect(timer.querySelector("time")?.textContent).toBe("3m 58s");
-    for (const child of timer.children) {
-      const rect = child.getBoundingClientRect();
-      expect(Math.abs(rect.top + rect.height / 2 - center)).toBeLessThanOrEqual(1);
-    }
-  });
-}
+it(`执行过程标题只显示耗时`, async () => {
+  await using screen = await render(<TurnProcessingTime status="running" startedAt={null} completedAt={null} />);
+  const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]");
+  expect(timer?.textContent).not.toContain("t/s");
+  expect(timer?.querySelector("time")).toBeNull();
+  await screen.unmount();
+});
+it(`显示持续计时和完成耗时，不把折叠动作当作标题`, async () => {
+  await changeAppLanguage("zh-CN");
+  const start = new Date(Date.now() - 3000).toISOString();
+  await using screen = await render(<TurnProcessingTime status="running" startedAt={start} completedAt={null} onToggle={() => undefined} />);
+  const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
+  const first = timer.querySelector("time")!.textContent;
+  // Shared clock ticks once a second. Allow time for the browser to render the next tick.
+  await expect.poll(() => timer.querySelector("time")!.textContent, { timeout: 4_000 }).not.toBe(first);
+  await screen.rerender(<TurnProcessingTime status="completed" startedAt={start} completedAt={new Date(Date.parse(start) + 12000).toISOString()} onToggle={() => undefined} />);
+  expect(timer.textContent).toContain("已完成");
+  expect(timer.querySelector("time")!.textContent).toBe("12s");
+  expect(timer.textContent).not.toContain("展开执行过程");
+  await screen.rerender(<TurnProcessingTime status="completed" startedAt={null} completedAt={null} onToggle={() => undefined} />);
+  expect(timer.textContent).toContain("已完成");
+  expect(timer.textContent).toContain("耗时未知");
+  expect(timer.querySelector("time")).toBeNull();
+  await screen.unmount();
+});
+it.each([360, 1280])(`计时栏在 %ipx 宽度下垂直居中`, async (width) => {
+  await using screen = await render(
+    <div style={{ width }}>
+      <TurnProcessingTime status="completed" startedAt="2026-11-06T00:00:00Z"
+        completedAt="2026-11-06T00:03:58Z" onToggle={() => undefined} />
+    </div>,
+  );
+  const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
+  const bounds = timer.getBoundingClientRect();
+  const center = bounds.top + bounds.height / 2;
+  // 测量真实布局而非类名，确保图标、文字、耗时和箭头均位于整栏的垂直中心。
+  expect(timer.querySelector("time")?.textContent).toBe("3m 58s");
+  for (const child of timer.children) {
+    const rect = child.getBoundingClientRect();
+    expect(Math.abs(rect.top + rect.height / 2 - center)).toBeLessThanOrEqual(1);
+  }
+});
 
-it.each(["web", "desktop"])("%s 将晚到的 ACP 推理摘要折叠到已完成的执行过程", async (platform) => {
-  await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
+it("将晚到的 ACP 推理摘要折叠到已完成的执行过程", async () => {
+  await changeAppLanguage("zh-CN");
   const timestamp = "2026-12-03T07:05:39Z";
   const identity = { projectId: "project", taskId: "task" };
   const reply = {
@@ -174,12 +166,10 @@ it.each(["web", "desktop"])("%s 将晚到的 ACP 推理摘要折叠到已完成�
       plan: null, runtime: "acp" as const, engine: "codex" as const, turns: [turn],
     },
   };
-  const web = createWebStore(identity, response);
-  const desktop = createDesktopStore(identity, response);
-  const store = platform === "web" ? web : desktop;
+  const store = createTaskStore(identity, response);
   const actions = { onOpenFileDiff: () => {}, onOpenSourceFile: () => {}, onReviewFileChanges: () => {}, onResolvePendingRequest: async () => {} };
   await using screen = await render(<TooltipProvider><div style={{ width: 390, height: 600 }}>
-    {platform === "web" ? <WebTimeline connected store={web} {...actions} /> : <DesktopTimeline connected store={desktop} {...actions} />}
+    <TaskStoreTimeline connected store={store} {...actions} />
   </div></TooltipProvider>);
   const envelope = {
     version: 2, provider: "codex", sessionId: "session", taskId: "task", turnId: turn.id, timestamp,

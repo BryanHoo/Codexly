@@ -2,7 +2,7 @@ import type { AgentItem } from "@/protocol/index.js";
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { TimelineItemContent } from "./task-timeline-items.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 
 it("正文已有 $skill 时不再重复展示元数据标记", async () => {
   const item = {

@@ -1,9 +1,10 @@
+import "../../../i18n/i18n.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { TimelineItemContent } from "./task-timeline-items.js";
-import { formatToolDuration } from "./task-timeline-status.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
+import { formatToolDuration } from "@codexly/workbench/views/task-timeline-status";
 
 describe("tool duration", () => {
   it.each([

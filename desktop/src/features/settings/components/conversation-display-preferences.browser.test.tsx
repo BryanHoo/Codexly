@@ -12,7 +12,7 @@ import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
 import { ConversationList } from "@codexly/workbench/views/conversation";
 import { Message, MessageContent } from "@codexly/workbench/views/message";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TaskTimelineNavigation } from "../../workbench/components/task-timeline-navigation.js";
+import { TaskTimelineNavigation } from "@codexly/workbench/views/task-timeline-navigation";
 
 configureDevicePreferences(appPreferenceStorage);
 

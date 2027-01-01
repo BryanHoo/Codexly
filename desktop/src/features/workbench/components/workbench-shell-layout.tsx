@@ -11,8 +11,8 @@ import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-f
 import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
 import { calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
 import { ProjectSidebar } from "./project-sidebar.js";
-import { TaskTimeline } from "./task-timeline.js";
-import type { PendingPrompt } from "./pending-prompt.js";
+import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
+import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
 import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
 import { inspectorWidthLimits, resolveInspectorVisibility } from "./workbench-panel-layout.js";

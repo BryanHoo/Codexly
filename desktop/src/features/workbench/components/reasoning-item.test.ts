@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "zustand/vanilla";
 
 import { createTaskItemStore, type TaskStore } from "@codexly/client/runtime/task-store";
-import { TimelineItemContent } from "./task-timeline-items.js";
-import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
-import { filterRenderableTimelineItemKeys, groupConsecutiveTimelineOperations } from "./task-timeline-operation-groups.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
+import { StoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
+import { filterRenderableTimelineItemKeys, groupConsecutiveTimelineOperations } from "@codexly/workbench/views/task-timeline-operation-groups";
 
 const props = {
   onOpenFileDiff: () => undefined,

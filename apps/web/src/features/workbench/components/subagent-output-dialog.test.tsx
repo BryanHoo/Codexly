@@ -5,12 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import { SubagentOutputDialog } from "./subagent-output-dialog.js";
+import { SubagentOutputDialog } from "@codexly/workbench/views/subagent-output-dialog";
 import { i18n } from "../../../i18n/i18n.js";
 
 const { runtimeMock } = vi.hoisted(() => ({ runtimeMock: vi.fn() }));
 vi.mock("@codexly/client/runtime/use-task-runtime", () => ({ useTaskRuntime: runtimeMock }));
-vi.mock("./task-timeline.js", () => ({
+vi.mock("@codexly/workbench/views/task-timeline", () => ({
   TaskTimeline: () => createElement("div", { "data-legacy-timeline": "" }),
 }));
 

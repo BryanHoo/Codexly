@@ -3,7 +3,7 @@ import {
   ProjectDataContext,
   type ProjectDataContextValue,
 } from "@codexly/workbench/views/project-context-state";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 it.each(["completed", "failed", "interrupted"] as const)(

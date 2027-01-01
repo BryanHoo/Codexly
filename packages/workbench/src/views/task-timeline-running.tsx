@@ -2,15 +2,9 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { RunningReplyStatus as SharedRunningReplyStatus } from "@codexly/ui/agent/running-reply-status";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 
-import {
-  Task,
-  TaskContent,
-  TaskItem,
-  TaskTrigger,
-  type TaskStatus,
-} from "@codexly/workbench/views/task";
+import { Task, TaskContent, TaskItem, TaskTrigger, type TaskStatus } from "./task.js";
 import { PENDING_COMMAND_LABEL } from "@codexly/client/runtime/task-store";
 
 export function getCommandLabel(command: string): string {

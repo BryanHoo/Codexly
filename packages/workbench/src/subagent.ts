@@ -5,7 +5,7 @@ import {
   type SubagentOperationName,
 } from "@codexly/frontend-core/subagent-operation";
 import { summarizeSubagents } from "@codexly/frontend-core/subagents";
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 
 export {
   parseSubagentOperation,

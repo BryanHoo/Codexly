@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import type { AgentTaskSnapshot } from "@/protocol/index.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { StoreTurnTimelineSection } from "./task-timeline-store.js";
+import { StoreTurnTimelineSection } from "@codexly/workbench/views/task-timeline-store";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 
 it.each(["completed", "failed", "interrupted"] as const)("ends the pending timer for a %s turn without assistant output", (status) => {

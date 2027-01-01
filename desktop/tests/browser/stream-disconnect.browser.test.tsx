@@ -2,11 +2,8 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
-import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
-import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
@@ -19,9 +16,8 @@ const props = { connected: true, onOpenFileDiff: () => undefined,
   onOpenSourceFile: () => undefined, onReviewFileChanges: () => undefined,
   onResolvePendingRequest: () => Promise.resolve() };
 
-test.each(["web", "desktop"])("%s 在失败提示中显示具体原因，保留正常回复且不重复显示断流消息", async (platform) => {
+test("在失败提示中显示具体原因，保留正常回复且不重复显示断流消息", async () => {
   await page.viewport(360, 900);
-  await webI18n.changeLanguage("zh-CN");
   await i18n.changeLanguage("zh-CN");
   const response = {
     checkpoint: { sequence: 0, sessionId: "session" },
@@ -41,9 +37,7 @@ test.each(["web", "desktop"])("%s 在失败提示中显示具体原因，保留�
     },
   } as const;
   await using screen = await render(<TooltipProvider><div style={{ height: 700, width: "100%" }}>
-    {platform === "web"
-      ? <WebTimeline {...props} store={createWebStore(identity, response)} />
-      : <DesktopTimeline {...props} store={createDesktopStore(identity, response)} />}
+    <TaskStoreTimeline {...props} store={createTaskStore(identity, response)} />
   </div></TooltipProvider>);
   await expect.element(screen.getByText("已完成检查")).toBeVisible();
   const alerts = screen.getByRole("alert").elements();

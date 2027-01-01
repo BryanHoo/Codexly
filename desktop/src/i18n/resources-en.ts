@@ -1,6 +1,6 @@
 import { sidebarFooterEnglish } from "@codexly/frontend-core/sidebar-footer-labels";
 import { common } from "./locales/en/common.js";
-import { conversation } from "./locales/en/conversation.js";
+import { conversation } from "@codexly/workbench/locales/en/conversation";
 import { settings } from "./locales/en/settings.js";
 import { shortcuts } from "./locales/en/shortcuts.js";
 import { workbench } from "./locales/en/workbench.js";

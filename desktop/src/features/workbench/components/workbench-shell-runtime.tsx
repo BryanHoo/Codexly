@@ -46,7 +46,7 @@ import type { SidebarSettingsSection } from "@codexly/workbench/views/project-si
 import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
 import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
-import type { SubagentSelection } from "./subagent.js";
+import type { SubagentSelection } from "@codexly/workbench/subagent";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import {getDefaultWorkbenchInspectorTab} from "@codexly/workbench/workbench-inspector-activation";

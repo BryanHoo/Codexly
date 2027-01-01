@@ -1,9 +1,9 @@
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
-import { TimelineItemContent } from "./task-timeline-items.js";
-import { formatToolDuration } from "./task-timeline-status.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
+import { formatToolDuration } from "@codexly/workbench/views/task-timeline-status";
 import { renderToStaticMarkup, completedTurn, snapshot } from "./task-timeline.test-support.js";
 
 describe("task timeline tools", () => {

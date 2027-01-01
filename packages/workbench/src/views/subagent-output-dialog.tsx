@@ -10,15 +10,13 @@ import { TimelineItemContent } from "./task-timeline-items.js";
 import { StoredTimelineItemContent } from "./task-timeline-store-items.js";
 import type { TaskStore, TaskItemStore } from "@codexly/client/runtime/task-store";
 import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import {
-  useTaskRuntime,
-  type TaskRuntimeView,
-} from "@codexly/client/runtime/use-task-runtime";
-import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
-import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
+import { useTaskRuntime, type TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
+import { withAgentLocale } from "./with-agent-locale.js";
+import { parseSubagentOperation, type SubagentSelection } from "../subagent.js";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
+import { TimelineResourceProvider } from "./timeline-resource-provider.js";
 
 const SubagentDialog = /* @__PURE__ */ withAgentLocale(SharedSubagentDialog);
 const SubagentContent = /* @__PURE__ */ withAgentLocale(SharedSubagentContent);
@@ -94,8 +92,8 @@ function OpenSubagentOutputDialog({
       onLocateRequest={onLocateRequest}
     >
       <TimelineResourceProvider
-        taskId={selection.embedded?.parentTaskId ?? selection.taskId}
         projectId={projectId}
+        taskId={selection.embedded?.parentTaskId ?? selection.taskId}
         rootPath={runtime.metadata?.workspacePath}
       >
         {content}
@@ -178,29 +176,18 @@ function EmbeddedContent({
       model={operation.model}
       reasoningEffort={operation.reasoningEffort}
       loadOlderLabel={i18n.t("timeline.loadOlder", { ns: "conversation" })}
-      // 共享协议到桌面协议只映射可展示的条目；思考严格使用公开摘要。
-      renderItem={(nested, turn, index) =>
-        nested.type !== "message" &&
-        nested.type !== "reasoning" &&
-        nested.type !== "tool" &&
-        nested.type !== "activity" &&
-        nested.type !== "command" ? null : (
-          <TimelineItemContent
-            item={
-              nested.type === "reasoning"
-                ? { id: nested.id, type: "reasoning", content:"", summary: nested.summary }
-                : nested
-            }
-            itemTiming={turn.itemTimings?.[nested.id]}
-            isLastTurnItem={index === turn.items.length - 1}
-            turnStatus={turn.status}
-            projectId={projectId}
-            taskId={taskId}
-            onOpenFileDiff={ignoreFile}
-            onOpenSourceFile={ignoreFile}
-          />
-        )
-      }
+      renderItem={(nested, turn, index) => (
+        <TimelineItemContent
+          item={nested}
+          itemTiming={turn.itemTimings?.[nested.id]}
+          isLastTurnItem={index === turn.items.length - 1}
+          turnStatus={turn.status}
+          projectId={projectId}
+          taskId={taskId}
+          onOpenFileDiff={ignoreFile}
+          onOpenSourceFile={ignoreFile}
+        />
+      )}
     />
   );
 }

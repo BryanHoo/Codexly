@@ -1,10 +1,10 @@
-import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
+import { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
 import {
   filterRenderableTimelineItemKeys,
   groupConsecutiveTimelineOperations,
-} from "./task-timeline-operation-groups.js";
+} from "@codexly/workbench/views/task-timeline-operation-groups";
 import { createConversationDisplayPreferenceStore } from "@codexly/frontend-core/conversation-display-preferences";
 
 const file: AgentItem = {

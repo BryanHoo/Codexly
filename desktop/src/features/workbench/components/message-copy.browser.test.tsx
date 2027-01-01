@@ -1,13 +1,15 @@
+import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import { copyText } from "../../../platform/tauri/clipboard.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render } from "../../../../tests/browser/render-component.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { MessageMetadata } from "./task-timeline-status.js";
+import { MessageMetadata } from "@codexly/workbench/views/task-timeline-status";
 afterEach(() => { clearMocks(); vi.restoreAllMocks(); });
 
 test("copies original Markdown through native IPC even when WebView denies clipboard permission", async () => {
+  await changeAppLanguage("zh-CN");
   const invoke = vi.fn().mockResolvedValue(undefined);
   mockIPC(invoke);
   configureClipboardWriter(copyText);
@@ -18,7 +20,7 @@ test("copies original Markdown through native IPC even when WebView denies clipb
   expect(screen.getByRole("button").all()).toHaveLength(1);
   expect(writeText).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: /Markdown/ }).click();
+  await screen.getByRole("button", { name: "复制消息" }).click();
   expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:clipboard-manager|write_text", expect.objectContaining({ text }));
   expect(writeText).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();

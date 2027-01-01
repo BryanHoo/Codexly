@@ -7,12 +7,9 @@ import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
-import { createTaskStore as createWebStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
-import { conversationDisplayPreferences as webPreferences } from "@codexly/workbench/conversation-display-preferences";
-import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
-import { conversationDisplayPreferences as desktopPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { createTaskStore } from "@codexly/client/runtime/task-store";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { i18n } from "../../src/i18n/i18n.js";
 import { FileDiffPanel as Panel } from "@codexly/workbench/views/file-diff-panel";
 import "../../src/shared/styles/globals.css";
@@ -34,11 +31,11 @@ function response(status: "running" | "completed" | "interrupted" | "failed" = "
   } };
 }
 const actions = { onOpenFileDiff: vi.fn(), onOpenSourceFile: vi.fn(), onReviewFileChanges: vi.fn(), onResolvePendingRequest: async () => undefined };
-const platforms = [
-  { name: "web", preferences: webPreferences, create(initial = response()) { const store = createWebStore({ projectId: "project", taskId: "task" }, initial); return { store, element: <WebTimeline connected store={store} {...actions} /> }; } },
-  { name: "desktop", preferences: desktopPreferences, create(initial = response()) { const store = createDesktopStore({ projectId: "project", taskId: "task" }, initial); return { store, element: <DesktopTimeline connected store={store} {...actions} /> }; } },
-];
-afterEach(() => { delete document.documentElement.dataset.theme; webPreferences.set("independentFileDiffs", false); desktopPreferences.set("independentFileDiffs", false); });
+function createTimeline(initial = response()) {
+  const store = createTaskStore({ projectId: "project", taskId: "task" }, initial);
+  return { store, element: <TaskStoreTimeline connected store={store} {...actions} /> };
+}
+afterEach(() => { delete document.documentElement.dataset.theme; conversationDisplayPreferences.set("independentFileDiffs", false); });
 it("完整差异预览保留默认的分隔行密度", async () => {
   await using screen = await render(<SharedPatchDiffViewer path="profile.js" patch={diff} preloadLanguage />);
   const root = () => document.querySelector('.file-diff-renderer')?.shadowRoot;
@@ -117,7 +114,7 @@ it("连续切换大型差异复用高亮线程，关闭后空闲五秒释放", a
   }
 });
 
-for (const platform of platforms) describe(`${platform.name} 文件差异`, () => {
+describe("文件差异", () => {
   it("项目审阅独立显示工作区和暂存区，即使改动互相抵消", async () => {
     const patch = (before: string, after: string) =>
       `diff --git a/view.ts b/view.ts\n--- a/view.ts\n+++ b/view.ts\n@@ -1 +1 @@\n-${before}\n+${after}\n`;
@@ -131,10 +128,10 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
   });
 
   it("行内只渲染前 200 行，打开完整文件差异仍包含尾部", async () => {
-    platform.preferences.set("independentFileDiffs", true);
+    conversationDisplayPreferences.set("independentFileDiffs", true);
     const additions = Array.from({ length: 250 }, (_, i) => "+const value" + String(i) + " = 1;").join("\n");
     const large = { ...change, diff: `--- /dev/null\n+++ b/profile.js\n@@ -0,0 +1,250 @@\n${additions}\n` };
-    const { element } = platform.create(response("running", [large]));
+    const { element } = createTimeline(response("running", [large]));
     await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     const text = () => document.querySelector(".file-diff-renderer")?.shadowRoot?.querySelector("pre")?.textContent ?? "";
     await expect.poll(text, { timeout: 10000 }).toContain("value199");
@@ -150,12 +147,12 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await screen.unmount();
   });
 
-  it("空操作隐藏文件卡片，随后完整补丁正常预览且空标签有提示", async () => {
+  it.each(["", "--- a/profile.js\n+++ b/profile.js\n"])("空操作 %j 隐藏文件卡片，随后完整补丁正常预览且空标签有提示", async (diff) => {
     await i18n.changeLanguage("zh-CN");
-    platform.preferences.set("independentFileDiffs", true);
-    const { store, element } = platform.create();
+    conversationDisplayPreferences.set("independentFileDiffs", true);
+    const { store, element } = createTimeline();
     // 历史空更新既可能是空串，也可能只含文件头。
-    const emptyChange = { ...change, diff: platform.name === "web" ? "" : "--- a/profile.js\n+++ b/profile.js\n", stats: { additions: 0, removals: 0 } };
+    const emptyChange = { ...change, diff, stats: { additions: 0, removals: 0 } };
     const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: time };
     store.getState().applyEvents([{ ...base, sequence: 1, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed", changes: [emptyChange] } } }]);
     // 工作台提供固定的可滚动视口，阅读留白不能参与视口自身的高度计算。
@@ -176,8 +173,8 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
   });
 
   it("向下滚动到尾部后，继续跟随批量到达的文件差异", async () => {
-    platform.preferences.set("independentFileDiffs", true);
-    const { store, element } = platform.create();
+    conversationDisplayPreferences.set("independentFileDiffs", true);
+    const { store, element } = createTimeline();
     await using screen = await render(<TooltipProvider><div style={{ height: 360 }}>{element}</div></TooltipProvider>);
     const viewport = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!;
     const bottomGap = () => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
@@ -230,8 +227,8 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
 
   it.each(["completed", "interrupted", "failed"] as const)("历史回合 %s 默认收起，展开过程后恢复差异", async (status) => {
     await i18n.changeLanguage("zh-CN");
-    platform.preferences.set("independentFileDiffs", true);
-    const { element } = platform.create(response(status));
+    conversationDisplayPreferences.set("independentFileDiffs", true);
+    const { element } = createTimeline(response(status));
     await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     await screen.getByRole('button', { name: '展开执行过程', exact: true }).click();
@@ -244,12 +241,12 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await screen.unmount();
   });
   it.each([{ width: 360, theme: "light" }, { width: 1280, theme: "light" }, { width: 360, theme: "dark" }, { width: 1280, theme: "dark" }])("$width px $theme 开关即时生效、差异独立、流式更新且完成后折叠到过程", async ({ width, theme }) => {
-    platform.preferences.set("independentFileDiffs", false);
+    conversationDisplayPreferences.set("independentFileDiffs", false);
     document.documentElement.dataset.theme = theme;
     await i18n.changeLanguage("zh-CN");
     await page.viewport(width, 900);
-    const { store, element } = platform.create();
-    await using screen = await render(<TooltipProvider><ConversationDisplaySwitch store={platform.preferences} preference="independentFileDiffs" label="独立显示文件差异" /><div style={{ width: "100%", height: 600 }}>{element}</div></TooltipProvider>);
+    const { store, element } = createTimeline();
+    await using screen = await render(<TooltipProvider><ConversationDisplaySwitch store={conversationDisplayPreferences} preference="independentFileDiffs" label="独立显示文件差异" /><div style={{ width: "100%", height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     await screen.getByRole("switch", { name: "独立显示文件差异" }).click();
     const card = () => document.querySelector<HTMLElement>('[data-file-diff-card]');
@@ -270,7 +267,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     for (const separator of separators) expect(separator.getBoundingClientRect().height).toBeLessThanOrEqual(20);
     const code = shadow.querySelector<HTMLElement>('[data-code]')!;
     expect(getComputedStyle(code).paddingTop).toBe('0px');
-    if (width === 360) await page.screenshot({ path: `../../test-results/diff-hunk-${platform.name}-${theme}.png` });
+    if (width === 360) await page.screenshot({ path: `../../test-results/diff-hunk-${theme}.png` });
     expect(separators[0]!.getBoundingClientRect().top - card()!.querySelector('[data-file-diff-content]')!.getBoundingClientRect().top).toBeLessThanOrEqual(1);
 
     const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: time };
@@ -300,7 +297,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await screen.getByRole('button', { name: '展开执行过程', exact: true }).click();
     await expect.poll(() => card()?.textContent).toContain('已应用');
     expect(document.querySelectorAll('[data-file-diff-card]')).toHaveLength(1);
-    await page.screenshot({ path: `../../test-results/diff-polish-${platform.name}-${theme}-${width}.png` });
+    await page.screenshot({ path: `../../test-results/diff-polish-${theme}-${width}.png` });
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     const trigger = screen.getByRole('button', { name: /src\/profile.js/u });
     await trigger.click();

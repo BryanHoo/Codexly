@@ -1,7 +1,7 @@
 import type { AgentItem } from "@/protocol/index.js";
 import { describe, expect, it } from "vitest";
 
-import { groupConsecutiveTimelineOperations, summarizeTimelineOperations } from "./task-timeline-operation-groups.js";
+import { groupConsecutiveTimelineOperations, summarizeTimelineOperations } from "@codexly/workbench/views/task-timeline-operation-groups";
 
 function groupItems(items: readonly AgentItem[]) {
   const itemsById = new Map(items.map((item) => [item.id, item] as const));

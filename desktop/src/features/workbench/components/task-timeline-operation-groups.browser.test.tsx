@@ -8,8 +8,8 @@ import {
   createTaskItemStore,
   type TaskStore,
 } from "@codexly/client/runtime/task-store";
-import { TimelineOperationGroupDisclosure } from "./task-timeline-operation-groups.js";
-import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
+import { TimelineOperationGroupDisclosure } from "@codexly/workbench/views/task-timeline-operation-groups";
+import { StoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
 import "../../../shared/styles/globals.css";
 import { OperationGroup } from "@codexly/ui/agent/operation-group";
 import { Tool, ToolHeader, ToolBody, ToolInput, ToolOutput } from "@codexly/ui/agent/tool";
@@ -263,7 +263,7 @@ describe("TimelineOperationGroupDisclosure", () => {
     );
 
     await expect.element(screen.getByText("原始操作列表")).toBeVisible();
-    expect(screen.getByText("操作完成：变更 3 个文件，调用 1 个工具，执行 1 条命令").element().closest("button")?.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("操作完成：调用 1 个工具，执行 1 条命令，修改 3 个文件").element().closest("button")?.getAttribute("aria-expanded")).toBe("true");
 
     // Delta 先进入延迟物化缓冲区，折叠触发必须读取完整文本而非初始空实体。
     const messageDelta = {
@@ -284,7 +284,7 @@ describe("TimelineOperationGroupDisclosure", () => {
     followingMessageStore?.publish();
 
     const summaryText = screen.getByText(
-      "操作完成：变更 3 个文件，调用 1 个工具，执行 1 条命令",
+      "操作完成：调用 1 个工具，执行 1 条命令，修改 3 个文件",
     );
     await vi.waitFor(() => {
       expect(summaryText.query()).not.toBeNull();

@@ -55,7 +55,10 @@ describe("agent core components", () => {
 
   it("使用项目组件文案命名空间", () => {
     const localeSource = readFileSync(
-      new URL("../../../i18n/locales/zh-CN/conversation.ts", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/locales/zh-CN/conversation.ts",
+        import.meta.url,
+      ),
       "utf8",
     );
 

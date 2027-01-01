@@ -1,10 +1,11 @@
+import "../../../i18n/i18n.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentTaskSnapshot, AgentTurn } from "@/protocol/index.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { describe, expect, it, vi } from "vitest";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 const snapshot: AgentTaskSnapshot = {
   id: "task", projectId: "project", engine: "acp-fixture", title: "fixture 续跑", pinned: false,
   updatedAt: "2026-10-19T00:00:28Z", status: "idle", pendingRequests: [], turnsNextCursor: null,
@@ -21,7 +22,7 @@ vi.mock("@codexly/workbench/views/conversation", async (importOriginal) => ({
 }));
 
 // 回归聚焦回复分组，过程分页仍由原生回合身份加载，不在服务端渲染中访问客户端。
-vi.mock("./task-timeline-lazy-process.js", () => ({
+vi.mock("@codexly/workbench/views/task-timeline-lazy-process", () => ({
   TurnProcessHistory: ({ turnId }: { turnId: string }) => createElement("div", { "data-process-turn": turnId }),
   EmptyTurnProcessHistory: () => null,
 }));

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { PendingPrompt } from "./pending-prompt.js";
+import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
 
 export function useNewChatPendingPrompt(scope: string, beginSubmission: () => void) {
   const [state, setState] = useState<{ prompt: PendingPrompt | undefined; scope: string }>();

@@ -8,18 +8,18 @@ import { MessageEditAction } from "@codexly/ui/core/message-edit";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { useStore } from "zustand";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 
-import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
+import { Message, type MessageFileReference } from "./message.js";
 import type {
   NormalizedAgentTurn,
   TaskItemStore,
   TaskStore,
 } from "@codexly/client/runtime/task-store";
-import type { AgentFileChange } from "../../diff/file-change.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
 
 import { TimelineItemContent } from "./task-timeline-items.js";
-import type { BuildPlanAction } from "./task-timeline-contracts.js";
+import type { BuildPlanAction } from "../task-timeline-contracts.js";
 import { RunningReplyStatus, getReviewMessageText } from "./task-timeline-running.js";
 import { MessageMetadata } from "./task-timeline-status.js";
 

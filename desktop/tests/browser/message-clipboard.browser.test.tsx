@@ -5,9 +5,9 @@ import { encodeMessageClipboard } from "@codexly/frontend-core/message-clipboard
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { expect, test, vi } from "vitest";
 import { render } from "./render-component.js";
-import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { i18n } from "../../src/i18n/i18n.js";
-import { conversation as desktopConversation } from "../../src/i18n/locales/zh-CN/conversation.js";
+
 import { nativeClient } from "../../src/features/projects/project-query-contracts.js";
 import {
   PromptInput,
@@ -102,7 +102,7 @@ test("换任务会取消正在读取与等待中的附件，迟到的响应不�
 
 test("桌面复制仅含附件的用户消息，通过来源任务读取后粘贴到另一任务", async () => {
   await i18n.changeLanguage("zh-CN");
-  i18n.addResourceBundle("zh-CN", "conversation", desktopConversation, true, true);
+
   const attachment = {
     id: "history-file",
     kind: "file",
@@ -156,7 +156,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
     await using screen = await render(
       <TooltipProvider>
         <div style={{ height: 300 }}>
-          <DesktopTimeline snapshot={source} />
+          <TaskSnapshotTimeline snapshot={source} />
         </div>
         <PromptInput
           copiedAttachmentUrl={(project,task,id)=>nativeClient.getTaskAttachmentUrl(project,task,id)}
@@ -168,7 +168,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
         </PromptInput>
       </TooltipProvider>,
     );
-    await screen.getByRole("button", { name: "复制 Markdown" }).click();
+    await screen.getByRole("button", { name: "复制消息" }).click();
     await expect.poll(() => copiedText).not.toBe("");
     const editor = screen.getByRole("textbox", { name: "目标任务输入" });
     paste(editor.element(), copiedText);

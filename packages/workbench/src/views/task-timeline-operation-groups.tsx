@@ -8,7 +8,7 @@ import {
 } from "@codexly/frontend-core/timeline-operation";
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import type { TaskItemStore, TaskStore } from "@codexly/client/runtime/task-store";
 
 export type TimelineOperationGroup =
@@ -27,7 +27,7 @@ export function filterRenderableTimelineItemKeys(
     if (isHiddenFileEditingTool(baseItem)) return false;
     if (baseItem?.type === "file_change")
       return independentFileDiffs || isInlineFileChangeVisible(baseItem.status, turnStatus);
-    if (itemStore?.peek().type !== "reasoning") {
+    if (!itemStore || baseItem?.type !== "reasoning") {
       return true;
     }
     return hasReasoningSummary(itemStore.readReasoningSummary());
@@ -59,10 +59,8 @@ export function groupConsecutiveTimelineOperations(
 
   for (const itemKey of itemKeys) {
     // 独立差异作为分组边界，保持原始事件顺序且不进入工具折叠。
-    if (
-      isTimelineOperation(getItem(itemKey)) &&
-      !(independentFileDiffs && getItem(itemKey)?.type === "file_change")
-    ) {
+    const item = getItem(itemKey);
+    if (isTimelineOperation(item) && !(independentFileDiffs && item.type === "file_change")) {
       operationKeys.push(itemKey);
       continue;
     }

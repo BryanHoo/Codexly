@@ -1,13 +1,13 @@
 import type { ComponentType, ReactNode } from "react";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { MessageFileReference } from "@codexly/workbench/views/message";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { MessageFileReference } from "./message.js";
 import {
   EmptyTimeline as SharedEmptyTimeline,
   resolveChatSuggestions,
   type EmptyTimelineSuggestion,
 } from "@codexly/ui/agent/empty-timeline";
 import { Subagent as SharedSubagent } from "@codexly/ui/agent/subagent";
-import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
+import { withAgentLocale } from "./with-agent-locale.js";
 import { TraceStatusIcon } from "@codexly/ui/core/trace-status";
 import {
   formatTurnProcessingDuration,
@@ -27,20 +27,20 @@ import { ChevronRight, GitFork } from "lucide-react";
 import { useRef, useState } from "react";
 import { v4 as createUuid } from "uuid";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
+import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
 
-import { MessageAction, MessageActions, MessageCopyAction } from "@codexly/workbench/views/message";
-import type { TaskStatus } from "@codexly/workbench/views/task";
-import type { ToolState } from "@codexly/workbench/views/tool";
-import type { ForkTaskAction } from "./task-timeline-contracts.js";
+import { MessageAction, MessageActions, MessageCopyAction } from "./message.js";
+import type { TaskStatus } from "./task.js";
+import type { ToolState } from "./tool.js";
+import type { ForkTaskAction } from "../task-timeline-contracts.js";
 import {
   formatSubagentOperationSummary,
   getSubagentOperationTitle,
   resolveSubagentOperationStatus,
   type SubagentOperation,
-} from "./subagent.js";
+} from "../subagent.js";
 
 export { ToolDuration, formatToolDuration } from "@codexly/ui/agent/tool-duration";
 

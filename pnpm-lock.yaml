@@ -309,12 +309,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.25.0(react@19.2.8)
-      mdast-util-from-markdown:
-        specifier: 2.0.3
-        version: 2.0.3(supports-color@8.1.1)
-      mdast-util-to-string:
-        specifier: 4.0.0
-        version: 4.0.0
       radix-ui:
         specifier: 'catalog:'
         version: 1.6.7(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -724,6 +718,12 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.25.0(react@19.2.8)
+      mdast-util-from-markdown:
+        specifier: 2.0.3
+        version: 2.0.3(supports-color@8.1.1)
+      mdast-util-to-string:
+        specifier: 4.0.0
+        version: 4.0.0
       react:
         specifier: 'catalog:'
         version: 19.2.8
@@ -739,6 +739,9 @@ importers:
       streamdown:
         specifier: 'catalog:'
         version: 2.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@8.1.1)
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
       zustand:
         specifier: 'catalog:'
         version: 5.0.14(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.7.0(react@19.2.8))

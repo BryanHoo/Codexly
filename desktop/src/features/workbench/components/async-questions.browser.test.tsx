@@ -1,7 +1,7 @@
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { TimelineItemContent } from "./task-timeline-items.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 import { AsyncQuestions } from "@codexly/ui/core/async-questions";
 import { AsyncQuestionProvider } from "@codexly/ui/core/async-question-session";
 import type { AsyncQuestionGroup } from "@/protocol/index.js";

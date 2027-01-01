@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
 import { i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
-import { HistoryTaskTimeline } from "./history-task-timeline.js";
+import { HistoryTaskTimeline } from "@codexly/workbench/views/history-task-timeline";
 import { createTaskItemKey } from "@codexly/client/runtime/task-store";
 import "../../shared/styles/globals.css";
 import "../../shared/styles/workbench.css";
 const { readTask } = vi.hoisted(() => ({ readTask: vi.fn() }));
-vi.mock("../projects/project-context.js", () => ({
+vi.mock("@codexly/workbench/views/project-context-state", async (importOriginal) => ({
+  ...await importOriginal(),
   useProjectData: () => ({ client: { readTask } }),
 }));
 
@@ -52,7 +53,21 @@ function historyPage(answer = "中文关键词"): AgentTaskSnapshotResponse {
             id: `assistant-${index}`,
             type: "message" as const,
             role: "assistant" as const,
+            phase: "commentary" as const,
             text: `第 ${index} 个答复，${answer}需要高亮。\n\n${"用于验证历史滚动位置。".repeat(15)}`,
+          },
+          {
+            id: `steer-${index}`,
+            type: "message" as const,
+            role: "user" as const,
+            text: `第 ${index} 个追加指令`,
+          },
+          {
+            id: `final-${index}`,
+            type: "message" as const,
+            role: "assistant" as const,
+            phase: "final_answer" as const,
+            text: `第 ${index} 个最终答复`,
           },
         ],
       })),
@@ -126,41 +141,50 @@ describe("history search location", () => {
     });
   });
 
-  it("resolves the visible message again when snapshot projection changes its item id", async () => {
-    await i18n.changeLanguage("zh-CN");
-    readTask.mockResolvedValue(historyPage());
-    const location = {
-      projectId: "project",
-      taskId: "task",
-      turnId: "turn-2",
-      itemId: "indexed-assistant-2",
-      turnCursor: "inclusive-turn-2",
-      query: "中文关键词",
-      snippet: "中文关键词需要高亮",
-      snippetMatchRange: { start: 0, end: 5 },
-    };
-    await using screen = await render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <TooltipProvider>
-          <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
-            <HistoryTaskTimeline location={location} />
-          </div>
-        </TooltipProvider>
-      </QueryClientProvider>,
-    );
+  it.each([
+    ["indexed-assistant-2", "assistant-2", "中文关键词需要高亮"],
+    ["steer-2", "steer-2", "第 2 个追加指令"],
+  ])(
+    "expands the matching process for %s without expanding other turns",
+    async (itemId, expected, snippet) => {
+      await i18n.changeLanguage("zh-CN");
+      readTask.mockResolvedValue(historyPage());
+      const location = {
+        projectId: "project",
+        taskId: "task",
+        turnId: "turn-2",
+        itemId,
+        turnCursor: "inclusive-turn-2",
+        query: snippet.slice(0, 5),
+        snippet,
+        snippetMatchRange: { start: 0, end: 5 },
+      };
+      await using screen = await render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <TooltipProvider>
+            <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
+              <HistoryTaskTimeline location={location} />
+            </div>
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
 
-    await vi.waitFor(
-      () => {
-        expect(screen.getByRole("alert").query()).toBeNull();
-        expect(
-          document.querySelector<HTMLElement>('[data-search-match="true"]')?.dataset[
-            "conversationAnchor"
-          ],
-        ).toBe(createTaskItemKey("turn-2", "assistant-2"));
-      },
-      { timeout: 5_000 },
-    );
-  });
+      await vi.waitFor(
+        () => {
+          expect(screen.getByRole("alert").query()).toBeNull();
+          expect(
+            document.querySelector<HTMLElement>('[data-search-match="true"]')?.dataset[
+              "conversationAnchor"
+            ],
+          ).toBe(createTaskItemKey("turn-2", expected));
+        },
+        { timeout: 5_000 },
+      );
+      expect(screen.getByRole("button", { name: "收起执行过程" }).all()).toHaveLength(1);
+      await screen.getByRole("button", { name: "收起执行过程" }).click();
+      await expect.poll(() => document.querySelector('[data-search-match="true"]')).toBeNull();
+    },
+  );
 });

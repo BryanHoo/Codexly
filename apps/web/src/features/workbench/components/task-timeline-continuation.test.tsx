@@ -1,11 +1,11 @@
 import type { AgentTurn } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 // 回归聚焦回复分组，过程分页仍由原生回合身份加载，不在服务端渲染中访问客户端。
-vi.mock("./task-timeline-lazy-process.js", () => ({
+vi.mock("@codexly/workbench/views/task-timeline-lazy-process", () => ({
   TurnProcessHistory: ({ turnId }: { turnId: string }) => <div data-process-turn={turnId} />,
   EmptyTurnProcessHistory: () => null,
 }));

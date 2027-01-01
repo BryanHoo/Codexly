@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskTimeline } from "./task-timeline.js";
+import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import {
   renderToStaticMarkup,
   completedTurn,

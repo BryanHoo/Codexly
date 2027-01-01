@@ -9,8 +9,8 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { MessageAction } from "@codexly/workbench/views/message";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TaskTimelineNavigation as DesktopNavigation } from "./task-timeline-navigation.js";
-import { TaskTimelineNavigation as WebNavigation } from "../../../../../apps/web/src/features/workbench/components/task-timeline-navigation.js";
+import { TaskTimelineNavigation as DesktopNavigation } from "@codexly/workbench/views/task-timeline-navigation";
+import { TaskTimelineNavigation as WebNavigation } from "@codexly/workbench/views/task-timeline-navigation";
 import { conversationDisplayPreferences as webPreferences } from "@codexly/workbench/conversation-display-preferences";
 
 beforeEach(() => {

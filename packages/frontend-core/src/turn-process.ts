@@ -104,3 +104,43 @@ export function resolveInterruptedTurnProcessItemIds(
       : [item.id],
   );
 }
+
+export function resolveCompletedTurnProcessItemIds(
+  items: readonly AgentItem[],
+  turnStatus: AgentTurn["status"],
+  hasNextSubmission = false,
+  independentFileDiffs = false,
+  inferUnphased = false,
+): string[] {
+  const interruptedItems = resolveInterruptedTurnProcessItemIds(
+    items,
+    turnStatus,
+    hasNextSubmission,
+  );
+  // 中断或失败后，独立差异也随下一次提交一起折叠，沿用共享的过程分类。
+  if (interruptedItems !== undefined) return interruptedItems;
+  if (turnStatus === "running") {
+    return [];
+  }
+  const finalAnswerIndex = resolveFinalAnswerIndex(items, inferUnphased);
+  // 保留首条提交入口。运行中追加的引导和问答回复只在完成后跟随过程折叠。
+  const initialUserItem = items.find(
+    (item) => item.type === "review" || (item.type === "message" && item.role === "user"),
+  );
+
+  return items.flatMap((item, index) => {
+    if (isAcpTurnProcessItem(item)) return [item.id];
+    if (isCompactionOrTransientActivity(item)) return [item.id];
+    // 独立差异只在运行中直接展示；完成后统一收入过程，兼容无最终答复和迟到文件事件。
+    if (independentFileDiffs && item.type === "file_change") return [item.id];
+    // 问题始终属于完成态过程，包括没有最终答复或问题位于答复之后的回合。
+    if (isAsyncQuestionMessage(item)) return [item.id];
+    if (index >= finalAnswerIndex) return [];
+    if (item.type === "message") {
+      const steer = item.role === "user" && item !== initialUserItem;
+      return steer || isAssistantProcessMessage(item, inferUnphased) ? [item.id] : [];
+    }
+    // File Change 继续由最终摘要统一展示。
+    return item.type === "file_change" || item.type === "review" ? [] : [item.id];
+  });
+}

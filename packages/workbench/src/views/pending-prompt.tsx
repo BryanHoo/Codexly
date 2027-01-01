@@ -1,8 +1,8 @@
 import { getUserMessageCopyText } from "@codexly/frontend-core/prompt-content";
-import type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
-export type { PendingPrompt } from "@codexly/workbench/workbench-composer-contracts";
+import type { PendingPrompt } from "../workbench-composer-contracts.js";
+export type { PendingPrompt } from "../workbench-composer-contracts.js";
 
-import { Message, MessageContent } from "@codexly/workbench/views/message";
+import { Message, MessageContent } from "./message.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { TurnProcessingTime } from "./task-timeline-status.js";
 

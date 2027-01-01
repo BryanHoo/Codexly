@@ -1,8 +1,8 @@
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { TimelineItemContent } from "./task-timeline-items.js";
-import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
+import { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 const answer = {

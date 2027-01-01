@@ -1,6 +1,6 @@
 import { acpSubagentItemPrefix } from "@codexly/protocol";
 import { expect, it } from "vitest";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 it("ACP 主时间线展示委派入口，保留子会话原文隔离", () => {

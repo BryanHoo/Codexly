@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline } from "../../../features/workbench/components/task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { TooltipProvider } from "../core/tooltip.js";
 import "../../styles/globals.css";
 

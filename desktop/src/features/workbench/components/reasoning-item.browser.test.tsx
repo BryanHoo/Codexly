@@ -3,7 +3,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 
 import { i18n } from "../../../i18n/i18n.js";
-import { TimelineItemContent } from "./task-timeline-items.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 
 describe("reasoning summary tool", () => {
   it("shows a plain single-line title and expands the Markdown details", async () => {

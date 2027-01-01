@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { Message, MessageContent } from "@codexly/workbench/views/message";
-import { PendingPromptDisplay } from "./pending-prompt.js";
+import { PendingPromptDisplay } from "@codexly/workbench/views/pending-prompt";
 import "../../../shared/styles/globals.css";
 
 test.each([1280, 720])("首条待提交消息保持正式气泡样式 (%s px)", async (width) => {

@@ -1,22 +1,20 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ReconnectingNotice } from "@codexly/ui/core/reconnecting-notice";
-import { useHistoryLocation } from "@codexly/workbench/history-location";
-import type { PendingRequest, Project } from "@/protocol/index.js";
+import type { PendingRequest, Project } from "@codexly/protocol";
 import { lazy, Suspense, useMemo } from "react";
+import { useHistoryLocation } from "../history-location.js";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 
-import {
-  Conversation,
-  ConversationContent,
-} from "@codexly/workbench/views/conversation";
-import { Message, type MessageFileReference } from "@codexly/workbench/views/message";
+import { Conversation, ConversationContent } from "./conversation.js";
+import { Message, type MessageFileReference } from "./message.js";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
-import type { ForkTaskAction } from "./task-timeline-contracts.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { PendingRequestResolution } from "./pending-request.js";
+import type { ForkTaskAction } from "../task-timeline-contracts.js";
 
 import { EmptyTimeline, TimelineState } from "./task-timeline-status.js";
 import { TurnProcessingTime } from "./task-timeline-status.js";
@@ -25,8 +23,12 @@ import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
 
 export { resolveMessageResponseRendering } from "./task-timeline-running.js";
-export { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
-const HistoryTaskTimeline = lazy(() => import("../../search/history-task-timeline.js").then((module) => ({ default: module.HistoryTaskTimeline })));
+export { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
+const HistoryTaskTimeline = lazy(() =>
+  import("./history-task-timeline.js").then((module) => ({
+    default: module.HistoryTaskTimeline,
+  })),
+);
 type BuildPlanAction = () => Promise<boolean>;
 
 type TaskTimelineCommonProps = Readonly<{
@@ -44,7 +46,7 @@ type TaskTimelineCommonProps = Readonly<{
   runtime?: TaskRuntimeView;
   scrollToBottomSignal?: number;
   submissionStartedAt?: string;
-  pendingPrompt?: PendingPrompt;
+  pendingPrompt?: PendingPrompt | undefined;
   submissionTurnId?: string;
   startingSnapshot?: RuntimeTaskSnapshot;
 }>;
@@ -79,13 +81,35 @@ const ignoreFileChanges = () => undefined;
 const ignorePendingRequest = () => Promise.resolve();
 export function TaskTimeline(props: TaskTimelineProps) {
   useTranslation("conversation");
-  const location = useHistoryLocation((state) => state.location?.projectId === props.projectId && state.location.taskId === props.taskId ? state.location : null);
+  const location = useHistoryLocation((state) =>
+    state.location?.projectId === props.projectId && state.location.taskId === props.taskId
+      ? state.location
+      : null,
+  );
   if (location !== null) {
-    return <Suspense fallback={<LoadingSkeleton variant="conversation" className="min-h-0 flex-1 overflow-hidden px-6 py-5" label={i18n.t("timeline.loading", { ns: "conversation" })} />}><HistoryTaskTimeline location={location}
-      {...(props.onForkTask === undefined ? {} : { onForkTask: props.onForkTask })}
-      {...(props.onOpenFileDiff === undefined ? {} : { onOpenFileDiff: props.onOpenFileDiff })}
-      {...(props.onOpenSourceFile === undefined ? {} : { onOpenSourceFile: props.onOpenSourceFile })}
-      {...(props.onReviewFileChanges === undefined ? {} : { onReviewFileChanges: props.onReviewFileChanges })} /></Suspense>;
+    return (
+      <Suspense
+        fallback={
+          <LoadingSkeleton
+            variant="conversation"
+            className="min-h-0 flex-1 overflow-hidden px-6 py-5"
+            label={i18n.t("timeline.loading", { ns: "conversation" })}
+          />
+        }
+      >
+        <HistoryTaskTimeline
+          location={location}
+          {...(props.onForkTask === undefined ? {} : { onForkTask: props.onForkTask })}
+          {...(props.onOpenFileDiff === undefined ? {} : { onOpenFileDiff: props.onOpenFileDiff })}
+          {...(props.onOpenSourceFile === undefined
+            ? {}
+            : { onOpenSourceFile: props.onOpenSourceFile })}
+          {...(props.onReviewFileChanges === undefined
+            ? {}
+            : { onReviewFileChanges: props.onReviewFileChanges })}
+        />
+      </Suspense>
+    );
   }
   if (props.taskId === undefined) {
     if (props.submissionStartedAt !== undefined) {
@@ -95,10 +119,21 @@ export function TaskTimeline(props: TaskTimelineProps) {
           conversationId={`${props.projectId}:new-chat`}
         >
           <ConversationContent className="gap-6">
-            {props.pendingPrompt === undefined ? <Message from="assistant">
-              <TurnProcessingTime status="running" completedAt={null} startedAt={props.submissionStartedAt} />
-              <RunningReplyStatus />
-            </Message> : <PendingPromptDisplay prompt={props.pendingPrompt} startedAt={props.submissionStartedAt} />}
+            {props.pendingPrompt === undefined ? (
+              <Message from="assistant">
+                <TurnProcessingTime
+                  status="running"
+                  completedAt={null}
+                  startedAt={props.submissionStartedAt}
+                />
+                <RunningReplyStatus />
+              </Message>
+            ) : (
+              <PendingPromptDisplay
+                prompt={props.pendingPrompt}
+                startedAt={props.submissionStartedAt}
+              />
+            )}
           </ConversationContent>
         </Conversation>
       );
@@ -130,7 +165,11 @@ export function TaskTimeline(props: TaskTimelineProps) {
   } = props;
   if (runtime === undefined) {
     return (
-      <LoadingSkeleton variant="conversation" className="min-h-0 flex-1 overflow-hidden px-6 py-5" label={i18n.t("timeline.loading", { ns: "conversation" })} />
+      <LoadingSkeleton
+        variant="conversation"
+        className="min-h-0 flex-1 overflow-hidden px-6 py-5"
+        label={i18n.t("timeline.loading", { ns: "conversation" })}
+      />
     );
   }
   return (
@@ -195,24 +234,33 @@ function ActiveTaskTimeline({
       return <TaskSnapshotTimeline connected={false} snapshot={startingSnapshot} />;
     }
     return (
-      <LoadingSkeleton variant="conversation" className="min-h-0 flex-1 overflow-hidden px-6 py-5" label={i18n.t("timeline.loading", { ns: "conversation" })} />
+      <LoadingSkeleton
+        variant="conversation"
+        className="min-h-0 flex-1 overflow-hidden px-6 py-5"
+        label={i18n.t("timeline.loading", { ns: "conversation" })}
+      />
     );
   }
   if (runtime.store === undefined) {
     return (
-      <LoadingSkeleton variant="conversation" className="min-h-0 flex-1 overflow-hidden px-6 py-5" label={i18n.t("timeline.loading", { ns: "conversation" })} />
+      <LoadingSkeleton
+        variant="conversation"
+        className="min-h-0 flex-1 overflow-hidden px-6 py-5"
+        label={i18n.t("timeline.loading", { ns: "conversation" })}
+      />
     );
   }
   return (
     <>
       <ReconnectingNotice
+        asToast
         key={runtime.metadata.id}
         message={i18n.t("timeline.reconnecting", { ns: "conversation" })}
         reconnecting={runtime.connectionState === "reconnecting"}
       />
       <TaskStoreTimeline
         pendingRequestsExternal={pendingRequestsExternal}
-        connected={runtime.connectionState === "connected" && runtime.writeAccess !== "external"}
+        connected={runtime.connectionState === "connected"}
         hasOlderHistory={runtime.hasOlderHistory}
         isLoadingOlderHistory={runtime.isLoadingOlderHistory}
         olderHistoryError={runtime.olderHistoryError}

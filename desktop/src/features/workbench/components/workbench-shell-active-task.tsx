@@ -32,9 +32,9 @@ import {
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyClient } from "../../projects/project-queries.js";
-import type { PendingPrompt } from "./pending-prompt.js";
+import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
 import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
-import { TaskTimeline } from "./task-timeline.js";
+import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
 import { useSubmissionStartedAt, type SubmittedPromptState } from "./workbench-shell-runtime.js";
 

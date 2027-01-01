@@ -5,7 +5,7 @@ import performanceBudgets from "../../../../../../tests/performance-budgets.json
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskTimeline } from "./task-timeline.js";
+import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 
 const timestamp = "2026-08-02T00:00:00.000Z";
 

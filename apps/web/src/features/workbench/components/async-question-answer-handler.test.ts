@@ -6,7 +6,7 @@ import { questionTask } from "./async-question-test-fixtures.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 import { useWorkbenchComposerController } from "@codexly/workbench/use-workbench-composer-controller";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskTimeline } from "./task-timeline.js";
+import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import {
   completedTurn,
   renderToStaticMarkup,

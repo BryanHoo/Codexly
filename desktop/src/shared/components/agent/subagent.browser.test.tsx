@@ -6,8 +6,8 @@ import { Subagent } from "@codexly/ui/agent/subagent";
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { OperationDetailsProvider } from "@codexly/ui/agent/tool-details";
 import { Tool, ToolHeader, ToolContent, ToolOutput } from "@codexly/ui/agent/tool";
-import { SubagentToolItem } from "../../../features/workbench/components/task-timeline-status.js";
-import { TimelineItemContent } from "../../../features/workbench/components/task-timeline-items.js";
+import { SubagentToolItem } from "@codexly/workbench/views/task-timeline-status";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 import "../../styles/globals.css";
 
 afterEach(async () => {

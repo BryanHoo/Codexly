@@ -33,7 +33,10 @@ describe("LazyMessageResponse", () => {
       "utf8",
     );
     const timelineSource = readFileSync(
-      new URL("../../../features/workbench/components/task-timeline-items.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/task-timeline-items.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
     const sourcePanelSource = readFileSync(
@@ -42,7 +45,7 @@ describe("LazyMessageResponse", () => {
     );
 
     expect(messageSource).not.toContain('from "streamdown"');
-    expect(timelineSource).toContain('from "@codexly/workbench/views/lazy-message-response"');
+    expect(timelineSource).toContain('from "./lazy-message-response.js"');
     expect(sourcePanelSource).toContain('from "@codexly/workbench/views/lazy-message-response"');
     expect(sourcePanelSource).not.toContain("<Dialog");
   });

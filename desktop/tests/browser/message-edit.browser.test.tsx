@@ -10,8 +10,7 @@ import { WorkbenchComposer as DesktopComposer } from "../../src/features/workben
 import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
-import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";
-import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
@@ -22,8 +21,8 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (import
   useAccess: () => ({ status: { role: "owner" } }),
 }));
 
-import { conversation as webConversation } from "../../../apps/web/src/i18n/locales/zh-CN/conversation.js";
-import { conversation as desktopConversation } from "../../src/i18n/locales/zh-CN/conversation.js";
+
+
 
 const settings = { model: "model", reasoningEffort: "high", approvalPolicy: "on-request", approvalsReviewer: "user", sandboxMode: "workspace-write" } as const;
 const original = { id: "user-original", type: "message", role: "user", text: "旧消息第一行\n第二行" } as const;
@@ -41,7 +40,7 @@ for (const platform of ["web", "desktop"] as const) {
     await page.viewport(width, 900);
     await webI18n.changeLanguage("zh-CN");
     await i18n.changeLanguage("zh-CN");
-    i18n.addResourceBundle("zh-CN", "conversation", platform === "web" ? webConversation : desktopConversation, true, true);
+
     const ref = createRef<WorkbenchComposerHandle>();
     const capture = vi.fn(async () => undefined);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -59,7 +58,7 @@ for (const platform of ["web", "desktop"] as const) {
     };
     const content = <MessageEditProvider onEdit={(message) => ref.current?.editMessage(message)}>
       <div style={{ height: 300 }}>
-        {platform === "web" ? <WebTimeline snapshot={snapshot} /> : <DesktopTimeline snapshot={snapshot} />}
+        <TaskSnapshotTimeline snapshot={snapshot} />
       </div>
       {platform === "web" ? <WebComposer {...props} /> : <DesktopComposer {...props} />}
     </MessageEditProvider>;

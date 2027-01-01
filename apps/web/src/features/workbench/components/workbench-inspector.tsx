@@ -26,7 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import type { SubagentContextEntry, SubagentSelection } from "./subagent.js";
+import type { SubagentContextEntry, SubagentSelection } from "@codexly/workbench/subagent";
 import { SubagentSection } from "./workbench-inspector-sections.js";
 import { InspectorSources } from "./workbench-inspector-sources.js";
 import { PlanSection } from "./workbench-inspector-plan.js";

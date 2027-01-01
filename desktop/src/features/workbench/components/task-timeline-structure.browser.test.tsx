@@ -3,9 +3,9 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { createTaskStore as createWebTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as WebTaskStoreTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store.js";
+import { TaskStoreTimeline as WebTaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 
 const timestamp = "2026-10-29T00:00:00Z";
 const actions = {

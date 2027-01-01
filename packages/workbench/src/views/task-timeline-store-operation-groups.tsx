@@ -1,18 +1,18 @@
 import { SubagentGroup as SharedSubagentGroup } from "@codexly/ui/agent/subagent-group";
-import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
+import { withAgentLocale } from "./with-agent-locale.js";
 import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
 import { AgentEntry } from "@codexly/ui/agent/motion";
 import { OperationGroupViewport } from "@codexly/ui/agent/operation-group";
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { hasReasoningSummary } from "@codexly/frontend-core/reasoning-summary";
 
-import type { MessageFileReference } from "@codexly/workbench/views/message";
+import type { MessageFileReference } from "./message.js";
 import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { BuildPlanAction } from "./task-timeline-contracts.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { BuildPlanAction } from "../task-timeline-contracts.js";
 import {
   filterRenderableTimelineItemKeys,
   groupConsecutiveTimelineOperations,

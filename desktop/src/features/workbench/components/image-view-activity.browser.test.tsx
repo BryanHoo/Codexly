@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { TimelineItemContent } from "./task-timeline-items.js";
+import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 import "../../../shared/styles/globals.css";
 
 test.each([

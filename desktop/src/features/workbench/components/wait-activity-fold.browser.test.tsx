@@ -4,10 +4,10 @@ import { createStore } from "zustand/vanilla";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { createTaskItemStore, type TaskStore } from "@codexly/client/runtime/task-store";
-import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
+import { StoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
 import { i18n as webI18n } from "../../../../../apps/web/src/i18n/i18n.js";
 import { createTaskItemStore as createWebTaskItemStore, type TaskStore as WebTaskStore } from "@codexly/client/runtime/task-store";
-import { StoredAssistantTimelineItems as WebStoredAssistantTimelineItems } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store-operation-groups.js";
+import { StoredAssistantTimelineItems as WebStoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
 import "../../../shared/styles/globals.css";
 
 const items = [

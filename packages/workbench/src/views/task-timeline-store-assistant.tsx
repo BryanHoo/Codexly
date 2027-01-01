@@ -1,14 +1,14 @@
 import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { canForkReply } from "@codexly/frontend-core/timeline-turn-groups";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import type { MessageFileReference } from "@codexly/workbench/views/message";
-import { Message } from "@codexly/workbench/views/message";
+import type { MessageFileReference } from "./message.js";
+import { Message } from "./message.js";
 import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
-import { ChangedFilesCard } from "@codexly/workbench/views/task-timeline-file-changes";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { BuildPlanAction, ForkTaskAction } from "../task-timeline-contracts.js";
+import { ChangedFilesCard } from "./task-timeline-file-changes.js";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import { StoredRunningReplyStatus } from "./task-timeline-store-items.js";
 import { MessageMetadata, TurnProcessingTime } from "./task-timeline-status.js";
@@ -58,14 +58,17 @@ export function StoredAssistantGroup({
   taskId: string;
   turn: NormalizedAgentTurn;
 }>) {
-  const independentFileDiffs = useConversationDisplayPreference(conversationDisplayPreferences, "independentFileDiffs");
+  const independentFileDiffs = useConversationDisplayPreference(
+    conversationDisplayPreferences,
+    "independentFileDiffs",
+  );
   // 完成态聚合只在 Turn 终态或 Item 顺序变化时执行，不参与文本 Delta。
   const itemStoresByKey = store.getState().itemStoresByKey;
   const assistantTextParts: string[] = [];
   let replyKey: string | undefined;
   const responseFileChanges: AgentFileChange[] = [];
-  const visibleItemKeys = itemKeys.filter((key) =>
-    !paginatedProcessItemKeys.has(key) && (processExpanded || !processItemKeys.has(key)),
+  const visibleItemKeys = itemKeys.filter(
+    (key) => !paginatedProcessItemKeys.has(key) && (processExpanded || !processItemKeys.has(key)),
   );
   if (turn.status !== "running") {
     for (const itemKey of visibleItemKeys) {
@@ -82,7 +85,8 @@ export function StoredAssistantGroup({
     }
   }
   const assistantText = assistantTextParts.join("\n\n");
-  const [replyTurnId, replyId] = replyKey === undefined ? [] : JSON.parse(replyKey) as [string, string];
+  const [replyTurnId, replyId] =
+    replyKey === undefined ? [] : (JSON.parse(replyKey) as [string, string]);
   // 组合展示可能跨多个 ACP 回合，分支必须使用末条可见回答所属的原始回合。
   const replyTurn = replyTurnId === undefined ? undefined : store.getState().turnsById[replyTurnId];
   const canFork = canForkReply(
@@ -103,18 +107,20 @@ export function StoredAssistantGroup({
             : {})}
         />
       ) : null}
-      {showProcessingTime ? processTurns.map((sourceTurn) => (
-        <TurnProcessHistory
-          key={sourceTurn.id}
-          expanded={processExpanded}
-          initialCursor={sourceTurn.processCursor ?? ""}
-          projectId={projectId}
-          taskId={taskId}
-          turnId={sourceTurn.id}
-          onOpenFileDiff={onOpenFileDiff}
-          onOpenSourceFile={onOpenSourceFile}
-        />
-      )) : null}
+      {showProcessingTime
+        ? processTurns.map((sourceTurn) => (
+            <TurnProcessHistory
+              key={sourceTurn.id}
+              expanded={processExpanded}
+              initialCursor={sourceTurn.processCursor ?? ""}
+              projectId={projectId}
+              taskId={taskId}
+              turnId={sourceTurn.id}
+              onOpenFileDiff={onOpenFileDiff}
+              onOpenSourceFile={onOpenSourceFile}
+            />
+          ))
+        : null}
       {visibleItemKeys.length > 0 || showRunningShimmer ? (
         <div className="agent-timeline">
           <StoredAssistantTimelineItems

@@ -1,9 +1,9 @@
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
-import { TaskSnapshotTimeline } from "./task-timeline.js";
+import { resolveCompletedTurnProcessItemIds } from "@codexly/frontend-core/turn-process";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
+import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { completedTurn, renderToStaticMarkup, snapshot } from "./task-timeline.test-support.js";
 
 const items: AgentItem[] = [

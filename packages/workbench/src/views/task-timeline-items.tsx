@@ -1,25 +1,26 @@
-import {userMessagePresentation} from "@codexly/frontend-core/prompt-content";
+import { useWorkbenchClient } from "./project-context-state.js";
+import { userMessagePresentation } from "@codexly/frontend-core/prompt-content";
 import { ToolInvocationContent } from "@codexly/ui/agent/tool-invocation-content";
 import { BuildPlanButton } from "@codexly/ui/agent/task-timeline-build-plan-button";
 import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { useWorkbenchClient } from "@codexly/workbench/views/project-context-state";
-import type { AgentItem, AgentTurn } from "@/protocol/index.js";
-import { FileText } from "lucide-react";
-
-import { i18n } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { Attachments } from "@codexly/workbench/views/attachments";
-import { cn } from "@codexly/ui/lib/utils";
-import type { TextSnapshot } from "../../../shared/lib/append-only-text.js";
-
-import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
+import type { TextSnapshot } from "@codexly/frontend-core/append-only-text";
 import {
-  MessageContent,
-  type MessageFileReference,
-} from "@codexly/workbench/views/message";
+  getReasoningBodyProps,
+  hasReasoningSummary,
+} from "@codexly/frontend-core/reasoning-summary";
+import type { AgentItem, AgentTurn } from "@codexly/protocol";
+import { FileText } from "lucide-react";
+import { getReasoningTitle } from "../reasoning-markdown-title.js";
+import i18n from "i18next";
+import { Button } from "@codexly/ui/core/button";
+import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
+import { Attachments } from "./attachments.js";
+import { cn } from "@codexly/ui/lib/utils";
+import { LazyMessageResponse } from "./lazy-message-response.js";
+import { MessageContent, type MessageFileReference } from "./message.js";
 import {
   Plan,
   PlanAction,
@@ -30,7 +31,7 @@ import {
   PlanTitle,
   PlanTrigger,
 } from "@codexly/ui/agent/plan";
-import { Task, TaskContent, TaskItem, TaskTrigger } from "@codexly/workbench/views/task";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "./task.js";
 import {
   Terminal,
   TerminalActions,
@@ -38,29 +39,16 @@ import {
   TerminalCopyButton,
   TerminalHeader,
   TerminalTitle,
-} from "@codexly/workbench/views/terminal";
-import {
-  Tool,
-  ToolBody,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-} from "@codexly/workbench/views/tool";
+} from "./terminal.js";
+import { Tool, ToolBody, ToolContent, ToolHeader, ToolInput } from "./tool.js";
 import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
 import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";
-import {MessageSkills} from "@codexly/ui/agent/prompt-reference-token";
-import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
-import { parseSubagentOperation } from "./subagent.js";
-import { reasoningTitle } from "./reasoning-title.js";
-import {
-  getReasoningBodyProps,
-  hasReasoningSummary,
-} from "@codexly/frontend-core/reasoning-summary";
-
-import type { BuildPlanAction } from "./task-timeline-contracts.js";
-import { TimelineFileChange } from "@codexly/workbench/views/task-timeline-file-changes";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { MessageFileAttachment } from "./message-file-attachment.js";
+import { MessageSkills } from "@codexly/ui/agent/prompt-reference-token";
+import { parseSubagentOperation } from "../subagent.js";
+import type { BuildPlanAction } from "../task-timeline-contracts.js";
+import { TimelineFileChange } from "./task-timeline-file-changes.js";
 import {
   ApprovalReviewItem,
   getCommandLabel,
@@ -76,8 +64,8 @@ import {
 
 // 覆盖 Streamdown 的 whitespace-normal，保留用户原文中的单换行和缩进。
 const preservedUserMessageClassName = "whitespace-pre-wrap!";
-
 export function TimelineItemContent({
+  anchorId,
   commandOutput,
   isLastTurnItem,
   item,
@@ -87,9 +75,10 @@ export function TimelineItemContent({
   onOpenSourceFile,
   projectId,
   taskId,
-  turnStatus,
   textSource,
+  turnStatus,
 }: Readonly<{
+  anchorId?: string;
   commandOutput?: CommandOutputView;
   isLastTurnItem: boolean;
   item: AgentItem;
@@ -99,8 +88,8 @@ export function TimelineItemContent({
   onOpenSourceFile: (reference: MessageFileReference) => void;
   projectId: string;
   taskId: string;
-  turnStatus: AgentTurn["status"];
   textSource?: TextSnapshot;
+  turnStatus: AgentTurn["status"];
 }>) {
   const client = useWorkbenchClient();
   const toolDuration =
@@ -109,11 +98,16 @@ export function TimelineItemContent({
     ) : undefined;
   switch (item.type) {
     case "message": {
-      if (item.role === "assistant" && item.questions !== undefined) {
-        return <AsyncQuestionHistory item={item} />;
+      if (item.role === "assistant" && (item.questions?.length ?? 0) > 0) {
+        return (
+          <div data-conversation-anchor={anchorId}>
+            <AsyncQuestionHistory item={item} />
+          </div>
+        );
       }
       const attachments = item.attachments ?? [];
-      const {skills,text}=item.role==="user"?userMessagePresentation(item):{skills:[],text:item.text};
+      const { skills, text } =
+        item.role === "user" ? userMessagePresentation(item) : { skills: [], text: item.text };
       const responseRendering = resolveMessageResponseRendering({
         isLastTurnItem,
         role: item.role,
@@ -122,7 +116,12 @@ export function TimelineItemContent({
       const hasTextContent = skills.length > 0 || text.length > 0;
       const messageBody = hasTextContent ? (
         <div>
-          {skills.length===0?null:<MessageSkills skills={skills} label={i18n.t("timeline.skillsUsed",{ns:"conversation"})}/>}
+          {skills.length === 0 ? null : (
+            <MessageSkills
+              skills={skills}
+              label={i18n.t("timeline.skillsUsed", { ns: "conversation" })}
+            />
+          )}
           {text.length === 0 ? null : (
             <LazyMessageResponse
               className={cn(
@@ -130,7 +129,7 @@ export function TimelineItemContent({
                 item.role === "user" && preservedUserMessageClassName,
               )}
               {...responseRendering}
-              {...(textSource === undefined || text!==item.text ? {} : { textSource })}
+              {...(textSource === undefined || text !== item.text ? {} : { textSource })}
               onOpenFileReference={onOpenSourceFile}
               promptFileReferences={item.role === "user"}
               previewFileReferences={item.role === "assistant" && turnStatus !== "running"}
@@ -147,20 +146,19 @@ export function TimelineItemContent({
             aria-label={i18n.t("timeline.attachments", { ns: "conversation" })}
           >
             {attachments.map((attachment) => (
-                <MessageFileAttachment
-                  attachment={attachment}
-                  key={attachment.id}
-                  projectId={projectId}
-                  taskId={taskId}
-                  url={client.getTaskAttachmentUrl(projectId,taskId,attachment.id)}
-                />
+              <MessageFileAttachment
+                attachment={attachment}
+                key={attachment.id}
+                projectId={projectId}
+                taskId={taskId}
+                url={client.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
+              />
             ))}
           </Attachments>
         );
-
       if (item.role === "assistant") {
         return (
-          <MessageContent className="w-full">
+          <MessageContent className="w-full" data-conversation-anchor={anchorId}>
             <div className="flex min-w-0 w-full flex-col gap-2">
               {attachmentBody}
               {messageBody}
@@ -185,27 +183,32 @@ export function TimelineItemContent({
           <p>{getReviewMessageText(item)}</p>
         </MessageContent>
       );
-    case "approval_review":
-      return <ApprovalReviewItem item={item} />;
     case "reasoning": {
       if (!hasReasoningSummary(item.summary)) return null;
-      const fallback = i18n.t("timeline.reasoning", { ns: "conversation" });
+      // 标题直接展示摘要，详情按工具容器的展开状态按需渲染。
+      const isStreamingReasoning = turnStatus === "running" && isLastTurnItem;
       return (
-        <Tool data-reasoning-summary="" isStreaming={turnStatus === "running" && isLastTurnItem}>
+        <Tool data-reasoning-summary="" isStreaming={isStreamingReasoning}>
           <ToolHeader
-            state={turnStatus === "running" && isLastTurnItem ? "input-available" : "output-available"}
-            title={reasoningTitle(item.summary, fallback)}
+            state={isStreamingReasoning ? "input-available" : "output-available"}
+            title={
+              getReasoningTitle(item.summary, isStreamingReasoning) ||
+              i18n.t("timeline.reasoning", { ns: "conversation" })
+            }
           />
           <ToolContent>
+            {/* 仅渲染 Provider 明确提供的摘要，原始 content 永不进入展示组件。 */}
             <LazyMessageResponse
-              {...getReasoningBodyProps(item.summary, textSource)}
-              mode={turnStatus === "running" && isLastTurnItem ? "streaming" : "static"}
+              mode={isStreamingReasoning ? "streaming" : "static"}
               onOpenFileReference={onOpenSourceFile}
+              {...getReasoningBodyProps(item.summary, textSource)}
             />
           </ToolContent>
         </Tool>
       );
     }
+    case "approval_review":
+      return <ApprovalReviewItem item={item} />;
     case "command": {
       const commandLabel = getCommandLabel(item.command);
       const renderedCommandOutput =
@@ -267,7 +270,6 @@ export function TimelineItemContent({
           />
         );
       }
-      const outputId = item.liveOutputId;
       const hasErrorOutput =
         item.status === "failed" || item.status === "declined" || item.status === "interrupted";
       return (
@@ -275,7 +277,11 @@ export function TimelineItemContent({
           <ToolHeader
             duration={toolDuration}
             state={toToolState(item.status)}
-            title={item.progress === undefined ? getToolTitle(item) : `${getToolTitle(item)} · ${item.progress}`}
+            title={
+              item.progress === undefined
+                ? getToolTitle(item)
+                : `${getToolTitle(item)} · ${item.progress}`
+            }
           />
           <ToolContent>
             {item.progress === undefined ? null : (
@@ -290,10 +296,10 @@ export function TimelineItemContent({
                 loading: i18n.t("projectDialog.loadingSource", { ns: "workbench" }),
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
-              {...(outputId && {
-                liveOutputUrl: client.getCommandOutputUrl(projectId, taskId, outputId),
+              attachmentUrl={(a) => client.getTaskAttachmentUrl(projectId, taskId, a.id)}
+              {...(item.liveOutputId && {
+                liveOutputUrl: client.getCommandOutputUrl(projectId, taskId, item.liveOutputId),
               })}
-              attachmentUrl={(attachment) => client.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
               attachmentScope={{ projectId, taskId }}
               Attachment={MessageFileAttachment}
             />
@@ -322,8 +328,8 @@ export function TimelineItemContent({
           </PlanHeader>
           <PlanContent>
             <LazyMessageResponse
-              {...(textSource === undefined ? {} : { textSource })}
               mode={isStreamingPlan ? "streaming" : "static"}
+              {...(textSource === undefined ? {} : { textSource })}
             >
               {item.text}
             </LazyMessageResponse>
@@ -358,15 +364,14 @@ export function TimelineItemContent({
       const status = resolveTimelineActivityStatus(item, turnStatus);
       if (status === undefined) return null;
       return (
-        <Task
-          collapsible={item.detail !== undefined}
-          status={toTaskStatus(status)}
-        >
+        <Task collapsible={item.detail !== undefined} status={toTaskStatus(status)}>
           <TaskTrigger title={item.label} />
           {item.detail === undefined ? null : (
             <TaskContent>
               <TaskItem>
-                {imagePath === undefined || imagePath.trim().length === 0 ? item.detail : (
+                {imagePath === undefined || imagePath.trim().length === 0 ? (
+                  item.detail
+                ) : (
                   <Button
                     className="max-w-full whitespace-normal text-left text-meta [overflow-wrap:anywhere]"
                     contentAlign="start"

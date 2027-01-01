@@ -46,7 +46,7 @@ describe("原生 Markdown 剪贴板", () => {
     await releaseApplicationStartup();
     await connectMockProvider();
     await $('//a[.//span[normalize-space(.)="提交 Git 变更"]]').click();
-    await $("aria/复制 Markdown").waitForDisplayed();
+    await $("aria/复制消息").waitForDisplayed();
   });
 
   it("网页剪贴板拒绝权限时仍从任务按钮写入系统剪贴板", async () => {
@@ -60,7 +60,7 @@ describe("原生 Markdown 剪贴板", () => {
         });
       });
       await clipboard("write_text", "clipboard-before-copy");
-      await $("aria/复制 Markdown").click();
+      await $("aria/复制消息").click();
       await browser.waitUntil(async () => (await clipboard("read_text")) === markdown, {
         timeoutMsg: "原生剪贴板未收到完整的原始 Markdown",
       });

@@ -5,9 +5,9 @@ import { render } from "vitest-browser-react";
 import budgets from "../../../../../tests/performance-budgets.json";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TaskStoreTimeline } from "./task-timeline-store.js";
+import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { createTaskStore as createWebTaskStore } from "@codexly/client/runtime/task-store";
-import { TaskStoreTimeline as WebTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-store.js";
+import { TaskStoreTimeline as WebTimeline } from "@codexly/workbench/views/task-timeline-store";
 
 const probe = vi.hoisted(() => ({ factories: [] as unknown[] }));
 vi.mock("@codexly/ui/agent/conversation", async (importOriginal) => {

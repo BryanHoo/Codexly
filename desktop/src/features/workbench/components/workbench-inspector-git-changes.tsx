@@ -21,7 +21,7 @@ export function InspectorGitChangesSection({
     >
       <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-label">
         <p className="shrink-0 font-medium text-foreground/80">
-          {i18n.t("inspector.gitChangesCount", {
+          {i18n.t("inspector.gitChangedFilesCount", {
             count: changeCount,
             ns: "conversation",
           })}
