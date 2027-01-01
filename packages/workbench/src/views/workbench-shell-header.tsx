@@ -1,4 +1,4 @@
-import { useTaskInteractionBlocked } from "@codexly/workbench/views/task-interaction";
+import { useTaskInteractionBlocked } from "./task-interaction.js";
 import { WorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import { useContext, useId } from "react";
@@ -8,14 +8,10 @@ import { SplitPaneControls } from "@codexly/ui/core/split-pane-controls";
 import { WorkbenchNewTaskButton } from "@codexly/ui/core/workbench-new-task-button";
 import { PanelLeft, Pencil } from "lucide-react";
 
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import { ProjectQuickOpenMenu } from "@codexly/workbench/views/project-open-menu";
-import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { ProjectQuickOpenMenu } from "./project-open-menu.js";
+import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 
 export function WorkbenchShellHeader({
   board,
@@ -85,7 +81,9 @@ export function WorkbenchShellHeader({
           ) : (
             <Button
               aria-label={t("shell.renameTask", { title })}
-              className="group flex max-w-full items-center gap-1 rounded-control px-1 py-0.5 text-left hover:bg-control-hover focus-visible:shadow-focus"
+              className="group max-w-full"
+              contentAlign="start"
+              size="row"
               disabled={taskWriteBlocked}
               id={!pane?.multiple ? "workbench-task-title-rename" : `${id}-task-title-rename`}
               onClick={(event) => {

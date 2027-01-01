@@ -1,3 +1,4 @@
+import type { WorkbenchComposerProps as WebProps } from "@codexly/workbench/workbench-composer-contracts";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { createRef, type ComponentProps, type ComponentType } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
-import { WorkbenchComposer as WebComposer, type WorkbenchComposerProps as WebProps } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
+import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workbench-composer";
 import { WorkbenchComposer as DesktopComposer, type WorkbenchComposerProps as DesktopProps } from "../../src/features/workbench/components/workbench-composer.js";
 import { TaskLink } from "@codexly/workbench/views/project-sidebar-task-row";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
@@ -15,10 +16,6 @@ import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 
-vi.mock("../../../apps/web/src/features/access/access-context.js", async (original) => ({
-  ...(await original()),
-  useAccess: () => ({ status: { role: "owner" } }),
-}));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   createLink: (Component: ComponentType<ComponentProps<"a"> & { taskActive: boolean }>) =>

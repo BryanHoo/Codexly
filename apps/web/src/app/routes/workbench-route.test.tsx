@@ -12,7 +12,10 @@ function readWebSource(path: string): string {
 describe("Workbench 加载边界", () => {
   it("让工作台背景跨 Project 与 Task 子路由保持挂载", () => {
     const workbenchRoute = readWebSource("app/routes/workbench-route.tsx");
-    const workbenchShell = readWebSource("features/workbench/components/workbench-shell.tsx");
+    const workbenchShell = readFileSync(
+      join(process.cwd(), "packages/workbench/src/views/workbench-shell.tsx"),
+      "utf8",
+    );
     const router = readWebSource("app/router.tsx");
 
     expect(workbenchRoute).toContain("export const workbenchLayoutRoute = createRoute");
@@ -68,13 +71,16 @@ describe("Workbench 加载边界", () => {
   });
 
   it("工作台主界面直接加载，按需加载任务弹窗、设置和重型内容", () => {
-    const layout = readWebSource("features/workbench/components/workbench-shell-layout.tsx");
+    const layout = readFileSync(
+      join(process.cwd(), "packages/workbench/src/views/workbench-shell-layout.tsx"),
+      "utf8",
+    );
     const dialogs = readWebSource("features/workbench/components/workbench-settings-page.tsx");
     const commitPanel = readFileSync(
       join(process.cwd(), "packages/workbench/src/views/commit-changes-panel.tsx"),
       "utf8",
     );
-    expect(layout).toContain('import("@codexly/workbench/views/workbench-shell-dialogs")');
+    expect(layout).toContain('import("./workbench-shell-dialogs.js")');
     expect(layout.replace("const WorkbenchShellDialogs = lazy(", "")).not.toContain("lazy(");
     expect(commitPanel).not.toContain("lazy(");
     expect(dialogs).toContain("const LazyGlobalSettingsPage = lazy");

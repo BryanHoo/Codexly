@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import { MessageEditProvider, MessageEditAction } from "@codexly/ui/core/message-edit";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { WorkbenchComposer as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
+import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workbench-composer";
 import { WorkbenchComposer as DesktopComposer } from "../../src/features/workbench/components/workbench-composer.js";
 import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
@@ -16,10 +16,6 @@ import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
 
-vi.mock("../../../apps/web/src/features/access/access-context.js", async (importOriginal) => ({
-  ...await importOriginal(),
-  useAccess: () => ({ status: { role: "owner" } }),
-}));
 
 
 

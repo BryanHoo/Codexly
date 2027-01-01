@@ -194,7 +194,7 @@ export function useWorkbenchShellRuntime({
     skillsQueryOptions(
       projectId,
       client,
-      codexEnabled && shouldEnableWorkbenchSkills(capabilities?.skills.list === true, temporary),
+      codexEnabled && shouldEnableWorkbenchSkills(capabilities, temporary),
     ),
   );
   const projectDefaultsQuery = useQuery(

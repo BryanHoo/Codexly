@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
-import { WorkbenchComposer as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
+import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workbench-composer";
 import { WorkbenchComposer as NativeComposer } from "../../src/features/workbench/components/workbench-composer.js";
 import { GoalSection as WebGoal } from "@codexly/workbench/views/workbench-inspector-goal";
 import { GoalSection as NativeGoal } from "@codexly/workbench/views/workbench-inspector-goal";
@@ -20,10 +20,6 @@ import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
 
-vi.mock("../../../apps/web/src/features/access/access-context.js", async (original) => ({
-  ...(await original()),
-  useAccess: () => ({ status: { role: "owner" } }),
-}));
 
 it.each(["web", "native"] as const)(
   "%s 新建草稿回执未知后可重新发送，已确认的发送可在快照读取失败时打开任务",

@@ -1,7 +1,8 @@
 import { Skeleton } from "@codexly/ui/core/skeleton";
 import { useTranslation } from "react-i18next";
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
-import { lazy, Suspense, useCallback } from "react";
+import { AccessContext } from "../access-context.js";
+import { lazy, Suspense, useCallback, useContext } from "react";
 import type { WorkbenchComposerProps } from "../workbench-composer-contracts.js";
 const AcpComposer = lazy(() =>
   import("./workbench-acp-composer.js").then((module) => ({
@@ -18,7 +19,15 @@ const AcpDraftComposer = lazy(() =>
     default: module.WorkbenchAcpDraftComposer,
   })),
 );
-export function WorkbenchComposer(props: WorkbenchComposerProps) {
+export function WorkbenchComposer({
+  showDeploymentHostAttachments,
+  ...input
+}: WorkbenchComposerProps) {
+  const access = useContext(AccessContext);
+  const props = {
+    ...input,
+    showDeploymentHostAttachments: showDeploymentHostAttachments ?? access?.status?.mode === "lan",
+  };
   const { t } = useTranslation("workbench");
   const { t: conversation } = useTranslation("conversation");
   const translate = useCallback(

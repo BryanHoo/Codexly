@@ -50,7 +50,7 @@ vi.mock("./workbench-settings-page.js", () => ({
       </SettingsDialog>
     ),
 }));
-vi.mock("./workbench-shell-layout.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-shell-layout", () => ({
   WorkbenchShellLayout: ({ context }: { context: Context }) => {
     const [draft, setDraft] = useState("");
     return (

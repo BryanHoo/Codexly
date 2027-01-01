@@ -34,13 +34,16 @@ import type { CodexlyClient } from "@codexly/client";
 import type { PendingPrompt } from "./pending-prompt.js";
 import type { PendingRequestResolution } from "./pending-request.js";
 import { TaskTimeline } from "./task-timeline.js";
-import { WorkbenchComposer as DefaultComposer } from "./workbench-composer.js";
-import type { WorkbenchComposerHandle } from "../workbench-composer-contracts.js";
+import type { ComponentType } from "react";
+import type {
+  WorkbenchComposerHandle,
+  WorkbenchComposerProps,
+} from "../workbench-composer-contracts.js";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 import type { SubmittedPromptState } from "../workbench-shell-contracts.js";
 
 export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
-  Composer: WorkbenchComposer = DefaultComposer,
+  Composer: WorkbenchComposer,
   capabilities,
   client,
   composerRef,
@@ -75,7 +78,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onOpenSourceFile,
   onReviewFileChanges,
 }: Readonly<{
-  Composer?: typeof DefaultComposer;
+  Composer: ComponentType<WorkbenchComposerProps>;
   capabilities: AgentCapabilities | undefined;
   client: CodexlyClient;
   composerRef: RefObject<WorkbenchComposerHandle | null>;

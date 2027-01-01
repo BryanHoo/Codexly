@@ -87,7 +87,7 @@ export default defineConfig({
               includeDependenciesRecursively: true,
               maxSize: 480 * 1024,
               name: "workbench-deps",
-              test: /[\\/]features[\\/]workbench[\\/]components[\\/]workbench-shell-layout\.tsx$/u,
+              test: /[\\/]workbench[\\/]src[\\/]views[\\/]workbench-shell-layout\.tsx$/u,
             },
           ],
         },

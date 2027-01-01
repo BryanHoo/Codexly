@@ -4,8 +4,7 @@ import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ContextMenu, ContextMenuTrigger } from "@codexly/ui/core/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@codexly/ui/core/dropdown-menu";
-import { WorkbenchShellHeader as WebHeader } from "../../../apps/web/src/features/workbench/components/workbench-shell-header.js";
-import { WorkbenchShellHeader as DesktopHeader } from "../../src/features/workbench/components/workbench-shell-header.js";
+import { WorkbenchShellHeader } from "@codexly/workbench/views/workbench-shell-header";
 import {
   ProjectOpenContextMenuItems as ContextItems,
   ProjectOpenDropdownMenuItems as DropdownItems,
@@ -16,8 +15,8 @@ import "../../../apps/web/src/shared/styles/globals.css";
 const iconDataUrl =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
-describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) => {
-  it.each(platform === "web" ? [1280] : [360, 1280])("在 %s px 显示入口并执行默认应用和菜单选择", async (width) => {
+describe("聊天快捷打开", () => {
+  it.each([360, 1280])("在 %s px 显示入口并执行默认应用和菜单选择", async (width) => {
     await page.viewport(width, 900);
     const openProjectPath = vi.fn();
     const context = {
@@ -31,11 +30,9 @@ describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) =
       projectOpenPending: false,
       t: (key: string) => key,
     };
-    await using screen = await render(<TooltipProvider>{platform === "web" ? (
-      <WebHeader board={false} scheduled={false} temporary projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof WebHeader>[0]["context"]} />
-    ) : (
-      <DesktopHeader utilityView={false} temporary taskWriteBlocked={false} viewTitle="聊天" projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof DesktopHeader>[0]["context"]} />
-    )}</TooltipProvider>);
+    await using screen = await render(<TooltipProvider>
+      <WorkbenchShellHeader board={false} scheduled={false} temporary projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof WorkbenchShellHeader>[0]["context"]} />
+    </TooltipProvider>);
     const open = screen.getByRole("button", { name: /Visual Studio Code/u });
     await expect.element(open).toBeVisible();
     const label = open.getByText("VS Code", { exact: true }).element();

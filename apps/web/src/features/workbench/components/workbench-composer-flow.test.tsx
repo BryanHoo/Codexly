@@ -1,7 +1,11 @@
 import { interruptPromptTurn } from "@codexly/ui/core/composer-interrupt";
 import { startAcpTask } from "@codexly/frontend-core/task-submission";
 import { describe, expect, it, vi } from "vitest";
-import { startPromptTurn, startTaskReview, steerPromptTurn } from "./workbench-composer.js";
+import {
+  startPromptTurn,
+  startTaskReview,
+  steerPromptTurn,
+} from "@codexly/workbench/composer-state";
 import { task, turn } from "./workbench-composer.test-support.js";
 
 describe("WorkbenchComposer submission", () => {

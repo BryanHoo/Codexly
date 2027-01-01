@@ -9,7 +9,7 @@ export type ProjectSidebarProps = Readonly<{
     projectId: string;
     taskId: string;
   }) => Promise<string | null>;
-  onPanelShortcut?: (panel: "inspector" | "search" | "sidebar") => void;
+  onPanelShortcut?: (panel: "inspector" | "sidebar") => void;
   connectionState: AgentEventConnectionState;
   onClose: () => void;
   onOpenSettings: (section: SidebarSettingsSection) => void;

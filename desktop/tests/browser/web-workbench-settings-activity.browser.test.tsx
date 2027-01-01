@@ -62,7 +62,7 @@ vi.mock("../../../apps/web/src/features/workbench/components/workbench-settings-
       </SettingsDialog>
     ),
 }));
-vi.mock("../../../apps/web/src/features/workbench/components/workbench-shell-layout.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-shell-layout", () => ({
   WorkbenchShellLayout: ({ context }: { context: Context }) => {
     const [draft, setDraft] = useState("");
     const output = useSyncExternalStore(subscribeView, getOutput);

@@ -1,10 +1,9 @@
+import {Web,Native} from "./scheduled-tasks.fixture.js";
 import { Toaster } from "@codexly/ui/core/toaster";
 import { beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ScheduledTasksContainer as Web } from "../../../apps/web/src/features/scheduled-tasks/scheduled-tasks-container.js";
-import { ScheduledTasksContainer as Native } from "../../src/features/scheduled-tasks/scheduled-tasks-container.js";
 import "../../src/shared/styles/globals.css";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";

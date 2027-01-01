@@ -13,7 +13,7 @@ import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { CodexlyClient } from "../../projects/project-queries.js";
 import { ProjectTodoProvider } from "../project-todo-context.js";
-import type { WorkbenchComposerHandle } from "./workbench-composer.js";
+import {WorkbenchComposer, type WorkbenchComposerHandle} from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -77,7 +77,7 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
       metadata: selectTaskRuntimeMetadata(state), readSnapshot: state.reconstructSnapshot,
     };
     return <div className="flex flex-col" style={{ height: 660, width: width - 560 }}>
-      <ActiveTaskWorkbench
+      <ActiveTaskWorkbench Composer={WorkbenchComposer}
         capabilities={{ provider: "codex", feedback: { upload: false },
           goals: { clear: false, read: false, update: false }, skills: { list: false, use: false },
           tasks: { fork: false, list: true, read: true, start: true },

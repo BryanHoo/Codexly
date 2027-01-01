@@ -7,7 +7,7 @@ import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "@codexly/ui/core/notifications";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { WorkbenchComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
+import { WorkbenchComposer } from "@codexly/workbench/views/workbench-composer";
 import type {
   WorkbenchComposerProps,
   WorkbenchComposerHandle,
@@ -21,10 +21,6 @@ import type { AcpConfigOption, AcpSessionState, AgentEngine } from "@codexly/pro
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
 
-vi.mock("../../../apps/web/src/features/access/access-context.js", async (original) => ({
-  ...(await original()),
-  useAccess: () => ({ status: { role: "owner" } }),
-}));
 
 async function renderComposer(
   fromCapability: boolean,

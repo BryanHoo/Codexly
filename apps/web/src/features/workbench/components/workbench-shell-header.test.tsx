@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SplitPaneContext, SplitWorkspaceProvider } from "@codexly/ui/core/split-workspace";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskInteractionContext } from "@codexly/workbench/views/task-interaction";
-import { WorkbenchShellHeader } from "./workbench-shell-header.js";
+import { WorkbenchShellHeader } from "@codexly/workbench/views/workbench-shell-header";
 
 const context = {
   inspectorOpen: false,

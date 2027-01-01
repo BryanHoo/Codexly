@@ -1,3 +1,4 @@
+import {Web,Native} from "./scheduled-tasks.fixture.js";
 import type { ReactNode } from "react";
 import {buildProjectAttachmentUrl} from "@codexly/client";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
@@ -13,8 +14,6 @@ import {render} from "./render-component.js";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {Toaster} from "@codexly/ui/core/toaster";
 import {SelectedEnginesContext} from "@codexly/ui/core/engine-selection";
-import {ScheduledTasksContainer as Web} from "../../../apps/web/src/features/scheduled-tasks/scheduled-tasks-container.js";
-import {ScheduledTasksContainer as Native} from "../../src/features/scheduled-tasks/scheduled-tasks-container.js";
 import "../../src/shared/styles/globals.css";
 import {changeAppLanguage as webLanguage} from "../../../apps/web/src/i18n/i18n.js";
 import {changeAppLanguage as nativeLanguage} from "../../src/i18n/i18n.js";

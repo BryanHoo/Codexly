@@ -1,37 +1,48 @@
-import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
+import { WorkbenchTaskScope } from "./task-interaction.js";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
-import { WorkbenchDocumentWorkspace } from "@codexly/workbench/views/workbench-document-workspace";
+import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 
-import { Button } from "../../../shared/components/core/button.js";
-import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
-import { ProjectSidebar } from "@codexly/workbench/views/project-sidebar";
-import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
-import { useNewChatPendingPrompt } from "./use-new-chat-pending-prompt.js";
-import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
+import { Button } from "@codexly/ui/core/button";
+import { WorkbenchLoadError } from "./workbench-load-error.js";
+import { ProjectSidebar } from "./project-sidebar.js";
+import { TaskTimeline } from "./task-timeline.js";
+import { useNewChatPendingPrompt } from "../use-new-chat-pending-prompt.js";
+import type { WorkbenchComposerHandle } from "../workbench-composer-contracts.js";
+import type { WorkbenchHost, MainProps } from "../workbench-host.js";
 import { WorkbenchPanelResizer } from "@codexly/ui/core/workbench-panel-resizer";
 import {
   inspectorWidthLimits,
+  resolveInspectorVisibility,
+  sidebarOverlayQuery,
   sidebarWidthLimits,
-} from "@codexly/workbench/workbench-panel-layout";
-import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
-import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
-import { WorkbenchShellInspector } from "@codexly/workbench/views/workbench-shell-inspector";
+} from "../workbench-panel-layout.js";
+import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
+import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
-import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
-import { TaskBoardView } from "@codexly/workbench/views/task-board-view";
+import { TaskBoardView } from "./task-board-view.js";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { ScheduledTasksView } from "./scheduled-tasks-view.js";
 
 const WorkbenchShellDialogs = lazy(() =>
-  import("@codexly/workbench/views/workbench-shell-dialogs").then(({ WorkbenchShellDialogs }) => ({
+  import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({
     default: WorkbenchShellDialogs,
   })),
 );
 
+function Content({ children, label }: MainProps) {
+  return (
+    <main aria-label={label} className="flex min-h-0 min-w-0 flex-col bg-content">
+      {children}
+    </main>
+  );
+}
+
 export function WorkbenchShellLayout({
+  host,
   board,
   embedded = false,
   workspaceContent,
@@ -43,6 +54,7 @@ export function WorkbenchShellLayout({
   temporary,
   todoId,
 }: Readonly<{
+  host: WorkbenchHost;
   board: boolean;
   embedded?: boolean;
   workspaceContent?: ReactNode;
@@ -54,6 +66,8 @@ export function WorkbenchShellLayout({
   temporary: boolean;
   todoId?: string;
 }>) {
+  const { Composer: WorkbenchComposer, native } = host;
+  const Main = native?.Main ?? Content;
   const composerRef = useRef<WorkbenchComposerHandle>(null);
   const {
     beginNewChatSubmission,
@@ -98,6 +112,8 @@ export function WorkbenchShellLayout({
     selectedRootId,
     openInspectorDocument,
     setGlobalSettingsSection,
+    setSidebarOpen,
+    setInspectorOpen,
     setInspectorWidth,
     setSidebarWidth,
     setSelectedRootId,
@@ -127,10 +143,11 @@ export function WorkbenchShellLayout({
     openInspectorDocument,
   );
   const newChatSubmission = useNewChatPendingPrompt(
-    `${projectId}:${todoId ?? "new"}:${String(temporary)}`,
+    JSON.stringify([projectId, todoId, composerDraftId, temporary]),
     beginNewChatSubmission,
   );
   const utilityView = board || scheduled;
+  const inspectorVisible = !embedded && resolveInspectorVisibility(utilityView, inspectorOpen);
   return (
     <WorkbenchTaskScope
       access={runtime.writeAccess}
@@ -141,7 +158,7 @@ export function WorkbenchShellLayout({
       <div
         className="workbench-shell h-full min-h-0 overflow-hidden bg-window"
         data-embedded={embedded}
-        data-inspector-open={!embedded && !utilityView && inspectorOpen}
+        data-inspector-open={inspectorVisible}
         data-sidebar-open={sidebarOpen}
         ref={workbenchShellRef}
         style={
@@ -155,9 +172,16 @@ export function WorkbenchShellLayout({
           <>
             <ProjectSidebar
               connectionState={sidebarConnectionState}
+              {...(native && {
+                saveConversationExport: native.saveConversation,
+                onPanelShortcut: (panel) => {
+                  if (panel === "sidebar") setSidebarOpen((open) => !open);
+                  else if (!utilityView) setInspectorOpen((open) => !open);
+                },
+              })}
               onClose={closeSidebar}
               onOpenFile={(file, kind) => {
-                if (window.matchMedia("(max-width: 760px)").matches) closeSidebar();
+                if (window.matchMedia(sidebarOverlayQuery).matches) closeSidebar();
                 openSidebarDocument({
                   id: fileDocumentId(kind, `${file.projectId}:${file.rootPath}:${file.path}`),
                   kind,
@@ -215,11 +239,15 @@ export function WorkbenchShellLayout({
           </>
         ) : null}
         {workspaceContent ?? (
-          <main
-            aria-label={t(
+          <Main
+            enabled={!utilityView && !temporary && projectRoots.length > 0}
+            projectId={projectId}
+            rootId={selectedRootId}
+            rootPath={projectPath}
+            taskId={taskId}
+            label={t(
               scheduled ? "scheduledTasks.title" : board ? "taskBoard.label" : "shell.timeline",
             )}
-            className="flex min-h-0 min-w-0 flex-col bg-content"
           >
             <WorkbenchShellHeader
               board={board}
@@ -235,7 +263,11 @@ export function WorkbenchShellLayout({
               enabled={!utilityView}
             >
               {scheduled ? (
-                <ScheduledTasksView context={context} projectId={projectId} />
+                <ScheduledTasksView
+                  Composer={WorkbenchComposer}
+                  context={context}
+                  projectId={projectId}
+                />
               ) : board ? (
                 <TaskBoardView projectId={projectId} />
               ) : loadFailure !== undefined ? (
@@ -258,6 +290,7 @@ export function WorkbenchShellLayout({
                       : { submissionStartedAt: newChatSubmissionStartedAt })}
                   />
                   <WorkbenchComposer
+                    key={todoId === undefined ? "new-task" : `draft:${todoId}`}
                     {...(composerDraftId === undefined ? {} : { composerDraftId })}
                     capabilities={capabilities}
                     client={client}
@@ -355,7 +388,7 @@ export function WorkbenchShellLayout({
                 </OpenSubagentContext>
               )}
             </WorkbenchDocumentWorkspace>
-          </main>
+          </Main>
         )}
 
         {!embedded && !utilityView ? (
@@ -368,7 +401,7 @@ export function WorkbenchShellLayout({
           />
         ) : null}
 
-        {!embedded && !utilityView && inspectorOpen ? (
+        {inspectorVisible ? (
           <WorkbenchPanelResizer
             direction={-1}
             label={t("shell.resizeInspector")}
@@ -400,7 +433,6 @@ export function WorkbenchShellLayout({
             {...(taskId === undefined ? {} : { taskId })}
           />
         ) : null}
-        {!embedded ? <WorkbenchPetLayer settings={globalSettings?.pet} /> : null}
         {context.selectedSubagent !== null || context.taskRenameDialog !== null ? (
           <Suspense fallback={null}>
             <WorkbenchShellDialogs

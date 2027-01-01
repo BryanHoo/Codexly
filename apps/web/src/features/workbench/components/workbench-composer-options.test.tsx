@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { changeAppLanguage, i18n } from "../../../i18n/i18n.js";
 import {
   applyApprovalMode,
-  createComposerTurnOptions,
   deriveComposerActions,
   deriveComposerInputAvailability,
   deriveComposerState,
@@ -14,8 +13,11 @@ import {
   resolveComposerSubmitAction,
   resolveComposerPlaceholder,
   resolveReasoningEffort,
+} from "@codexly/workbench/composer-state";
+import {
+  createComposerTurnOptions,
   resolvePromptAttachment,
-} from "./workbench-composer.js";
+} from "@codexly/workbench/workbench-composer-contracts";
 import { task, model, turn } from "./workbench-composer.test-support.js";
 
 describe("WorkbenchComposer options", () => {

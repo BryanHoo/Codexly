@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SplitPaneContext, SplitWorkspaceProvider } from "@codexly/ui/core/split-workspace";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { WorkbenchShellHeader } from "./workbench-shell-header.js";
+import { WorkbenchShellHeader } from "@codexly/workbench/views/workbench-shell-header";
 
 const context = {
   inspectorOpen: false,
@@ -22,7 +22,7 @@ describe("任务标题栏的新建入口", () => {
         pane: current, active: true, multiple, sidebarOpen: false, toggleSidebar: () => undefined,
       } }, createElement(WorkbenchShellHeader, {
         context, projectId: current.projectId,
-        temporary: false, utilityView: false, viewTitle: "当前任务",
+        temporary: false, board: false, scheduled: false,
       })),
     );
     return renderToStaticMarkup(createElement(SplitWorkspaceProvider, { current, routeKey: "current", desktop: true } as ComponentProps<typeof SplitWorkspaceProvider>, children));
@@ -48,7 +48,7 @@ describe("任务标题栏的新建入口", () => {
         active: true, multiple, sidebarOpen: false, toggleSidebar: () => undefined,
       } }, createElement(WorkbenchShellHeader, {
         context, projectId: "current-project", taskId: "current-task",
-        temporary: true, utilityView: false, viewTitle: "当前任务",
+        temporary: true, board: false, scheduled: false,
       })),
     ));
     expect(markup).toContain('aria-label="sidebar.newTask"');
@@ -56,6 +56,6 @@ describe("任务标题栏的新建入口", () => {
     // 聊天与项目任务共用目录快捷入口，不能因临时作用域隐藏。
     expect(markup).toContain('data-slot="button-group"');
     expect(markup).toContain("Finder");
-    expect(markup).not.toContain('aria-label="shell.expandInspector"');
+    expect(markup).toContain('aria-label="shell.expandInspector"');
   });
 });
