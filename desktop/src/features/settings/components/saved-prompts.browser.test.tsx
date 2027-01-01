@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { projectRemoveMutationOptions } from "../../projects/project-query-options.js";
+import { projectRemoveMutationOptions } from "@codexly/workbench/project-query-options";
 import { createSavedPromptStore } from "@codexly/frontend-core/saved-prompts";
 import { render } from "../../../../tests/browser/render-component.js";
 import { SavedPromptsSettings } from "@codexly/ui/core/saved-prompts-settings";

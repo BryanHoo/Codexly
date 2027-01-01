@@ -1,14 +1,36 @@
-import { useProjectTaskActivitySync } from "@codexly/client/runtime/use-project-task-activity-sync";
-import { patchTaskTitleCaches } from "@codexly/ui/core/task-title-cache";
-import { invalidateSidebarTimelineRecent } from "@codexly/ui/core/sidebar-task-catalog-cache";
+import type { CodexlyClient } from "@codexly/client";
 import { TEMPORARY_TASK_SCOPE_ID, type Project, type ProjectPage } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { i18n } from "../../i18n/i18n.js";
-import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Context,
+  type ReactNode,
+} from "react";
+import i18n from "i18next";
+import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import { reorderProjectPage } from "@codexly/frontend-core/project-page";
+import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
+import {
+  useProjectRuntime,
+  type ProjectRuntimeClient,
+  type ProjectRuntimeOptions,
+} from "../use-project-runtime.js";
+import {
+  capabilitiesQueryOptions,
+  projectRenameMutationOptions,
+  projectReorderMutationOptions,
+  projectRemoveMutationOptions,
+  projectsQueryOptions,
+} from "../project-query-options.js";
+import {
+  ProjectActionsContext,
+  ProjectActivityContext,
+  ProjectRootSelectionContext,
+  ProjectTaskQuery,
   buildTaskScopeCollections,
   requestNextProjectTaskPage,
   type ProjectActionsContextValue,
@@ -17,34 +39,30 @@ import {
   type ProjectTaskQueryResult,
   type ProjectRootSelectionContextValue,
 } from "./project-context-state.js";
-import { useProjectGitActions } from "@codexly/workbench/project-git-status-coordinator";
-import { createCachedProjectGitRuntimeHandlers } from "@codexly/workbench/project-git-runtime-handlers";
-import {
-  capabilitiesQueryOptions,
-  cacheCompletedProjectTask,
-  refreshStartedProjectTask,
-  codexlyClient,
-  invalidateTaskQueue,
-  PROJECT_PINNED_TASKS_KEY,
-  PROJECT_TASK_SEARCH_SOURCE_KEY,
-  TASK_BOARD_COMPLETED_TASKS_QUERY_KEY,
-  projectRemoveMutationOptions,
-  projectRenameMutationOptions,
-  projectReorderMutationOptions,
-  projectsQueryOptions,
-  removeArchivedProjectTaskAndRefill,
-  reorderProjectPage,
-  updateTaskTitleInProjectListCaches,
-} from "./project-queries.js";
-import type { ProjectProviderProps } from "./project-provider-types.js";
-import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
-import { ProjectProviderView } from "./project-provider-view.js";
+
 const emptyProjects: readonly Project[] = [];
-export function ProjectProvider({
+type ProjectClient = ProjectRuntimeClient &
+  Pick<
+    CodexlyClient,
+    | "listProjects"
+    | "getCapabilities"
+    | "addProject"
+    | "renameProject"
+    | "removeProject"
+    | "reorderProjects"
+    | "listTasks"
+  >;
+export function ProjectProvider<Client extends ProjectClient>({
   children,
-  client = codexlyClient,
-  taskNotifier,
-}: ProjectProviderProps) {
+  client,
+  dataContext: ProjectDataContext,
+  ...runtimeOptions
+}: ProjectRuntimeOptions &
+  Readonly<{
+    children: ReactNode;
+    client: Client;
+    dataContext: Context<ProjectDataContextValue<Client> | undefined>;
+  }>) {
   const queryClient = useQueryClient();
   const [selectedRootIds, setSelectedRootIds] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -59,97 +77,17 @@ export function ProjectProvider({
       return next;
     });
   }, []);
-  const { gitStatusCoordinator, refreshProjectGitStatus } = useProjectGitActions(
-    queryClient,
+
+  const { gitStatusCoordinator, refreshProjectGitStatus, projectRuntime } = useProjectRuntime(
     client,
-    recordInternalWarning,
+    selectedRootIdsRef,
+    runtimeOptions,
   );
-  const projectRuntime = useMemo(() => {
-    const taskMetadataSyncs = new Map<string, Promise<void>>();
-    return createProjectRuntimeManager(client, {
-      ...(taskNotifier === undefined ? {} : { taskNotifier }),
-      ...createCachedProjectGitRuntimeHandlers(
-        gitStatusCoordinator,
-        queryClient,
-        () => selectedRootIdsRef.current,
-      ),
-      onQueueChanged(projectId, taskId) {
-        void invalidateTaskQueue(queryClient, projectId, taskId);
-      },
-      onSkillsChanged(projectId) {
-        void queryClient.invalidateQueries({
-          exact: true,
-          queryKey: ["projects", projectId, "skills"],
-        });
-      },
-      onTaskRemoved(projectId, taskId) {
-        void removeArchivedProjectTaskAndRefill(queryClient, projectId, taskId);
-        void queryClient.invalidateQueries({ queryKey: TASK_BOARD_COMPLETED_TASKS_QUERY_KEY });
-        queryClient.removeQueries({
-          exact: true,
-          queryKey: ["projects", projectId, "tasks", taskId],
-        });
-      },
-      onTaskTitleChanged(projectId, taskId, title) {
-        patchTaskTitleCaches(queryClient, projectId, taskId, title);
-        invalidateSidebarTimelineRecent(queryClient, projectId);
-      },
-      onTaskMetadataChanged(projectId, taskId, reason, updatedAt) {
-        const syncTaskMetadata = async () => {
-          if (reason === "turn_started") {
-            const time = updatedAt ?? new Date().toISOString();
-            return refreshStartedProjectTask(queryClient, projectId, taskId, time);
-          }
-          if (reason === "turn_completed" || reason === "native_notification") {
-            // 终态先校准服务端列表顺序，再用 Task Snapshot 保证标题不会被旧列表覆盖。
-            const tasks = ["projects", projectId, "tasks"];
-            await Promise.all([
-              queryClient.invalidateQueries({ exact: true, queryKey: tasks }),
-              queryClient.invalidateQueries({ queryKey: [...tasks, "sidebar-filtered"] }),
-              queryClient.invalidateQueries({
-                exact: true,
-                queryKey: ["projects", projectId, "tasks", PROJECT_TASK_SEARCH_SOURCE_KEY],
-              }),
-              queryClient.invalidateQueries({
-                exact: true,
-                queryKey: ["projects", projectId, "tasks", PROJECT_PINNED_TASKS_KEY],
-              }),
-              queryClient.invalidateQueries({ queryKey: TASK_BOARD_COMPLETED_TASKS_QUERY_KEY }),
-            ]);
-          }
-          queryClient.removeQueries({
-            exact: true,
-            queryKey: ["projects", projectId, "tasks", taskId],
-          });
-          const response = await client.readTask(projectId, taskId, { summary: true });
-          projectRuntime.reconcileTaskSnapshot(response);
-          if (reason === "turn_completed" && response.snapshot.status === "idle") {
-            await cacheCompletedProjectTask(queryClient, response.snapshot);
-          }
-          updateTaskTitleInProjectListCaches(queryClient, response.snapshot, {
-            assistantReplyStarted: reason === "assistant_reply_started",
-          });
-        };
-        const syncKey = `${projectId}\u0000${taskId}`;
-        // 同一 Task 串行同步，避免 Turn 终态复用仍在进行的流式 Snapshot 请求。
-        const sync = (taskMetadataSyncs.get(syncKey) ?? Promise.resolve())
-          .catch(() => undefined)
-          .then(syncTaskMetadata);
-        taskMetadataSyncs.set(syncKey, sync);
-        const clearCompletedSync = () => {
-          if (taskMetadataSyncs.get(syncKey) === sync) {
-            taskMetadataSyncs.delete(syncKey);
-          }
-        };
-        void sync.then(clearCompletedSync, clearCompletedSync);
-      },
-    });
-  }, [client, gitStatusCoordinator, queryClient, taskNotifier]);
   const [isProjectAddPending, setIsProjectAddPending] = useState(false);
   const [projectTaskResults, setProjectTaskResults] = useState<
     ReadonlyMap<string, ProjectTaskQueryResult>
   >(() => new Map());
-  useProjectTaskActivitySync(client, projectRuntime);
+
   const [activeProjectId, setActiveProjectId] = useState<string>();
   const [expandedProjectTaskIds, setExpandedProjectTaskIdsState] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -201,6 +139,7 @@ export function ProjectProvider({
         const currentResult = currentResults.get(projectId);
         if (
           currentResult?.tasks === nextResult.tasks &&
+          currentResult.fetchNextPage === nextResult.fetchNextPage &&
           currentResult.state.error === nextResult.state.error &&
           currentResult.state.hasNextPage === nextResult.state.hasNextPage &&
           currentResult.state.isFetchingNextPage === nextResult.state.isFetchingNextPage &&
@@ -229,15 +168,10 @@ export function ProjectProvider({
     () => buildTaskScopeCollections(queriedTaskScopeIds, projectTaskResults),
     [projectTaskResults, queriedTaskScopeIds],
   );
-  const fetchNextProjectTaskPage = useCallback(async (projectId: string) => {
-    const controllers = new Map(
-      [...projectTaskResultsRef.current].map(([currentProjectId, result]) => [
-        currentProjectId,
-        result.controller,
-      ]),
-    );
-    await requestNextProjectTaskPage(controllers, projectId);
-  }, []);
+  const fetchNextProjectTaskPage = useCallback(
+    (projectId: string) => requestNextProjectTaskPage(projectTaskResultsRef.current, projectId),
+    [],
+  );
   const isPending = projectsQuery.isPending;
   const markTaskRunning = useCallback(
     (projectId: string, taskId: string) => {
@@ -361,15 +295,7 @@ export function ProjectProvider({
   const retry = useCallback(async () => {
     await queryClient.invalidateQueries();
   }, [queryClient]);
-  useEffect(
-    () => () => {
-      projectRuntime.dispose();
-      gitStatusCoordinator.dispose();
-    },
-    [gitStatusCoordinator, projectRuntime],
-  );
-
-  const dataValue = useMemo<ProjectDataContextValue>(
+  const dataValue = useMemo<ProjectDataContextValue<Client>>(
     () => ({
       capabilities: capabilitiesQuery.data,
       client,
@@ -445,17 +371,31 @@ export function ProjectProvider({
   );
 
   return (
-    <ProjectProviderView
-      actions={actionsValue}
-      activity={activityValue}
-      client={client}
-      data={dataValue}
-      onRemoveTaskQuery={removeProjectTaskResult}
-      onUpdateTaskQuery={updateProjectTaskResult}
-      projects={queriedProjects}
-      rootSelection={rootSelectionValue}
-    >
-      {children}
-    </ProjectProviderView>
+    <>
+      <ProjectTaskQuery
+        client={client}
+        onRemove={removeProjectTaskResult}
+        onUpdate={updateProjectTaskResult}
+        projectId={TEMPORARY_TASK_SCOPE_ID}
+      />
+      {queriedProjects.map((project) => (
+        <ProjectTaskQuery
+          client={client}
+          key={project.id}
+          onRemove={removeProjectTaskResult}
+          onUpdate={updateProjectTaskResult}
+          projectId={project.id}
+        />
+      ))}
+      <ProjectDataContext.Provider value={dataValue}>
+        <ProjectActionsContext.Provider value={actionsValue}>
+          <ProjectRootSelectionContext.Provider value={rootSelectionValue}>
+            <ProjectActivityContext.Provider value={activityValue}>
+              {children}
+            </ProjectActivityContext.Provider>
+          </ProjectRootSelectionContext.Provider>
+        </ProjectActionsContext.Provider>
+      </ProjectDataContext.Provider>
+    </>
   );
 }

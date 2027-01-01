@@ -38,7 +38,7 @@ describe("Project Context", () => {
       [
         "project-1",
         {
-          controller: { fetchNextPage: vi.fn(() => Promise.resolve()) },
+          fetchNextPage: vi.fn(() => Promise.resolve()),
           state: {
             error: null,
             hasNextPage: true,
@@ -56,7 +56,7 @@ describe("Project Context", () => {
       projectId: TEMPORARY_TASK_SCOPE_ID,
     };
     projectTaskResults.set(TEMPORARY_TASK_SCOPE_ID, {
-      controller: { fetchNextPage: vi.fn(() => Promise.resolve()) },
+      fetchNextPage: vi.fn(() => Promise.resolve()),
       state: {
         error: null,
         hasNextPage: false,

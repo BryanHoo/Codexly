@@ -186,7 +186,6 @@ export {
   TASK_SNAPSHOT_GC_TIME_MS,
   taskQueueQueryKey,
 } from "@codexly/frontend-core";
-export const PROJECT_TASK_SEARCH_SOURCE_KEY = "search-source";
 
 export const codexlyClient = new CodexlyClient();
 

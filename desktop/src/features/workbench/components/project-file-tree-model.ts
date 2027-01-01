@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { i18n } from "../../../i18n/i18n.js";
 import type { NativeFileTreeReadClient } from "../../projects/project-query-contracts.js";
-import { projectFileTreeQueryOptions } from "../../projects/project-query-options.js";
+import { projectFileTreeQueryOptions } from "@codexly/workbench/project-query-options";
 
 export const PROJECT_FILE_TREE_ROOT_ID = "\0project-file-tree-root";
 export const PROJECT_FILE_TREE_PROJECT_ROOT_ID = "\0project-file-tree-project-root";

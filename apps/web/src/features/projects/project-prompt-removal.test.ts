@@ -5,7 +5,7 @@ import {
   createSavedPromptStore,
   SAVED_PROMPTS_STORAGE_KEY,
 } from "@codexly/frontend-core/saved-prompts";
-import { projectRemoveMutationOptions } from "./project-query-options.js";
+import { projectRemoveMutationOptions } from "@codexly/workbench/project-query-options";
 
 const state = vi.hoisted(() => ({ values: new Map<string, string>(), writable: true }));
 vi.mock("@codexly/ui/core/saved-prompts-store", async () => {

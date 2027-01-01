@@ -8,17 +8,6 @@ import type { CodexlyClient } from "@codexly/client";
 import type { AgentProjectDefaults, AgentTaskSettings } from "@codexly/protocol";
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
-import {
-  codexlyClient,
-  type CodexlyCapabilitiesClient,
-  type CodexlyModelsClient,
-  type CodexlySettingsClient,
-  type CodexlySkillsClient,
-  type CodexlyFileTreeReadClient,
-  type CodexlyProjectOpenClient,
-  type CodexlyReadClient,
-} from "./project-query-contracts.js";
-
 type TaskPinMutationInput = Readonly<{
   pinned: boolean;
   projectId: string;
@@ -34,7 +23,7 @@ type TaskRenameMutationInput = Readonly<{
 type TaskArchiveMutationInput = Readonly<{ projectId: string; taskId: string }>;
 type ProjectRenameMutationInput = Readonly<{ name: string; projectId: string }>;
 
-export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask"> = codexlyClient) {
+export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask">) {
   return mutationOptions({
     mutationFn: ({ pinned, projectId, taskId }: TaskPinMutationInput) =>
       client.pinTask(projectId, taskId, pinned),
@@ -42,9 +31,7 @@ export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask"> = 
   });
 }
 
-export function taskRenameMutationOptions(
-  client: Pick<CodexlyClient, "renameTask"> = codexlyClient,
-) {
+export function taskRenameMutationOptions(client: Pick<CodexlyClient, "renameTask">) {
   return mutationOptions({
     mutationFn: ({ projectId, taskId, title }: TaskRenameMutationInput) =>
       client.renameTask(projectId, taskId, title),
@@ -52,9 +39,7 @@ export function taskRenameMutationOptions(
   });
 }
 
-export function taskArchiveMutationOptions(
-  client: Pick<CodexlyClient, "archiveTask"> = codexlyClient,
-) {
+export function taskArchiveMutationOptions(client: Pick<CodexlyClient, "archiveTask">) {
   return mutationOptions({
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.archiveTask(projectId, taskId),
@@ -62,9 +47,7 @@ export function taskArchiveMutationOptions(
   });
 }
 
-export function taskUnarchiveMutationOptions(
-  client: Pick<CodexlyClient, "unarchiveTask"> = codexlyClient,
-) {
+export function taskUnarchiveMutationOptions(client: Pick<CodexlyClient, "unarchiveTask">) {
   return mutationOptions({
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.unarchiveTask(projectId, taskId),
@@ -72,9 +55,7 @@ export function taskUnarchiveMutationOptions(
   });
 }
 
-export function taskDeleteMutationOptions(
-  client: Pick<CodexlyClient, "deleteTask"> = codexlyClient,
-) {
+export function taskDeleteMutationOptions(client: Pick<CodexlyClient, "deleteTask">) {
   return mutationOptions({
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.deleteTask(projectId, taskId),
@@ -82,9 +63,7 @@ export function taskDeleteMutationOptions(
   });
 }
 
-export function projectRenameMutationOptions(
-  client: Pick<CodexlyClient, "renameProject"> = codexlyClient,
-) {
+export function projectRenameMutationOptions(client: Pick<CodexlyClient, "renameProject">) {
   return mutationOptions({
     mutationFn: ({ name, projectId }: ProjectRenameMutationInput) =>
       client.renameProject(projectId, name),
@@ -93,9 +72,7 @@ export function projectRenameMutationOptions(
   });
 }
 
-export function projectRemoveMutationOptions(
-  client: Pick<CodexlyClient, "removeProject"> = codexlyClient,
-) {
+export function projectRemoveMutationOptions(client: Pick<CodexlyClient, "removeProject">) {
   return mutationOptions({
     mutationFn: async ({ projectId, permanent }: { projectId: string; permanent: boolean }) => {
       if (permanent) savedPromptsStore.assertProjectRemovalWritable(projectId);
@@ -109,28 +86,28 @@ export function projectRemoveMutationOptions(
   });
 }
 
-export function capabilitiesQueryOptions(client: CodexlyCapabilitiesClient = codexlyClient) {
+export function capabilitiesQueryOptions(client: Pick<CodexlyClient, "getCapabilities">) {
   return queryOptions({
     queryFn: ({ signal }) => client.getCapabilities({ signal }),
     queryKey: ["capabilities"] as const,
   });
 }
 
-export function modelsQueryOptions(client: CodexlyModelsClient = codexlyClient) {
+export function modelsQueryOptions(client: Pick<CodexlyClient, "listModels">) {
   return queryOptions(engineModelsQuery(client));
 }
 
-export function globalSettingsQueryOptions(client: CodexlySettingsClient = codexlyClient) {
+export function globalSettingsQueryOptions(client: Pick<CodexlyClient, "getGlobalSettings">) {
   return queryOptions(engineSettingsQuery(client));
 }
 
-export function globalSettingsMutationOptions(client: CodexlySettingsClient = codexlyClient) {
+export function globalSettingsMutationOptions(client: Pick<CodexlyClient, "updateGlobalSettings">) {
   return mutationOptions(engineSettingsMutation(client));
 }
 
 export function projectOpenCapabilitiesQueryOptions(
   projectId: string,
-  client: CodexlyProjectOpenClient = codexlyClient,
+  client: Pick<CodexlyClient, "getProjectOpenCapabilities">,
   enabled = true,
 ) {
   return queryOptions({
@@ -143,7 +120,7 @@ export function projectOpenCapabilitiesQueryOptions(
 
 export function skillsQueryOptions(
   projectId: string,
-  client: CodexlySkillsClient = codexlyClient,
+  client: Pick<CodexlyClient, "listSkills">,
   enabled = true,
 ) {
   return queryOptions({
@@ -155,7 +132,7 @@ export function skillsQueryOptions(
 
 export function projectDefaultsQueryOptions(
   projectId: string,
-  client: Pick<CodexlyClient, "getProjectDefaults"> = codexlyClient,
+  client: Pick<CodexlyClient, "getProjectDefaults">,
   enabled = true,
 ) {
   return queryOptions({
@@ -167,7 +144,7 @@ export function projectDefaultsQueryOptions(
 
 export function projectDefaultsMutationOptions(
   projectId: string,
-  client: Pick<CodexlyClient, "updateProjectDefaults"> = codexlyClient,
+  client: Pick<CodexlyClient, "updateProjectDefaults">,
 ) {
   return mutationOptions({
     meta: { actionNotification: { successMessage: false } },
@@ -181,7 +158,7 @@ export function projectDefaultsMutationOptions(
 export function taskSettingsMutationOptions(
   projectId: string,
   taskId: string,
-  client: Pick<CodexlyClient, "updateTaskSettings"> = codexlyClient,
+  client: Pick<CodexlyClient, "updateTaskSettings">,
 ) {
   return mutationOptions({
     meta: { actionNotification: { successMessage: false } },
@@ -192,16 +169,14 @@ export function taskSettingsMutationOptions(
   });
 }
 
-export function projectsQueryOptions(client: CodexlyReadClient = codexlyClient) {
+export function projectsQueryOptions(client: Pick<CodexlyClient, "listProjects">) {
   return queryOptions({
     queryFn: ({ signal }) => client.listProjects({ signal }),
     queryKey: ["projects"] as const,
   });
 }
 
-export function projectReorderMutationOptions(
-  client: Pick<CodexlyClient, "reorderProjects"> = codexlyClient,
-) {
+export function projectReorderMutationOptions(client: Pick<CodexlyClient, "reorderProjects">) {
   return mutationOptions({
     mutationFn: (projectIds: readonly string[]) => client.reorderProjects(projectIds),
     mutationKey: ["projects", "reorder"] as const,
@@ -216,13 +191,13 @@ export {
   projectGitHistoryInfiniteQueryOptions,
   projectCommitMessageMutationOptions,
   projectCommitChangesMutationOptions,
-} from "@codexly/workbench/project-git-queries";
+} from "./project-git-queries.js";
 
 export function projectFileTreeQueryOptions(
   projectId: string,
   rootPath: string,
   directoryPath: string | null,
-  client: CodexlyFileTreeReadClient = codexlyClient,
+  client: Pick<CodexlyClient, "listProjectFiles">,
   enabled = true,
 ) {
   return queryOptions({
