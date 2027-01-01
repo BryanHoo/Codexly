@@ -4,6 +4,7 @@ use std::{cell::RefCell, collections::HashSet};
 use uuid::Uuid;
 
 type Reply = Box<dyn crate::agents::InteractionReply>;
+pub(super) const EXPIRED: &str = "PENDING_REQUEST_EXPIRED";
 
 struct Pending {
     view: Value,
@@ -253,32 +254,35 @@ impl Active {
         }
     }
 
-    pub fn resolve(&self, host: &Host, p: &Value) -> Option<Value> {
-        if p.as_object()?.len() != 7 {
-            return None;
+    pub fn resolve(&self, host: &Host, p: &Value) -> Result<Value, &'static str> {
+        const FAILED: &str = "ACP_HOST_REQUEST_FAILED";
+        if p.as_object().is_none_or(|fields| fields.len() != 7) {
+            return Err(FAILED);
         }
         let mut pending = self.pending.borrow_mut();
-        let index = pending.iter().position(|Pending { view, reply, .. }| {
-            !reply.cancelled()
-                && [
-                    "requestId",
-                    "projectId",
-                    "taskId",
-                    "turnId",
-                    "itemId",
-                    "type",
-                ]
-                .iter()
-                .all(|k| p[*k] == view[*k])
-        })?;
+        // 请求 ID 由宿主生成。另一端可能已处理同一条请求，此时不应提示智能体故障，
+        // 更不能把迟到的授权套用到同一工具的下一次请求。
+        let index = pending
+            .iter()
+            .position(|q| q.view["requestId"] == p["requestId"])
+            .ok_or(EXPIRED)?;
         let question = &pending[index];
-        if self.interrupt.is_cancelled() && question.view.get("acpSubagent").is_none() {
-            return None;
+        if ["projectId", "taskId", "turnId", "itemId", "type"]
+            .iter()
+            .any(|k| p[*k] != question.view[*k])
+        {
+            return Err(FAILED);
+        }
+        if question.reply.cancelled()
+            || self.interrupt.is_cancelled() && question.view.get("acpSubagent").is_none()
+        {
+            return Err(EXPIRED);
         }
         let response = if let Some(form) = &question.form {
-            form.answer(&question.view, &p["resolution"])?
+            form.answer(&question.view, &p["resolution"])
+                .ok_or(FAILED)?
         } else {
-            json!({"outcome":decision(&question.view["acpOptions"],&p["resolution"])?})
+            json!({"outcome":decision(&question.view["acpOptions"],&p["resolution"]).ok_or(FAILED)?})
         };
         // 校验后一次性取走应答句柄，桌面与 Web 同时提交时只有首个有效答复生效。
         let Pending {
@@ -291,25 +295,26 @@ impl Active {
             && response["action"] == "accept"
         {
             // 同步登记后再释放锁，防止 Agent 立即回送完成通知时丢失关联。
-            let mut opened = self.opened.lock().ok()?;
-            reply.respond(response).ok()?;
+            let mut opened = self.opened.lock().map_err(|_| FAILED)?;
+            reply.respond(response).map_err(|_| FAILED)?;
             view["externalStatus"] = json!("opened");
             if opened.len() >= 64 {
                 opened.pop_front();
             }
             opened.push_back((id, view.clone()));
         } else {
-            reply.respond(response).ok()?;
+            reply.respond(response).map_err(|_| FAILED)?;
         }
         if self.finished.is_cancelled() && pending.is_empty() {
             host.views
                 .active
                 .borrow_mut()
-                .remove(view["turnId"].as_str()?);
+                .remove(view["turnId"].as_str().ok_or(FAILED)?);
             host.views.detached.notify_one();
         }
-        host.pending_event(&self.provider, "pending_request.resolved", &view)?;
-        Some(view)
+        host.pending_event(&self.provider, "pending_request.resolved", &view)
+            .ok_or(FAILED)?;
+        Ok(view)
     }
 }
 

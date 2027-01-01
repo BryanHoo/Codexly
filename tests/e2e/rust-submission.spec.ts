@@ -501,3 +501,72 @@ test("队列立即发送迟到时不创建新回合，原消息仍可手动发�
   expect(explicitlySent.turn.id).not.toBe(expectedTurnId);
   expect(await (await request.get(queue)).json()).toMatchObject({ data: [{ id: draft }] });
 });
+
+test("两端同步 ACP 模型和审批，迟到的允许不能覆盖已生效的拒绝 @cross-browser", async ({
+  browser,
+  context,
+  request,
+  e2eServerUrl,
+}) => {
+  const base = "/v1/projects/codexly/tasks";
+  const headers = () => ({ "idempotency-key": crypto.randomUUID() });
+  const created = await request.post(base, { headers: headers(), data: { engine: "acp-fixture" } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const {
+    task: { id },
+  } = (await created.json()) as { task: { id: string } };
+  const task = base + "/" + id;
+  const path = "/p/codexly/t/" + id;
+  const desktop = await context.newPage();
+  const phone = await browser.newPage({
+    baseURL: e2eServerUrl,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const release = Promise.withResolvers<undefined>();
+  try {
+    expect((await request.get(task + "/acp/session")).ok()).toBe(true);
+    for (const page of [desktop, phone]) {
+      await page.goto(path);
+      await expect(page.getByRole("textbox", { name: "任务输入" })).toBeVisible();
+    }
+    const changed = await desktop.request.put(task + "/acp/config", {
+      headers: headers(),
+      data: { configId: "model", value: "second" },
+    });
+    expect(changed.ok(), await changed.text()).toBe(true);
+    for (const page of [desktop, phone])
+      await expect(page.locator("[data-acp-model-trigger]")).toContainText("协作模型");
+    const prompt = desktop.getByRole("textbox", { name: "任务输入" });
+    await prompt.fill("双端审批");
+    await prompt.press("Enter");
+    const allow = phone.getByRole("button", { name: "本次允许" });
+    const deny = desktop.getByRole("button", { name: "本次拒绝" });
+    await Promise.all([expect(allow).toBeVisible(), expect(deny).toBeVisible()]);
+    // 只延迟移动端上行。两个客户端都使用真实的 HTTP、订阅和宿主应答通道。
+    const sent = Promise.withResolvers<undefined>();
+    await phone.route("**/pending-requests/*/resolve", async (route) => {
+      sent.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    });
+    const late = phone.waitForResponse((response) => response.url().endsWith("/resolve"));
+    await allow.click();
+    await sent.promise;
+    await deny.click();
+    for (const page of [desktop, phone]) {
+      await expect(page.getByText("审批结果 deny", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "本次允许" })).toHaveCount(0);
+    }
+    release.resolve(undefined);
+    const response = await late;
+    expect(response.status(), await response.text()).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "PENDING_REQUEST_EXPIRED" });
+    await phone.reload();
+    await expect(phone.getByText("审批结果 deny", { exact: true })).toBeVisible();
+    await expect(phone.getByRole("button", { name: "本次允许" })).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+    await phone.close();
+  }
+});

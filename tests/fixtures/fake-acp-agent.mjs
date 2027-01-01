@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
 const prompts = new Map();
+const approvals = new Map();
 const workspaces = new Map();
 const control = process.env["CODEXLY_FIXTURE_CONTROL"];
 const native = process.argv.at(-1) === "app-server" && process.argv[2] !== "acp-eval";
@@ -26,6 +27,7 @@ const configOptions = [
     options: [{ value: "gpt-5.6-sol", name: "gpt-5.6-sol" }],
   },
 ];
+if (engine === "acp-fixture") configOptions[0].options.push({ value: "second", name: "协作模型" });
 const send = (message) =>
   process.stdout.write(JSON.stringify(native ? message : { jsonrpc: "2.0", ...message }) + "\n");
 const update = (sessionId, payload) =>
@@ -41,7 +43,12 @@ const text = (sessionId, value) =>
   });
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
-  const { id, method, params } = JSON.parse(line);
+  const { id, method, params, result } = JSON.parse(line);
+  if (!method && approvals.has(id)) {
+    const finish = approvals.get(id);
+    approvals.delete(id);
+    return finish(result?.outcome?.optionId);
+  }
   const reply = (result) => send({ id, result });
   if (native) return appServer({ id, method, params }, reply);
   switch (method) {
@@ -93,7 +100,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
       reply({ configOptions });
       break;
     case "session/set_config_option":
-      reply({ configOptions });
+      reply({
+        configOptions: configOptions.map((option) =>
+          option.id === params.configId &&
+          option.options.some(({ value }) => value === params.value)
+            ? { ...option, currentValue: params.value }
+            : option,
+        ),
+      });
       break;
     case "session/close":
       workspaces.delete(params.sessionId);
@@ -307,6 +321,26 @@ async function promptReply(sessionId, prompt, text, reply) {
         reply({ stopReason: "end_turn" });
       }
     }, 1000);
+    return;
+  }
+  if (!native && input === "双端审批") {
+    const id = randomUUID();
+    approvals.set(id, (option) => {
+      text(sessionId, "审批结果 " + option);
+      reply({ stopReason: "end_turn" });
+    });
+    send({
+      id,
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall: { toolCallId: "edit", title: "编辑示例文档" },
+        options: [
+          { optionId: "once", kind: "allow_once", name: "本次允许" },
+          { optionId: "deny", kind: "reject_once", name: "本次拒绝" },
+        ],
+      },
+    });
     return;
   }
   if (input === "等待中断") {

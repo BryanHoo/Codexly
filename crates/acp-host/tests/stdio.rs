@@ -9060,7 +9060,7 @@ async fn text_turn_streams_and_commits_before_completion() {
                 continue;
             }
             if f["id"] == 8 {
-                assert_eq!(f["error"], "ACP_HOST_REQUEST_FAILED");
+                assert_eq!(f["error"], "PENDING_REQUEST_EXPIRED");
                 duplicate_rejected = true;
                 continue;
             }

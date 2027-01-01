@@ -546,8 +546,8 @@ impl Views {
                 .ok_or(failure)?;
             let active = self.active.borrow().get(turn).cloned();
             let Some(active) = active else {
-                if method != "turn.interrupt" {
-                    return Err(failure);
+                if method == "request.resolve" {
+                    return Err(interaction::EXPIRED);
                 }
                 // 迟到的中断只对仍属于当前项目的任务幂等。
                 metadata(host, scope, id, &cancel).await.ok_or(failure)?;
@@ -557,7 +557,7 @@ impl Views {
                 return Err(failure);
             }
             if method == "request.resolve" {
-                return active.resolve(host, params).ok_or(failure);
+                return active.resolve(host, params);
             }
             // 后台段没有独立的 prompt。不能把后台 ID 路由成父会话的取消通知。
             if active.projection.borrow().background() {
