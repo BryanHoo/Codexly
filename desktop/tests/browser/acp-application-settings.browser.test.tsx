@@ -16,7 +16,7 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
 import "../../src/shared/styles/globals.css";
-import { createFallbackSettings as legacySettings } from "../../../apps/web/src/features/settings/components/global-settings-model.js";
+import { createFallbackSettings as legacySettings } from "@codexly/workbench/global-settings-model";
 const preferences:ApplicationPreferences={defaultAgent:"codex",defaultModel:null,commitMessagePrompt:"",
   taskTitlePrompt:"",promptOptimizationPrompt:"",defaultOpenAppId:null,followUpBehavior:"queue",pet:{enabled:false,selectedPetId:null}};
 const defaults={defaults:{},invalidDefaults:[],unmappedLegacy:[],configOptions:[

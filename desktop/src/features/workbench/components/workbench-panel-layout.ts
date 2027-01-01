@@ -2,7 +2,7 @@ import { observeResize } from "@codexly/ui/core/observe-resize";
 import { sidebarOverlayQuery } from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { useWorkbenchInspectorVisibility } from "@codexly/ui/core/split-inspector";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { useLayoutEffect, useRef, useState } from "react";
 
 export { inspectorOverlayQuery, sidebarOverlayQuery } from "@codexly/frontend-core/workbench-panel-breakpoints";

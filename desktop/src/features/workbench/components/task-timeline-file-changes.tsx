@@ -5,7 +5,7 @@ import { Task, TaskContent, TaskItem, TaskTrigger } from "../../../shared/compon
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { ReactNode } from "react";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { lazy, Suspense, memo } from "react";
 import { ChangedFilesCard as SharedChangedFilesCard } from "@codexly/ui/agent/changed-files-card";
 import { FileChange } from "@codexly/ui/agent/file-change";

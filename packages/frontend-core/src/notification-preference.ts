@@ -1,3 +1,5 @@
+import { getDevicePreferenceStorage } from "./device-preferences.js";
+
 const NOTIFICATION_STORAGE_KEY = "codexly.notification-preference";
 const NOTIFICATION_STORAGE_VERSION = 1;
 export const NOTIFICATION_PREFERENCE_CHANGED = "codexly:notification-preference-changed";
@@ -39,20 +41,12 @@ export function saveNotificationPreference(
 }
 
 export function getNotificationPreference(): boolean {
-  try {
-    return typeof window === "undefined" ? true : readNotificationPreference(window.localStorage);
-  } catch {
-    return true;
-  }
+  return readNotificationPreference(getDevicePreferenceStorage());
 }
 
 export function setNotificationPreference(enabled: boolean): void {
-  try {
-    if (typeof window !== "undefined") {
-      saveNotificationPreference(enabled, window.localStorage);
-      window.dispatchEvent(new Event(NOTIFICATION_PREFERENCE_CHANGED));
-    }
-  } catch {
-    // 访问 localStorage 本身被浏览器拒绝时保持当前运行不受影响。
+  saveNotificationPreference(enabled, getDevicePreferenceStorage());
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NOTIFICATION_PREFERENCE_CHANGED));
   }
 }

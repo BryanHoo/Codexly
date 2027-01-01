@@ -3,18 +3,10 @@ import {
   type AgentGlobalSettings,
   type AgentModel,
   type AgentProjectDefaults,
-} from "@/protocol/index.js";
-import { appPreferenceStorage } from "@/platform/tauri/app-storage.js";
+} from "@codexly/protocol";
 
-import { readThemePreference, type ThemePreference } from "../theme-preference.js";
-import {
-  applyApprovalMode as applySharedApprovalMode,
-  deriveApprovalMode as deriveSharedApprovalMode,
-  type ApprovalMode as SharedApprovalMode,
-} from "@codexly/frontend-core/approval-mode";
-
-export type ApprovalMode = SharedApprovalMode;
-
+import { readThemePreference, type ThemePreference } from "@codexly/frontend-core/theme-preference";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 export function resolveGlobalSettingsModel(
   models: readonly AgentModel[],
   modelId: string,
@@ -30,17 +22,6 @@ export function resolveGlobalSettingsModel(
     ? requestedEffort
     : model.defaultReasoningEffort;
   return { model: model.id, reasoningEffort };
-}
-
-export function deriveApprovalMode(settings: AgentGlobalSettings): ApprovalMode {
-  return deriveSharedApprovalMode(settings);
-}
-
-export function applyApprovalMode(
-  settings: AgentGlobalSettings,
-  mode: ApprovalMode,
-): AgentGlobalSettings {
-  return applySharedApprovalMode(settings, mode);
 }
 
 export function createFallbackSettings(models: readonly AgentModel[]): AgentGlobalSettings {
@@ -63,5 +44,5 @@ export function createFallbackSettings(models: readonly AgentModel[]): AgentGlob
 }
 
 export function readInitialTheme(): ThemePreference {
-  return readThemePreference(appPreferenceStorage);
+  return readThemePreference(getDevicePreferenceStorage());
 }

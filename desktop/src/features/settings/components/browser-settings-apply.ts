@@ -1,7 +1,7 @@
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 import type { SupportedLanguage } from "../../../i18n/language-preference.js";
-import { setNotificationPreference } from "../notification-preference.js";
-import { setThemePreference, type ThemePreference } from "../theme-preference.js";
+import { setNotificationPreference } from "@codexly/frontend-core/notification-preference";
+import { setThemePreference, type ThemePreference } from "@codexly/frontend-core/theme-preference";
 
 export type BrowserSettingsChanges = Readonly<{
   language?: SupportedLanguage;

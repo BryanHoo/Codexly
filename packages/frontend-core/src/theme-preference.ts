@@ -1,4 +1,4 @@
-import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { getDevicePreferenceStorage } from "./device-preferences.js";
 
 export type ThemePreference = "dark" | "light" | "system";
 

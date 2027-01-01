@@ -1,28 +1,17 @@
 import type { ReactNode } from "react";
 import { ProductBrand as SharedProductBrand } from "@codexly/ui/core/product-brand";
-import {
-  productLogoPreference,
-  productNamePreference,
-} from "../../settings/product-name-preference.js";
+import { productLogoPreference, productNamePreference } from "../product-name-preference.js";
 import { PanelLeftClose, Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-
-type ProjectSidebarHeaderProps = Readonly<{
-  children?: ReactNode;
-  onClose: () => void;
-  onSearch: () => void;
-}>;
-
-export function ProjectSidebarHeader({ children, onClose, onSearch }: ProjectSidebarHeaderProps) {
+export function ProjectSidebarHeader({
+  children,
+  onClose,
+  onSearch,
+}: Readonly<{ children?: ReactNode; onClose: () => void; onSearch: () => void }>) {
   const { t } = useTranslation("workbench");
-
   return (
     <div className="flex h-workbench-header min-w-0 items-center gap-1.5 px-3">
       <ProductBrand />
@@ -31,9 +20,10 @@ export function ProjectSidebarHeader({ children, onClose, onSearch }: ProjectSid
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            aria-label={t("sidebar.search")}
             aria-keyshortcuts="Meta+F Control+F"
-            aria-label={t("globalSearch.title")}
             className="text-muted-foreground hover:text-foreground"
+            id="project-sidebar-search-trigger"
             onClick={onSearch}
             size="icon-sm"
             type="button"
@@ -42,9 +32,8 @@ export function ProjectSidebarHeader({ children, onClose, onSearch }: ProjectSid
             <Search className="size-3.5" aria-hidden="true" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{t("globalSearch.title")}</TooltipContent>
+        <TooltipContent>{t("sidebar.search")}</TooltipContent>
       </Tooltip>
-
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

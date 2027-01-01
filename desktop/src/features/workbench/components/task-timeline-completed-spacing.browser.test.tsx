@@ -5,7 +5,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import "../../../shared/styles/globals.css";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 
 afterEach(() => { conversationDisplayPreferences.set("independentFileDiffs", true); });
 

@@ -29,9 +29,9 @@ import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-
 import { groupTasksByProjectId } from "@codexly/workbench/project-sidebar-state";
 import { SidebarScheduledTasksLink } from "./sidebar-scheduled-tasks-link.js";
 import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
-import { ProjectSidebarHeader } from "./project-sidebar-header.js";
+import { ProjectSidebarHeader } from "@codexly/workbench/views/project-sidebar-header";
 import type { ProjectSidebarProps } from "@codexly/workbench/project-sidebar-props";
-export { ProductBrand } from "./project-sidebar-header.js";
+export { ProductBrand } from "@codexly/workbench/views/project-sidebar-header";
 export * from "@codexly/workbench/views/project-sidebar-actions";
 export * from "@codexly/workbench/project-sidebar-state";
 export * from "@codexly/workbench/views/project-sidebar-task-row";

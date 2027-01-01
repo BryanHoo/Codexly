@@ -77,7 +77,7 @@ async function startApplication(): Promise<void> {
   const [{ App }, { AppProviders }, { initializeThemePreference }] = await Promise.all([
     import("./App.js"),
     import("./app/providers.js"),
-    import("./features/settings/theme-preference.js"),
+    import("@codexly/frontend-core/theme-preference"),
   ]);
   await initializeAppStorageSafely();
   initializeThemePreference();

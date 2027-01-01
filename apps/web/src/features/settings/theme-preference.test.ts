@@ -6,7 +6,7 @@ import {
   readThemePreference,
   saveThemePreference,
   setThemePreference,
-} from "./theme-preference.js";
+} from "@codexly/frontend-core/theme-preference";
 
 describe("theme preference", () => {
   it("initializes and switches themes when the storage getter is blocked", () => {

@@ -12,7 +12,7 @@ import {
 } from "../../../shared/components/core/dialog.js";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
-import { ProjectSidebarHeader } from "./project-sidebar-header.js";
+import { ProjectSidebarHeader } from "@codexly/workbench/views/project-sidebar-header";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
 
 function Harness() {

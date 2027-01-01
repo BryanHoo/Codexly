@@ -1,16 +1,20 @@
 import { createConversationDisplayPreferenceStore } from "@codexly/frontend-core/conversation-display-preferences";
 import "../../../shared/styles/globals.css";
+import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
+
 import "../../../shared/styles/workbench.css";
 import { useRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
 import { ConversationList } from "../../../shared/components/agent/conversation.js";
 import { Message, MessageContent } from "../../../shared/components/agent/message.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskTimelineNavigation } from "../../workbench/components/task-timeline-navigation.js";
+
+configureDevicePreferences(appPreferenceStorage);
 
 beforeEach(() => {
   conversationDisplayPreferences.set("independentFileDiffs", true);

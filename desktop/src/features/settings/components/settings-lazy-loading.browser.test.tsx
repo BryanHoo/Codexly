@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
-import { createFallbackSettings } from "./global-settings-model.js";
+import { createFallbackSettings } from "@codexly/workbench/global-settings-model";
 
 const { backgroundRead } = vi.hoisted(() => ({ backgroundRead: vi.fn() }));
 vi.mock("../../../platform/tauri/app-storage.js", async (importOriginal) => ({

@@ -6,7 +6,7 @@ export async function prepareAuxiliaryWindow(
   // 独立文件窗口按需加载，避免主窗口承担预览模块的启动开销。
   const [{ ProjectFileWindowApplication }, { initializeThemePreference }] = await Promise.all([
     import("./project-file-window-application.js"),
-    import("../features/settings/theme-preference.js"),
+    import("@codexly/frontend-core/theme-preference"),
   ]);
   await initializeStorage();
   initializeThemePreference();

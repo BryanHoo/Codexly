@@ -1,10 +1,13 @@
 import { Switch } from "@codexly/ui/core/switch";
 import { ProductLogoInput } from "@codexly/ui/core/product-logo-input";
 import { ProductNameInput } from "@codexly/ui/core/product-name-input";
-import { productLogoPreference, productNamePreference } from "../product-name-preference.js";
+import {
+  productLogoPreference,
+  productNamePreference,
+} from "@codexly/workbench/product-name-preference";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import type { ProjectOpenApp } from "@codexly/protocol";
 import "../../../i18n/settings-general.js";
 import { MonitorCog, Moon, Sun } from "lucide-react";
@@ -17,7 +20,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import type { ThemePreference } from "../theme-preference.js";
+import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
 import {
   SettingsField,
   SettingsGroup,

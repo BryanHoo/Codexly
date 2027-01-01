@@ -9,16 +9,20 @@ import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
-import { createFallbackSettings } from "./global-settings-model.js";
-import { getNotificationPreference } from "../notification-preference.js";
+import { createFallbackSettings } from "@codexly/workbench/global-settings-model";
+import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import { nativeClient } from "../../projects/project-queries.js";
-import { ProductBrand } from "../../workbench/components/project-sidebar-header.js";
+import { ProductBrand } from "@codexly/workbench/views/project-sidebar-header";
 import {
   appPreferenceStorage,
   initializeAppStorage,
   resetAppStorageForTest,
 } from "../../../platform/tauri/app-storage.js";
 import "../../../shared/styles/globals.css";
+import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
+
+
+configureDevicePreferences(appPreferenceStorage);
 
 vi.mock("@/platform/tauri/autostart-client.js", () => ({
   getAutostartEnabled: vi.fn(async () => false),

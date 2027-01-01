@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
 
 it("右栏默认收起，手动开关和会话切换遵循默认展开偏好", async () => {

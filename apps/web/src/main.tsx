@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
 import { AppProviders } from "./app/providers.js";
-import { initializeThemePreference } from "./features/settings/theme-preference.js";
+import { initializeThemePreference } from "@codexly/frontend-core/theme-preference";
 import { initializeAppLanguage } from "./i18n/i18n.js";
 import "./shared/styles/globals.css";
 import "./shared/styles/workbench.css";

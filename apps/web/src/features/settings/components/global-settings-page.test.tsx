@@ -11,14 +11,13 @@ import {
   acpDefaultSettingsLabels,
 } from "@codexly/ui/core/acp-default-settings";
 import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
-import { resolveGlobalSettingsModel } from "./global-settings-model.js";
+import {
+  resolveGlobalSettingsModel,
+  createFallbackSettings,
+} from "@codexly/workbench/global-settings-model";
 import { CodexlyClient } from "@codexly/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  applyApprovalMode,
-  createFallbackSettings,
-  deriveApprovalMode,
-} from "./global-settings-model.js";
+import { applyApprovalMode, deriveApprovalMode } from "@codexly/frontend-core/approval-mode";
 import { GlobalSettingsAbout } from "./global-settings-about.js";
 
 async function renderSettingsDialog(

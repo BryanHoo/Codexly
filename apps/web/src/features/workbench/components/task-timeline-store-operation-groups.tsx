@@ -2,7 +2,7 @@ import { SubagentGroup as SharedSubagentGroup } from "@codexly/ui/agent/subagent
 import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { AgentEntry } from "@codexly/ui/agent/motion";
 import { OperationGroupViewport } from "@codexly/ui/agent/operation-group";
 import { i18n } from "../../../i18n/i18n.js";

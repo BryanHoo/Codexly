@@ -1,7 +1,7 @@
 import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { canForkReply } from "@codexly/frontend-core/timeline-turn-groups";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import { Message } from "../../../shared/components/agent/message.js";

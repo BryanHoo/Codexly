@@ -403,7 +403,7 @@ export const workbench = {
     projectActions: "Actions for {{project}}",
     remove: "Remove",
     rename: "Rename",
-    search: "Search tasks",
+    search: globalSearch.title,
     searchAll: "Searching all tasks",
     settings: "Settings",
     updateAvailableLabel: ", update available",

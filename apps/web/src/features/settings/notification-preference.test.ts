@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   readNotificationPreference,
   saveNotificationPreference,
-} from "./notification-preference.js";
+} from "@codexly/frontend-core/notification-preference";
 
 describe("notification preference", () => {
   it("defaults to enabled and reads only valid versioned preferences", () => {

@@ -4,7 +4,7 @@ import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-noti
 
 import { i18n } from "../../i18n/i18n.js";
 import { recordInternalWarning } from "./internal-diagnostics.js";
-import { NOTIFICATION_PREFERENCE_CHANGED } from "../settings/notification-preference.js";
+import { NOTIFICATION_PREFERENCE_CHANGED } from "@codexly/frontend-core/notification-preference";
 
 const MAX_FAILED_TURN_KEYS = 256;
 

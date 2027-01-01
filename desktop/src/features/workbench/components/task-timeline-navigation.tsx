@@ -9,7 +9,7 @@ import {
 export type { TaskTimelineNavigationItem } from "@codexly/frontend-core/timeline-navigation";
 import type { ComponentProps } from "react";
 import type { AgentItem } from "@/protocol/index.js";
-import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { useTranslation } from "../../../i18n/i18n.js";
 import type { TaskStoreState } from "@codexly/client/runtime/task-store";
 import { getReviewMessageText } from "./task-timeline-running.js";

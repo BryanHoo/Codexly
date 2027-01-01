@@ -140,6 +140,7 @@ function desktopPreferenceKey(key: string): string {
 }
 
 export const appPreferenceStorage = {
+  persistItem: persistAppPreference,
   getItem(key: string): string | null {
     return values.get(desktopPreferenceKey(key)) ?? null;
   },

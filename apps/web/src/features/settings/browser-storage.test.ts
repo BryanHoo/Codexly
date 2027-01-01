@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
-import { readInitialTheme } from "./components/global-settings-model.js";
+import { readInitialTheme } from "@codexly/workbench/global-settings-model";
 import {
   applyWorkbenchBackgroundPreference,
   DEFAULT_WORKBENCH_BACKGROUND,

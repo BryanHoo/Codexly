@@ -29,10 +29,10 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } 
 
 import { Button } from "../../../shared/components/core/button.js";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
-import { getNotificationPreference } from "../notification-preference.js";
-import type { ThemePreference } from "../theme-preference.js";
+import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
+import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
 import type { SettingsSectionId } from "./global-settings-fields.js";
-import { readInitialTheme } from "./global-settings-model.js";
+import { readInitialTheme } from "@codexly/workbench/global-settings-model";
 import {
   createGlobalSettingsSaveQueue,
   SETTINGS_INPUT_DEBOUNCE_MS,
@@ -45,9 +45,9 @@ import {
   CommitSettingsPanel,
 } from "./settings-section-loaders.js";
 import { applyBrowserSettingsChanges } from "./browser-settings-apply.js";
-import { productNamePreference } from "../product-name-preference.js";
+import { productNamePreference } from "@codexly/workbench/product-name-preference";
 import { SettingsPageFrame } from "./settings-page-frame.js";
-export { resolveGlobalSettingsModel } from "./global-settings-model.js";
+export { resolveGlobalSettingsModel } from "@codexly/workbench/global-settings-model";
 
 type GlobalSettingsPageProps<
   T extends AgentGlobalSettings | ApplicationPreferences = AgentGlobalSettings,

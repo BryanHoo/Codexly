@@ -1,5 +1,5 @@
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "../../../features/settings/conversation-display-preferences.js";
+import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import {
   Conversation as SharedConversation,
   ConversationList as SharedConversationList,

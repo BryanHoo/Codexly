@@ -397,7 +397,7 @@ export const workbench = {
     projectActions: "{{project}} 的项目操作",
     remove: "移除",
     rename: "重命名",
-    search: "搜索任务",
+    search: globalSearch.title,
     searchAll: "正在搜索全部任务",
     settings: "设置",
     updateAvailableLabel: "，有可用更新",

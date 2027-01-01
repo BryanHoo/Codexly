@@ -2,7 +2,7 @@ import { useProductName } from "@codexly/ui/core/product-brand";
 import { Link, Outlet, createRootRoute, useMatch } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { productNamePreference } from "../../features/settings/product-name-preference.js";
+import { productNamePreference } from "@codexly/workbench/product-name-preference";
 import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";
 import { NotFound } from "./not-found.js";

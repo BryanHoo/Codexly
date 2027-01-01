@@ -24,8 +24,8 @@ import { createBrowserTaskNotifier } from "../features/notifications/browser-tas
 import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/provider-connection/components/engine-setup-gate.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
-import { getNotificationPreference } from "../features/settings/notification-preference.js";
-import { productNamePreference } from "../features/settings/product-name-preference.js";
+import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
+import { productNamePreference } from "@codexly/workbench/product-name-preference";
 import { getCurrentLanguage, I18nextProvider, i18n } from "../i18n/i18n.js";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
 import { useTranslation } from "../i18n/i18n.js";

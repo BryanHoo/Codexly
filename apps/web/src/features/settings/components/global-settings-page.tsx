@@ -21,13 +21,13 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } 
 import { changeAppLanguage, getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import "../../../i18n/settings-personalization.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { setThemePreference } from "../theme-preference.js";
-import { productNamePreference } from "../product-name-preference.js";
+import { setThemePreference } from "@codexly/frontend-core/theme-preference";
+import { productNamePreference } from "@codexly/workbench/product-name-preference";
 import {
   getNotificationPreference,
   setNotificationPreference,
-} from "../notification-preference.js";
-import { readInitialTheme } from "./global-settings-model.js";
+} from "@codexly/frontend-core/notification-preference";
+import { readInitialTheme } from "@codexly/workbench/global-settings-model";
 import {
   createGlobalSettingsSaveQueue,
   SETTINGS_INPUT_DEBOUNCE_MS,
