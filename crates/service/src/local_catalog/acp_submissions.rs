@@ -66,15 +66,18 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
     if let Some((stored_task, stored_fingerprint, _, _)) = &current
         && (stored_task != task || stored_fingerprint != fingerprint)
     {
+        let original = p["orderedFingerprint"].as_str() == Some(stored_fingerprint);
         if stored_task != task
-            || (p["previousFingerprint"].as_str() != Some(stored_fingerprint)
+            || (!original
+                && p["previousFingerprint"].as_str() != Some(stored_fingerprint)
                 && p["previousTurnFingerprint"].as_str() != Some(stored_fingerprint))
         {
             return Ok(json!({"status":"conflict"}));
         }
-        // 正文不可逆，必须等同一任务的相同输入再次出现后才可在持锁事务中升级旧指纹。
+        // 已消费附件和引导请求在预读时直接重放。若完整输入只有键顺序不同，
+        // 此时就可以归一化。涉及参数转换或补记回合设置时仍需等正式占用。
         // 只改指纹，绝不重置已完成或未决的投递状态。
-        if op != "acp.submission.read" {
+        if op != "acp.submission.read" || (original && p.get("turnOptions").is_none()) {
             tx.execute("UPDATE native_acp_submissions SET fingerprint=? WHERE project_id=? AND submission_key=?",
                 params![fingerprint,project,key]).map_err(db_error)?;
         }

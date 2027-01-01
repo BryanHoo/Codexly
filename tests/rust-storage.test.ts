@@ -2,7 +2,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { binary } from "../src/rust-web-server.js";
+import { CodexlyClient } from "@codexly/client";
+import { createHash } from "node:crypto";
+import { binary, createRustWebServer } from "../src/rust-web-server.js";
 import { dirname, join } from "node:path";
 import { DatabaseSync as Database } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
@@ -300,5 +302,74 @@ it("v26 写入版本记录失败时回滚增列，重启后只升级一次并保
     expect(db.prepare("SELECT count(*) AS n FROM schema_migrations").get()).toEqual({ n: 35 });
   } finally {
     db.close();
+  }
+});
+
+it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文仍被拒绝", async () => {
+  const root = await mkdtemp(join(tmpdir(), "codexly-web-receipt-"));
+  roots.push(root);
+  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const connect = async () =>
+    new CodexlyClient({ baseUrl: await app.listen({ host: "127.0.0.1", port: 0 }) });
+  const project = "temporary";
+  const input = {
+    type: "prompt" as const,
+    text: "原消息",
+    skills: [],
+    attachments: [{ id: "consumed" }],
+  };
+  const request = { type: "acp-prompt", engine: "codex", input, initialConfig: null } as const;
+  const turn = {
+    id: "accepted",
+    status: "completed",
+    items: [],
+    error: null,
+    startedAt: null,
+    completedAt: null,
+  };
+  try {
+    const client = await connect();
+    const sent = await client.startTask(project, { idempotencyKey: "sent" });
+    const pending = await client.startTask(project, { idempotencyKey: "pending" });
+    await app.close();
+    // 旧版联合构建按原 JSON 字段顺序计算摘要。即使原上传已经消费也必须先核实回执。
+    const db = new Database(join(root, "state-v2.sqlite3"));
+    try {
+      const digest = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+      const save = db.prepare(
+        "INSERT INTO native_acp_submissions(project_id,submission_key,task_id,fingerprint,result_json,updated_at,reserved) VALUES(?,?,?,?,?,?,1)",
+      );
+      save.run(project, "sent", sent.task.id, digest, JSON.stringify(turn), Date.now());
+      save.run(project, "pending", pending.task.id, digest, null, Date.now());
+    } finally {
+      db.close();
+    }
+    const sdk = await connect();
+    const options = { idempotencyKey: "sent" };
+    const accepted = { taskId: sent.task.id, turn };
+    expect(await sdk.submitTask(project, request, options)).toMatchObject(accepted);
+    await expect(
+      sdk.submitTask(project, request, { idempotencyKey: "pending" }),
+    ).rejects.toMatchObject({ code: "SUBMISSION_OUTCOME_UNKNOWN" });
+    await app.close();
+    // 已核实的历史摘要应归一化。另一客户端重新排列外层和内层字段也可找回原结果。
+    const next = await connect();
+    const reordered = {
+      initialConfig: null,
+      engine: request.engine,
+      type: request.type,
+      input: {
+        attachments: input.attachments,
+        skills: input.skills,
+        type: input.type,
+        text: input.text,
+      },
+    };
+    await expect(
+      next.submitTask(project, { ...request, input: { ...input, text: "其他正文" } }, options),
+    ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    expect(await next.submitTask(project, reordered, options)).toMatchObject(accepted);
+  } finally {
+    await app.close();
   }
 });

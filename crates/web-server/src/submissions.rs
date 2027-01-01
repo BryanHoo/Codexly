@@ -88,6 +88,12 @@ pub fn identity(id: &str, task: &str, key: &str, input: &Value) -> Value {
     let mut canonical = input.clone();
     canonical.sort_all_objects();
     let mut identity = json!({"projectId":id,"taskId":task,"key":key,"fingerprint":encode_lower_hex(Sha256::digest(canonical.to_string()))});
+    // 0.74.1 联合构建保留 JSON 键顺序，单独构建按键名排序。只把原序摘要用于
+    // 核验已经落盘的同一请求，新回执始终按全部嵌套对象排序。
+    let ordered = encode_lower_hex(Sha256::digest(input.to_string()));
+    if identity["fingerprint"] != ordered {
+        identity["orderedFingerprint"] = Value::String(ordered);
+    }
     // 旧版只对 (项目, 原始宿主参数) 签名。候选指纹只能由后台还原，不能接受客户端提供的摘要。
     if task.starts_with("acp-") || input.get("taskId").is_some() || input.is_array() {
         let mut params = json!({"taskId":task,"idempotencyKey":key});
