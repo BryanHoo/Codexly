@@ -80,13 +80,8 @@ pub fn key(headers: &HeaderMap) -> Result<&str, Response> {
 }
 
 pub fn task_id(id: &str, key: &str) -> String {
-    let hash = Sha256::digest(json!(["web", id, key]).to_string());
-    // 保留原任务链接的 UUID 形状，用自定义 UUIDv8 绑定项目和幂等键，跨进程重试仍命中同一任务。
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&hash[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x80;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    uuid::Uuid::from_bytes(bytes).to_string()
+    // 旧任务的提交身份使用 web 前缀，桌面重连也必须复用相同的 ID。
+    mutations::scoped_id("web", id, key)
 }
 
 pub fn identity(id: &str, task: &str, key: &str, input: &Value) -> Value {

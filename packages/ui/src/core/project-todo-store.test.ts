@@ -29,6 +29,42 @@ describe("project todo server state", () => {
     };
     return { client, queryClient, store: createProjectTodoStore({ client, queryClient }) };
   }
+  it("merges a compact receipt without losing other records or applying a stale edit", async () => {
+    const { client, queryClient } = setup();
+    const key = ["projects", "project-a", "todos"];
+    const other = { ...todo, id: "other" };
+    queryClient.setQueryData(key, { data: [other] });
+    const store = createProjectTodoStore({
+      client: {
+        ...client,
+        createProjectTodo: () => Promise.resolve({ todo }),
+        saveProjectTodo: () => {
+          queryClient.setQueryData(key, { data: [{ ...todo, version: 3 }, other] });
+          return Promise.resolve({ todo: { ...todo, version: 2 } });
+        },
+        deleteProjectTodo: () => Promise.resolve({ deleted: true }),
+      },
+      queryClient,
+    });
+    await store.create(todo.projectId, draft);
+    expect(store.list(todo.projectId).map(({ id }) => id)).toEqual([other.id, todo.id]);
+    await store.save(todo.projectId, todo.id, draft);
+    expect(store.read(todo.projectId, todo.id)?.version).toBe(3);
+    await store.remove(todo.projectId, todo.id);
+    expect(store.list(todo.projectId).map(({ id }) => id)).toEqual([other.id]);
+  });
+
+  it("does not restore stale data from the receipt of a disconnected client", async () => {
+    const { client, store, queryClient } = setup();
+    client.createProjectTodo.mockRejectedValueOnce(new Error("disconnected"));
+    await expect(store.create(todo.projectId, draft)).rejects.toThrow("disconnected");
+    queryClient.setQueryData(store.queryOptions(todo.projectId).queryKey, {
+      data: [{ ...todo, version: 2 }],
+    });
+    await store.create(todo.projectId, draft);
+    expect(store.read(todo.projectId, todo.id)?.version).toBe(2);
+  });
+
   it("keeps a low-frequency fallback without background polling", () => {
     const { store } = setup();
     expect(store.queryOptions("project-a").refetchInterval).toBe(60_000);

@@ -405,3 +405,51 @@ test("不同入口并发保存应用偏好时只合并各自修改的字段", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("待办只传输变更，旧版仍能读取整页，重启后同键不能重复创建或恢复已删除记录", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-todo-")));
+  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  try {
+    let base = await app.listen(listen);
+    const headers = { "content-type": "application/json", "idempotency-key": "create" };
+    const project = await fetch(base + "/v1/projects", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ roots: [{ path: root }] }),
+    });
+    const {
+      project: { id },
+    } = (await project.json()) as { project: { id: string } };
+    const todos = "/v1/projects/" + id + "/todos";
+    const create = (view: string, text = "shared") =>
+      fetch(base + todos + view, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ content: [{ type: "text", text }], attachments: [] }),
+      });
+    const change = "?view=change";
+    const result = await create(change);
+    expect(result.status).toBe(201);
+    const saved = (await result.json()) as { todo: { id: string } };
+    expect(saved).toMatchObject({ todo: { projectId: id, version: 1 } });
+    expect(saved).not.toHaveProperty("todos");
+    await app.close();
+    base = await app.listen(listen);
+    const old = await create("");
+    expect(await old.json()).toEqual({ ...saved, todos: { data: [saved.todo] } });
+    expect((await create(change, "changed")).status).toBe(409);
+    const remove = await fetch(base + todos + "/" + saved.todo.id + change, {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ expectedVersion: 1 }),
+    });
+    expect(await remove.json()).toEqual({ deleted: true });
+    await app.close();
+    base = await app.listen(listen);
+    expect((await create(change)).status).toBe(409);
+    expect(await (await fetch(base + todos)).json()).toEqual({ data: [] });
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

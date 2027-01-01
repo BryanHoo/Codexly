@@ -105,7 +105,32 @@ pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Va
         .transpose()
         .map_err(|_| CatalogError::StateUnavailable)?
         .unwrap_or(Value::Null);
-    let mut result = if op == "todo.import" && !current.is_null() {
+    // 创建键决定 ID。回执随项目清理，不随待办删除，否则旧客户端断线重试会恢复已删除的内容。
+    let replay = if op == "todo.create" {
+        let digest = string(input, "fingerprint")?;
+        let inserted = tx
+            .execute(
+                "INSERT INTO native_todo_creations(project_id,todo_id,fingerprint)
+                 VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                params![project, id, digest],
+            )
+            .map_err(db_error)?;
+        if inserted == 0 {
+            let recorded = tx
+                .query_row(
+                    "SELECT fingerprint FROM native_todo_creations WHERE project_id=? AND todo_id=?",
+                    [project,id], |row|row.get::<_,String>(0),
+                )
+                .map_err(db_error)?;
+            if current.is_null() || recorded != digest {
+                return Ok(json!({"error":"IDEMPOTENCY_CONFLICT"}));
+            }
+        }
+        inserted == 0
+    } else {
+        false
+    };
+    let mut result = if replay || op == "todo.import" && !current.is_null() {
         json!({"todo":current})
     } else if current.is_null() && op == "todo.delete" {
         json!({"deleted":false})
@@ -156,7 +181,10 @@ pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Va
         tx.execute("DELETE FROM project_todo_attachments WHERE project_id=? AND todo_id=? AND attachment_id NOT IN (SELECT json_extract(value,'$.id') FROM json_each(?))",params![project,id,draft["attachments"].to_string()]).map_err(db_error)?;
         json!({"todo":todo})
     };
-    result["todos"] = json!({"data":list(&tx,project)?});
+    // 共享 SDK 只合并此次变更，旧客户端仍可取得同一事务内的全量快照。
+    if input["changeOnly"] != true {
+        result["todos"] = json!({"data":list(&tx,project)?});
+    }
     tx.commit().map_err(db_error)?;
     Ok(result)
 }

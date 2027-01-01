@@ -1,5 +1,9 @@
 use super::*;
-use axum::{extract::Path, http::Method};
+use axum::{
+    Extension,
+    extract::{Path, Query},
+    http::{HeaderMap, Method},
+};
 use std::collections::HashMap;
 
 fn unavailable() -> Response {
@@ -57,6 +61,9 @@ pub async fn list(
 pub async fn write(
     State(state): State<App>,
     Path(path): Path<HashMap<String, String>>,
+    Query(query): Query<HashMap<String, String>>,
+    Extension(digest): Extension<[u8; 32]>,
+    headers: HeaderMap,
     method: Method,
     body: Input,
 ) -> Result<Response, Response> {
@@ -73,11 +80,18 @@ pub async fn write(
     } else {
         "todo.create"
     };
-    let id = path
-        .get("todo")
-        .cloned()
-        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let mut input = json!({"projectId":project,"id":id});
+    let mut input =
+        json!({"projectId":project, "changeOnly":query.get("view").is_some_and(|v| v == "change")});
+    if let Some(todo) = path.get("todo") {
+        input["id"] = json!(todo);
+    } else {
+        let key = headers
+            .get("idempotency-key")
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(invalid)?;
+        input["id"] = json!(mutations::scoped_id("todo", project, key));
+        input["fingerprint"] = json!(codexly_service::encoding::encode_lower_hex(digest));
+    }
     if matches!(op, "todo.delete" | "todo.update") {
         if body
             .as_object()
@@ -123,7 +137,9 @@ pub async fn write(
         }
     })?;
     if let Some(kind) = result["error"].as_str() {
-        return Err(if kind == "PROJECT_TODO_CHANGED" {
+        return Err(if kind == "IDEMPOTENCY_CONFLICT" {
+            submissions::conflict()
+        } else if kind == "PROJECT_TODO_CHANGED" {
             error(StatusCode::CONFLICT, kind, "Project todo changed")
         } else if kind == "ATTACHMENT_NOT_FOUND" {
             error(StatusCode::NOT_FOUND, kind, "Attachment not found")

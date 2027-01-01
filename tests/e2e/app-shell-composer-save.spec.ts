@@ -90,7 +90,7 @@ for (const scope of ["project", "chat"] as const) {
 for (const width of [1280, 390]) {
   test(`发送下拉保存待办且左侧直接发送（${String(width)}） @cross-browser`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.route("**/v1/projects/codexly/todos", async (route) => {
+    await page.route("**/v1/projects/codexly/todos?view=change", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       // 请求 JSON 先收窄为 unknown，避免 any 泄漏到待办模拟响应。
       const draft: unknown = route.request().postDataJSON();
@@ -102,7 +102,7 @@ for (const width of [1280, 390]) {
         updatedAt: Date.now(),
         draft,
       };
-      await route.fulfill({ json: { todo, todos: { data: [todo] } } });
+      await route.fulfill({ json: { todo } });
     });
     await page.goto("/p/codexly/t/task-1");
     const prompt = page.getByRole("textbox", { name: "任务输入" });

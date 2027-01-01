@@ -68,7 +68,7 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
     options: MutationOptions = {},
   ) {
     return this.mutation(
-      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}/import`,
+      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}/import?view=change`,
       draft,
       ProjectTodoResponseSchema,
       options,
@@ -79,7 +79,7 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
   }
   createProjectTodo(projectId: string, draft: ProjectTodoDraft, options: MutationOptions = {}) {
     return this.mutation(
-      `${projectPath(projectId)}/todos`,
+      `${projectPath(projectId)}/todos?view=change`,
       draft,
       ProjectTodoResponseSchema,
       options,
@@ -92,7 +92,7 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
     options: MutationOptions = {},
   ) {
     return this.mutation(
-      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}`,
+      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}?view=change`,
       input,
       ProjectTodoResponseSchema,
       options,
@@ -106,7 +106,7 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
     options: MutationOptions = {},
   ) {
     return this.mutation(
-      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}`,
+      `${projectPath(projectId)}/todos/${encodeURIComponent(todoId)}?view=change`,
       { expectedVersion },
       DeleteProjectTodoResponseSchema,
       options,

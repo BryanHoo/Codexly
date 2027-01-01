@@ -344,6 +344,11 @@ pub(crate) fn initialize_native(conn: &mut Connection, schema: &Value) -> Result
             project_id TEXT PRIMARY KEY REFERENCES managed_projects(id) ON DELETE CASCADE,
             settings TEXT NOT NULL
         ) STRICT;
+        CREATE TABLE IF NOT EXISTS native_todo_creations(
+            project_id TEXT NOT NULL REFERENCES managed_projects(id) ON DELETE CASCADE,
+            todo_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            PRIMARY KEY(project_id,todo_id)
+        ) STRICT, WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS native_draft_imports(
             project_id TEXT NOT NULL, draft_id TEXT NOT NULL, PRIMARY KEY(project_id,draft_id)
         ) STRICT;

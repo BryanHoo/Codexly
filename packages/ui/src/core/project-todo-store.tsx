@@ -17,7 +17,11 @@ export interface TodoPage {
 }
 interface TodoResponse {
   todo: ProjectTodo;
-  todos: TodoPage;
+  todos?: TodoPage | undefined;
+}
+interface DeleteResponse {
+  deleted: boolean;
+  todos?: TodoPage | undefined;
 }
 interface TodoMutation {
   idempotencyKey: string;
@@ -42,7 +46,7 @@ export interface ProjectTodoClient {
     todoId: string,
     version: number,
     options: TodoMutation,
-  ): Promise<{ todos: TodoPage }>;
+  ): Promise<DeleteResponse>;
 }
 export const projectTodoQueryKey = (projectId: string) => ["projects", projectId, "todos"] as const;
 export function projectTodoQueryOptions(
@@ -139,25 +143,40 @@ export function createProjectTodoStore({
   };
   const read = (projectId: string, todoId: string) =>
     working.get(scope(projectId, todoId)) ?? list(projectId).find((todo) => todo.id === todoId);
-  const mutate = async <T extends { todos: TodoPage }>(
+  const mutate = async <T extends TodoResponse | DeleteResponse>(
     projectId: string,
     id: string,
     payload: unknown,
     action: (key: string) => Promise<T>,
+    deletedId?: string,
   ) => {
     const queryKey = projectTodoQueryKey(projectId);
-    const before = queryClient.getQueryData(queryKey);
+    const before = queryClient.getQueryData<TodoPage>(queryKey);
     const fingerprint = JSON.stringify(payload);
-    let attempt = attempts.get(id);
-    if (attempt?.fingerprint !== fingerprint) {
-      attempt = { fingerprint, key: createUuid() };
-      attempts.set(id, attempt);
-    }
+    const pending = attempts.get(id);
+    const retry = pending?.fingerprint === fingerprint;
+    const attempt = retry ? pending : { fingerprint, key: createUuid() };
+    if (!retry) attempts.set(id, attempt);
     const result = await action(attempt.key);
     if (attempts.get(id) === attempt) attempts.delete(id);
-    // 保存回执是写入时的全量快照。请求途中若收到其他端的刷新，不回滚缓存，重新读取最终状态。
-    if (queryClient.getQueryData(queryKey) === before) {
-      queryClient.setQueryData(queryKey, result.todos);
+    // 重试可能拿到很早以前的成功回执。与写入期间收到其他端刷新的情况一样，改读最新状态。
+    if (!retry && queryClient.getQueryData(queryKey) === before) {
+      if (result.todos) {
+        queryClient.setQueryData(queryKey, result.todos);
+      } else {
+        const todo = "todo" in result ? result.todo : undefined;
+        const data = (before?.data ?? []).filter((item) => item.id !== (todo?.id ?? deletedId));
+        if (todo) {
+          // 与 SQLite 的 updated_at DESC, id 一致，未变化的记录保持引用。
+          const index = data.findIndex(
+            (item) =>
+              item.updatedAt < todo.updatedAt ||
+              (item.updatedAt === todo.updatedAt && item.id > todo.id),
+          );
+          data.splice(index < 0 ? data.length : index, 0, todo);
+        }
+        queryClient.setQueryData(queryKey, { data });
+      }
       if (!queryClient.isFetching({ queryKey })) return result;
     }
     await queryClient.invalidateQueries({ queryKey });
@@ -211,8 +230,13 @@ export function createProjectTodoStore({
     async remove(projectId: string, todoId: string) {
       const existing = read(projectId, todoId);
       if (existing === undefined) return;
-      await mutate(projectId, `delete:${scope(projectId, todoId)}`, existing.version, (key) =>
-        client.deleteProjectTodo(projectId, todoId, existing.version, { idempotencyKey: key }),
+      await mutate(
+        projectId,
+        `delete:${scope(projectId, todoId)}`,
+        existing.version,
+        (key) =>
+          client.deleteProjectTodo(projectId, todoId, existing.version, { idempotencyKey: key }),
+        todoId,
       );
       discardWorking(projectId, todoId);
     },

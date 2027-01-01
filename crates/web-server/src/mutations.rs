@@ -14,6 +14,16 @@ use tokio::sync::OnceCell;
 // Git 服务按路径正文累计 32 MiB，为数组、转义和其余字段留出传输余量。
 pub const GIT_BODY_LIMIT: usize = 36 * 1024 * 1024;
 
+pub fn scoped_id(kind: &str, id: &str, key: &str) -> String {
+    let hash = Sha256::digest(json!([kind, id, key]).to_string());
+    // 保留原链接的 UUID 形状，用自定义 UUIDv8 绑定项目和幂等键，跨进程重试仍命中同一对象。
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    uuid::Uuid::from_bytes(bytes).to_string()
+}
+
 fn request_digest(bytes: &[u8]) -> [u8; 32] {
     // 工作区一起构建时 ACP 启用 preserve_order，显式排序才能让字段顺序不同的重试命中同一回执。
     match serde_json::from_slice::<Value>(bytes) {
@@ -156,7 +166,7 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
     } else {
         1024 * 1024
     };
-    let (parts, body) = req.into_parts();
+    let (mut parts, body) = req.into_parts();
     let Ok(bytes) = to_bytes(body, limit).await else {
         return error(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -174,6 +184,8 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
     } else {
         request_digest(&bytes)
     };
+    // 数据库需要在提交时保存同一个规范化摘要，避免重复解析大草稿。
+    parts.extensions.insert(digest);
     let cell = match state.receipts.lock().await.reserve(&key, digest) {
         Ok(cell) => cell,
         Err(response) => return response,

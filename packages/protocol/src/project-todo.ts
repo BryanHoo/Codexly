@@ -47,7 +47,7 @@ export const ProjectTodoPageSchema = Type.Object(
   { additionalProperties: false },
 );
 export const ProjectTodoResponseSchema = Type.Object(
-  { todo: ProjectTodoSchema, todos: ProjectTodoPageSchema },
+  { todo: ProjectTodoSchema, todos: Type.Optional(ProjectTodoPageSchema) },
   { additionalProperties: false },
 );
 export const SaveProjectTodoRequestSchema = Type.Object(
@@ -63,6 +63,6 @@ export const DeleteProjectTodoRequestSchema = Type.Object(
   { additionalProperties: false },
 );
 export const DeleteProjectTodoResponseSchema = Type.Object(
-  { deleted: Type.Boolean(), todos: ProjectTodoPageSchema },
+  { deleted: Type.Boolean(), todos: Type.Optional(ProjectTodoPageSchema) },
   { additionalProperties: false },
 );
