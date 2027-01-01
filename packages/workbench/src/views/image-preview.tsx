@@ -1,6 +1,6 @@
 import { ImagePreview as SharedImagePreview } from "@codexly/ui/core/image-preview";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function ImagePreview({ alt, src }: Readonly<{ alt: string; src: string }>) {
   const { t } = useTranslation("common");

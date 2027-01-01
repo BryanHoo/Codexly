@@ -80,9 +80,9 @@ describe("Workbench 加载边界", () => {
     expect(readWebSource("shared/components/agent/lazy-message-response.tsx")).toContain(
       'import("./message-response.js")',
     );
-    expect(readWebSource("shared/components/agent/code-block.tsx")).toContain(
-      'from "@codexly/ui/agent/code-block"',
-    );
+    expect(
+      readFileSync(join(process.cwd(), "packages/workbench/src/views/code-block.tsx"), "utf8"),
+    ).toContain('from "@codexly/ui/agent/code-block"');
     // 动态高亮入口由共享查看器持有，仍须阻止 Shiki 进入首屏静态依赖。
     expect(
       readFileSync(join(process.cwd(), "packages/ui/src/agent/code-tokenizer.ts"), "utf8"),

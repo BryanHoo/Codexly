@@ -1,6 +1,6 @@
-const MARKDOWN_PREVIEW_STORAGE_KEY = "codexly:workbench:markdown-preview:v1";
+const MARKDOWN_PREVIEW_STORAGE_KEY = "codeagent:workbench:markdown-preview:v1";
 
-type MarkdownPreviewStorage = Readonly<{
+export type MarkdownPreviewStorage = Readonly<{
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
 }>;
@@ -10,22 +10,17 @@ type MarkdownPreviewPreference = Readonly<{
   version: 1;
 }>;
 
-export function getMarkdownPreviewPreferenceStorage(): MarkdownPreviewStorage | undefined {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    // 浏览器拒绝访问本地存储时仍保留当前页面的 Markdown 切换能力。
-    return undefined;
-  }
-}
-
 export function readMarkdownPreviewPreference(
   storage: Pick<MarkdownPreviewStorage, "getItem"> | undefined,
 ): boolean {
   if (storage === undefined) return false;
 
   try {
-    const value: unknown = JSON.parse(storage.getItem(MARKDOWN_PREVIEW_STORAGE_KEY) ?? "null");
+    // 统一沿用宿主已授权的偏好键。浏览器旧值仍能恢复，用户下次切换后以新键为准。
+    const raw =
+      storage.getItem(MARKDOWN_PREVIEW_STORAGE_KEY) ??
+      storage.getItem("codexly:workbench:markdown-preview:v1");
+    const value: unknown = JSON.parse(raw ?? "null");
     return isMarkdownPreviewPreference(value) ? value.preview : false;
   } catch {
     return false;

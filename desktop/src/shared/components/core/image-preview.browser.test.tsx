@@ -2,9 +2,8 @@ import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { ImagePreview as WebImagePreview } from "../../../../../apps/web/src/shared/components/core/image-preview.js";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
-import { ImagePreview } from "./image-preview.js";
+import { ImagePreview } from "@codexly/workbench/views/image-preview";
 import { TooltipProvider } from "./tooltip.js";
 import "../../styles/globals.css";
 
@@ -32,7 +31,7 @@ function dispatchTouch(target: HTMLElement, type: string, points: readonly [numb
 
 test.each([
   ["desktop", ImagePreview, 800],
-  ["web-mobile", WebImagePreview, 320],
+  ["web-mobile", ImagePreview, 320],
 ] as const)("%s 支持滚轮、拖动、双击、双指缩放和容器复位", async (name, Preview, width) => {
   await page.viewport(width, 700);
   await using screen = await render(

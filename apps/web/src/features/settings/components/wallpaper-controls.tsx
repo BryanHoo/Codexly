@@ -2,7 +2,7 @@ import { LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { ImagePreview } from "../../../shared/components/core/image-preview.js";
+import { ImagePreview } from "@codexly/workbench/views/image-preview";
 import { Dialog, DialogContent, DialogTitle } from "../../../shared/components/core/dialog.js";
 import {
   Tooltip,

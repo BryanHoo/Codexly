@@ -23,18 +23,6 @@ export function getNextSourceCursor(
     : lastPage.nextCursor;
 }
 
-export function mergeProjectSourcePages(
-  pages: readonly ProjectSourceFile[],
-): ProjectSourceFile | undefined {
-  const firstPage = pages[0];
-  const lastPage = pages.at(-1);
-  if (firstPage === undefined || lastPage === undefined) return undefined;
-  return {
-    content: pages.map((page) => page.content).join(""),
-    nextCursor: lastPage.nextCursor,
-    path: firstPage.path,
-  };
-}
 // 同一项目内各工作树与临时任务的相对路径可能完全一致，不能只按文件名复用内容。
 export function projectSourceQueryKey(
   projectId: string,

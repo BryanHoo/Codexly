@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
+import "../../../i18n/i18n.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
 vi.mock("../../access/access-context.js", () => ({ useIsLanAccess: () => true }));

@@ -4,6 +4,7 @@ import type * as ReactQuery from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
+import "../../../i18n/i18n.js";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
 const state = vi.hoisted(() => ({
@@ -41,8 +42,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
     },
   };
 });
-vi.mock("../markdown-preview-preference.js", () => ({
-  getMarkdownPreviewPreferenceStorage: () => undefined,
+vi.mock("@codexly/workbench/markdown-preview-preference", () => ({
   readMarkdownPreviewPreference: () => state.preview,
   writeMarkdownPreviewPreference: () => undefined,
 }));
@@ -51,8 +51,11 @@ function render(path = "file.txt", rootPath: string | null = "/workspace") {
   const queryClient = new QueryClient();
   // 保留此前只读预览缓存，验证编辑器等待期间也不会展示或处理旧分页正文。
   queryClient.setQueryData(["projects", "project", null, rootPath ?? null, "source-file", path], {
-    pages: [{ content: "旧分页正文", path, nextCursor: null }],
-    pageParams: [undefined],
+    pages: [
+      { content: "旧分页正文\n", path, nextCursor: 16 },
+      { content: "第二页正文", path, nextCursor: null },
+    ],
+    pageParams: [undefined, 16],
   });
   const markup = renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
@@ -110,7 +113,14 @@ describe("project source read ownership", () => {
     const markup = render();
     expect(state.paging).toBe(true);
     expect(markup).toContain("旧分页正文");
+    expect(markup).toContain("第二页正文");
     expect(markup).toContain("data-language=");
+  });
+
+  it("完整的 Markdown 预览包含所有已加载的连续页面", () => {
+    state.preview = true;
+    Object.assign(state.editor, { loading: false, fallback: true });
+    expect(render("file.md")).toContain("旧分页正文\n第二页正文");
   });
 
   it.each(["/tmp/report.md", "D:/reports/note.txt", "~/Downloads/report.md"])(

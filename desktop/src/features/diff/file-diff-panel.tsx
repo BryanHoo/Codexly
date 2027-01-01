@@ -2,7 +2,7 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { FileCode2 } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
 
-import { CodeBlockHeader, CodeBlockTitle } from "../../shared/components/agent/code-block.js";
+import { CodeBlockHeader, CodeBlockTitle } from "@codexly/workbench/views/code-block";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/components/core/tooltip.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import type { AgentFileChange } from "./file-change.js";

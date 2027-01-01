@@ -1,5 +1,3 @@
-import { TooltipLabel } from "@codexly/ui/core/tooltip";
-import { FileDiff, LoaderCircle } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import type { AgentFileChange } from "../../diff/file-change.js";
@@ -7,8 +5,6 @@ import { AsyncFileDiff } from "../../diff/async-file-diff.js";
 import { FileDiffPanel } from "../../diff/file-diff-panel.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "@codexly/workbench/action-notifications";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
 import type { InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 
 const LazyProjectSourcePanel = lazy(async () => {
@@ -62,6 +58,7 @@ function SourceDocument({
   client,
   document,
   loadDiff,
+  onClose,
   onOpenDiff,
   onOpenProjectFile,
   projectId,
@@ -71,46 +68,28 @@ function SourceDocument({
   client: NativeWorkbenchClient;
   document: Extract<InspectorDocument, { kind: "source" | "image" | "pdf" }>;
   loadDiff?: ((change: AgentFileChange) => Promise<AgentFileChange>) | undefined;
+  onClose: () => void;
   onOpenDiff: (change: AgentFileChange) => void;
   onOpenProjectFile?: ((path: string) => void) | undefined;
   projectId: string;
   rootPath?: string | undefined;
   taskId?: string | undefined;
 }>) {
-  const { t } = useTranslation("workbench");
-  const [pending, setPending] = useState(false);
   const change = document.change;
-  const headerActions =
-    change === undefined || loadDiff === undefined ? null : (
-      <TooltipLabel tip={t("projectDialog.showDiff")}>
-        <Button
-          aria-label={t("projectDialog.showDiff")}
-          disabled={pending}
-          onClick={() => {
-            setPending(true);
-            void loadDiff(change)
-              .then(onOpenDiff)
-              .catch(notifyActionError)
-              .finally(() => setPending(false));
-          }}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          {pending ? (
-            <LoaderCircle className="size-3.5 animate-spin" />
-          ) : (
-            <FileDiff className="size-3.5" />
-          )}
-        </Button>
-      </TooltipLabel>
-    );
   return (
     <Suspense fallback={null}>
       <LazyProjectSourcePanel
         client={client}
         onOpenProjectFile={onOpenProjectFile}
-        headerActions={headerActions}
+        onClose={onClose}
+        onOpenDiff={
+          change === undefined
+            ? undefined
+            : () => {
+                if (!loadDiff) onOpenDiff(change);
+                else void loadDiff(change).then(onOpenDiff).catch(notifyActionError);
+              }
+        }
         previewKind={document.kind}
         projectId={document.projectId ?? projectId}
         reference={document.reference}

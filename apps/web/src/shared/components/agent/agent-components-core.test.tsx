@@ -9,7 +9,7 @@ import {
   CodeBlockFilename,
   CodeBlockHeader,
   CodeBlockTitle,
-} from "./code-block.js";
+} from "@codexly/workbench/views/code-block";
 import { Context, ContextTrigger, formatContextUsage } from "./context.js";
 import { FileTree, FileTreeFile, FileTreeFolder } from "./file-tree.js";
 import { Message, MessageAction, MessageContent } from "./message.js";

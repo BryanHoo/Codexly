@@ -4,7 +4,7 @@ import { MessageMarkdownImage } from "@codexly/ui/core/message-markdown-image";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { ImagePreview } from "../../../shared/components/core/image-preview.js";
+import { ImagePreview } from "@codexly/workbench/views/image-preview";
 import {
   Dialog,
   DialogContent,

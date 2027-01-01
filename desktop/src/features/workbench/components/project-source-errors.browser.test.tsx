@@ -24,8 +24,7 @@ describe.each([
         .fn()
         .mockRejectedValueOnce(sourceError)
         .mockResolvedValue({ content: "SELECT 1;", path: file, nextCursor: null }),
-    } as unknown as Parameters<typeof DesktopPanel>[0]["client"] &
-      Parameters<typeof WebPanel>[0]["client"];
+    } as unknown as Parameters<typeof Panel>[0]["client"];
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return (
       <QueryClientProvider client={cache}>

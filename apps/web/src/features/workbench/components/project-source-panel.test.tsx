@@ -2,12 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { getCodeLanguage } from "@codexly/ui/agent/code-languages";
 import {
-  getCodeLanguage,
   getNextSourceCursor,
-  mergeProjectSourcePages,
   shouldLoadNextSourcePage,
-} from "./project-source-panel.js";
+} from "@codexly/frontend-core/project-source-pages";
 
 describe("getCodeLanguage", () => {
   it.each([
@@ -23,19 +22,6 @@ describe("getCodeLanguage", () => {
 });
 
 describe("project source pagination", () => {
-  it("merges loaded pages without losing content and exposes the final cursor", () => {
-    expect(
-      mergeProjectSourcePages([
-        { content: "first\n", nextCursor: 6, path: "src/large.ts" },
-        { content: "second\n", nextCursor: null, path: "src/large.ts" },
-      ]),
-    ).toEqual({
-      content: "first\nsecond\n",
-      nextCursor: null,
-      path: "src/large.ts",
-    });
-  });
-
   it("stops pagination when the server repeats a cursor", () => {
     expect(
       getNextSourceCursor({ content: "first", nextCursor: 128, path: "src/large.ts" }, 0),
@@ -73,7 +59,10 @@ describe("project image previews", () => {
       "utf8",
     );
     const projectSource = readFileSync(
-      new URL("./project-source-panel.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/project-source-panel.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
 
@@ -83,7 +72,6 @@ describe("project image previews", () => {
     );
     const otherPreviews = [
       "../../../../../../desktop/src/features/workbench/components/message-image-attachment.tsx",
-      "../../../../../../desktop/src/features/workbench/components/project-source-panel.tsx",
       "../../settings/components/wallpaper-controls.tsx",
       "../../../../../../desktop/src/features/settings/components/wallpaper-controls.tsx",
     ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CodeBlockContent } from "./code-block.js";
+import { CodeBlockContent } from "@codexly/workbench/views/code-block";
 import {
   CODE_HIGHLIGHT_MAX_BYTES,
   createCodePageLayout,

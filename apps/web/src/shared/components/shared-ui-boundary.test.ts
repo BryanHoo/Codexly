@@ -40,7 +40,7 @@ describe("共享 UI 边界", () => {
         checkReExport(join(root, app, "src", path), shared);
       }
       const viewer = readFileSync(
-        join(root, app, "src/shared/components/agent/code-block.tsx"),
+        join(root, "packages/workbench/src/views/code-block.tsx"),
         "utf8",
       );
       expect(viewer).toContain("@codexly/ui/agent/code-block");

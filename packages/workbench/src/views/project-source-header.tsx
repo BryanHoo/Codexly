@@ -1,19 +1,15 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import type { ReactNode } from "react";
-import { FileCode2, Image, X } from "lucide-react";
+import { FileCode2, Image, X, GitCompareArrows } from "lucide-react";
 import {
   CodeBlockActions,
   CodeBlockFilename,
   CodeBlockHeader,
   CodeBlockTitle,
-} from "../../../shared/components/agent/code-block.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+} from "./code-block.js";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { useTranslation } from "react-i18next";
 
 export function getFileName(path: string): string {
   return path.split(/[\\/]/u).at(-1) ?? path;
@@ -23,6 +19,7 @@ export type SourceHeaderProps = Readonly<{
   actions?: ReactNode;
   lineNumber: number | null;
   onClose?: () => void;
+  onOpenDiff?: () => void;
   previewKind: "image" | "source" | "pdf";
   sourcePath: string;
   sourceStatus: "error" | "loading" | "partial" | null;
@@ -32,6 +29,7 @@ export function SourceHeader({
   actions,
   lineNumber,
   onClose,
+  onOpenDiff,
   previewKind,
   sourcePath,
   sourceStatus,
@@ -54,7 +52,9 @@ export function SourceHeader({
                   {lineNumber === null ? null : ` (line ${String(lineNumber)})`}
                 </CodeBlockFilename>
               </h2>
-              <p className="truncate text-caption text-muted-foreground">{formatDisplayPath(sourcePath)}</p>
+              <p className="truncate text-caption text-muted-foreground">
+                {formatDisplayPath(sourcePath)}
+              </p>
             </div>
           </TooltipTrigger>
           <TooltipContent className="break-all">{formatDisplayPath(sourcePath)}</TooltipContent>
@@ -75,6 +75,22 @@ export function SourceHeader({
         </span>
       )}
       <CodeBlockActions>
+        {onOpenDiff === undefined ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label={t("projectDialog.showDiff")}
+                onClick={onOpenDiff}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <GitCompareArrows className="size-3.5" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("projectDialog.showDiff")}</TooltipContent>
+          </Tooltip>
+        )}
         {actions}
         {onClose === undefined ? null : (
           <Tooltip>
