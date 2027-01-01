@@ -281,7 +281,8 @@ test("升级前的桌面首发回执与未决请求不能触发第二次执行",
     const tasks = new Map<string, string>();
     try {
       await mkdir(join(root, "temporary-workspace-index"), { recursive: true });
-      for (const key of ["sent", "pending"]) {
+      db.exec("PRAGMA busy_timeout=5000");
+      for (const key of ["sent", "pending", "empty"]) {
         const length = Buffer.alloc(8);
         length.writeBigUInt64BE(BigInt(project.length));
         const id =
@@ -294,6 +295,7 @@ test("升级前的桌面首发回执与未决请求不能触发第二次执行",
         db.prepare(
           "INSERT INTO managed_tasks VALUES(?,NULL,'old',?,'codex',NULL,1000,0,0,'idle')",
         ).run(id, dir);
+        if (key === "empty") continue;
         db.prepare(
           "INSERT INTO native_acp_submissions(project_id,submission_key,task_id,fingerprint,result_json,updated_at,reserved) VALUES(?,?,?,?,?,?,1)",
         ).run(
@@ -327,8 +329,18 @@ test("升级前的桌面首发回执与未决请求不能触发第二次执行",
     expect(await (await submit("pending")).json()).toMatchObject({
       code: "SUBMISSION_OUTCOME_UNKNOWN",
     });
+    const empty = tasks.get("empty");
+    if (!empty) throw new Error("缺少旧版空任务");
+    const remove = await fetch(url + "/v1/temporary/tasks/" + empty, {
+      method: "DELETE",
+      headers: { "content-type": "application/json", "idempotency-key": "delete" },
+      body: "{}",
+    });
+    expect(remove.status).toBe(200);
     await app.close();
     url = await app.listen(listen);
+    // 旧桌面任务已永久删除。同键重试不能退回新 ID 再次投递。
+    expect(await (await submit("empty")).json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await (await submit("sent", "changed")).json()).toMatchObject({
       code: "IDEMPOTENCY_CONFLICT",
     });

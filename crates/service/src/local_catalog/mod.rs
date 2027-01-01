@@ -160,6 +160,7 @@ impl LocalCatalog {
                 // 普通聊天首发会保存预览，辅助生成发送提示词前会登记独立的后台会话。
                 operation @ ("acp.queue"
                 | "task.read"
+                | "task.creation"
                 | "task.put"
                 | "task.patch"
                 | "task.preview"
@@ -344,6 +345,9 @@ pub(crate) fn initialize_native(conn: &mut Connection, schema: &Value) -> Result
             project_id TEXT PRIMARY KEY REFERENCES managed_projects(id) ON DELETE CASCADE,
             settings TEXT NOT NULL
         ) STRICT;
+        CREATE TABLE IF NOT EXISTS native_task_removals(
+            digest BLOB PRIMARY KEY
+        ) STRICT, WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS native_todo_creations(
             project_id TEXT NOT NULL REFERENCES managed_projects(id) ON DELETE CASCADE,
             todo_id TEXT NOT NULL, fingerprint TEXT NOT NULL,

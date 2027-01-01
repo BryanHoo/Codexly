@@ -118,9 +118,12 @@ pub async fn creation_id(state: &Server, project: &str, key: &str) -> Result<Str
     let previous = acp_task_creation::legacy_id(project, key);
     let found = state
         .catalog
-        .call("task.read", json!({"id":previous}))
+        .call("task.creation", json!({"id":previous}))
         .await
         .map_err(catalog::failure)?;
+    if found["creationConflict"] == true {
+        return Err(submissions::conflict());
+    }
     Ok(if found.is_null() {
         submissions::task_id(project, key)
     } else {

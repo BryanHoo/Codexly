@@ -648,9 +648,10 @@ impl Views {
             "queue.add" | "queue.update" | "queue.start" | "queue.delete"
         );
         // 冲突没有提交，禁止触发后续自动投递或消费附件。
-        let result = if method == "queue.add"
-            && result.as_ref().is_ok_and(|v| v["messageConflict"] == true)
-        {
+        let result = if result.as_ref().is_ok_and(|v| {
+            (method == "queue.add" && v["messageConflict"] == true)
+                || (method == "task.fork" && v["creationConflict"] == true)
+        }) {
             Err("IDEMPOTENCY_CONFLICT")
         } else if method.starts_with("queue.")
             && result.as_ref().is_ok_and(|v| v["queueConflict"] == true)

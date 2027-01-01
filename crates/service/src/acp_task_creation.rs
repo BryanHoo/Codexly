@@ -46,12 +46,24 @@ pub async fn create(
         return Err(Error::Conflict);
     }
     let _guard;
-    let cwd = if let ("temporary", Access::Managed(directory)) = (project, access) {
+    let managed = if let ("temporary", Access::Managed(directory)) = (project, access) {
         if workspace_path.is_some() {
             return Err(Error::Temporary);
         }
         _guard = CREATION.lock().await;
-        // 受管目录和私有索引必须使用完全相同的系统路径，Windows 的扩展前缀也要保留。
+        Some(*directory)
+    } else {
+        None
+    };
+    let existing = catalog
+        .call("task.creation", json!({"id":id}))
+        .await
+        .map_err(RootError::Catalog)?;
+    if existing["creationConflict"] == true {
+        return Err(Error::Conflict);
+    }
+    let cwd = if let Some(directory) = managed {
+        // 删除标记须在分配受管目录之前检查，避免迟到的重试留下空目录。
         workspace(directory, id)
             .await?
             .to_string_lossy()
@@ -59,10 +71,6 @@ pub async fn create(
     } else {
         project_path(&access.resolve(catalog, project, workspace_path).await?.1)
     };
-    let existing = catalog
-        .call("task.read", json!({"id":id}))
-        .await
-        .map_err(RootError::Catalog)?;
     let task = if existing.is_null() {
         // 首次写入不覆盖已有任务。并发插入胜出者的目录和提供商也要重新核对。
         let task = json!({"id":id,"provider":engine,"projectId":(project!="temporary").then_some(project),
@@ -354,6 +362,7 @@ mod tests {
             .await
             .unwrap();
         let cwd = parent["cwd"].as_str().unwrap().to_owned();
+        let stale = parent.clone();
         let id = parent["id"].take();
         parent["id"] = json!("fork");
         catalog.call("task.put", parent).await.unwrap();
@@ -367,6 +376,12 @@ mod tests {
             .await
             .unwrap();
         super::release(root.path(), &catalog, &cwd).await.unwrap();
+        // 另一个入口已经预检或刚从断线恢复，也不能重建已删目录和任务。
+        assert!(catalog.call("task.put", stale).await.unwrap().is_null());
+        assert!(matches!(
+            create(root.path(), &catalog, "temporary", "codex", "parent").await,
+            Err(Error::Conflict)
+        ));
         assert!(!Path::new(&cwd).exists());
         super::release(root.path(), &catalog, root.path().to_str().unwrap())
             .await

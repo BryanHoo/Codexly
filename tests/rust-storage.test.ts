@@ -406,6 +406,9 @@ it("过期和已删任务的回执清理后，断线重试不能重复投递或�
         .toBe("completed");
       return taskId;
     };
+    const { task: empty } = await client.startTask(project, { idempotencyKey: "empty" });
+    await client.archiveTask(project, empty.id);
+    await client.deleteTask(project, empty.id);
     const expired = await completed(client, "expired");
     const removed = await completed(client, "removed");
     await client.archiveTask(project, removed);
@@ -421,6 +424,10 @@ it("过期和已删任务的回执清理后，断线重试不能重复投递或�
     const next = await connect(app);
     // 新投递触发旧回执清理。在另外一次启动中验证，避免命中进程内应答。
     await completed(next, "new");
+    await expect
+      .soft(next.startTask(project, { idempotencyKey: "empty" }))
+      .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
+    expect(await next.readNavigableTask(project, empty.id)).toEqual({ task: null });
     await expect
       .soft(send(next, "expired"))
       .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });

@@ -682,6 +682,16 @@ async fn project_allows_registered_worktree_but_not_an_arbitrary_subdirectory() 
 }
 
 impl Peer {
+    async fn task_reply(&mut self, db: &LocalCatalog) -> Value {
+        loop {
+            let frame = self.read().await;
+            if frame.get("catalogId").is_none() {
+                return frame;
+            }
+            self.send(db.acp_response(frame).await).await;
+        }
+    }
+
     // 模型缓存由后台独立写入，其目录回执可以穿插在任意两个前台帧之间。
     async fn read_task_frame(&mut self, db: &LocalCatalog) -> Value {
         loop {
@@ -696,14 +706,9 @@ impl Peer {
     async fn agents(&mut self, db: &LocalCatalog, method: &str, params: Value) -> Value {
         self.send(json!({"id":7,"method":method,"params":params}))
             .await;
-        loop {
-            let frame = self.read().await;
-            if frame.get("catalogId").is_none() {
-                assert_eq!(frame["id"], 7);
-                return frame;
-            }
-            self.send(db.acp_response(frame).await).await;
-        }
+        let frame = self.task_reply(db).await;
+        assert_eq!(frame["id"], 7);
+        frame
     }
 }
 
@@ -10227,7 +10232,15 @@ async fn check_native_latest_fork(engine: &str) {
     assert!(!fork.to_string().contains("forked"));
     assert_eq!(
         fork,
-        task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.fork",
+            latest.clone()
+        )
+        .await
     );
     let child = fork["result"]["task"]["id"].as_str().unwrap();
     assert_eq!(
@@ -10295,6 +10308,18 @@ async fn check_native_latest_fork(engine: &str) {
         "{methods}"
     );
     assert_eq!(std::fs::read_to_string(path).unwrap(), data);
+    let deleted = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.delete",
+        json!({"taskId":child}),
+    )
+    .await;
+    assert_eq!(deleted["event"]["type"], "task.removed");
+    assert_eq!(peer.task_reply(&db).await, json!({"id":1,"result":null}));
+    let retry = task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await;
     assert_eq!(
         std::fs::read_to_string(agents.join("methods"))
             .unwrap()
@@ -10302,6 +10327,7 @@ async fn check_native_latest_fork(engine: &str) {
             .count(),
         1
     );
+    assert_eq!(retry["error"], "IDEMPOTENCY_CONFLICT", "{retry}");
     peer.finish(true).await;
 }
 
@@ -11786,13 +11812,7 @@ async fn task_management_persists_before_events_and_hides_deleted_sessions() {
             assert_eq!(row["title"], "新!");
             assert_eq!(row["archived"], method == "task.archive");
         }
-        let reply = loop {
-            let frame = peer.read().await;
-            if frame.get("catalogId").is_none() {
-                break frame;
-            }
-            peer.send(db.acp_response(frame).await).await;
-        };
+        let reply = peer.task_reply(&db).await;
         let result = if matches!(method, "task.pin" | "task.unarchive") {
             json!({"id":"t","engine":"acp-custom","projectId":"temporary","workspacePath":root,"updatedAt":"1970-01-01T00:00:01.000Z","title":"新!","pinned":true})
         } else {

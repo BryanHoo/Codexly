@@ -103,15 +103,24 @@ fn relink(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
     .map_err(db_error)?;
     read(db, "managed_projects", id)
 }
+fn task_digest(id: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(id.as_bytes()).into()
+}
+
 fn put_task(db: &Connection, t: &Value) -> Result<Value, CatalogError> {
     if !crate::valid_agent_engine(string(t, "provider")?) {
         return Err(CatalogError::InvalidMessage);
     }
-    assert_immutable_binding(&read(db, "managed_tasks", string(t, "id")?)?, t)?;
+    let id = string(t, "id")?;
+    assert_immutable_binding(&read(db, "managed_tasks", id)?, t)?;
+    // 创建预检和落库之间任务可能被另一端删除，插入语句内必须再次排除已删除的身份。
     db.execute(
-        "INSERT INTO managed_tasks VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO managed_tasks SELECT ?,?,?,?,?,?,?,?,?,?
+         WHERE NOT EXISTS(SELECT 1 FROM native_task_removals WHERE digest=?)
+         ON CONFLICT(id) DO NOTHING",
         params![
-            string(t, "id")?,
+            id,
             t["projectId"].as_str(),
             string(t, "title")?,
             string(t, "cwd")?,
@@ -122,11 +131,12 @@ fn put_task(db: &Connection, t: &Value) -> Result<Value, CatalogError> {
                 .ok_or(CatalogError::InvalidMessage)?,
             t["pinned"] == true,
             t["archived"] == true,
-            string(t, "status")?
+            string(t, "status")?,
+            task_digest(id)
         ],
     )
     .map_err(db_error)?;
-    read(db, "managed_tasks", string(t, "id")?)
+    read(db, "managed_tasks", id)
 }
 
 fn assert_immutable_binding(current: &Value, candidate: &Value) -> Result<(), CatalogError> {
@@ -383,6 +393,21 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             projects(db)
         }
         "task.put" => put_task(db, p),
+        "task.creation" => {
+            let id = string(p, "id")?;
+            // 只在准备创建时区别已删除和从未创建。常规目录读取仍将删除的任务视为不存在。
+            let removed: bool = db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM native_task_removals WHERE digest=?)",
+                    [task_digest(id)],
+                    |row| row.get(0),
+                )
+                .map_err(db_error)?;
+            if removed {
+                return Ok(json!({"creationConflict":true}));
+            }
+            read(db, "managed_tasks", id)
+        }
         "task.read" => read(db, "managed_tasks", string(p, "id")?),
         "task.preview" => {
             let id = string(p, "id")?;
@@ -454,6 +479,15 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
                 .execute("DELETE FROM managed_tasks WHERE id=?", [id])
                 .map_err(db_error)?
                 > 0;
+            if removed {
+                // 空任务和分支可能没有任何投递回执。只保留 ID 摘要，不留目录、会话或正文。
+                transaction
+                    .execute(
+                        "INSERT INTO native_task_removals VALUES(?)",
+                        [task_digest(id)],
+                    )
+                    .map_err(db_error)?;
+            }
             transaction.commit().map_err(db_error)?;
             Ok(json!(removed))
         }
