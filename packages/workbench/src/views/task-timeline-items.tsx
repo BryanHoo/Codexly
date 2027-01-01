@@ -185,15 +185,18 @@ export function TimelineItemContent({
       );
     case "reasoning": {
       if (!hasReasoningSummary(item.summary)) return null;
-      // 标题直接展示摘要，详情按工具容器的展开状态按需渲染。
+      // 独占首行的标题和正文共用同一次拆分，终态折叠时不能把正文再拼回标题。
+      const body = getReasoningBodyProps(item.summary, textSource);
       const isStreamingReasoning = turnStatus === "running" && isLastTurnItem;
       return (
         <Tool data-reasoning-summary="" isStreaming={isStreamingReasoning}>
           <ToolHeader
             state={isStreamingReasoning ? "input-available" : "output-available"}
             title={
-              getReasoningTitle(item.summary, isStreamingReasoning) ||
-              i18n.t("timeline.reasoning", { ns: "conversation" })
+              getReasoningTitle(
+                item.summary,
+                isStreamingReasoning || body.children !== item.summary,
+              ) || i18n.t("timeline.reasoning", { ns: "conversation" })
             }
           />
           <ToolContent>
@@ -201,7 +204,7 @@ export function TimelineItemContent({
             <LazyMessageResponse
               mode={isStreamingReasoning ? "streaming" : "static"}
               onOpenFileReference={onOpenSourceFile}
-              {...getReasoningBodyProps(item.summary, textSource)}
+              {...body}
             />
           </ToolContent>
         </Tool>

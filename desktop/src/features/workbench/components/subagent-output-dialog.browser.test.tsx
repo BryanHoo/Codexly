@@ -8,6 +8,7 @@ import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runt
 import type { SubagentSelection } from "@codexly/workbench/subagent";
 import { SubagentSection } from "@codexly/workbench/views/workbench-inspector-sections";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
+import { nativeClient, WorkbenchClientContext } from "../../projects/project-query-contracts.js";
 import { SubagentOutputDialog } from "@codexly/workbench/views/subagent-output-dialog";
 import "../../../shared/styles/globals.css";
 
@@ -277,7 +278,11 @@ test.each(["独立", "内嵌", "codex", "acp-fixture"] as const)(
         </>
       );
     }
-    await using screen = await render(<Harness />);
+    await using screen = await render(
+      <WorkbenchClientContext value={nativeClient}>
+        <Harness />
+      </WorkbenchClientContext>,
+    );
     const trigger = screen.getByRole("button", {
       name: acp ? /研究员/ : "打开右栏子代理",
     });
