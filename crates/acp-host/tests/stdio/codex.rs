@@ -385,8 +385,12 @@ for await(const line of lines){
    ok({data:[{cwd,skills:[{name,description:"test",enabled:true}]}]});
  }
  else if(method==="skills/list")ok({data:[{cwd:params.cwds[0],skills:[{name:"build",description:"Build",enabled:true,path:"private"},{name:"unused",description:"Disabled",enabled:false}]}]});
- else if(method==="account/read"&&mode==="device")ok({account:null,requiresOpenaiAuth:true});
+ else if(method==="account/read"&&(mode==="device"||mode==="insecure-login"))ok({account:null,requiresOpenaiAuth:true});
  else if(method==="account/login/cancel")ok({status:"canceled"});
+ else if(method==="account/login/start"&&mode==="insecure-login"){
+   const url="http://login.example.test/private";
+   ok({type:params.type,loginId:"one",authUrl:url,verificationUrl:url,userCode:"ABC-123"});
+ }
  else if(method==="account/login/start"&&mode==="device"){
    if(params.type!=="chatgptDeviceCode")process.exit(3);
    ok({type:params.type,loginId:"one",verificationUrl:"https://login.example.test/",userCode:"ABC-123"});
@@ -569,6 +573,34 @@ async fn identity_uses_app_server_and_never_returns_private_fields() {
     assert!(log.contains("account/login/start") && log.contains("account/logout"));
     assert!(!log.contains("thread/"));
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn insecure_login_urls_cancel_before_prompting_any_client() {
+    for method in ["chat-gpt", "chat-gpt-device-code"] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("宿主 data/agents");
+        let db = LocalCatalog::at(root.path()).unwrap();
+        register(&dir, "insecure-login");
+        let mut peer = Peer::new(root.path());
+        let result = peer
+            .agents(
+                &db,
+                "agent.authenticate",
+                json!({
+                    "engine":"codex","methodId":method,"attemptId":uuid::Uuid::new_v4().to_string()
+                }),
+            )
+            .await;
+        assert!(result.get("error").is_some(), "{result}");
+        assert!(!result.to_string().contains("login.example.test"));
+        assert!(
+            std::fs::read_to_string(dir.join("methods"))
+                .unwrap()
+                .contains("account/login/cancel")
+        );
+        peer.finish(true).await;
+    }
 }
 
 #[tokio::test]

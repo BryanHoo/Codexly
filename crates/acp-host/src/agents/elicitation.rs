@@ -41,9 +41,7 @@ impl ChatQuestion {
         }
         if mode == "url" {
             let url = p["url"].as_str()?;
-            if !form::safe_url(url) {
-                return None;
-            }
+            form::safe_url(url)?;
             view["url"] = json!(url);
             return Some((view, Self::Url(p["elicitationId"].as_str()?.into())));
         }
@@ -161,7 +159,8 @@ impl InteractionReply for tokio::sync::oneshot::Sender<bool> {
 impl Attempt {
     // 浏览器和设备码都通过已有的授权弹窗呈现。用户确认打开后仍需等待 CLI 核实登录结果。
     pub(super) async fn login(&self, url: &str, message: &str) -> Result<()> {
-        if !form::safe_url(url) || url.len() > 16384 {
+        // 两种 Codex 登录都携带认证信息。只在宿主校验 HTTPS 后向各端展示，普通 ACP 问卷仍可访问本机 HTTP。
+        if url.len() > 16384 || form::safe_url(url).is_none_or(|url| url.scheme() != "https") {
             return Err(FAILED);
         }
         let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
@@ -211,7 +210,7 @@ impl Attempt {
                     let id = p["elicitationId"].as_str()?;
                     let raw = p["url"].as_str()?;
                     if items.iter().any(|q| q.external.as_deref() == Some(id))
-                        || !form::safe_url(raw)
+                        || form::safe_url(raw).is_none()
                     {
                         return None;
                     }

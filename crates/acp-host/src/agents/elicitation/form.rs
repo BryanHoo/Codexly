@@ -4,15 +4,16 @@ use std::sync::LazyLock;
 
 pub(super) type Patterns = HashMap<String, Regex>;
 
-pub(super) fn safe_url(raw: &str) -> bool {
+pub(super) fn safe_url(raw: &str) -> Option<reqwest::Url> {
     static UNSAFE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\s\\\p{Cc}\p{Cf}]").unwrap());
-    !UNSAFE.is_match(raw)
-        && raw.split_once("://").is_some_and(|(scheme, _)| {
-            scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
-        })
-        && reqwest::Url::parse(raw).is_ok_and(|url| {
-            url.has_host() && url.username().is_empty() && url.password().is_none()
-        })
+    let (scheme, _) = raw.split_once("://")?;
+    if UNSAFE.is_match(raw)
+        || !(scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+    {
+        return None;
+    }
+    let url = reqwest::Url::parse(raw).ok()?;
+    (url.has_host() && url.username().is_empty() && url.password().is_none()).then_some(url)
 }
 
 fn options(schema: &Value) -> Option<Vec<Value>> {
@@ -281,14 +282,16 @@ mod tests {
         ] {
             assert!(map(&mut json!({}), &schema).is_none());
         }
+        assert!(safe_url("http://localhost:8080/").is_some());
         for url in [
             "javascript:alert(1)",
+            "https:example.org/?next=http://example.org",
             "https://u:p@example.org",
             "https://ex\u{200b}ample.org",
             "https://example.org/a b",
             "https://example.org\\other",
         ] {
-            assert!(!safe_url(url))
+            assert!(safe_url(url).is_none())
         }
     }
 }
