@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parsePatchFiles } from "@pierre/diffs";
 import { normalizeFileChangePatch } from "@codexly/frontend-core/file-change-patch";
 
-import { countFileChangeLines, summarizeFileChanges } from "./file-change.js";
+import { countFileChangeLines, summarizeFileChanges } from "@codexly/ui/core/file-change";
 
 describe("file change view model", () => {
   it.each(["create", "update"] as const)(

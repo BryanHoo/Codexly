@@ -2,7 +2,7 @@ import { observeResize } from "@codexly/ui/core/observe-resize";
 import { sidebarOverlayQuery } from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { useWorkbenchInspectorVisibility } from "@codexly/ui/core/split-inspector";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { conversationDisplayPreferences } from "./conversation-display-preferences.js";
 import { useLayoutEffect, useRef, useState } from "react";
 
 export {
@@ -23,6 +23,15 @@ function shouldOpenDesktopPanel(query: string) {
 export function getInspectorMaximumWidth(shellWidth: number, sidebarWidth: number) {
   // 右栏最多占左栏之外剩余空间的一半，确保中栏始终获得同等空间。
   return Math.max(inspectorWidthLimits.minimum, Math.floor((shellWidth - sidebarWidth) / 2));
+}
+
+export function resolveInspectorVisibility(board: boolean, inspectorOpen: boolean): boolean {
+  return !board && inspectorOpen;
+}
+
+export function resolveQuickOpenVisibility(board: boolean): boolean {
+  // 聊天已有任务 cwd / 独立工作目录，和项目任务共用快捷打开。
+  return !board;
 }
 
 export function useWorkbenchPanelLayout({

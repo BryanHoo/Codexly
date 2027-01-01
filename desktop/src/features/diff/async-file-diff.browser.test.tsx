@@ -6,7 +6,7 @@ import type { CodexlyClient } from "@codexly/client";
 import type { ProjectGitStatus } from "@codexly/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n } from "../../i18n/i18n.js";
-import type { AgentFileChange } from "./file-change.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import "../../shared/styles/globals.css";
 
 const first: AgentFileChange = { path: "first.txt", kind: "update", diff: "" };

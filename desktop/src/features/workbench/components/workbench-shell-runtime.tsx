@@ -9,11 +9,7 @@ import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import type { SplitRuntimeOptions } from "@codexly/frontend-core/split-workspace";
 import {useProjectGitStatus} from "@codexly/workbench/use-project-git-status";
 import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
-import type {
-  AgentMessageAttachment,
-  AgentPromptInput,
-  AgentTurn,
-} from "@/protocol/index.js";
+import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
@@ -51,26 +47,10 @@ import type { WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-i
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import {getDefaultWorkbenchInspectorTab} from "@codexly/workbench/workbench-inspector-activation";
 import { shouldEnableWorkbenchSkills } from "../workbench-query-availability.js";
-import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
+import { useWorkbenchPanelLayout } from "@codexly/workbench/workbench-panel-layout";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
-export { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 const emptyExpandedFileTreePaths = new Set<string>();
-import { createTaskLaunchSnapshot, taskLaunchQueryKey, type TaskLaunchState } from "./workbench-task-launch.js";
-export { createTaskLaunchSnapshot, taskLaunchQueryKey, type TaskLaunchState } from "./workbench-task-launch.js";
-export type SubmittedPromptState = Readonly<{
-  input: AgentPromptInput;
-  messageAttachments: readonly AgentMessageAttachment[];
-  submissionStartedAt?: string;
-  turn: AgentTurn;
-}>;
-export type WorkbenchShellProps = Readonly<{
-  board?: boolean;
-  todoId?: string;
-  projectId: string;
-  scheduled?: boolean;
-  taskId?: string;
-  temporary?: boolean;
-}>;
+import { createTaskLaunchSnapshot, taskLaunchQueryKey, type TaskLaunchState } from "@codexly/workbench/workbench-task-launch";
 
 export function useWorkbenchShellRuntime({
   projectId,

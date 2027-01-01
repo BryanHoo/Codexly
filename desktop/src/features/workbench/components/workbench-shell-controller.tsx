@@ -29,9 +29,9 @@ import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
   type TaskLaunchState,
-  type useWorkbenchShellRuntime,
-} from "./workbench-shell-runtime.js";
-import { inspectorOverlayQuery, sidebarOverlayQuery } from "./workbench-panel-layout.js";
+} from "@codexly/workbench/workbench-task-launch";
+import type { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
+import { inspectorOverlayQuery, sidebarOverlayQuery } from "@codexly/workbench/workbench-panel-layout";
 
 type WorkbenchShellControllerOptions = Readonly<{
   projectId: string;

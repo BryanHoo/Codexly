@@ -4,7 +4,7 @@ import { createRoute, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
 import { useTranslation } from "../../i18n/i18n.js";
-import type { WorkbenchShellProps } from "../../features/workbench/components/workbench-shell-runtime.js";
+import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
 import { WorkbenchBackground } from "../../features/workbench/components/workbench-background.js";
 import { rootRoute } from "./root-route.js";
 

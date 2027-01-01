@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getInspectorMaximumWidth, inspectorWidthLimits } from "./workbench-panel-layout.js";
+import {
+  getInspectorMaximumWidth,
+  inspectorWidthLimits,
+} from "@codexly/workbench/workbench-panel-layout";
 
 describe("workbench panel layout", () => {
   it("uses 320px as the inspector default and minimum width", () => {

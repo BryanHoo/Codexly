@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SidebarTaskAnchor } from "@codexly/ui/core/sidebar-task-anchor";
 import { SplitInspectorProvider } from "@codexly/ui/core/split-inspector";
-import { useWorkbenchPanelLayout } from "../../../features/workbench/components/workbench-panel-layout.js";
+import { useWorkbenchPanelLayout } from "@codexly/workbench/workbench-panel-layout";
 
 describe("分屏外层面板", () => {
   function PanePanel({ initiallyOpen }: { initiallyOpen: boolean }) {

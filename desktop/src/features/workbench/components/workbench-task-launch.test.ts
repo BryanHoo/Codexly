@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createTaskLaunchSnapshot } from "./workbench-shell-runtime.js";
+import { createTaskLaunchSnapshot } from "@codexly/workbench/workbench-task-launch";
 
 test("ACP 首屏接管保留读取边界内的正文且不补造旧设置", () => {
   const turn = { id: "turn", status: "running" as const, items: [], startedAt: null, completedAt: null, error: null };

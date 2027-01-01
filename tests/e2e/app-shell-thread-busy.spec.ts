@@ -92,8 +92,19 @@ for (const access of ["writable", "external", "unavailable"] as const) {
     await expect(page.locator(`[data-composer-write-access="${access}"]`)).toBeVisible();
     await expect(agentStatus).toHaveCount(0);
     await expect(editor).toHaveValue("恢复期间写下的草稿");
-    if (access === "external") await expect(editor).toBeDisabled();
-    else {
+    const edit = page.getByRole("button", {
+      name: "编辑为新消息",
+      exact: true,
+      includeHidden: true,
+    });
+    if (access === "external") {
+      await expect(editor).toBeDisabled();
+      await expect(edit).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "复制任务", exact: true, includeHidden: true }),
+      ).toHaveCount(0);
+    } else {
+      await expect(edit.first()).toBeAttached();
       await expect(editor).toBeEditable();
       await expect(editor).toBeFocused();
     }

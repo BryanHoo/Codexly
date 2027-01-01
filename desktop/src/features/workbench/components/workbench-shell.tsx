@@ -22,7 +22,8 @@ import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js"
 import { WorkbenchSettingsPage } from "./workbench-settings-page.js";
 import { useWorkbenchShellController } from "./workbench-shell-controller.js";
 import { WorkbenchShellLayout } from "./workbench-shell-layout.js";
-import { useWorkbenchShellRuntime, type WorkbenchShellProps } from "./workbench-shell-runtime.js";
+import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
+import { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
 
 function WorkbenchShellContent({
   board = false,

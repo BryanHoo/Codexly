@@ -2,7 +2,7 @@ import { createRef, Profiler, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkbenchPanelResizer } from "@/features/workbench/components/workbench-panel-resizer";
+import { WorkbenchPanelResizer } from "@codexly/ui/core/workbench-panel-resizer";
 import { DocumentWorkspaceResizer } from "@codexly/ui/core/document-workspace-resizer";
 import "@codexly/ui/core/document-workspace.css";
 

@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
-import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
-import { sidebarWidthLimits } from "./workbench-panel-layout.js";
+import { WorkbenchPanelResizer } from "@codexly/ui/core/workbench-panel-resizer";
+import { sidebarWidthLimits } from "@codexly/workbench/workbench-panel-layout";
 
 export function WorkbenchSidebarChrome({
   closeLabel,

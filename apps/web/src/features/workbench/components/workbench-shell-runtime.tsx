@@ -45,18 +45,15 @@ import type { SubagentSelection } from "@codexly/workbench/subagent";
 import type { WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import { getDefaultWorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
-import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
+import { useWorkbenchPanelLayout } from "@codexly/workbench/workbench-panel-layout";
 import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
 import { resolveWorkbenchTaskRoot } from "@codexly/frontend-core/workbench-task-root";
-import type { WorkbenchShellProps } from "./workbench-shell-contracts.js";
+import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
 import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
   type TaskLaunchState,
-} from "./workbench-task-launch.js";
-
-export { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
-export type { WorkbenchShellProps, SubmittedPromptState } from "./workbench-shell-contracts.js";
+} from "@codexly/workbench/workbench-task-launch";
 
 const emptyExpandedFileTreePaths = new Set<string>();
 

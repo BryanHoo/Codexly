@@ -15,11 +15,11 @@ import { ProjectSidebar } from "@codexly/workbench/views/project-sidebar";
 import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
 import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
-import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
-import { inspectorWidthLimits, resolveInspectorVisibility } from "./workbench-panel-layout.js";
+import { WorkbenchPanelResizer } from "@codexly/ui/core/workbench-panel-resizer";
+import { inspectorWidthLimits, resolveInspectorVisibility } from "@codexly/workbench/workbench-panel-layout";
 import { WorkbenchSidebarChrome } from "./workbench-sidebar-chrome.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
+import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
@@ -297,6 +297,7 @@ export function WorkbenchShellLayout({
           ) : (
             <OpenSubagentContext value={context.openSubagent}>
               <ActiveTaskWorkbench
+                  Composer={WorkbenchComposer}
                 capabilities={capabilities}
                 client={client}
                 composerRef={composerRef}

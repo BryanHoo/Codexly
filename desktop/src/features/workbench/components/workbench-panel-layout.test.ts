@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   resolveInspectorVisibility,
   resolveQuickOpenVisibility,
-} from "./workbench-panel-layout.js";
+} from "@codexly/workbench/workbench-panel-layout";
 
 describe("resolveInspectorVisibility", () => {
   it("进入任务看板时始终隐藏右栏", () => {

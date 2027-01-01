@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
-import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
+import { useWorkbenchPanelLayout } from "@codexly/workbench/workbench-panel-layout";
 
 it("右栏默认收起，手动开关和会话切换遵循默认展开偏好", async () => {
   await page.viewport(1440, 900);

@@ -3,7 +3,7 @@ import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
-import { PendingRequestDock } from "@codexly/workbench/views/pending-request";
+import { PendingRequestDock } from "./pending-request.js";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
 import type {
@@ -22,21 +22,25 @@ import type {
 } from "@codexly/protocol";
 import { memo, useEffect, useState, type RefObject } from "react";
 
-import type { MessageFileReference } from "@codexly/workbench/views/message";
+import i18n from "i18next";
+import type { MessageFileReference } from "./message.js";
 import {
   mergeSubmittedPromptIntoSnapshot,
   type RuntimeTaskSnapshot,
 } from "@codexly/client/runtime/task-runtime";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { CodexlyClient } from "../../projects/project-queries.js";
-import type { PendingRequestResolution } from "@codexly/workbench/views/pending-request";
-import { TaskTimeline } from "@codexly/workbench/views/task-timeline";
-import type { PendingPrompt } from "@codexly/workbench/views/pending-prompt";
-import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
-import { useSubmissionStartedAt, type SubmittedPromptState } from "./workbench-shell-runtime.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { CodexlyClient } from "@codexly/client";
+import type { PendingPrompt } from "./pending-prompt.js";
+import type { PendingRequestResolution } from "./pending-request.js";
+import { TaskTimeline } from "./task-timeline.js";
+import { WorkbenchComposer as DefaultComposer } from "./workbench-composer.js";
+import type { WorkbenchComposerHandle } from "../workbench-composer-contracts.js";
+import { useSubmissionStartedAt } from "@codexly/ui/core/use-submission-started-at";
+import type { SubmittedPromptState } from "../workbench-shell-contracts.js";
 
 export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
+  Composer: WorkbenchComposer = DefaultComposer,
   capabilities,
   client,
   composerRef,
@@ -56,7 +60,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   projectId,
   projectName,
   projectPath,
-  projectPathOpenAvailable,
+  projectPathOpenAvailable = true,
   projectPathOpenDisabled,
   projectRoots,
   projectToolsEnabled,
@@ -71,6 +75,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onOpenSourceFile,
   onReviewFileChanges,
 }: Readonly<{
+  Composer?: typeof DefaultComposer;
   capabilities: AgentCapabilities | undefined;
   client: CodexlyClient;
   composerRef: RefObject<WorkbenchComposerHandle | null>;
@@ -81,7 +86,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   models: readonly AgentModel[];
   modelsError: Error | null;
   modelsPending: boolean;
-  onRequestNotificationPermission: () => void;
   onProjectTaskDefaultsChange: (settings: AgentTaskSettings, fastMode: boolean) => Promise<void>;
   onOpenProjectPath: () => void;
   onProjectRootChange: (rootId: string) => void;
@@ -96,7 +100,8 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   projectId: string;
   projectName: string;
   projectPath: string;
-  projectPathOpenAvailable: boolean;
+  onRequestNotificationPermission?: () => void;
+  projectPathOpenAvailable?: boolean;
   projectPathOpenDisabled: boolean;
   projectRoots: readonly ProjectRoot[];
   projectToolsEnabled: boolean;
@@ -111,7 +116,14 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onOpenSourceFile: (reference: MessageFileReference) => void;
   onReviewFileChanges: (changes: readonly AgentFileChange[]) => void;
 }>) {
-  const taskScope = `${projectId}:${taskId}`;
+  const taskScope = JSON.stringify([projectId, taskId]);
+  const writeBlocked = runtime.writeAccess === "external";
+  // 占用事件可能先于 React 重绘。执行审批和分支操作前重新读取任务的写权限，最终裁决仍由宿主完成。
+  const assertWritable = () => {
+    if (writeBlocked || runtime.store?.getState().snapshotMetadata?.writeAccess === "external") {
+      throw new Error(i18n.t("composer.threadBusy", { ns: "workbench" }));
+    }
+  };
   const [timelineScrollToBottomSignal, setTimelineScrollToBottomSignal] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<PendingPrompt>();
   const {
@@ -127,6 +139,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   const submittedPrompt =
     submittedPromptState.taskScope === taskScope ? submittedPromptState.prompt : startingPrompt;
   const retainedSubmissionStartedAt = submissionStartedAt ?? submittedPrompt?.submissionStartedAt;
+  // turn.started 可先于提交响应到达，立即绑定实时回合，避免回合与尾部重复显示运行态。
   const retainedSubmissionTurnId =
     submissionStartedAt === undefined ? submittedPrompt?.turn.id : runtime.activeTurnId;
   useEffect(() => {
@@ -157,14 +170,18 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     state.applySubmittedSnapshot({ checkpoint: state.checkpoint, snapshot: mergedSnapshot });
   }, [runtime, submittedPrompt]);
   const settingsMutation = useTaskSettings(projectId, taskId, client, runtime.store);
-  const resolvePendingRequest = (
+  const resolvePendingRequest = async (
     request: PendingRequest,
     resolution: PendingRequestResolution,
     idempotencyKey: string,
-  ) => client.resolvePendingRequest(request, resolution, { idempotencyKey }).then(() => undefined);
+  ) => {
+    assertWritable();
+    await client.resolvePendingRequest(request, resolution, { idempotencyKey });
+  };
   // 历史回合共享操作入口，保持引用稳定以复用已渲染的行，调用时仍读取当前任务。
   const forkTask = useStableCallback(
     async (lastTurnId: string, idempotencyKey: string, lastItemId?: string) => {
+      assertWritable();
       const response = await client.forkTask(
         projectId,
         taskId,
@@ -186,37 +203,42 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     composerRef.current?.editMessage(message),
   );
   return (
-    <MessageEditProvider onEdit={editMessage}>
-      <MessageFollowupProvider onSelect={selectFollowup}>
-        <TaskTimeline
-          pendingRequestsExternal
-          onBuildPlan={buildPlan}
-          {...(capabilities?.tasks.fork === true ? { onForkTask: forkTask } : {})}
-          // Timeline 已携带 Diff 或受控文件引用，普通与临时 Task 共用同一套查看入口。
-          onOpenFileDiff={onOpenFileDiff}
-          onOpenSourceFile={onOpenSourceFile}
-          onReviewFileChanges={onReviewFileChanges}
-          onResolvePendingRequest={resolvePendingRequest}
-          projectId={projectId}
-          key={taskScope}
-          runtime={runtime}
-          {...(pendingPrompt === undefined ? {} : { pendingPrompt })}
-          scrollToBottomSignal={timelineScrollToBottomSignal}
-          {...(retainedSubmissionStartedAt === undefined
-            ? {}
-            : { submissionStartedAt: retainedSubmissionStartedAt })}
-          {...(retainedSubmissionTurnId === undefined
-            ? {}
-            : { submissionTurnId: retainedSubmissionTurnId })}
-          taskId={taskId}
-          {...(startingSnapshot === undefined ? {} : { startingSnapshot })}
-        />
-        <PendingRequestDock
-          key={`requests:${taskScope}`}
-          store={runtime.store}
-          connected={runtime.connectionState === "connected"}
-          onResolve={resolvePendingRequest}
-        />
+    <MessageEditProvider onEdit={writeBlocked ? null : editMessage}>
+      <MessageFollowupProvider onSelect={writeBlocked ? null : selectFollowup}>
+        {/* 连接期间仍可滚动和查看历史，写入权限由各操作入口单独检查。 */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <TaskTimeline
+            key={taskScope}
+            pendingRequestsExternal
+            {...(writeBlocked ? {} : { onBuildPlan: buildPlan })}
+            {...(!writeBlocked && capabilities?.tasks.fork === true
+              ? { onForkTask: forkTask }
+              : {})}
+            // Timeline 已携带 Diff 或受控文件引用，普通与临时 Task 共用同一套查看入口。
+            onOpenFileDiff={onOpenFileDiff}
+            onOpenSourceFile={onOpenSourceFile}
+            onReviewFileChanges={onReviewFileChanges}
+            onResolvePendingRequest={resolvePendingRequest}
+            projectId={projectId}
+            runtime={runtime}
+            {...(pendingPrompt === undefined ? {} : { pendingPrompt })}
+            scrollToBottomSignal={timelineScrollToBottomSignal}
+            {...(retainedSubmissionStartedAt === undefined
+              ? {}
+              : { submissionStartedAt: retainedSubmissionStartedAt })}
+            {...(retainedSubmissionTurnId === undefined
+              ? {}
+              : { submissionTurnId: retainedSubmissionTurnId })}
+            taskId={taskId}
+            {...(startingSnapshot === undefined ? {} : { startingSnapshot })}
+          />
+          <PendingRequestDock
+            key={`requests:${taskScope}`}
+            store={runtime.store}
+            connected={!writeBlocked && runtime.connectionState === "connected"}
+            onResolve={resolvePendingRequest}
+          />
+        </div>
         <WorkbenchComposer
           composerRef={composerRef}
           capabilities={capabilities}
@@ -238,7 +260,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
           onOpenProjectPath={onOpenProjectPath}
           onProjectRootChange={onProjectRootChange}
           {...(workspace === undefined ? {} : { workspace })}
-          onRequestNotificationPermission={onRequestNotificationPermission}
           onFastModeChange={(enabled, settings) => onProjectTaskDefaultsChange(settings, enabled)}
           onSettingsChange={(settings, _field, fastMode) =>
             settingsMutation.mutateAsync({ settings, fastMode }).then(() => undefined)
@@ -261,6 +282,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
           projectName={projectName}
           projectPath={projectPath}
           projectPathOpenAvailable={projectPathOpenAvailable}
+          {...(onRequestNotificationPermission && { onRequestNotificationPermission })}
           projectPathOpenDisabled={projectPathOpenDisabled}
           projectRoots={projectRoots}
           projectToolsEnabled={projectToolsEnabled}
