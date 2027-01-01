@@ -1,4 +1,4 @@
-import type { WorkbenchPetAnimation } from "@/protocol/index.js";
+import type { WorkbenchPetAnimation } from "@codexly/protocol";
 
 type PetAnimations = Readonly<Record<string, WorkbenchPetAnimation>>;
 
@@ -29,7 +29,7 @@ export function resolvePetAnimation(
 
 type PetAnimationControllerOptions = Readonly<{
   animations: PetAnimations;
-  maximumFps: number | undefined;
+  maximumFps?: number | undefined;
   onFrame: (spriteIndex: number) => void;
 }>;
 
@@ -102,13 +102,29 @@ export class PetAnimationController {
     const nextIndex = frameIndex + 1;
     const loopIndex = animation.loopStart ?? -1;
     if (nextIndex >= animation.frames.length && loopIndex < 0) return;
-    this.#timer = setTimeout(() => {
-      this.#timer = undefined;
-      this.#showFrame(
-        animation,
-        nextIndex < animation.frames.length ? nextIndex : loopIndex,
-        generation,
-      );
-    }, resolvePetFrameDuration(frame.durationMs, this.#maximumFps));
+    this.#timer = setTimeout(
+      () => {
+        this.#timer = undefined;
+        this.#showFrame(
+          animation,
+          nextIndex < animation.frames.length ? nextIndex : loopIndex,
+          generation,
+        );
+      },
+      resolvePetFrameDuration(frame.durationMs, this.#maximumFps),
+    );
   }
+}
+
+const DRAG_DIRECTION_THRESHOLD = 4;
+export function dragAnimation(originX: number, currentX: number): string | null {
+  const deltaX = currentX - originX;
+  if (Math.abs(deltaX) < DRAG_DIRECTION_THRESHOLD) return null;
+  return deltaX < 0 ? "running-left" : "running-right";
+}
+
+export function introDuration(animation: WorkbenchPetAnimation | undefined): number {
+  if (animation === undefined) return 0;
+  const end = animation.loopStart ?? animation.frames.length;
+  return animation.frames.slice(0, end).reduce((total, frame) => total + frame.durationMs, 0);
 }

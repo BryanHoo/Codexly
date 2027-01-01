@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import performanceBudgets from "../../../../../tests/performance-budgets.json" with { type: "json" };
 import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
-import { deriveWorkbenchPetActivity } from "./pet-activity.js";
+import { deriveWorkbenchPetActivity } from "@codexly/workbench/pet-activity";
 
 describe("workbench pet activity performance", () => {
   it("derives a large activity map within the linear-time budget", () => {

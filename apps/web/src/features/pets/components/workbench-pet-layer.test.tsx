@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { petCatalogQueryKey } from "@codexly/workbench/pet-catalog-query";
-import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
+import { WorkbenchPetBubbles } from "@codexly/workbench/views/workbench-pet-bubbles";
 import { WorkbenchPetLayer } from "./workbench-pet-layer.js";
 import { WorkbenchPetLayerView } from "./workbench-pet-view.js";
 

@@ -38,6 +38,10 @@ describe("CodexlyClient workbench pets", () => {
       body: JSON.stringify({ petId: "codex" }),
       method: "POST",
     });
+    const native = new CodexlyClient({ resourceBaseUrl: () => "task-attachment://localhost/" });
+    expect(native.getWorkbenchPetAssetUrl("pet/id")).toBe(
+      "task-attachment://localhost/v1/pets/assets/pet%2Fid",
+    );
     expect(buildWorkbenchPetAssetUrl("pet/id", "http://127.0.0.1:3210/")).toBe(
       "http://127.0.0.1:3210/v1/pets/assets/pet%2Fid",
     );

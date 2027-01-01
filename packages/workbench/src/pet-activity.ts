@@ -1,6 +1,6 @@
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
 
-import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
+import type { TaskActivityMap, TaskActivityRecord } from "@codexly/client/runtime/task-activity";
 
 export type WorkbenchPetTaskActivity = Readonly<{
   projectId: string;
@@ -31,14 +31,26 @@ export function deriveWorkbenchPetActivity(
     if (rootPath !== undefined) projectRootPaths.set(project.id, rootPath);
   }
 
+  return presentPetActivity(taskActivity.values(), projectRootPaths, taskNames);
+}
+
+// 消息来自同一份后台活动快照，独立系统窗口和工作台的提示优先级必须一致。
+// 浏览器只有当前可见项目的摘要，不能为已无权访问的项目补出可点击入口。
+export function presentPetActivity(
+  records: Iterable<TaskActivityRecord & { rootPath?: string }>,
+  projectRootPaths?: ReadonlyMap<string, string>,
+  taskNames?: ReadonlyMap<string, string>,
+): WorkbenchPetActivity {
   const activeTasks: WorkbenchPetTaskActivity[] = [];
   let failed = false;
   let review = false;
   let running = false;
   let waiting = false;
-  for (const record of taskActivity.values()) {
+  for (const record of records) {
     const awaitingInput =
-      record.pendingApprovalRequestIds.size > 0 || record.attention === "approval";
+      record.pendingApprovalRequestIds.size > 0 ||
+      record.attention === "approval" ||
+      record.attention === "input";
     const completed = record.attention === "completed";
     waiting ||= awaitingInput;
     failed ||= record.attention === "failed";
@@ -49,14 +61,18 @@ export function deriveWorkbenchPetActivity(
     if (!record.isRunning && !awaitingInput && !completed) {
       continue;
     }
-    const rootPath = projectRootPaths.get(record.projectId);
-    if (rootPath === undefined && record.projectId !== TEMPORARY_TASK_SCOPE_ID) continue;
+    const rootPath = record.rootPath ?? projectRootPaths?.get(record.projectId);
+    if (projectRootPaths && rootPath === undefined && record.projectId !== TEMPORARY_TASK_SCOPE_ID)
+      continue;
     activeTasks.push({
       projectId: record.projectId,
       ...(rootPath === undefined ? {} : { rootPath }),
       status: awaitingInput ? "waiting" : completed ? "completed" : "running",
       taskId: record.taskId,
-      taskName: taskNames.get(taskKey(record.projectId, record.taskId)) ?? record.taskId,
+      taskName:
+        taskNames?.get(taskKey(record.projectId, record.taskId)) ??
+        record.taskName ??
+        record.taskId,
     });
   }
 

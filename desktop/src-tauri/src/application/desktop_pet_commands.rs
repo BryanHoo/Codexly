@@ -20,16 +20,6 @@ use super::{
     task_activity::{TaskActivitySnapshot, TaskActivityStatus},
 };
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DesktopPetAnimation {
-    Failed,
-    Idle,
-    Review,
-    Running,
-    Waiting,
-}
-
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopPetDragStrategy {
@@ -40,27 +30,8 @@ pub enum DesktopPetDragStrategy {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopPetState {
-    pub(super) animation_name: DesktopPetAnimation,
     pub(super) pet_id: String,
-    pub(super) tasks: Vec<DesktopPetTask>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct DesktopPetTask {
-    pub(super) project_id: String,
-    pub(super) root_path: Option<String>,
-    pub(super) status: DesktopPetTaskStatus,
-    pub(super) task_id: String,
-    pub(super) task_name: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum DesktopPetTaskStatus {
-    Completed,
-    Running,
-    Waiting,
+    pub(super) tasks: Vec<TaskActivitySnapshot>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -158,52 +129,10 @@ fn desktop_pet_state(
     pet_id: Option<String>,
     activities: &[TaskActivitySnapshot],
 ) -> Option<DesktopPetState> {
-    let pet_id = pet_id?;
-    let animation_name = if activities
-        .iter()
-        .any(|activity| activity.status == TaskActivityStatus::Failed)
-    {
-        DesktopPetAnimation::Failed
-    } else if activities
-        .iter()
-        .any(|activity| activity.status == TaskActivityStatus::Waiting)
-    {
-        DesktopPetAnimation::Waiting
-    } else if activities
-        .iter()
-        .any(|activity| activity.status == TaskActivityStatus::Running)
-    {
-        DesktopPetAnimation::Running
-    } else if activities
-        .iter()
-        .any(|activity| activity.status == TaskActivityStatus::Completed)
-    {
-        DesktopPetAnimation::Review
-    } else {
-        DesktopPetAnimation::Idle
-    };
-    let tasks = activities
-        .iter()
-        .filter_map(|activity| {
-            let status = match activity.status {
-                TaskActivityStatus::Completed => DesktopPetTaskStatus::Completed,
-                TaskActivityStatus::Running => DesktopPetTaskStatus::Running,
-                TaskActivityStatus::Waiting => DesktopPetTaskStatus::Waiting,
-                TaskActivityStatus::Failed => return None,
-            };
-            Some(DesktopPetTask {
-                project_id: activity.project_id.clone(),
-                root_path: activity.root_path.clone(),
-                status,
-                task_id: activity.task_id.clone(),
-                task_name: activity.task_name.clone(),
-            })
-        })
-        .collect();
+    // 只中转 Daemon 给系统托盘的活动摘要，显示优先级和气泡由共享展示层生成。
     Some(DesktopPetState {
-        animation_name,
-        pet_id,
-        tasks,
+        pet_id: pet_id?,
+        tasks: activities.to_vec(),
     })
 }
 
@@ -388,12 +317,14 @@ mod tests {
     #[test]
     fn desktop_pet_state_uses_the_frontend_camel_case_contract() {
         let state = DesktopPetState {
-            animation_name: DesktopPetAnimation::Waiting,
             pet_id: "codex".to_string(),
-            tasks: vec![DesktopPetTask {
+            tasks: vec![TaskActivitySnapshot {
+                requires_approval: false,
+                started_at: None,
+                terminal_sequence: None,
                 project_id: "project-1".to_string(),
                 root_path: Some("/workspace".to_string()),
-                status: DesktopPetTaskStatus::Waiting,
+                status: TaskActivityStatus::Waiting,
                 task_id: "task-1".to_string(),
                 task_name: "Review change".to_string(),
             }],
@@ -402,10 +333,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(state).unwrap(),
             serde_json::json!({
-                "animationName": "waiting",
                 "petId": "codex",
                 "tasks": [{
                     "projectId": "project-1",
+                    "requiresApproval": false,
                     "rootPath": "/workspace",
                     "status": "waiting",
                     "taskId": "task-1",

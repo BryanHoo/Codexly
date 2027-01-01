@@ -4,13 +4,14 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { page, userEvent } from "vitest/browser";
 import { useState } from "react";
 import "../../../shared/styles/globals.css";
+import "@codexly/ui/core/workbench.css";
 import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
-import type { DesktopPetTask } from "../../../protocol/desktop-pet.js";
+import type { WorkbenchPetTaskActivity as DesktopPetTask } from "@codexly/workbench/pet-activity";
 import "../../../shared/styles/desktop-pet.css";
-import { GlobalSettingsPetsView } from "./global-settings-pets.js";
-import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
+import { GlobalSettingsPetsView } from "@codexly/workbench/views/global-settings-pets";
+import { WorkbenchPetBubbles } from "@codexly/workbench/views/workbench-pet-bubbles";
 
 const tasks = [
   {
@@ -91,18 +92,18 @@ describe("桌面宠物控件", () => {
     expect(onEnabledChange).toHaveBeenCalledWith(false);
   });
 
-  it("按输入顺序自然排列任务气泡", async () => {
+  it("与工作台一致优先显示待查看的完成气泡", async () => {
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
-        <WorkbenchPetBubbles onTaskSelect={() => undefined} tasks={tasks} />
+        <WorkbenchPetBubbles localAccess onTaskSelect={() => undefined} tasks={tasks} />
       </I18nextProvider>,
     );
     const bubbles = screen.getByRole("listitem").elements();
 
     expect(bubbles).toHaveLength(2);
-    expect(bubbles[0]?.textContent).toContain("正在执行的任务");
-    expect(bubbles[1]?.textContent).toContain("已经完成的任务");
+    expect(bubbles[0]?.textContent).toContain("已经完成的任务");
+    expect(bubbles[1]?.textContent).toContain("正在执行的任务");
     expect(bubbles[1]!.getBoundingClientRect().top - bubbles[0]!.getBoundingClientRect().bottom).toBe(
       6,
     );

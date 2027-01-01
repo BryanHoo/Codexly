@@ -17,7 +17,7 @@ export type TaskActivity = Readonly<{
   isRunning: boolean;
 }>;
 
-type TaskActivityRecord = Readonly<{
+export type TaskActivityRecord = Readonly<{
   engine?: AgentEngine | undefined;
   attention: TaskAttention;
   isRunning: boolean;

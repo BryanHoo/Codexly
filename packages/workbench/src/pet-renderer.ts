@@ -1,4 +1,4 @@
-import type { WorkbenchPetFrame } from "@/protocol/index.js";
+import type { WorkbenchPetFrame } from "@codexly/protocol";
 
 export function loadPetImage(assetUrl: string, signal: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

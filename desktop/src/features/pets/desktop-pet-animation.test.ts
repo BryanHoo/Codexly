@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { dragAnimation, introDuration } from "@codexly/workbench/pet-animation-controller";
 import {
   desktopPetDragPosition,
-  dragAnimation,
-  introDuration,
   isDesktopPetDragPointerActive,
 } from "./desktop-pet-animation.js";
 

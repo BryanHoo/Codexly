@@ -200,6 +200,10 @@ export class CodexlyTransport {
     this.webSocketFactory = options.webSocketFactory ?? ((url) => new WebSocket(url));
   }
 
+  public getWorkbenchPetAssetUrl(assetId: string): string {
+    return buildWorkbenchPetAssetUrl(assetId, this.resourceBaseUrl());
+  }
+
   public getProjectAttachmentUrl(projectId: string, attachmentId: string): string {
     return buildProjectAttachmentUrl(this.resourceBaseUrl(), projectId, attachmentId);
   }

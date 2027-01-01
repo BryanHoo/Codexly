@@ -20,8 +20,11 @@ import { useAccess } from "../../access/access-context.js";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useProjectActivity, useProjectData } from "../../projects/project-context.js";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { deriveWorkbenchPetActivity, type WorkbenchPetActivity } from "../pet-activity.js";
-import { petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
+import {
+  deriveWorkbenchPetActivity,
+  type WorkbenchPetActivity,
+} from "@codexly/workbench/pet-activity";
+import { findReadyPet, petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
 import {
   DEFAULT_PET_POSITION,
   clampPetPosition,
@@ -33,17 +36,10 @@ import {
   type PetPositionBounds,
   type PetPositionPreference,
 } from "../pet-position-preference.js";
-import { WorkbenchPetCanvas } from "./workbench-pet-canvas.js";
-import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
+import { WorkbenchPetCanvas } from "@codexly/workbench/views/workbench-pet-canvas";
+import { WorkbenchPetBubbles } from "@codexly/workbench/views/workbench-pet-bubbles";
 
-const DRAG_DIRECTION_THRESHOLD = 4;
-
-function introDuration(pet: WorkbenchPetDescriptor, animationName: string): number {
-  const animation = pet.animations[animationName];
-  if (animation === undefined) return 0;
-  const end = animation.loopStart ?? animation.frames.length;
-  return animation.frames.slice(0, end).reduce((total, frame) => total + frame.durationMs, 0);
-}
+import { dragAnimation, introDuration } from "@codexly/workbench/pet-animation-controller";
 
 function applyPosition(element: HTMLElement, position: PetPixelPosition): void {
   element.style.transform = `translate3d(${String(position.x)}px, ${String(position.y)}px, 0)`;
@@ -176,7 +172,7 @@ export function WorkbenchPetLayerView({
         jumpTimerRef.current = null;
         setAnimationName(baseAnimationRef.current);
       },
-      Math.max(1, introDuration(pet, "jumping")),
+      Math.max(1, introDuration(pet.animations["jumping"])),
     );
   };
 
@@ -211,9 +207,10 @@ export function WorkbenchPetLayerView({
     schedulePosition(
       clampPetPosition({ x: drag.origin.x + deltaX, y: drag.origin.y + deltaY }, drag.bounds),
     );
-    if (!drag.directionChosen && Math.abs(deltaX) >= DRAG_DIRECTION_THRESHOLD) {
+    const direction = dragAnimation(drag.startX, event.clientX);
+    if (!drag.directionChosen && direction) {
       drag.directionChosen = true;
-      setAnimationName(deltaX < 0 ? "running-left" : "running-right");
+      setAnimationName(direction);
     }
   };
 
@@ -298,9 +295,7 @@ export function EnabledWorkbenchPetLayer({ petId }: Readonly<{ petId: string }>)
     () => deriveWorkbenchPetActivity(projects, tasks, taskActivity),
     [projects, taskActivity, tasks],
   );
-  const pet = catalog.data?.data.find(
-    (candidate) => candidate.id === petId && candidate.availability === "ready",
-  );
+  const pet = findReadyPet(catalog.data, petId);
   const handleTaskSelect = useCallback(
     (projectId: string, taskId: string) => {
       if (requestSplitTaskNavigation({ projectId, taskId })) return;

@@ -1,12 +1,8 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import type { WorkbenchPetTaskActivity } from "../pet-activity.js";
 
 function compareBubblePriority(
@@ -72,7 +68,7 @@ export function WorkbenchPetBubbles({
 }: Readonly<{
   localAccess: boolean;
   onTaskSelect: (projectId: string, taskId: string) => void;
-  placement: "above" | "below";
+  placement?: "above" | "below";
   tasks: readonly WorkbenchPetTaskActivity[];
 }>) {
   const { t } = useTranslation("workbench");
@@ -82,7 +78,7 @@ export function WorkbenchPetBubbles({
   const orderedTasks = tasks.toSorted(compareBubblePriority);
   return (
     <div
-      className={`workbench-pet-bubbles ${placement === "above" ? "bottom-full pb-2" : "top-full pt-2"}`}
+      className={`workbench-pet-bubbles ${placement === "above" ? "bottom-full pb-2" : placement === "below" ? "top-full pt-2" : ""}`}
       data-placement={placement}
       onPointerDown={(event) => {
         event.stopPropagation();

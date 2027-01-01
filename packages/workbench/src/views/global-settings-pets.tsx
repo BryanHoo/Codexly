@@ -1,17 +1,17 @@
-import { useProjectData } from "@codexly/workbench/views/project-context-state";
+import { useProjectData } from "./project-context-state.js";
 import type { WorkbenchPetDescriptor, WorkbenchPetSettings } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, PawPrint, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import "./pet-settings.css";
-import "../../../i18n/settings-pets.js";
+import "../settings-pets.js";
 import {
   downloadWorkbenchPetMutationOptions,
   petCatalogQueryOptions,
-} from "@codexly/workbench/pet-catalog-query";
+} from "../pet-catalog-query.js";
 import { WorkbenchPetCanvas } from "./workbench-pet-canvas.js";
 
 const EMPTY_PETS: readonly WorkbenchPetDescriptor[] = [];
@@ -49,7 +49,7 @@ function PetPreview({ pet }: Readonly<{ pet: WorkbenchPetDescriptor }>) {
   }
   return (
     <span className="pet-settings-preview" aria-hidden="true">
-      <WorkbenchPetCanvas animationName="idle" pet={pet} />
+      <WorkbenchPetCanvas animationName="idle" maximumFps={12} pet={pet} />
     </span>
   );
 }

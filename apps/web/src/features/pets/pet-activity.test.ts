@@ -2,10 +2,10 @@ import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/
 import { describe, expect, it } from "vitest";
 
 import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
-import { deriveWorkbenchPetActivity } from "./pet-activity.js";
+import { deriveWorkbenchPetActivity } from "@codexly/workbench/pet-activity";
 
 type ActivityInput = Readonly<{
-  attention?: "approval" | "completed" | "failed" | null;
+  attention?: "input" | "approval" | "completed" | "failed" | null;
   isRunning?: boolean;
   pending?: number;
   projectId: string;
@@ -111,6 +111,28 @@ describe("deriveWorkbenchPetActivity", () => {
         taskName: "完成后台构建",
       },
     ]);
+  });
+
+  it("智能体等待用户输入时显示待处理气泡，并使用未加载到侧栏的任务名称", () => {
+    const result = deriveWorkbenchPetActivity(
+      [],
+      [],
+      new Map([
+        [
+          "a",
+          {
+            attention: "input",
+            isRunning: true,
+            pendingApprovalRequestIds: new Set<string>(),
+            projectId: TEMPORARY_TASK_SCOPE_ID,
+            taskId: "a",
+            taskName: "确认选项",
+          },
+        ],
+      ]),
+    );
+    expect(result.animationName).toBe("waiting");
+    expect(result.tasks[0]).toMatchObject({ status: "waiting", taskName: "确认选项" });
   });
 
   it("临时任务按普通任务规则创建活动气泡", () => {

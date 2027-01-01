@@ -4,11 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { configureDesktopPet } from "../../../platform/tauri/desktop-pet-client.js";
-import { petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
+import { findReadyPet, petCatalogQueryOptions } from "@codexly/workbench/pet-catalog-query";
 
 function DesktopPetConfiguration({ petId }: Readonly<{ petId: string | null }>) {
   useEffect(() => {
-    // WebView 只选择宠物，任务状态和动画由 Rust 统一活动状态生成。
+    // 原生窗口通过 Tauri 接收 Daemon 的活动快照，主窗口只负责同步宠物选择。
     void configureDesktopPet(petId).catch(() => undefined);
   }, [petId]);
   return null;
@@ -17,11 +17,8 @@ function DesktopPetConfiguration({ petId }: Readonly<{ petId: string | null }>) 
 function EnabledDesktopPet({ settings }: Readonly<{ settings: WorkbenchPetSettings }>) {
   const { client } = useProjectData();
   const catalog = useQuery(petCatalogQueryOptions(client));
-  const available = catalog.data?.data.some(
-    (pet) => pet.id === settings.selectedPetId && pet.availability === "ready",
-  );
-
-  return <DesktopPetConfiguration petId={available === true ? settings.selectedPetId : null} />;
+  const pet = findReadyPet(catalog.data, settings.selectedPetId);
+  return <DesktopPetConfiguration petId={pet?.id ?? null} />;
 }
 
 export function WorkbenchPetLayer({

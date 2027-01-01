@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadPetImage } from "./pet-renderer.js";
+import { loadPetImage } from "@codexly/workbench/pet-renderer";
 
 describe("desktop pet image loading", () => {
   afterEach(() => {

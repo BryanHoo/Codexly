@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { CodexlyClient, type CodexlyClientOptions } from "@codexly/client";
 import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
 import type { AgentTaskPage, AgentTaskSnapshot } from "@codexly/protocol";
@@ -17,6 +18,11 @@ let httpClient: CodexlyClient | undefined;
 // 浏览器及独立预览共用默认 HTTP 客户端。已注入传输的工作台不创建第二个 SDK 实例。
 export function getHttpClient() {
   return (httpClient ??= createWorkbenchClient());
+}
+
+export const WorkbenchClientContext = createContext<CodexlyClient | undefined>(undefined);
+export function useWorkbenchClient() {
+  return useContext(WorkbenchClientContext) ?? getHttpClient();
 }
 
 export type CodexlyReadClient = Pick<CodexlyClient, "listProjects" | "listTasks" | "readTask">;

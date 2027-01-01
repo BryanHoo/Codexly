@@ -7,8 +7,10 @@
     "./src/global-search-i18n.ts",
     "./src/scheduled-task-i18n.ts",
     "./src/settings-background.ts",
+    "./src/settings-pets.ts",
     "./src/views/global-search.css",
     "./src/views/message-response.css",
+    "./src/views/pet-settings.css",
     "./src/views/task-board.css",
     "./src/views/workbench-background-settings.css"
   ],

@@ -19,7 +19,7 @@ import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runt
 import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { flattenProjectTaskPages } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import type { CodexlyClient } from "@codexly/client";
-import { getHttpClient } from "../project-query-contracts.js";
+export { useWorkbenchClient, WorkbenchClientContext } from "../project-query-contracts.js";
 const emptyTasks: readonly AgentTask[] = [];
 
 export type ProjectTaskListState = Readonly<{
@@ -194,11 +194,6 @@ export function useProjectRootSelection() {
 }
 
 // 消息和附件只订阅稳定的 SDK 实例，项目列表变化时不重绘可见时间线。
-export const WorkbenchClientContext = createContext<CodexlyClient | undefined>(undefined);
-export function useWorkbenchClient() {
-  return useContext(WorkbenchClientContext) ?? getHttpClient();
-}
-
 export const ProjectDataContext = createContext<ProjectDataContextValue | undefined>(undefined);
 export function useProjectData() {
   const context = useContext(ProjectDataContext);

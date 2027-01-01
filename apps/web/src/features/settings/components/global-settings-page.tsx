@@ -47,7 +47,7 @@ const CommitSettingsPanel = lazy(() =>
   import("./commit-settings-panel.js").then((module) => ({ default: module.CommitSettingsPanel })),
 );
 const GlobalSettingsPets = lazy(() =>
-  import("../../pets/components/global-settings-pets.js").then((module) => ({
+  import("@codexly/workbench/views/global-settings-pets").then((module) => ({
     default: module.GlobalSettingsPets,
   })),
 );

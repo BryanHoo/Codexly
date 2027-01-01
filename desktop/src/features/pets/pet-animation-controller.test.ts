@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePetFrameDuration } from "./pet-animation-controller.js";
+import { resolvePetFrameDuration } from "@codexly/workbench/pet-animation-controller";
 
 describe("pet animation frame rate", () => {
   it("caps idle animation at 10 FPS", () => {

@@ -7,6 +7,13 @@ export const petCatalogQueryKey = ["workbench-pets"] as const;
 
 type PetCatalogClient = Pick<CodexlyClient, "downloadWorkbenchPet" | "listWorkbenchPets">;
 
+export function findReadyPet(
+  catalog: WorkbenchPetCatalogResponse | undefined,
+  petId: string | null,
+) {
+  return catalog?.data.find((pet) => pet.id === petId && pet.availability === "ready");
+}
+
 export function petCatalogQueryOptions(client: PetCatalogClient) {
   return queryOptions({
     queryFn: ({ signal }) => client.listWorkbenchPets({ signal }),

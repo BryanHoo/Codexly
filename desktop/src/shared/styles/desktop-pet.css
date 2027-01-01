@@ -42,58 +42,19 @@ html[data-app-surface^="desktop-pet"] #root {
   flex: none;
 }
 
-.workbench-pet-bubbles {
-  --workbench-pet-bubble-height: 32px;
-
+/* 独立系统窗口根据内容高度调整尺寸，气泡在文档流中常驻展开。 */
+.workbench-pet-bubbles:not([data-placement]) {
+  position: static;
   width: 192px;
-  cursor: default;
+  max-width: 100%;
 }
 
-.workbench-pet-bubble-list {
-  display: flex;
+.workbench-pet-bubbles:not([data-placement]) .workbench-pet-bubble-list {
   max-height: 320px;
-  flex-direction: column;
   gap: 6px;
-  overflow-y: auto;
 }
 
-.workbench-pet-bubble-item {
-  height: var(--workbench-pet-bubble-height);
-  flex: 0 0 var(--workbench-pet-bubble-height);
-}
-
-.workbench-pet-bubble-button {
-  display: flex;
-  width: 100%;
-  height: 32px;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--ui-color-separator-strong);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-color-raised);
-  box-shadow: var(--ui-shadow-control);
-  color: var(--ui-color-text);
-  cursor: pointer;
-  font: var(--ui-font-weight-regular) var(--ui-font-size-body-small) / 1 var(--ui-font-family-text);
-  padding: 0 10px;
-  text-align: left;
-}
-
-.workbench-pet-bubble-button:focus-visible {
-  outline: none;
-  box-shadow: var(--ui-shadow-focus);
-}
-
-.workbench-pet-bubble-button > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-pet-bubble-icon {
-  width: 14px;
-  height: 14px;
+.workbench-pet-bubbles:not([data-placement]) .workbench-pet-bubble-item {
   flex: none;
+  margin-top: 0;
 }

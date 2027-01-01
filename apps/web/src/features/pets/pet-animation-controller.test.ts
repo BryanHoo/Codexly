@@ -1,7 +1,10 @@
 import type { WorkbenchPetAnimation } from "@codexly/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PetAnimationController, resolvePetAnimation } from "./pet-animation-controller.js";
+import {
+  PetAnimationController,
+  resolvePetAnimation,
+} from "@codexly/workbench/pet-animation-controller";
 
 const animations: Readonly<Record<string, WorkbenchPetAnimation>> = {
   idle: {

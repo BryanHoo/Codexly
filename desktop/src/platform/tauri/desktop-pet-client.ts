@@ -4,12 +4,12 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   DesktopPetDragStrategy,
   DesktopPetPosition,
-  DesktopPetState,
   DesktopPetTaskOpen,
 } from "../../protocol/desktop-pet.js";
-import type { WorkbenchPetDescriptor } from "../../protocol/index.js";
-import { CodexlyClient } from "@codexly/client";
-import { daemonTransport } from "./daemon-transport.js";
+import { Value } from "@sinclair/typebox/value";
+import { DesktopPetSnapshotSchema } from "../../protocol/desktop-pet.js";
+import { presentPetActivity, type WorkbenchPetActivity } from "@codexly/workbench/pet-activity";
+import { projectTaskActivitySnapshot } from "@codexly/frontend-core/task-activity-sync";
 
 const DESKTOP_PET_STATE_EVENT = "desktop-pet://state";
 const DESKTOP_PET_MOVED_EVENT = "desktop-pet://moved";
@@ -18,15 +18,31 @@ export async function configureDesktopPet(petId: string | null): Promise<void> {
   await invoke("configure_desktop_pet", { petId });
 }
 
+export type DesktopPetState = WorkbenchPetActivity & Readonly<{ petId: string }>;
+
+function presentSnapshot(value: unknown): DesktopPetState {
+  if (!Value.Check(DesktopPetSnapshotSchema, value)) throw new Error("INVALID_PET_SNAPSHOT");
+  return {
+    petId: value.petId,
+    ...presentPetActivity(
+      value.tasks.map((task) => ({
+        ...projectTaskActivitySnapshot(task),
+        ...(task.rootPath === undefined ? {} : { rootPath: task.rootPath }),
+      })),
+    ),
+  };
+}
+
 export async function getDesktopPetState(): Promise<DesktopPetState | null> {
-  return invoke<DesktopPetState | null>("get_desktop_pet_state");
+  const value = await invoke<unknown>("get_desktop_pet_state");
+  return value === null ? null : presentSnapshot(value);
 }
 
 export async function listenDesktopPetState(
   listener: (state: DesktopPetState) => void,
 ): Promise<UnlistenFn> {
-  return listen<DesktopPetState>(DESKTOP_PET_STATE_EVENT, (event) => {
-    listener(event.payload);
+  return listen<unknown>(DESKTOP_PET_STATE_EVENT, (event) => {
+    listener(presentSnapshot(event.payload));
   });
 }
 
@@ -36,11 +52,6 @@ export async function listenDesktopPetMoved(
   return listen<DesktopPetPosition>(DESKTOP_PET_MOVED_EVENT, (event) => {
     listener(event.payload);
   });
-}
-
-export async function loadDesktopPet(petId: string): Promise<WorkbenchPetDescriptor | null> {
-  const response = await new CodexlyClient(daemonTransport).listWorkbenchPets();
-  return response.data.find((pet) => pet.id === petId && pet.availability === "ready") ?? null;
 }
 
 export async function showDesktopPet(): Promise<void> {
@@ -71,10 +82,12 @@ export async function startDesktopPetNativeDrag(): Promise<void> {
   await invoke("start_desktop_pet_native_drag");
 }
 
-export async function moveDesktopPet(input: Readonly<{
-  deltaX: number;
-  deltaY: number;
-  reset: boolean;
-}>): Promise<void> {
+export async function moveDesktopPet(
+  input: Readonly<{
+    deltaX: number;
+    deltaY: number;
+    reset: boolean;
+  }>,
+): Promise<void> {
   await invoke("move_desktop_pet", input);
 }

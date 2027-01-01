@@ -4,6 +4,6 @@ import { lazy } from "react";
 export const GeneralSettingsPanel = lazy(() => import("./general-settings-panel.js").then((module) => ({ default: module.GeneralSettingsPanel })));
 export const CommitSettingsPanel = lazy(() => import("./commit-settings-panel.js").then((module) => ({ default: module.CommitSettingsPanel })));
 export const GlobalSettingsAbout = lazy(() => import("./global-settings-about.js").then((module) => ({ default: module.GlobalSettingsAbout })));
-export const GlobalSettingsPets = lazy(() => import("../../pets/components/global-settings-pets.js").then((module) => ({ default: module.GlobalSettingsPets })));
+export const GlobalSettingsPets = lazy(() => import("@codexly/workbench/views/global-settings-pets").then((module) => ({ default: module.GlobalSettingsPets })));
 
 export const SavedPromptsSettings = lazy(() => import("@codexly/ui/core/saved-prompts-settings").then((module) => ({ default: module.SavedPromptsSettings })));

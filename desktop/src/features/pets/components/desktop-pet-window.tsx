@@ -1,8 +1,5 @@
 import { observeResize } from "@codexly/ui/core/observe-resize";
-import type {
-  DesktopPetDragStrategy,
-  DesktopPetState,
-} from "../../../protocol/desktop-pet.js";
+import type { DesktopPetDragStrategy } from "../../../protocol/desktop-pet.js";
 import "../../../shared/styles/desktop-pet.css";
 import type { WorkbenchPetDescriptor } from "../../../protocol/index.js";
 import {
@@ -15,13 +12,13 @@ import {
 } from "react";
 
 import {
+  type DesktopPetState,
   getDesktopPetState,
   getDesktopPetDragStrategy,
   getDesktopPetPosition,
   layoutDesktopPet,
   listenDesktopPetMoved,
   listenDesktopPetState,
-  loadDesktopPet,
   moveDesktopPet,
   openDesktopPetTask,
   setDesktopPetDragPosition,
@@ -29,18 +26,15 @@ import {
   startDesktopPetNativeDrag,
 } from "../../../platform/tauri/desktop-pet-client.js";
 import { useTranslation } from "../../../i18n/i18n.js";
-import {
-  desktopPetDragPosition,
-  dragAnimation,
-  introDuration,
-  isDesktopPetDragPointerActive,
-} from "../desktop-pet-animation.js";
+import { dragAnimation, introDuration } from "@codexly/workbench/pet-animation-controller";
+import { desktopPetDragPosition, isDesktopPetDragPointerActive } from "../desktop-pet-animation.js";
 import { releaseDesktopPetPointerCapture } from "../desktop-pet-pointer.js";
-import { WorkbenchPetBubbles } from "./workbench-pet-bubbles.js";
-import { WorkbenchPetCanvas } from "./workbench-pet-canvas.js";
+import { WorkbenchPetBubbles } from "@codexly/workbench/views/workbench-pet-bubbles";
+import { WorkbenchPetCanvas } from "@codexly/workbench/views/workbench-pet-canvas";
 
-const IDLE_MAXIMUM_FPS = 10;
-const ACTIVE_MAXIMUM_FPS = 25;
+import { WorkbenchClientContext } from "@codexly/workbench/project-query-contracts";
+import { findReadyPet } from "@codexly/workbench/pet-catalog-query";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 
 interface DragStateBase {
   pointerId: number;
@@ -95,7 +89,10 @@ export function DesktopPetWindow() {
     let disposed = false;
     let stopListening: (() => void) | undefined;
     void (async () => {
+      // 快照在监听后读取，如期间已有新状态到达，不能用迟到的初始化结果覆盖它。
+      let received = false;
       const unlisten = await listenDesktopPetState((nextState) => {
+        received = true;
         if (!disposed) setState(nextState);
       });
       if (disposed) {
@@ -104,7 +101,7 @@ export function DesktopPetWindow() {
       }
       stopListening = unlisten;
       const initial = await getDesktopPetState();
-      if (!disposed) setState(initial);
+      if (!disposed && !received) setState(initial);
     })().catch(() => undefined);
     return () => {
       disposed = true;
@@ -201,13 +198,16 @@ export function DesktopPetWindow() {
     let disposed = false;
     setPet(null);
     if (petId === undefined) return;
-    void loadDesktopPet(petId)
-      .then((nextPet) => {
-        if (!disposed) setPet(nextPet);
+    const controller = new AbortController();
+    void nativeClient
+      .listWorkbenchPets({ signal: controller.signal })
+      .then((catalog) => {
+        if (!disposed) setPet(findReadyPet(catalog, petId) ?? null);
       })
       .catch(() => undefined);
     return () => {
       disposed = true;
+      controller.abort();
     };
   }, [petId]);
 
@@ -326,7 +326,7 @@ export function DesktopPetWindow() {
     <div className="desktop-pet-root">
       {state.tasks.length > 0 ? (
         <div className="desktop-pet-bubble-root" ref={bubbleRef}>
-          <WorkbenchPetBubbles onTaskSelect={handleTaskSelect} tasks={state.tasks} />
+          <WorkbenchPetBubbles localAccess onTaskSelect={handleTaskSelect} tasks={state.tasks} />
         </div>
       ) : null}
       <button
@@ -348,12 +348,9 @@ export function DesktopPetWindow() {
         type="button"
       >
         <span className="desktop-pet-sprite">
-          <WorkbenchPetCanvas
-            animationName={animationName}
-            maximumFps={animationName === "idle" ? IDLE_MAXIMUM_FPS : ACTIVE_MAXIMUM_FPS}
-            onReady={handleReady}
-            pet={pet}
-          />
+          <WorkbenchClientContext value={nativeClient}>
+            <WorkbenchPetCanvas animationName={animationName} onReady={handleReady} pet={pet} />
+          </WorkbenchClientContext>
         </span>
       </button>
     </div>

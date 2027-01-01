@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { changeAppLanguage } from "../../../i18n/i18n.js";
-import { GlobalSettingsPetsView, resolveEnabledPetSettings } from "./global-settings-pets.js";
+import {
+  GlobalSettingsPetsView,
+  resolveEnabledPetSettings,
+} from "@codexly/workbench/views/global-settings-pets";
 
 const codexPet: WorkbenchPetDescriptor = {
   animations: {
