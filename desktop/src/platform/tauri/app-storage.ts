@@ -1,6 +1,8 @@
+import type { CustomBackgroundImage } from "@codexly/workbench/workbench-background-preference";
+import { daemonFetch } from "./daemon-transport.js";
 import { invoke as tauriInvoke } from "./native-invoke.js";
 
-// WebView 仅保留同步内存镜像，所有持久化统一通过受限 Tauri 命令完成。
+// WebView 仅保留同步内存镜像，持久化和原生壁纸由后台管理。
 
 const CODEAGENT_KEY_PREFIXES = ["codeagent.", "codeagent:"] as const;
 const LEGACY_BACKGROUND_DATABASE = "codeagent-workbench";
@@ -19,20 +21,12 @@ type LegacyStorage = Readonly<{
   removeItem: (key: string) => void;
 }>;
 
-export type NativeCustomBackground = Readonly<{
-  bytes: number[];
-  createdAt: number;
-  id: string;
-  mediaType: string;
-  name: string;
-}>;
-
-export type NativeCustomBackgroundMetadata = Omit<NativeCustomBackground, "bytes">;
+type NativeCustomBackgroundMetadata = Omit<CustomBackgroundImage, "blob" | "assetUrl">;
 
 type InitializeAppStorageOptions = Readonly<{
   invoke?: AppStorageInvoke;
   localStorage?: LegacyStorage;
-  readLegacyBackgrounds?: () => Promise<readonly NativeCustomBackground[]>;
+  readLegacyBackgrounds?: () => Promise<readonly unknown[]>;
 }>;
 
 const values = new Map<string, string>();
@@ -63,7 +57,7 @@ function collectLegacyPreferences(storage: LegacyStorage | undefined): Record<st
   return preferences;
 }
 
-async function readLegacyBackgrounds(): Promise<readonly NativeCustomBackground[]> {
+async function readLegacyBackgrounds(): Promise<readonly unknown[]> {
   if (typeof window === "undefined" || window.indexedDB === undefined) return [];
   return new Promise((resolve, reject) => {
     const request = window.indexedDB.open(LEGACY_BACKGROUND_DATABASE);
@@ -80,24 +74,10 @@ async function readLegacyBackgrounds(): Promise<readonly NativeCustomBackground[
       const readRequest = transaction.objectStore(LEGACY_BACKGROUND_STORE).getAll();
       readRequest.onerror = () =>
         reject(readRequest.error ?? new Error("Unable to read legacy backgrounds"));
-      readRequest.onsuccess = () => {
-        void Promise.all(
-          readRequest.result.map(async (record: unknown) => {
-            if (!isLegacyBackground(record)) return null;
-            return {
-              bytes: Array.from(new Uint8Array(await record.blob.arrayBuffer())),
-              createdAt: record.createdAt,
-              id: record.id,
-              mediaType: record.blob.type,
-              name: record.name,
-            } satisfies NativeCustomBackground;
-          }),
-        ).then(
-          (backgrounds) => resolve(backgrounds.filter((item) => item !== null)),
-          (error: unknown) => reject(error),
-        );
+      transaction.oncomplete = () => {
+        database.close();
+        resolve(readRequest.result);
       };
-      transaction.oncomplete = () => database.close();
       transaction.onabort = () => {
         database.close();
         reject(transaction.error ?? new Error("Legacy background migration was aborted"));
@@ -184,10 +164,12 @@ export async function initializeAppStorage(
         timer = setTimeout(() => reject(new Error("Legacy background read timed out")), LEGACY_READ_TIMEOUT_MS);
       }),
     ]).finally(() => clearTimeout(timer));
-    stored = await nativeInvoke("initialize_app_storage", {
-      legacyBackgrounds,
-      legacyPreferences,
-    }) as Record<string, string>;
+    const valid = legacyBackgrounds.filter(isLegacyBackground);
+    const imported = await sendBackgrounds("preferences", legacyPreferences, valid);
+    // 确认迁移后再让原生层应用名称和菜单。并发初始化或无法识别的旧记录必须保留原件。
+    stored = await nativeInvoke("initialize_app_storage") as Record<string, string> | null;
+    if (stored === null) throw new Error("App storage migration failed");
+    if (imported !== true || valid.length !== legacyBackgrounds.length) legacyPreferences = undefined;
   }
   values.clear();
   Object.entries(stored).forEach(([key, value]) => values.set(key, value));
@@ -195,26 +177,35 @@ export async function initializeAppStorage(
   if (legacyPreferences !== undefined) clearLegacyStorage(legacyStorage, Object.keys(legacyPreferences));
 }
 
-export async function listNativeCustomBackgrounds(): Promise<readonly NativeCustomBackgroundMetadata[]> {
-  return (await nativeInvoke("list_custom_backgrounds")) as NativeCustomBackgroundMetadata[];
+async function sendBackgrounds(
+  field: "preferences" | "deletedIds",
+  values: Record<string,string> | readonly string[],
+  images: readonly CustomBackgroundImage[],
+): Promise<unknown> {
+  const form = new FormData();
+  form.set(field, JSON.stringify(values));
+  for (const {id, createdAt, name, blob} of images) {
+    if (!blob) throw new Error("Custom background content is unavailable");
+    form.append("metadata", JSON.stringify({ id, createdAt, name, mediaType: blob.type }));
+    form.append("image", blob, id);
+  }
+  const path = field === "preferences" ? "preferences" : "backgrounds";
+  const response = await daemonFetch(`http://localhost/v1/system/${path}`, { method: "POST", body: form });
+  if (!response.ok) throw new Error("Unable to save custom backgrounds");
+  return response.json();
 }
 
-export async function readNativeCustomBackground(id: string, mediaType?: string): Promise<Blob> {
-  const response = (await nativeInvoke("read_custom_background", { id })) as ArrayBuffer;
-  const resolvedMediaType =
-    mediaType ?? (await listNativeCustomBackgrounds()).find((image) => image.id === id)?.mediaType;
-  if (resolvedMediaType === undefined) throw new Error("Custom background metadata is unavailable");
-  return new Blob([response], { type: resolvedMediaType });
+export async function listNativeCustomBackgrounds(): Promise<readonly NativeCustomBackgroundMetadata[]> {
+  const response = await daemonFetch("http://localhost/v1/system/backgrounds");
+  if (!response.ok) throw new Error("Unable to read custom backgrounds");
+  return response.json() as Promise<NativeCustomBackgroundMetadata[]>;
 }
 
 export async function updateNativeCustomBackgrounds(
   deletedIds: readonly string[],
-  images: readonly NativeCustomBackground[],
+  images: readonly CustomBackgroundImage[],
 ): Promise<void> {
-  await nativeInvoke("update_custom_backgrounds", {
-    deletedIds: [...deletedIds],
-    images: [...images],
-  });
+  await sendBackgrounds("deletedIds", deletedIds, images);
 }
 
 export function resetAppStorageForTest(): void {

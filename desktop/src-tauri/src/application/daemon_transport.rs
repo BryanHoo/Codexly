@@ -58,6 +58,13 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
             );
     }
     if main {
+        // 原生壁纸只走精确匹配的私有接口。首次导入由后台检查存储是否已经初始化。
+        if path == "system/backgrounds" {
+            return matches!(method, "GET" | "POST");
+        }
+        if path == "system/preferences" {
+            return method == "POST";
+        }
         // 首段只能是后台的固定路由名，拒绝编码变体绕过 system 隔离。
         let resource = parts[0];
         return !resource.is_empty()
@@ -449,6 +456,19 @@ mod tests {
             );
             assert!(!allowed(label, "GET", "/v1/projects/p/tasks", true));
             assert!(!allowed(label, "POST", "/v1/projects/p/files/pdf", true));
+        }
+        for label in ["main", file, pet, "unknown"] {
+            for (method, path) in [
+                ("GET", "/v1/system/backgrounds"),
+                ("POST", "/v1/system/backgrounds"),
+                ("POST", "/v1/system/preferences"),
+            ] {
+                assert_eq!(allowed(label, method, path, false), label == "main");
+                assert!(!allowed(label, method, path, true));
+            }
+            assert!(!allowed(label, "PUT", "/v1/system/preferences", false));
+            assert!(!allowed(label, "POST", "/v1/system/terminal-root", false));
+            assert!(!allowed(label, "POST", "/v1/system/backgrounds/a", false));
         }
         assert!(allowed(file, "GET", "/v1/projects/p/files/pdf", true));
         assert!(allowed(file, "POST", "/v1/temporary/files/text", false));

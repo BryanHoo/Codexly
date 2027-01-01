@@ -4,12 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appPreferenceStorage,
   initializeAppStorage,
-  readNativeCustomBackground,
   resetAppStorageForTest,
 } from "./app-storage.js";
 
+const { daemonFetch } = vi.hoisted(() => ({ daemonFetch: vi.fn() }));
+vi.mock("./daemon-transport.js", () => ({ daemonFetch }));
+
 describe("native app storage", () => {
-  beforeEach(() => resetAppStorageForTest());
+  beforeEach(() => {
+    resetAppStorageForTest();
+    daemonFetch.mockReset().mockImplementation(() => Promise.resolve(Response.json(true)));
+  });
   afterEach(() => vi.useRealTimers());
 
   it("原生偏好已存在时不再受旧数据库故障影响", async () => {
@@ -59,9 +64,8 @@ describe("native app storage", () => {
       length: 1,
       removeItem: vi.fn(),
     };
-    const invoke = vi.fn(async (_command: string, args?: Record<string, unknown>) =>
-      args?.["legacyPreferences"] ?? null,
-    );
+    const invoke = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockResolvedValue({ "codeagent.theme-preference": "dark" });
     let finishRead!: () => void;
     const attempt = initializeAppStorage({
       invoke,
@@ -74,7 +78,7 @@ describe("native app storage", () => {
     expect(await attempt).toEqual(new Error("Legacy background read timed out"));
     finishRead();
     await vi.advanceTimersByTimeAsync(0);
-    expect(invoke).not.toHaveBeenCalledWith("initialize_app_storage", expect.anything());
+    expect(daemonFetch).not.toHaveBeenCalled();
     expect(localStorage.removeItem).not.toHaveBeenCalled();
     await initializeAppStorage({ invoke, localStorage, readLegacyBackgrounds: async () => [] });
     expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("dark");
@@ -100,10 +104,9 @@ describe("native app storage", () => {
 
     await initializeAppStorage({ invoke, localStorage, readLegacyBackgrounds: async () => [] });
 
-    expect(invoke).toHaveBeenCalledWith("initialize_app_storage", {
-      legacyBackgrounds: [],
-      legacyPreferences: { "codeagent.theme-preference": "dark" },
-    });
+    const [url, request] = daemonFetch.mock.calls[0]!;
+    expect(url).toBe("http://localhost/v1/system/preferences");
+    expect(request.body.get("preferences")).toBe(JSON.stringify({ "codeagent.theme-preference": "dark" }));
     expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("dark");
     expect(legacy.has("codeagent.theme-preference")).toBe(false);
     expect(legacy.get("unrelated")).toBe("keep");
@@ -149,19 +152,12 @@ describe("native app storage", () => {
     expect(invoke).toHaveBeenCalledTimes(4);
   });
 
-  it("reads custom background bytes from a binary IPC response", async () => {
-    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-    const invoke = vi.fn(async (command: string) =>
-      command === "read_custom_background" ? bytes.buffer : {},
-    );
-    await initializeAppStorage({ invoke, readLegacyBackgrounds: async () => [] });
-
-    const image = await readNativeCustomBackground("background-1", "image/png");
-
-    expect(invoke).toHaveBeenLastCalledWith("read_custom_background", {
-      id: "background-1",
-    });
-    expect(image.type).toBe("image/png");
-    expect(Array.from(new Uint8Array(await image.arrayBuffer()))).toEqual(Array.from(bytes));
+  it("其他窗口已迁移时读取新偏好并保留本地原件", async () => {
+    daemonFetch.mockResolvedValueOnce(Response.json(false));
+    const localStorage = { getItem: () => "dark", key: () => "codeagent.theme-preference", length: 1, removeItem: vi.fn() };
+    const invoke = vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ "codeagent.theme-preference": "light" });
+    await initializeAppStorage({invoke,localStorage, readLegacyBackgrounds: () => Promise.resolve([])});
+    expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("light");
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
   });
 });

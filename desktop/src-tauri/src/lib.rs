@@ -10,10 +10,7 @@ use tauri::Manager;
 
 use application::{
     app_lifecycle::{MainWindowLifecycle, handle_run_event, handle_window_event},
-    app_storage_commands::{
-        initialize_app_storage, list_custom_backgrounds, read_custom_background,
-        update_app_preferences, update_custom_backgrounds,
-    },
+    app_storage_commands::{initialize_app_storage, update_app_preferences},
     app_storage_runtime::AppStorageRuntime,
     autostart_commands::enable_autostart,
     background_commands::download_workbench_background,
@@ -168,9 +165,6 @@ pub fn run() {
             application::terminal_commands::remove_project_terminal,
             initialize_app_storage,
             update_app_preferences,
-            list_custom_backgrounds,
-            read_custom_background,
-            update_custom_backgrounds,
             acknowledge_runtime_events,
             cancel_native_request,
             get_app_info,

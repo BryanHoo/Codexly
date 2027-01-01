@@ -214,11 +214,11 @@ PUT /v1/scheduled-tasks/:taskId
 
 ## 桌面命令与窗口权限
 
-独立后台版本将原 102 个生产命令收敛为 42 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。`daemon_send` 只向已建立的事件连接转发最新的订阅帧。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
+独立后台版本将原 102 个生产命令收敛为 39 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。`daemon_send` 只向已建立的事件连接转发最新的订阅帧。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
 
-[窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统偏好、原生通知与终端目录校验仅在私有连接上安装，WebView 的通用业务请求不能调用它们。
+[窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统设置、原生通知与终端目录校验仅在私有连接上安装。主窗口可读取壁纸目录、提交原始图片和首次迁移偏好，后台拒绝重复初始化。
 
-### `main` 窗口的 33 个命令
+### `main` 窗口的 30 个命令
 
 ```text
 ack_project_terminal acknowledge_runtime_events cancel_native_request
@@ -227,11 +227,11 @@ connect_project_terminals create_project_terminal daemon_request
 daemon_send daemon_subscribe dismiss_task_notifications download_workbench_background
 enable_autostart export_diagnostics get_app_info
 get_temporary_workspace_settings get_tray_icon_visible initialize_app_storage
-install_app_update list_custom_backgrounds open_external_url
-open_project_file_window read_custom_background record_frontend_diagnostic
+install_app_update open_external_url
+open_project_file_window record_frontend_diagnostic
 remove_project_terminal resize_project_terminal save_conversation_export
 set_automatic_app_update set_tray_icon_visible update_app_preferences
-update_custom_backgrounds write_project_terminal
+write_project_terminal
 ```
 
 ### `project-file-*` 窗口的 6 个命令

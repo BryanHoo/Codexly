@@ -176,6 +176,6 @@ void test("生产命令和每个窗口的授权与 Rust 迁移基线一致", () 
     assert.deepEqual(allowedByWindow(label.replace("*", "test")), commands, label);
     for (const command of commands) expected.add(command);
   }
-  assert.equal(expected.size, 42);
+  assert.equal(expected.size, 39);
   assert.deepEqual(production, expected);
 });

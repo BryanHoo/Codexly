@@ -73,11 +73,8 @@ impl Daemon {
         }
         Ok(response.into_body().to_vec())
     }
-    pub async fn bytes(&self, path: &str) -> Result<Vec<u8>, AppError> {
-        self.request("GET", path, vec![]).await
-    }
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, AppError> {
-        serde_json::from_slice(&self.bytes(path).await?)
+        serde_json::from_slice(&self.request("GET", path, Vec::new()).await?)
             .map_err(|_| AppError::FilesystemRequestFailed)
     }
     pub async fn json<T: DeserializeOwned>(

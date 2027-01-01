@@ -9,6 +9,7 @@ declare global {
     __CODEAGENT_RUNTIME_CHANNEL__?: { onmessage: (value: unknown) => void };
     __CODEAGENT_WEBVIEW_TEST_BRIDGE__?: {
       connect: () => Promise<import("@codexly/client").CodexlyClient>;
+      wallpapers: () => Promise<import("@codexly/workbench/workbench-background-preference").WallpaperStorage>;
       calls: Record<string, unknown[]>;
       defaults: Record<string, unknown>;
       handlers: Record<string, (args: InvokeArgs, options?: InvokeOptions) => unknown>;
@@ -26,6 +27,7 @@ export async function prepareWebviewTestBridge(): Promise<void> {
   const bridge: NonNullable<Window["__CODEAGENT_WEBVIEW_TEST_BRIDGE__"]> = {
     // 只在真实跨端用例中按需加载，与工作台使用相同的 SDK 实例及 Tauri 传输。
     connect: async () => (await import("./features/projects/project-query-contracts.js")).nativeClient,
+    wallpapers: async () => (await import("./platform/tauri/wallpapers.js")).nativeWallpapers,
     calls: {},
     defaults: {},
     handlers: {},

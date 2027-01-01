@@ -158,21 +158,76 @@ async fn only_native_channels_can_migrate_os_preferences_and_subscribe_to_tray()
             .body(serde_json::to_vec(&data).unwrap())
             .unwrap()
     };
-    let legacy = || {
-        write(
-            "POST",
+    let upload = |path: &str, name: &str, value: &str, bytes: &[u8]| {
+        let mut message =
+            format!("--test\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+                .into_bytes();
+        message.extend_from_slice(b"--test\r\nContent-Disposition: form-data; name=\"metadata\"\r\n\r\n{\"id\":\"img\",\"name\":\"test.png\",\"mediaType\":\"image/png\",\"createdAt\":42}\r\n");
+        message.extend_from_slice(b"--test\r\nContent-Disposition: form-data; name=\"image\"; filename=\"img\"\r\nContent-Type: image/png\r\n\r\n");
+        message.extend_from_slice(bytes);
+        message.extend_from_slice(b"\r\n--test--\r\n");
+        Request::post(path)
+            .header("content-type", "multipart/form-data; boundary=test")
+            .body(message)
+            .unwrap()
+    };
+    let png = b"\x89PNG\r\n\x1a\n\x80";
+    let legacy = |data: &[u8]| {
+        upload(
             "/v1/system/preferences",
-            json!({"preferences":{"codeagent.theme-preference":"dark"},"backgrounds":[]}),
+            "preferences",
+            r#"{"codeagent.theme-preference":"dark"}"#,
+            data,
         )
     };
-    assert_eq!(local.request(legacy()).await.unwrap().status(), 200);
+    assert!(
+        local
+            .request(legacy(b"invalid"))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
+    assert_eq!(
+        local.request(read()).await.unwrap().body().as_ref(),
+        b"null"
+    );
+    assert_eq!(
+        local.request(legacy(png)).await.unwrap().body().as_ref(),
+        b"true"
+    );
+    let image = || {
+        Request::get("/v1/system/backgrounds/img")
+            .body(vec![])
+            .unwrap()
+    };
+    assert_eq!(local.request(image()).await.unwrap().body().as_ref(), png);
+    let updated = b"\x89PNG\r\n\x1a\n\xff";
+    let replace = upload(
+        "/v1/system/backgrounds",
+        "deletedIds",
+        r#"["img"]"#,
+        updated,
+    );
+    assert_eq!(local.request(replace).await.unwrap().status(), 200);
+    assert_eq!(
+        local.request(image()).await.unwrap().body().as_ref(),
+        updated
+    );
     let update = write(
         "PUT",
         "/v1/system/preferences",
         json!({"codeagent.theme-preference":"light"}),
     );
     assert_eq!(local.request(update).await.unwrap().status(), 200);
-    assert_eq!(local.request(legacy()).await.unwrap().status(), 200);
+    assert_eq!(
+        local.request(legacy(png)).await.unwrap().body().as_ref(),
+        b"false"
+    );
+    assert_eq!(
+        local.request(image()).await.unwrap().body().as_ref(),
+        updated
+    );
     let prefs = local.request(read()).await.unwrap();
     assert_eq!(
         serde_json::from_slice::<Value>(prefs.body()).unwrap()["codeagent.theme-preference"],

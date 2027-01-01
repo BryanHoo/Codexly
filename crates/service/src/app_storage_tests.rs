@@ -1,8 +1,9 @@
 use std::{collections::BTreeMap, fs};
 
 use super::app_storage::{
-    CustomBackgroundInput, initialize_storage, list_custom_backgrounds, read_custom_background,
-    read_existing_preferences, update_custom_backgrounds, update_preferences,
+    CustomBackgroundInput, CustomBackgroundMetadata, background_image, initialize_storage,
+    list_custom_backgrounds, read_existing_preferences, update_custom_backgrounds,
+    update_preferences,
 };
 
 fn test_root() -> std::path::PathBuf {
@@ -36,29 +37,41 @@ async fn storage_should_import_legacy_data_only_once() {
     legacy.insert("codeagent.theme-preference".to_owned(), "dark".to_owned());
     let image = CustomBackgroundInput {
         bytes: vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10],
-        created_at: 42,
-        id: "background-1".to_owned(),
-        media_type: "image/png".to_owned(),
-        name: "first.png".to_owned(),
+        metadata: CustomBackgroundMetadata {
+            created_at: 42,
+            id: "background-1".to_owned(),
+            media_type: "image/png".to_owned(),
+            name: "first.png".to_owned(),
+        },
     };
 
     let initialized = initialize_storage(&root, legacy, vec![image])
         .await
         .unwrap();
+    assert!(initialized);
     assert_eq!(
-        initialized.get("codeagent.theme-preference"),
+        read_existing_preferences(&root)
+            .await
+            .unwrap()
+            .unwrap()
+            .get("codeagent.theme-preference"),
         Some(&"dark".to_owned())
     );
     assert_eq!(
-        read_custom_background(&root, "background-1").await.unwrap(),
+        background_image(&root, "background-1").await.unwrap().1,
         vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10]
     );
 
     let mut stale = BTreeMap::new();
     stale.insert("codeagent.theme-preference".to_owned(), "light".to_owned());
     let reloaded = initialize_storage(&root, stale, Vec::new()).await.unwrap();
+    assert!(!reloaded);
     assert_eq!(
-        reloaded.get("codeagent.theme-preference"),
+        read_existing_preferences(&root)
+            .await
+            .unwrap()
+            .unwrap()
+            .get("codeagent.theme-preference"),
         Some(&"dark".to_owned())
     );
 
@@ -92,10 +105,12 @@ async fn storage_should_update_preferences_and_backgrounds() {
         &[],
         vec![CustomBackgroundInput {
             bytes: vec![b'R', b'I', b'F', b'F', 0, 0, 0, 0, b'W', b'E', b'B', b'P'],
-            created_at: 100,
-            id: "background-2".to_owned(),
-            media_type: "image/webp".to_owned(),
-            name: "second.webp".to_owned(),
+            metadata: CustomBackgroundMetadata {
+                created_at: 100,
+                id: "background-2".to_owned(),
+                media_type: "image/webp".to_owned(),
+                name: "second.webp".to_owned(),
+            },
         }],
     )
     .await
@@ -105,6 +120,28 @@ async fn storage_should_update_preferences_and_backgrounds() {
     assert_eq!(backgrounds.len(), 1);
     assert_eq!(backgrounds[0].id, "background-2");
     assert_eq!(backgrounds[0].media_type, "image/webp");
+
+    // 同一批先删除再保存时，索引和实体文件必须同时指向替换版本。
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    update_custom_backgrounds(
+        &root,
+        &["background-2".to_owned()],
+        vec![CustomBackgroundInput {
+            bytes: png.clone(),
+            metadata: CustomBackgroundMetadata {
+                created_at: 102,
+                id: "background-2".into(),
+                media_type: "image/png".into(),
+                name: "new.png".into(),
+            },
+        }],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        background_image(&root, "background-2").await.unwrap().1,
+        png
+    );
 
     update_custom_backgrounds(&root, &["background-2".to_owned()], Vec::new())
         .await
@@ -129,7 +166,7 @@ async fn storage_should_reject_untrusted_keys_and_ids() {
         .await
         .is_err()
     );
-    assert!(read_custom_background(&root, "../auth.json").await.is_err());
+    assert!(background_image(&root, "../auth.json").await.is_err());
 
     fs::remove_dir_all(root).unwrap();
 }

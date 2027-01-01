@@ -9,9 +9,9 @@ use thiserror::Error;
 use tokio::{fs, sync::Mutex};
 
 const APP_STORAGE_VERSION: u8 = 1;
-const MAX_BACKGROUND_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_BACKGROUND_BYTES: usize = 20 * 1024 * 1024;
 const MAX_PREFERENCE_BYTES: usize = 1024 * 1024;
-const MAX_TOTAL_PREFERENCE_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_TOTAL_PREFERENCE_BYTES: usize = 8 * 1024 * 1024;
 static STORAGE_LOCK: Mutex<()> = Mutex::const_new(());
 
 #[derive(Debug, Error)]
@@ -24,28 +24,9 @@ pub enum AppStorageError {
     Json(#[from] serde_json::Error),
 }
 
-// 本地 IPC 直接序列化请求体。先转成 JSON Value 会为每个图片字节构建独立对象。
-#[derive(Deserialize, Serialize)]
-pub struct PreferenceImport {
-    pub preferences: BTreeMap<String, String>,
-    pub backgrounds: Vec<CustomBackgroundInput>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BackgroundUpdate {
-    pub deleted_ids: Vec<String>,
-    pub images: Vec<CustomBackgroundInput>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CustomBackgroundInput {
+    pub metadata: CustomBackgroundMetadata,
     pub bytes: Vec<u8>,
-    pub created_at: u64,
-    pub id: String,
-    pub media_type: String,
-    pub name: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -75,10 +56,11 @@ pub async fn initialize_storage(
     app_data: &Path,
     legacy_preferences: BTreeMap<String, String>,
     legacy_backgrounds: Vec<CustomBackgroundInput>,
-) -> Result<BTreeMap<String, String>, AppStorageError> {
+) -> Result<bool, AppStorageError> {
     let _guard = STORAGE_LOCK.lock().await;
-    if let Some(storage) = read_storage_file(app_data).await? {
-        return Ok(storage.preferences);
+    // 另一个窗口已完成初始化时返回 false，迟到的导入不能覆盖新数据或清理自己尚未迁移的原件。
+    if read_storage_file(app_data).await?.is_some() {
+        return Ok(false);
     }
     validate_preferences(&legacy_preferences)?;
     fs::create_dir_all(app_data).await?;
@@ -88,7 +70,7 @@ pub async fn initialize_storage(
         version: APP_STORAGE_VERSION,
     };
     write_json_atomic(&storage_path(app_data), &storage).await?;
-    Ok(storage.preferences)
+    Ok(true)
 }
 
 pub async fn read_preferences(
@@ -153,10 +135,6 @@ pub async fn list_custom_backgrounds(
     Ok(read_background_index(app_data).await?.images)
 }
 
-pub async fn read_custom_background(app_data: &Path, id: &str) -> Result<Vec<u8>, AppStorageError> {
-    background_image(app_data, id).await.map(|(_, bytes)| bytes)
-}
-
 pub async fn background_image(
     app_data: &Path,
     id: &str,
@@ -175,11 +153,6 @@ pub async fn background_image(
         return Err(AppStorageError::InvalidData);
     }
     Ok((image.media_type, bytes))
-}
-
-pub fn custom_background_asset_path(app_data: &Path, id: &str) -> Result<PathBuf, AppStorageError> {
-    validate_identifier(id)?;
-    Ok(background_file_path(app_data, id))
 }
 
 pub async fn update_custom_backgrounds(
@@ -209,19 +182,19 @@ async fn update_backgrounds_unlocked(
         .images
         .retain(|image| !deleted_ids.contains(&image.id));
     for image in images {
-        write_bytes_atomic(&background_file_path(app_data, &image.id), image.bytes).await?;
-        index.images.retain(|stored| stored.id != image.id);
-        index.images.push(CustomBackgroundMetadata {
-            created_at: image.created_at,
-            id: image.id,
-            media_type: image.media_type,
-            name: image.name,
-        });
+        let id = &image.metadata.id;
+        super::atomic_file::write_bytes(&background_file_path(app_data, id), image.bytes).await?;
+        index.images.retain(|stored| stored.id != *id);
+        index.images.push(image.metadata);
     }
     index.images.sort_by_key(|image| image.created_at);
     index.version = APP_STORAGE_VERSION;
     write_json_atomic(&background_index_path(app_data), &index).await?;
     for id in deleted_ids {
+        // 同批删除再导入的 ID 属于新索引，不能在发布索引后删掉新文件。
+        if index.images.iter().any(|image| image.id == *id) {
+            continue;
+        }
         match fs::remove_file(background_file_path(app_data, id)).await {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -284,14 +257,9 @@ fn validate_preference(key: &str, value: &str) -> Result<(), AppStorageError> {
 }
 
 fn validate_background(image: &CustomBackgroundInput) -> Result<(), AppStorageError> {
-    validate_metadata(&CustomBackgroundMetadata {
-        created_at: image.created_at,
-        id: image.id.clone(),
-        media_type: image.media_type.clone(),
-        name: image.name.clone(),
-    })?;
+    validate_metadata(&image.metadata)?;
     validate_image_bytes(&image.bytes)?;
-    image_type_matches(&image.media_type, &image.bytes)
+    image_type_matches(&image.metadata.media_type, &image.bytes)
         .then_some(())
         .ok_or(AppStorageError::InvalidData)
 }
@@ -342,11 +310,6 @@ fn image_type_matches(media_type: &str, bytes: &[u8]) -> bool {
 
 async fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), AppStorageError> {
     super::atomic_file::write_bytes(path, serde_json::to_vec(value)?).await?;
-    Ok(())
-}
-
-async fn write_bytes_atomic(path: &Path, bytes: Vec<u8>) -> Result<(), AppStorageError> {
-    super::atomic_file::write_bytes(path, bytes).await?;
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { nativeClient } from "../../features/projects/project-query-contracts.js";
+import { updateNativeCustomBackgrounds } from "./app-storage.js";
 import { daemonTransport } from "./daemon-transport.js";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -80,4 +81,23 @@ it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",asyn
   expect(invoke).toHaveBeenCalledWith("cancel_native_request",{requestId});
   onEvent.onmessage({streamId:2,deliveryId:2,data:"broken"});
   expect(onResyncRequired).not.toHaveBeenCalled();
+});
+
+it("原生壁纸以原始字节和受限元数据传输，不将图片转换为数字数组", async () => {
+  const input = new Uint8Array([137,80,78,71,13,10,26,10,0,254,255]);
+  const image = {id:"a",name:"山 水.png",createdAt:42,blob:new Blob([input],{type:"image/png"})};
+  invoke.mockResolvedValueOnce(frame(200,null));
+  await updateNativeCustomBackgrounds(["old"],[image]);
+  const [cmd,body,{headers}] = invoke.mock.calls[0]!;
+  expect(cmd).toBe("daemon_request");
+  expect(headers["x-request-path"]).toBe("/v1/system/backgrounds");
+  const data=await new Response(body,{headers:{"content-type":headers["x-request-content-type"]}}).formData();
+  expect(data.get("deletedIds")).toBe('["old"]');
+  const metadata = data.get("metadata");
+  if (typeof metadata !== "string") throw new Error("Expected metadata");
+  expect(JSON.parse(metadata)).toEqual({id:"a",name:image.name,createdAt:42,mediaType:"image/png"});
+  const uploaded = data.get("image");
+  if(!(uploaded instanceof File)) throw new Error("Expected image");
+  expect(uploaded.name).toBe("a");
+  expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(input);
 });

@@ -1,7 +1,6 @@
 import {
   listNativeCustomBackgrounds,
   updateNativeCustomBackgrounds,
-  type NativeCustomBackground,
 } from "./app-storage.js";
 import { buildNativeBackgroundUrl, nativeResourceBase } from "../native-asset-url.js";
 
@@ -26,19 +25,7 @@ async function readCustomBackgroundImageSource(id: string): Promise<string | nul
 
 async function applyCustomBackgroundMutation(mutation: CustomBackgroundMutation): Promise<void> {
   if (mutation.deletedImageIds.length === 0 && mutation.imagesToSave.length === 0) return;
-  const images: NativeCustomBackground[] = await Promise.all(
-    mutation.imagesToSave.map(async (image) => {
-      if (image.blob === null) throw new Error("Custom background content is unavailable");
-      return {
-        bytes: Array.from(new Uint8Array(await image.blob.arrayBuffer())),
-        createdAt: image.createdAt,
-        id: image.id,
-        mediaType: image.blob.type,
-        name: image.name,
-      };
-    }),
-  );
-  await updateNativeCustomBackgrounds(mutation.deletedImageIds, images);
+  await updateNativeCustomBackgrounds(mutation.deletedImageIds, mutation.imagesToSave);
 }
 
 export const nativeWallpapers: WallpaperStorage = {

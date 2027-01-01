@@ -16,7 +16,7 @@ function target(value: string) {
   return url.pathname + url.search;
 }
 
-const daemonFetch: typeof fetch = async (input, init) => {
+export const daemonFetch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const { signal, method } = request;
   signal.throwIfAborted();

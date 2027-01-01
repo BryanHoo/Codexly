@@ -23,9 +23,6 @@ permissions = [
   "allow-remove-project-terminal",
   "allow-initialize-app-storage",
   "allow-update-app-preferences",
-  "allow-list-custom-backgrounds",
-  "allow-read-custom-background",
-  "allow-update-custom-backgrounds",
   "allow-acknowledge-runtime-events",
 
   "allow-get-app-info",

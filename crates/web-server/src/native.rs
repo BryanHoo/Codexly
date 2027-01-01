@@ -1,11 +1,14 @@
 //! 只在通过本地握手的路由上安装。任何 TCP 入口（包括已配对的客户端）都不能访问原生设置。
 use super::*;
 use axum::extract::{
-    Path,
+    Multipart, Path,
+    multipart::Field,
     ws::{Message, WebSocketUpgrade},
 };
 use codexly_service::{
-    app_storage::{self as storage, AppStorageError, BackgroundUpdate, PreferenceImport},
+    app_storage::{
+        self as storage, AppStorageError, CustomBackgroundInput, CustomBackgroundMetadata,
+    },
     local_catalog::sidebar,
     temporary_workspace_settings::{self as temporary, TemporaryWorkspaceSettings},
 };
@@ -25,7 +28,7 @@ pub fn routes(state: App) -> Router {
         )
         .route("/v1/system/backgrounds", get(backgrounds).post(update))
         .route("/v1/system/backgrounds/{id}", get(image))
-        // 历史壁纸按 JSON 字节数组一次性导入，实际图片大小和格式仍由存储层逐项校验。
+        // 仅主窗口上传原生壁纸或首次导入。整个批次、单张图片和偏好各有独立上限。
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(state)
 }
@@ -51,18 +54,58 @@ async fn preferences(State(s): State<App>) -> Result<Json<Option<Preferences>>, 
         .map(Json)
         .map_err(storage_error)
 }
-async fn import(
-    State(s): State<App>,
-    Json(input): Json<PreferenceImport>,
-) -> Result<Json<Preferences>, Response> {
-    storage::initialize_storage(
-        &s.config.application_directory,
-        input.preferences,
-        input.backgrounds,
-    )
-    .await
-    .map(Json)
-    .map_err(storage_error)
+async fn read_field(mut field: Field<'_>, name: &str, limit: usize) -> Result<Vec<u8>, Response> {
+    if field.name() != Some(name) {
+        return Err(invalid());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = field.chunk().await.map_err(|_| invalid())? {
+        if chunk.len() > limit - data.len() {
+            return Err(invalid());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
+async fn batch<T: serde::de::DeserializeOwned>(
+    mut form: Multipart,
+    field: &str,
+) -> Result<(T, Vec<CustomBackgroundInput>), Response> {
+    let header = form
+        .next_field()
+        .await
+        .map_err(|_| invalid())?
+        .ok_or_else(invalid)?;
+    // 持久层按解码后的键值计量。JSON 的控制字符最多转义为六字节，传输限额应保留这部分开销。
+    let header = read_field(header, field, 6 * storage::MAX_TOTAL_PREFERENCE_BYTES).await?;
+    let values = serde_json::from_slice(&header).map_err(|_| invalid())?;
+    // 元数据与原始图片成对传送。完整解析后再进入同一存储事务，缺帧或超限不会执行删除。
+    let mut images = Vec::new();
+    while let Some(metadata) = form.next_field().await.map_err(|_| invalid())? {
+        let metadata: CustomBackgroundMetadata =
+            serde_json::from_slice(&read_field(metadata, "metadata", 4096).await?)
+                .map_err(|_| invalid())?;
+        let image = form
+            .next_field()
+            .await
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        if image.file_name() != Some(metadata.id.as_str()) {
+            return Err(invalid());
+        }
+        let bytes = read_field(image, "image", storage::MAX_BACKGROUND_BYTES).await?;
+        images.push(CustomBackgroundInput { metadata, bytes });
+    }
+    Ok((values, images))
+}
+
+async fn import(State(s): State<App>, form: Multipart) -> Result<Json<bool>, Response> {
+    let (preferences, backgrounds) = batch(form, "preferences").await?;
+    storage::initialize_storage(&s.config.application_directory, preferences, backgrounds)
+        .await
+        .map(Json)
+        .map_err(storage_error)
 }
 async fn save(
     State(s): State<App>,
@@ -79,18 +122,12 @@ async fn backgrounds(State(s): State<App>) -> Result<impl IntoResponse, Response
         .map(Json)
         .map_err(storage_error)
 }
-async fn update(
-    State(s): State<App>,
-    Json(input): Json<BackgroundUpdate>,
-) -> Result<Json<()>, Response> {
-    storage::update_custom_backgrounds(
-        &s.config.application_directory,
-        &input.deleted_ids,
-        input.images,
-    )
-    .await
-    .map(Json)
-    .map_err(storage_error)
+async fn update(State(s): State<App>, form: Multipart) -> Result<Json<()>, Response> {
+    let (deleted, images) = batch::<Vec<String>>(form, "deletedIds").await?;
+    storage::update_custom_backgrounds(&s.config.application_directory, &deleted, images)
+        .await
+        .map(Json)
+        .map_err(storage_error)
 }
 async fn image(State(s): State<App>, Path(id): Path<String>) -> Result<Response, Response> {
     let (mime, bytes) = storage::background_image(&s.config.application_directory, &id)

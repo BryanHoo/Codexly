@@ -1,17 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { listNativeCustomBackgrounds, readNativeCustomBackground } =
-  vi.hoisted(() => ({
-    listNativeCustomBackgrounds: vi.fn(),
-    readNativeCustomBackground: vi.fn(),
-  }));
-
-vi.mock("../../platform/tauri/app-storage.js", () => ({
-  appPreferenceStorage: {},
-  listNativeCustomBackgrounds,
-  readNativeCustomBackground,
-  updateNativeCustomBackgrounds: vi.fn(),
-}));
+const { listNativeCustomBackgrounds } = vi.hoisted(() => ({ listNativeCustomBackgrounds: vi.fn() }));
+vi.mock("../../platform/tauri/app-storage.js", () => ({ listNativeCustomBackgrounds, updateNativeCustomBackgrounds: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string, protocol: string) => protocol + "://localhost/" + path,
 }));
@@ -50,7 +40,6 @@ describe("custom background assets", () => {
         name: "first.png",
       },
     ]);
-    expect(readNativeCustomBackground).not.toHaveBeenCalled();
   });
 
   it("resolves the selected stored image without reading its bytes", async () => {
@@ -66,6 +55,5 @@ describe("custom background assets", () => {
     await expect(nativeWallpapers.read("background-2")).resolves.toBe(
       "task-attachment://localhost/v1/system/backgrounds/background-2",
     );
-    expect(readNativeCustomBackground).not.toHaveBeenCalled();
   });
 });

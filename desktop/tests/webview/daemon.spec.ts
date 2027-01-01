@@ -63,6 +63,45 @@ describe("原生 WebView 与独立后台", () => {
     expect(result).toEqual({ health: [200, "ok"], blocked: true, connected: true, status: 1000 });
   });
 
+  it("保存真实 PNG 并通过受限资源协议原样读取和删除", async () => {
+    await passthroughNativeCommands(["daemon_request"]);
+    const result = await browser.executeAsync((done) => {
+      const check = async () => {
+        const storage = await window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__!.wallpapers();
+        const id = crypto.randomUUID();
+        // 生成不可压缩的图片，覆盖大于普通 IPC 消息的真实二进制读写。
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 768;
+        const context = canvas.getContext("2d")!;
+        const image = context.createImageData(canvas.width, canvas.height);
+        for (let i = 0; i < image.data.length; i += 65536) {
+          crypto.getRandomValues(image.data.subarray(i, i + 65536));
+        }
+        context.putImageData(image, 0, 0);
+        const blob = await new Promise<Blob>((resolve,reject) =>
+          canvas.toBlob((file) => file ? resolve(file) : reject(new Error("PNG unavailable")), "image/png"),
+        );
+        const name = "桌面背景.png";
+        await storage.update({ deletedImageIds: [], imagesToSave: [{ id, blob, createdAt: 42, name }] });
+        try {
+          const record = (await storage.list()).find((item) => item.id === id);
+          if (!record?.assetUrl || record.name !== name) throw new Error("Missing wallpaper");
+          const response = await fetch(record.assetUrl);
+          const source = new Uint8Array(await blob.arrayBuffer());
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          if (bytes.length <= 1024 * 1024 || bytes.length !== source.length || !bytes.every((v,i) => v === source[i])) {
+            throw new Error("Wallpaper bytes changed");
+          }
+        } finally {
+          await storage.update({ deletedImageIds: [id], imagesToSave: [] });
+        }
+        return (await storage.read(id)) === null;
+      };
+      check().then(done, (error: unknown) => done(String(error)));
+    });
+    expect(result).toBe(true);
+  });
+
   it("WebView 通过同一事件连接保护历史，关闭订阅后释放", async () => {
     await passthroughNativeCommands([
       "daemon_request",
