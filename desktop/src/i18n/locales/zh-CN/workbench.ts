@@ -344,6 +344,12 @@ export const workbench = {
     archive: "归档",
     archived: "已归档",
     close: "关闭项目侧栏",
+    connection: {
+      connecting: "正在连接",
+      offline: "离线",
+      online: "在线",
+      reconnecting: "正在重新连接",
+    },
     closeSearch: "关闭任务搜索",
     aboutStatus: "关于，Codexly v{{version}}{{update}}",
     missingProjectFolder: "找不到原路径 {{path}}，点击关联新文件夹",

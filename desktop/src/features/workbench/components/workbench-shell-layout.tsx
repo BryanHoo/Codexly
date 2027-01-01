@@ -9,6 +9,7 @@ import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.
 import { lazy, Suspense, useRef, useState, type CSSProperties } from "react";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError } from "@codexly/workbench/views/workbench-load-error";
+import { calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import type { PendingPrompt } from "./pending-prompt.js";
@@ -106,6 +107,7 @@ export function WorkbenchShellLayout({
     setSidebarOpen,
     setSidebarWidth,
     setSelectedRootId,
+    sidebarConnectionState,
     sidebarOpen,
     sidebarWidth,
     skillsQuery,
@@ -157,8 +159,14 @@ export function WorkbenchShellLayout({
       >
         {!embedded ? <>
         <ProjectSidebar
-          isUpdatePending={appUpdateMutation.isPending}
-          onUpdate={(version, onProgress) => appUpdateMutation.mutateAsync({ version, onProgress })}
+          connectionState={sidebarConnectionState}
+          appUpdate={{
+            isUpdatePending: appUpdateMutation.isPending,
+            onUpdate: (version, reportProgress) => appUpdateMutation.mutateAsync({
+              version,
+              onProgress: (progress) => reportProgress(calculateUpdatePercentage(progress)),
+            }),
+          }}
           {...(appInfoQuery.data === undefined ? {} : { appInfo: appInfoQuery.data })}
           onClose={closeSidebar}
           onOpenFile={(file, kind) => {

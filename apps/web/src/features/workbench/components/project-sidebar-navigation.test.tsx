@@ -231,6 +231,7 @@ describe("SidebarSettingsButton", () => {
       const markup = renderToStaticMarkup(
         <TooltipProvider>
           <SidebarSettingsButton
+            onOpenShortcuts={vi.fn()}
             onUpdate={vi.fn()}
             appInfo={appInfo}
             connectionState={connectionState}
@@ -259,6 +260,7 @@ describe("SidebarSettingsButton", () => {
         const markup = renderToStaticMarkup(
           <TooltipProvider>
             <SidebarSettingsButton
+              onOpenShortcuts={vi.fn()}
               onUpdate={vi.fn()}
               appInfo={appInfo}
               connectionState={connectionState}
@@ -281,6 +283,7 @@ describe("SidebarSettingsButton", () => {
     const markup = renderToStaticMarkup(
       <TooltipProvider>
         <SidebarSettingsButton
+          onOpenShortcuts={vi.fn()}
           onUpdate={vi.fn()}
           appInfo={{
             ...appInfo,

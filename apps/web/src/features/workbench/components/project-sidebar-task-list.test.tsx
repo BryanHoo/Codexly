@@ -1,3 +1,4 @@
+import "../../../i18n/i18n.js";
 import { readFileSync } from "node:fs";
 import type * as RouterModule from "@tanstack/react-router";
 import type { Project } from "@codexly/protocol";
@@ -8,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTaskListState } from "../../projects/project-context.js";
 import type { TaskActivityMap } from "@codexly/client/runtime/task-activity";
-import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
+import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 
 // 此处验证侧栏分组与状态聚合，路由和分屏选择由导航测试及 CDP 交互验证覆盖。
 vi.mock("@tanstack/react-router", async (importOriginal) => {

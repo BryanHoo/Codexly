@@ -16,7 +16,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
-import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
+import { appInfoQueryKey, calculateUpdatePercentage } from "../../projects/app-update-query-options.js";
 import { setAutomaticAppUpdate } from "../../../platform/tauri/application-commands.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import {
@@ -342,15 +342,4 @@ export function GlobalSettingsAbout({
       </SettingsField>
     </SettingsAbout>
   );
-}
-
-function calculateUpdatePercentage(progress: AppUpdateInstallProgress | null): number | null {
-  if (
-    progress?.totalBytes === null ||
-    progress?.totalBytes === undefined ||
-    progress.totalBytes <= 0
-  ) {
-    return null;
-  }
-  return Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100));
 }

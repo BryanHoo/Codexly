@@ -53,12 +53,10 @@ function observeStatus(element: HTMLSpanElement | null) {
 
 export function SidebarStatusBadge({
   className,
-  hideOnMobile = false,
   kind,
   label,
 }: Readonly<{
   className?: string | undefined;
-  hideOnMobile?: boolean | undefined;
   kind: SidebarTaskStatusKind;
   label: string;
 }>) {
@@ -68,7 +66,7 @@ export function SidebarStatusBadge({
         kind === "running" || kind === "approval" || kind === "input" ? observeStatus : undefined
       }
       aria-label={label}
-      className={`sidebar-status-indicator ${className?.includes("absolute") ? "" : "relative "}${hideOnMobile ? "hidden min-[761px]:inline-grid" : "inline-grid"} size-3.5 shrink-0 place-items-center ${statusToneClassName[kind]}${className ? ` ${className}` : ""}`}
+      className={`sidebar-status-indicator ${className?.includes("absolute") ? "" : "relative "}inline-grid size-3.5 shrink-0 place-items-center ${statusToneClassName[kind]}${className ? ` ${className}` : ""}`}
       data-task-status={kind}
       role="status"
     >

@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { SidebarSettingsButton } from "./project-sidebar-actions.js";
+import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
 import "../../../shared/styles/globals.css";
 
 const appInfo = {
@@ -30,6 +30,7 @@ describe("SidebarSettingsButton", () => {
         <TooltipProvider>
           <Toaster />
           <SidebarSettingsButton
+            connectionState="connected"
             onUpdate={onUpdate}
             appInfo={appInfo}
             onOpen={onOpen}
@@ -41,6 +42,7 @@ describe("SidebarSettingsButton", () => {
 
     const aboutButton = screen.getByRole("button", { name: /Codexly v0\.1\.0/ });
     await expect.element(aboutButton).toHaveTextContent("v0.1.0");
+    await expect.element(aboutButton).toHaveAttribute("aria-label","关于，Codexly v0.1.0，终端连接状态：在线");
     await screen.getByRole("button", { name: "升级", exact: true }).click();
     expect(onOpen).not.toHaveBeenCalled();
     await expect.element(screen.getByRole("dialog", { name: "0.2.0 更新日志" })).toBeVisible();
@@ -63,6 +65,7 @@ describe("SidebarSettingsButton", () => {
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <SidebarSettingsButton
+            connectionState="connected"
             onUpdate={vi.fn()}
             appInfo={{
               ...appInfo,

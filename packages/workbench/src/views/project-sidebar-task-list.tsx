@@ -1,5 +1,5 @@
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
-import type { TaskSessionClient } from "@codexly/workbench/copy-task-session-id";
+import type { TaskSessionClient } from "../copy-task-session-id.js";
 import { MissingProjectFolder } from "@codexly/ui/core/missing-project-folder";
 import {
   SidebarFilteredTaskPages,
@@ -21,29 +21,25 @@ import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/
 import { Folder, FolderOpen, Plus } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { getTaskActivity, type TaskActivityMap } from "@codexly/client/runtime/task-activity";
-import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "@codexly/workbench/project-data";
-import type { ProjectTaskListState } from "../../projects/project-context.js";
-import type { useProjectReordering } from "@codexly/workbench/use-project-reordering";
+import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "../project-data.js";
+import type { ProjectTaskListState } from "./project-context-state.js";
+import type { useProjectReordering } from "../use-project-reordering.js";
 import {
   readTemporaryTasksExpanded,
   writeTemporaryTasksExpanded,
-} from "@codexly/workbench/project-sidebar-preferences";
+} from "../project-sidebar-preferences.js";
 import { ProjectActions, ProjectPickerButton } from "./project-sidebar-actions.js";
-import { ActiveTaskLink, TaskLink } from "@codexly/workbench/views/project-sidebar-task-row";
-import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
-import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
+import { ActiveTaskLink, TaskLink } from "./project-sidebar-task-row.js";
+import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
+import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
 
 // 时间线仅在用户选择后加载，项目分组首屏不承担额外面板代码。
 const ProjectSidebarTimeline = lazy(() =>
-  import("@codexly/workbench/views/project-sidebar-timeline").then((module) => ({
+  import("./project-sidebar-timeline.js").then((module) => ({
     default: module.ProjectSidebarTimeline,
   })),
 );
@@ -248,7 +244,6 @@ export function ProjectSidebarTaskList({
           activeTasks={activeTasks.tasks}
           approvalCount={activeTasks.approvalCount}
           storage={preferenceStorage}
-          mobileEnabled
           onNavigate={onTaskNavigate}
           labels={{
             pinned: t("sidebar.pinned"),
@@ -364,7 +359,8 @@ export function ProjectSidebarTaskList({
                         variant="ghost"
                         aria-expanded={expanded}
                         aria-label={t("sidebar.toggleProject", { project: project.name })}
-                        className={`flex h-8 min-w-0 flex-1 touch-pan-y select-none items-center gap-2 rounded-control px-2 text-body-small font-medium transition-colors hover:bg-control-hover hover:text-foreground ${
+                        size="row"
+                        className={`min-w-0 flex-1 touch-pan-y select-none gap-2 font-medium transition-colors hover:bg-control-hover hover:text-foreground ${
                           reorderingProjectId === project.id
                             ? "cursor-grabbing bg-control-active text-foreground shadow-sm"
                             : expanded
@@ -390,7 +386,6 @@ export function ProjectSidebarTaskList({
                       </Button>
                       {expanded ? null : (
                         <ProjectStatusIndicator
-                          hideOnMobile
                           status={projectStatuses.get(project.id)}
                           labels={{
                             completed: t("sidebar.taskComplete"),

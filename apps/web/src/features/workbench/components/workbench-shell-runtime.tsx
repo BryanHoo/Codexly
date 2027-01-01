@@ -37,8 +37,8 @@ import {
 import { useWorkbenchAppUpdates } from "../hooks/use-workbench-app-updates.js";
 import { openProjectPath } from "@codexly/workbench/open-project-path";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
-import { deriveProjectSidebarConnectionState } from "./project-sidebar.js";
+import type { SidebarSettingsSection } from "@codexly/workbench/views/project-sidebar-actions";
+import { deriveProjectSidebarConnectionState } from "@codexly/workbench/project-sidebar-state";
 import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
 import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";

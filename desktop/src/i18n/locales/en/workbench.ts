@@ -346,6 +346,12 @@ export const workbench = {
     archive: "Archive",
     archived: "Archived",
     close: "Close project sidebar",
+    connection: {
+      connecting: "Connecting",
+      offline: "Offline",
+      online: "Online",
+      reconnecting: "Reconnecting",
+    },
     closeSearch: "Close task search",
     aboutStatus: "About, Codexly v{{version}}{{update}}",
     missingProjectFolder: "Original folder not found at {{path}}. Click to link a new folder.",

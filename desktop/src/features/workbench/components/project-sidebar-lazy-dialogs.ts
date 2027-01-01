@@ -6,7 +6,7 @@ export const ProjectSidebarDialogs = lazy(() =>
 );
 export const ArchivedTasksDialog = lazy(() => import("@codexly/workbench/views/archived-tasks-dialog").then(module => ({ default: module.ArchivedTasksDialog })));
 export const KeyboardShortcutsDialog = lazy(() =>
-  import("./keyboard-shortcuts-dialog.js").then((module) => ({ default: module.KeyboardShortcutsDialog })),
+  import("@codexly/workbench/views/keyboard-shortcuts-dialog").then((module) => ({ default: module.KeyboardShortcutsDialog })),
 );
 export const GlobalSearchDialog = lazy(() =>
   import("../../search/global-search-dialog.js").then((module) => ({ default: module.GlobalSearchDialog })),

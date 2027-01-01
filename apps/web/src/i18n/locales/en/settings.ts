@@ -60,6 +60,7 @@ export const settings = {
     releaseNotesTitle: "{{version}} release notes",
     releaseNotesUnavailable: "Release notes for this version are temporarily unavailable.",
     update: "Software update",
+    restartToInstall: "Restart and install",
     updateNow: "Update",
     updateProgress: "Codexly update progress",
     updateTo: "Update to {{version}}",

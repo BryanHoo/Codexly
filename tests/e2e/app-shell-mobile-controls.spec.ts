@@ -23,6 +23,37 @@ test("keeps mobile split submit accessible and sidebar actions compact @cross-br
   expect((await create.boundingBox())?.width).toBeLessThanOrEqual(32);
 });
 
+test("触屏收起项目后保留操作按钮的触摸区域", async ({ page }) => {
+  await page.route("**/v1/tasks/activity", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            projectId: "codexly",
+            taskId: "task-1",
+            taskName: "任务",
+            status: "completed",
+            requiresApproval: false,
+            version: 1,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/p/codexly");
+  await page.getByRole("button", { name: "展开项目侧栏" }).tap();
+  const toggle = page.getByRole("button", { name: "切换项目 Codexly" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.tap();
+  const status = page
+    .getByTestId("project-tree-scroll")
+    .getByRole("status", { includeHidden: true, name: "AI 回复已完成" });
+  await expect(status).toHaveCount(1);
+  await expect(status).toBeHidden();
+  await page.getByRole("button", { name: "打开 Codexly 的项目操作菜单" }).tap();
+  await expect(page.getByRole("menuitem", { name: "关联新文件夹" })).toBeVisible();
+});
+
 test("anchors approval and sandbox menus to mobile triggers @cross-browser", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/p/codexly/t/task-1");

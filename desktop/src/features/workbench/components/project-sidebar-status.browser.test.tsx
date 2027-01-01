@@ -3,7 +3,6 @@ import type { AgentTask } from "@codexly/protocol";
 import { page, userEvent } from "vitest/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
-import { ProjectStatusIndicator } from "@codexly/ui/core/project-status-indicator";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
@@ -13,7 +12,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { recordNativeTaskActivity, recordRunningTaskActivity } from "@codexly/client/runtime/task-activity";
 import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
-import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
+import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 
 vi.mock("../../projects/project-context.js", () => ({
   useProjectData: () => ({ client: {} }),
@@ -205,7 +204,7 @@ describe("collapsed project status", () => {
     await expect.element(status).not.toBeVisible();
   });
 
-  it("keeps the desktop summary visible in a narrow desktop window", async () => {
+  it("keeps the project summary visible with a mouse in a narrow window", async () => {
     await page.viewport(390, 844);
     try {
       await using screen = await render(view());
@@ -215,16 +214,6 @@ describe("collapsed project status", () => {
     }
   });
 
-  it("hides the shared summary on a mobile width for web", async () => {
-    await page.viewport(390, 844);
-    try {
-      await using _rendered1 = await render(<ProjectStatusIndicator hideOnMobile status="completed"
-        labels={{ completed: "Complete", approval: "Approval", running: "Running" }} />);
-      await expect.element(document.querySelector(".project-status") as HTMLElement).not.toBeVisible();
-    } finally {
-      await page.viewport(1440, 900);
-    }
-  });
 });
 
 it("shows the historical task's ACP icon when only Codex is enabled", async () => {

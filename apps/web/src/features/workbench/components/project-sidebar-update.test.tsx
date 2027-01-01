@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { SidebarSettingsButton } from "./project-sidebar-actions.js";
+import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
 
 const buttons = vi.hoisted(() => new Map<string, () => void>());
 vi.mock("@codexly/ui/core/button", async (original) => {
@@ -46,6 +46,7 @@ describe("左栏更新入口", () => {
     renderToStaticMarkup(
       <TooltipProvider>
         <SidebarSettingsButton
+          onOpenShortcuts={vi.fn()}
           appInfo={appInfo}
           connectionState="connected"
           onOpen={onOpen}
@@ -65,6 +66,7 @@ describe("左栏更新入口", () => {
     renderToStaticMarkup(
       <TooltipProvider>
         <SidebarSettingsButton
+          onOpenShortcuts={vi.fn()}
           appInfo={{ ...appInfo, updateAvailable: false, status: "current" }}
           connectionState="connected"
           onOpen={onOpen}

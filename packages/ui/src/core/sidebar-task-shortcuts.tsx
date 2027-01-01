@@ -16,7 +16,6 @@ type ShortcutsProps<T extends PinnedIdentity> = Readonly<{
   renderPinned: (task: T) => ReactNode;
   renderActive: (task: SidebarActiveTask) => ReactNode;
   storage?: Parameters<typeof readSidebarShortcutExpanded>[0];
-  mobileEnabled?: boolean;
   onNavigate?: (() => void) | undefined;
   labels: Readonly<{
     pinned: string;
@@ -35,7 +34,6 @@ export function SidebarTaskShortcuts<T extends PinnedIdentity>({
   renderPinned,
   renderActive,
   storage,
-  mobileEnabled = false,
   onNavigate,
   labels,
 }: ShortcutsProps<T>) {
@@ -54,7 +52,6 @@ export function SidebarTaskShortcuts<T extends PinnedIdentity>({
     return observeResize(parent, measure);
   }, []);
   useEffect(() => {
-    if (!mobileEnabled) return;
     const media = window.matchMedia("(max-width: 760px)");
     const update = () => {
       setMobile(media.matches);
@@ -64,7 +61,7 @@ export function SidebarTaskShortcuts<T extends PinnedIdentity>({
     return () => {
       media.removeEventListener("change", update);
     };
-  }, [mobileEnabled]);
+  }, []);
   const layout = getSidebarShortcutLayout(
     availableHeight,
     pinnedTasks.length,

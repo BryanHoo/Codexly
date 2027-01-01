@@ -3,10 +3,14 @@ import {
   keyboardShortcutChinese,
   keyboardShortcutEnglish,
 } from "@codexly/frontend-core/keyboard-shortcut-labels";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function KeyboardShortcutsDialog(
-  props: Readonly<{ onOpenChange: (open: boolean) => void; open: boolean }>,
+  props: Readonly<{
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
+    platform?: "web" | "desktop";
+  }>,
 ) {
   const { i18n } = useTranslation("shortcuts");
   return (

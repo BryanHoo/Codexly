@@ -63,16 +63,6 @@
       "32bb756ef5656186": 1
     }
   },
-  "apps/web/src/features/workbench/components/project-sidebar-actions.tsx": {
-    "no-atomic-style-overrides": {
-      "dac7cf85c2954e08": 1
-    }
-  },
-  "apps/web/src/features/workbench/components/project-sidebar-task-list.tsx": {
-    "no-atomic-style-overrides": {
-      "294babd59fd35c87": 1
-    }
-  },
   "apps/web/src/features/workbench/components/workbench-inspector-file-tree.tsx": {
     "no-atomic-style-overrides": {
       "a1b27fedb0785f7c": 1
@@ -272,16 +262,6 @@
   "desktop/src/features/workbench/components/project-rename-dialog.tsx": {
     "no-atomic-style-overrides": {
       "32bb756ef5656186": 1
-    }
-  },
-  "desktop/src/features/workbench/components/project-sidebar-actions.tsx": {
-    "no-atomic-style-overrides": {
-      "dac7cf85c2954e08": 1
-    }
-  },
-  "desktop/src/features/workbench/components/project-sidebar-task-list.tsx": {
-    "no-atomic-style-overrides": {
-      "09ade80bd09b26de": 1
     }
   },
   "desktop/src/features/workbench/components/task-timeline-capacity.browser.test.tsx": {

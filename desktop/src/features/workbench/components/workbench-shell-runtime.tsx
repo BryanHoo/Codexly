@@ -1,3 +1,4 @@
+import { deriveProjectSidebarConnectionState } from "@codexly/workbench/project-sidebar-state";
 import { projectOpenErrorHandler } from "@codexly/ui/core/project-source-error";
 import { useDesktopAppInfo } from "../../projects/app-update-query-options.js";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
@@ -42,7 +43,7 @@ import {
   skillsQueryOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
+import type { SidebarSettingsSection } from "@codexly/workbench/views/project-sidebar-actions";
 import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-actions";
 import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
@@ -188,6 +189,12 @@ export function useWorkbenchShellRuntime({
     [taskLaunchState],
   );
   const projectTaskState = projectTaskStates.get(projectId);
+  const sidebarConnectionState = deriveProjectSidebarConnectionState({
+    hasActiveTask: !workspaceOnly && taskId !== undefined,
+    projectDataFailed: error !== null || (projectTaskState?.error ?? null) !== null,
+    projectDataPending: isPending || projectTaskState?.isPending === true,
+    taskConnectionState: runtime.connectionState,
+  });
   const fileTreeScope = `${projectId}:${selectedRootPath ?? "temporary"}`;
   const [fileTreeExpansion, setFileTreeExpansion] = useState(() => ({
     paths: new Set<string>(),
@@ -303,6 +310,7 @@ export function useWorkbenchShellRuntime({
     taskAttachmentOpenMutation,
     projectRuntime,
     projectTaskState,
+    sidebarConnectionState,
     projects,
     queryClient,
     refreshProjectGitStatus,

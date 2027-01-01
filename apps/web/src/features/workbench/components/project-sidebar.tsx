@@ -23,19 +23,24 @@ import {
   writeExpandedProjectIds,
 } from "@codexly/workbench/project-sidebar-preferences";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
-import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
+import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
-import { SidebarSettingsButton } from "./project-sidebar-actions.js";
-import { groupTasksByProjectId } from "./project-sidebar-state.js";
+import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
+import { groupTasksByProjectId } from "@codexly/workbench/project-sidebar-state";
 import { SidebarScheduledTasksLink } from "./sidebar-scheduled-tasks-link.js";
 import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
 import { ProjectSidebarHeader } from "./project-sidebar-header.js";
-import type { ProjectSidebarProps } from "./project-sidebar-props.js";
+import type { ProjectSidebarProps } from "@codexly/workbench/project-sidebar-props";
 export { ProductBrand } from "./project-sidebar-header.js";
-export * from "./project-sidebar-actions.js";
-export * from "./project-sidebar-state.js";
+export * from "@codexly/workbench/views/project-sidebar-actions";
+export * from "@codexly/workbench/project-sidebar-state";
 export * from "@codexly/workbench/views/project-sidebar-task-row";
 // 归档管理仅在打开时读取代码，普通任务导航保持轻量。
+const KeyboardShortcutsDialog = lazy(() =>
+  import("@codexly/workbench/views/keyboard-shortcuts-dialog").then((module) => ({
+    default: module.KeyboardShortcutsDialog,
+  })),
+);
 const ProjectSidebarDialogs = lazy(() =>
   import("./project-sidebar-dialogs.js").then((module) => ({
     default: module.ProjectSidebarDialogs,
@@ -93,6 +98,7 @@ export function ProjectSidebar({
     ),
   );
   const expandedProjectsRef = useRef(expandedProjects);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>();
   const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
   const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -388,11 +394,23 @@ export function ProjectSidebar({
           {...appUpdate}
           {...(appInfo === undefined ? {} : { appInfo })}
           connectionState={connectionState}
+          onOpenShortcuts={() => {
+            setShortcutsOpen(true);
+          }}
           onOpen={onOpenSettings}
         >
           <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
         </SidebarSettingsButton>
       </div>
+      {shortcutsOpen !== undefined ? (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsDialog
+            onOpenChange={setShortcutsOpen}
+            open={shortcutsOpen}
+            platform="web"
+          />
+        </Suspense>
+      ) : null}
       {searchState === "idle" ? null : (
         <Suspense fallback={null}>
           <GlobalSearchDialog

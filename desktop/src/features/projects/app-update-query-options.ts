@@ -65,3 +65,15 @@ export function appUpdateMutationOptions() {
     scope: { id: "app-update" },
   });
 }
+
+// 原生更新按字节报告进度。未知总量时保持不定进度。
+export function calculateUpdatePercentage(progress: AppUpdateInstallProgress | null): number | null {
+  if (
+    progress?.totalBytes === null ||
+    progress?.totalBytes === undefined ||
+    progress.totalBytes <= 0
+  ) {
+    return null;
+  }
+  return Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100));
+}

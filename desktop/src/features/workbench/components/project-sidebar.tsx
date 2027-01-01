@@ -4,8 +4,6 @@ import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigati
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   TEMPORARY_TASK_SCOPE_ID,
-  type AppInfoResponse,
-  type AppUpdateInstallProgress,
   type Project,
 } from "@/protocol/index.js";
 import { Send } from "lucide-react";
@@ -29,42 +27,27 @@ import {
 
 import { ArchivedTasksDialog, GlobalSearchDialog, KeyboardShortcutsDialog, ProjectSidebarDialogs } from "./project-sidebar-lazy-dialogs.js";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
-import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
+import { ProjectSidebarTaskList } from "@codexly/workbench/views/project-sidebar-task-list";
 import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
 import { SidebarScheduledTasksLink } from "./sidebar-scheduled-tasks-link.js";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
-import { SidebarSettingsButton, type SidebarSettingsSection } from "./project-sidebar-actions.js";
-import { groupTasksByProjectId } from "./project-sidebar-state.js";
+import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
+import { groupTasksByProjectId } from "@codexly/workbench/project-sidebar-state";
 import { ProjectSidebarHeader } from "./project-sidebar-header.js";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
-import type { SearchFile } from "@codexly/workbench/search-files";
+import type { ProjectSidebarProps } from "@codexly/workbench/project-sidebar-props";
 export { ProductBrand } from "./project-sidebar-header.js";
-export * from "./project-sidebar-actions.js";
-export * from "./project-sidebar-state.js";
+export * from "@codexly/workbench/views/project-sidebar-actions";
+export * from "@codexly/workbench/project-sidebar-state";
 export * from "@codexly/workbench/views/project-sidebar-task-row";
 
 const primaryActionClassName =
   "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover group";
 const primaryActionIconClassName = "size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground";
-type ProjectSidebarProps = Readonly<{
-  appInfo?: AppInfoResponse;
-  isUpdatePending?: boolean;
-  onUpdate: (
-    version: string,
-    onProgress: (progress: AppUpdateInstallProgress) => void,
-  ) => Promise<void>;
-  onClose: () => void;
-  onOpenSettings: (section: SidebarSettingsSection) => void;
-  onOpenFile: (file: SearchFile, kind: "image" | "source" | "pdf") => void;
-  onPanelShortcut: (panel: "inspector" | "search" | "sidebar") => void;
-  projectId?: string;
-  taskId?: string;
-}>;
-
 export function ProjectSidebar({
   appInfo,
-  isUpdatePending,
-  onUpdate,
+  appUpdate,
+  connectionState,
   onClose,
   onOpenSettings,
   onOpenFile,
@@ -261,8 +244,8 @@ export function ProjectSidebar({
           setSearchState("open");
         }}
         onShowShortcuts={() => setShortcutsOpen(true)}
-        onToggleInspector={() => onPanelShortcut("inspector")}
-        onToggleSidebar={() => onPanelShortcut("sidebar")}
+        onToggleInspector={() => onPanelShortcut?.("inspector")}
+        onToggleSidebar={() => onPanelShortcut?.("sidebar")}
       />
       <ProjectSidebarHeader onClose={onClose} onSearch={() => setSearchState("open")}>
       </ProjectSidebarHeader>
@@ -379,8 +362,8 @@ export function ProjectSidebar({
 
       <div className="px-2">
         <SidebarSettingsButton
-          {...(isUpdatePending === undefined ? {} : { isUpdatePending })}
-          onUpdate={onUpdate}
+          {...appUpdate}
+          connectionState={connectionState}
           {...(appInfo === undefined ? {} : { appInfo })}
           onOpen={onOpenSettings}
           onOpenShortcuts={() => setShortcutsOpen(true)}
