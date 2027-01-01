@@ -15,11 +15,6 @@
       "a42aab73c4cfab37": 1
     }
   },
-  "apps/web/src/features/projects/components/project-directory-picker-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "b02d0bc725606ca3": 2
-    }
-  },
   "apps/web/src/features/search/global-search-dialog.tsx": {
     "no-atomic-style-overrides": {
       "c176841680456738": 1
@@ -40,11 +35,6 @@
     "no-atomic-style-overrides": {
       "b79ae0321f04d1fc": 1,
       "d892ae229cdbd45f": 1
-    }
-  },
-  "apps/web/src/features/workbench/components/git-history-list.tsx": {
-    "no-atomic-style-overrides": {
-      "08c6aae7c855bf56": 1
     }
   },
   "apps/web/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
@@ -86,11 +76,6 @@
   "apps/web/src/features/workbench/components/project-sidebar-task-row.tsx": {
     "no-atomic-style-overrides": {
       "fcc844f86149db56": 1
-    }
-  },
-  "apps/web/src/features/workbench/components/temporary-tasks-heading.tsx": {
-    "no-atomic-style-overrides": {
-      "c66105f66280d8b7": 1
     }
   },
   "apps/web/src/features/workbench/components/workbench-inspector-file-tree.tsx": {
@@ -162,11 +147,6 @@
     "no-atomic-style-overrides": {
       "38a839667f9d0219": 1,
       "a42aab73c4cfab37": 1
-    }
-  },
-  "desktop/src/features/projects/components/project-directory-picker-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "b02d0bc725606ca3": 2
     }
   },
   "desktop/src/features/scheduled-tasks/use-schedule-preview.browser.test.tsx": {
@@ -268,12 +248,6 @@
       "19fd45464e1ff6d7": 1
     }
   },
-  "desktop/src/features/workbench/components/git-history-list.tsx": {
-    "no-atomic-style-overrides": {
-      "08c6aae7c855bf56": 1,
-      "490325ac26c7a218": 1
-    }
-  },
   "desktop/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
     "no-atomic-style-overrides": {
       "18700140d0f13776": 2
@@ -329,11 +303,6 @@
     "no-test-waits": {
       "1130b2f6630044cd": 2,
       "4fc56c94838fc658": 2
-    }
-  },
-  "desktop/src/features/workbench/components/temporary-tasks-heading.tsx": {
-    "no-atomic-style-overrides": {
-      "c66105f66280d8b7": 1
     }
   },
   "desktop/src/features/workbench/components/workbench-inspector-file-tree.tsx": {

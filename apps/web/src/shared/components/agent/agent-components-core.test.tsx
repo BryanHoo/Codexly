@@ -11,7 +11,7 @@ import {
   CodeBlockTitle,
 } from "@codexly/workbench/views/code-block";
 import { Context, ContextTrigger, formatContextUsage } from "./context.js";
-import { FileTree, FileTreeFile, FileTreeFolder } from "./file-tree.js";
+import { FileTree, FileTreeFile, FileTreeFolder } from "@codexly/workbench/views/file-tree";
 import { Message, MessageAction, MessageContent } from "./message.js";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { Shimmer } from "./shimmer.js";

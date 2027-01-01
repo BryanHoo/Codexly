@@ -29,7 +29,7 @@ import {
 import { getTaskActivity, type TaskActivityMap } from "@codexly/client/runtime/task-activity";
 import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "@codexly/workbench/project-data";
 import type { ProjectTaskListState } from "../../projects/project-context.js";
-import type { useProjectReordering } from "../hooks/use-project-reordering.js";
+import type { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import {
   getProjectSidebarPreferenceStorage,
   readTemporaryTasksExpanded,
@@ -37,7 +37,7 @@ import {
 } from "../project-sidebar-preferences.js";
 import { ProjectActions, ProjectPickerButton } from "./project-sidebar-actions.js";
 import { ActiveTaskLink, TaskLink } from "./project-sidebar-task-row.js";
-import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
+import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 
 // 时间线仅在用户选择后加载，项目分组首屏不承担额外面板代码。

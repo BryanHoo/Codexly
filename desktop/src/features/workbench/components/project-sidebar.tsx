@@ -18,7 +18,7 @@ import {
   useProjectData,
   usePinnedProjectTasks,
 } from "../../projects/project-context.js";
-import { useProjectReordering } from "../hooks/use-project-reordering.js";
+import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
 import {
   getProjectSidebarPreferenceStorage,

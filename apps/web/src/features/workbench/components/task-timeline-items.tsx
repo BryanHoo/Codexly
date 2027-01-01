@@ -18,7 +18,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
 import { Attachments } from "../../../shared/components/agent/attachments.js";
-import { cn } from "../../../shared/lib/utils.js";
+import { cn } from "@codexly/ui/lib/utils";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import {
   MessageContent,

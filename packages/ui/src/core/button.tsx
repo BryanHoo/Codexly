@@ -23,6 +23,7 @@ const buttonVariants = cva(
       size: {
         compact: "h-8 px-3 text-label",
         touch: "h-10 px-3 sm:h-8",
+        row: "h-8 px-2",
         default: "h-8 px-3",
         embedded: "h-auto p-0",
         thumbnail: "size-40 max-w-full rounded-surface p-0",

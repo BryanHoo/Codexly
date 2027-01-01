@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
+import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 
 describe("TemporaryTasksHeading", () => {
   it("在新建按钮左侧显示 hover 后可见的归档按钮", () => {

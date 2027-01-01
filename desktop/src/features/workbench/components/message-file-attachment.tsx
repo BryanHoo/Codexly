@@ -16,7 +16,7 @@ import {
   AttachmentInfo,
   AttachmentPreview,
 } from "../../../shared/components/agent/attachments.js";
-import { cn } from "../../../shared/lib/utils.js";
+import { cn } from "@codexly/ui/lib/utils";
 
 type MessageFileAttachmentProps = Readonly<{
   attachment: AgentMessageAttachment;

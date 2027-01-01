@@ -303,9 +303,6 @@ importers:
       anser:
         specifier: 'catalog:'
         version: 2.3.5
-      clsx:
-        specifier: 'catalog:'
-        version: 2.1.1
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)
@@ -333,9 +330,6 @@ importers:
       streamdown:
         specifier: 'catalog:'
         version: 2.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@8.1.1)
-      tailwind-merge:
-        specifier: 'catalog:'
-        version: 3.6.0
       uuid:
         specifier: 'catalog:'
         version: 14.0.1
@@ -415,9 +409,6 @@ importers:
       '@xterm/xterm':
         specifier: 6.0.0
         version: 6.0.0
-      clsx:
-        specifier: 'catalog:'
-        version: 2.1.1
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)
@@ -442,9 +433,6 @@ importers:
       streamdown:
         specifier: 'catalog:'
         version: 2.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@8.1.1)
-      tailwind-merge:
-        specifier: 'catalog:'
-        version: 3.6.0
       uuid:
         specifier: 'catalog:'
         version: 14.0.1

@@ -13,7 +13,7 @@ import {
   SidebarSettingsButton,
   getTaskRoute,
 } from "./project-sidebar.js";
-import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
+import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 
 describe("ProductBrand", () => {
   it("renders the complete brand logo asset", () => {

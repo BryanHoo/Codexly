@@ -2,7 +2,7 @@ import type { Project } from "@codexly/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 const PROJECT_REORDER_MOVEMENT_TOLERANCE_PX = 8;
 

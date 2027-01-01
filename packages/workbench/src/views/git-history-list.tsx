@@ -7,17 +7,18 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Copy, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
-import { cn } from "../../../shared/lib/utils.js";
-import { Button } from "../../../shared/components/core/button.js";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
+import { cn } from "@codexly/ui/lib/utils";
+import { Button } from "@codexly/ui/core/button";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from "../../../shared/components/core/context-menu.js";
-import type { CodexlyGitHistoryClient } from "../../projects/project-queries.js";
-import { projectGitHistoryInfiniteQueryOptions } from "../../projects/project-queries.js";
+} from "@codexly/ui/core/context-menu";
+import type { CodexlyGitHistoryClient } from "../project-query-contracts.js";
+import { projectGitHistoryInfiniteQueryOptions } from "../project-git-queries.js";
 
 export type GitHistoryQueryState = Readonly<{
   data: Readonly<{ pages: readonly ProjectGitHistoryPage[] }> | undefined;
@@ -93,6 +94,14 @@ function GitCommitListItem({
   isLast: boolean;
   onSelectCommit?: (commit: ProjectGitCommit) => void;
 }>) {
+  const summary = (
+    <GitCommitSummary
+      commit={commit}
+      compact={compact}
+      dateFormatter={dateFormatter}
+      unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })}
+    />
+  );
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger asChild>
@@ -112,33 +121,21 @@ function GitCommitListItem({
             />
           </div>
           {onSelectCommit === undefined ? (
-            <div className={cn("min-w-0", compact ? "px-1.5 py-1.5" : "px-2 py-2")}>
-              <GitCommitSummary
-                commit={commit}
-                compact={compact}
-                dateFormatter={dateFormatter}
-                unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })}
-              />
-            </div>
+            <div className={cn("min-w-0", compact ? "px-1.5 py-1.5" : "px-2 py-2")}>{summary}</div>
           ) : (
             <Button
-              className={cn(
-                "inspector-commit-item h-auto min-w-0 justify-start text-left",
-                compact ? "px-2 py-1.5" : "px-2.5 py-2",
-              )}
+              className="inspector-commit-item min-w-0"
               contentAlign="start"
               onClick={() => {
                 onSelectCommit(commit);
               }}
+              size="embedded"
               type="button"
               variant="ghost"
             >
-              <GitCommitSummary
-                commit={commit}
-                compact={compact}
-                dateFormatter={dateFormatter}
-                unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })}
-              />
+              <span className={cn("w-full min-w-0", compact ? "px-2 py-1.5" : "px-2.5 py-2")}>
+                {summary}
+              </span>
             </Button>
           )}
         </li>
@@ -214,7 +211,7 @@ export function GitHistoryContent({
                 className={compact ? "w-full" : ""}
                 disabled={query.isFetchingNextPage}
                 onClick={() => void query.fetchNextPage()}
-                size={compact ? "sm" : "default"}
+                size={compact ? "sm" : "touch"}
                 type="button"
                 variant="outline"
               >

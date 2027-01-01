@@ -9,7 +9,7 @@ import {
   ProjectDirectoryPickerDialog,
   ProjectDirectoryTree,
   type ProjectDirectoryState,
-} from "./project-directory-picker-dialog.js";
+} from "@codexly/workbench/views/project-directory-picker-dialog";
 
 describe("ProjectDirectoryPickerDialog", () => {
   it("uses the current directory as a single parent without project root ordering hints", async () => {

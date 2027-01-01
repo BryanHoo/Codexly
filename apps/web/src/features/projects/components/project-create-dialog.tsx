@@ -2,7 +2,7 @@ import { isValidProjectDirectoryName } from "@codexly/protocol";
 import { v4 as createUuid } from "uuid";
 import { NewProjectDialog, type NewProjectClient } from "@codexly/ui/core/new-project-dialog";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { ProjectDirectoryPickerDialog } from "./project-directory-picker-dialog.js";
+import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
 import type { ComponentProps } from "react";
 
 interface Props {

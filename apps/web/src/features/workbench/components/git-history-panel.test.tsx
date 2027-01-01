@@ -10,7 +10,7 @@ import {
   GitHistoryContent,
   getGitCommitCopyText,
   GitCommitContextMenuItems,
-} from "./git-history-list.js";
+} from "@codexly/workbench/views/git-history-list";
 
 const commit = {
   authoredAt: "2026-08-18T08:30:00+08:00",

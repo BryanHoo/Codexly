@@ -1,7 +1,7 @@
 import type { AgentTask, Project } from "@codexly/protocol";
 import type { ComponentProps } from "react";
 
-import { ProjectDirectoryPickerDialog } from "../../projects/components/project-directory-picker-dialog.js";
+import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
 import { ProjectCreateDialog } from "../../projects/components/project-create-dialog.js";
 import { ProjectRemoveDialog } from "./project-remove-dialog.js";
 import { ProjectRenameDialog } from "./project-rename-dialog.js";

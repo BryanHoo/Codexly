@@ -14,7 +14,7 @@ import {
   AttachmentInfo,
   AttachmentPreview,
 } from "../../../shared/components/agent/attachments.js";
-import { cn } from "../../../shared/lib/utils.js";
+import { cn } from "@codexly/ui/lib/utils";
 import { useIsLanAccess } from "../../access/access-context.js";
 import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
 

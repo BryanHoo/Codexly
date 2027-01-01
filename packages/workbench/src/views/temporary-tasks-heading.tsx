@@ -1,14 +1,10 @@
 import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { Archive, MessageSquareText, Plus } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
 
 type TemporaryTasksHeadingProps = Readonly<{
   expanded: boolean;
@@ -33,7 +29,8 @@ export function TemporaryTasksHeading({
       <Button
         aria-controls="temporary-tasks-content"
         aria-expanded={expanded}
-        className={`h-8 min-w-0 flex-1 gap-2 rounded-control px-2 text-body-small font-medium ${expanded ? "text-foreground" : "text-muted-foreground"}`}
+        size="row"
+        className={`min-w-0 flex-1 gap-2 font-medium ${expanded ? "text-foreground" : "text-muted-foreground"}`}
         contentAlign="start"
         id="temporary-tasks-title"
         onClick={onToggle}

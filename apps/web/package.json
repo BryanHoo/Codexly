@@ -21,7 +21,6 @@
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "anser": "catalog:",
-    "clsx": "catalog:",
     "i18next": "catalog:",
     "lucide-react": "catalog:",
     "mdast-util-from-markdown": "2.0.3",
@@ -31,7 +30,6 @@
     "react-dom": "catalog:",
     "react-i18next": "catalog:",
     "streamdown": "catalog:",
-    "tailwind-merge": "catalog:",
     "uuid": "catalog:",
     "zustand": "catalog:"
   },

@@ -12,6 +12,7 @@ import "../../../shared/styles/workbench.css";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { recordNativeTaskActivity, recordRunningTaskActivity } from "@codexly/client/runtime/task-activity";
+import { useProjectReordering } from "@codexly/workbench/use-project-reordering";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 
 vi.mock("../../projects/project-context.js", () => ({
@@ -74,6 +75,29 @@ function view(expanded = false, tasks: readonly AgentTask[] = [],
   // 与工作台一样由外层网格约束高度，避免快捷区根据自身内容反复调整预览数量。
   return <TooltipProvider><div style={{ display: "grid", width: 280, height: 380 }}><ProjectSidebarTaskList {...props} /></div></TooltipProvider>;
 }
+
+it("指针越过项目后立即释放时提交最后一次移动的顺序", async () => {
+  const projects = [project, { ...project, id: "project-b", name: "Second" }];
+  const onReorder = vi.fn(async () => true);
+  function Sidebar() {
+    const { orderedProjects, getProjectReorderProps } = useProjectReordering({ projects, onReorder });
+    return view(false, [], { orderedProjects, getProjectReorderProps });
+  }
+
+  await using screen = await render(<Sidebar />);
+  const first = screen.getByText("Codexly").element().closest("button");
+  if (!first) throw new Error("Expected a draggable project button");
+  const target = screen.getByText("Second").element().getBoundingClientRect();
+  // 合成指针没有原生捕获状态。让移动和释放处于同一个事件循环，覆盖 React 尚未提交的窗口。
+  first.setPointerCapture = vi.fn();
+  for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+    first.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: 9, clientX: target.left + 1,
+      clientY: type === "pointerdown" ? first.getBoundingClientRect().top : target.bottom - 1,
+    }));
+  }
+  expect(onReorder).toHaveBeenCalledWith(["project-b", project.id]);
+});
 
 it("在下方项目启动任务再滚回顶部时，首个项目的悬停、点击和运行图标仍对应原任务", async () => {
   const projects = [project, { ...project, id: "project-b", name: "Second" }];

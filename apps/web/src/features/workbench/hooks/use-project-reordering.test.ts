@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { moveProject, moveProjectByOffset } from "./use-project-reordering.js";
+import { moveProject, moveProjectByOffset } from "@codexly/workbench/use-project-reordering";
 
 describe("project reordering", () => {
   it("moves a dragged project before or after the hovered project", () => {

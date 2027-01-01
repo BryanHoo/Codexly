@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { ProjectDirectoryPickerDialog } from "./project-directory-picker-dialog.js";
+import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
 import { ProjectCreateDialog } from "./project-create-dialog.js";
 import "../../../shared/styles/globals.css";
 

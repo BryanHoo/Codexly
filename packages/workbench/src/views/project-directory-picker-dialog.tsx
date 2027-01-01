@@ -1,13 +1,13 @@
-import type { ProjectDirectoryListing } from "@/protocol/index.js";
+import type { ProjectDirectoryListing } from "@codexly/protocol";
 import { Radio } from "@codexly/ui/core/radio";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { FolderPlus, LoaderCircle, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { FileTree, FileTreeFolder } from "../../../shared/components/agent/file-tree.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { Checkbox } from "../../../shared/components/core/checkbox.js";
+import { useTranslation } from "react-i18next";
+import { FileTree, FileTreeFolder } from "./file-tree.js";
+import { Button } from "@codexly/ui/core/button";
+import { Checkbox } from "@codexly/ui/core/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,8 +15,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../shared/components/core/dialog.js";
-import type { CodexlyProjectDirectoryClient } from "../project-queries.js";
+} from "@codexly/ui/core/dialog";
+import type { CodexlyProjectDirectoryClient } from "../project-query-contracts.js";
 import { resolveProjectDirectoryAddPaths } from "@codexly/frontend-core/project-directory-add-target";
 import { setProjectRootPathChecked } from "@codexly/frontend-core/project-root-selection";
 import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
@@ -72,21 +72,29 @@ function ProjectDirectoryNodes({
         name={entry.name}
         path={entry.path}
         selectionControl={
-          singleSelection ? <Radio
-            name="project-parent-directory"
-            aria-label={t("projectPicker.selectRoot", { name: entry.name })}
-            checked={selectedPaths.has(entry.path)}
-            disabled={selectionDisabled}
-            onClick={(event) => event.stopPropagation()}
-            onChange={() => onRootCheckedChange(entry.path, true)}
-          /> : <Checkbox
-            aria-label={t("projectPicker.selectRoot", { name: entry.name })}
-            checked={selectedPaths.has(entry.path)}
-            disabled={selectionDisabled}
-            onCheckedChange={(checked) => {
-              onRootCheckedChange(entry.path, checked === true);
-            }}
-          />
+          singleSelection ? (
+            <Radio
+              name="project-parent-directory"
+              aria-label={t("projectPicker.selectRoot", { name: entry.name })}
+              checked={selectedPaths.has(entry.path)}
+              disabled={selectionDisabled}
+              onClick={(event) => {
+                event.stopPropagation();
+              }}
+              onChange={() => {
+                onRootCheckedChange(entry.path, true);
+              }}
+            />
+          ) : (
+            <Checkbox
+              aria-label={t("projectPicker.selectRoot", { name: entry.name })}
+              checked={selectedPaths.has(entry.path)}
+              disabled={selectionDisabled}
+              onCheckedChange={(checked) => {
+                onRootCheckedChange(entry.path, checked === true);
+              }}
+            />
+          )
         }
         trailing={
           isExpanded && state?.isFetching === true ? (
@@ -217,19 +225,27 @@ export function ProjectDirectoryPickerDialog({
     validatedPath: listing?.path,
   });
   // 父目录选择允许直接使用当前浏览目录，多选项目仍沿用显式勾选规则。
-  const addPaths = mode === "parent"
-    ? (selectedPaths.length ? selectedPaths : rootQuery.isSuccess && pathDraft === undefined && listing ? [listing.path] : [])
-    : projectPaths;
+  const addPaths =
+    mode === "parent"
+      ? selectedPaths.length
+        ? selectedPaths
+        : rootQuery.isSuccess && pathDraft === undefined && listing
+          ? [listing.path]
+          : []
+      : projectPaths;
   const canAdd = addPaths.length > 0;
   const isDirectPathReady = selectedPaths.length === 0 && addPaths.length === 1;
   const selectedPathSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
-  const selectedRootsSummary = mode === "parent" ? (addPaths[0] ?? "") : isDirectPathReady
-    ? (addPaths[0] ?? "")
-    : selectedPaths
-        .map((path, index) =>
-          index === 0 ? t("projectPicker.primaryRootSummary", { path }) : path,
-        )
-        .join(t("projectPicker.rootSeparator"));
+  const selectedRootsSummary =
+    mode === "parent"
+      ? (addPaths[0] ?? "")
+      : isDirectPathReady
+        ? (addPaths[0] ?? "")
+        : selectedPaths
+            .map((path, index) =>
+              index === 0 ? t("projectPicker.primaryRootSummary", { path }) : path,
+            )
+            .join(t("projectPicker.rootSeparator"));
   const expandedDirectoryPaths = useMemo(() => [...expandedPaths], [expandedPaths]);
   // 仅为当前展开的节点创建 Query，折叠目录不会预读整棵主机文件树。
   const directoryQueries = useQueries({
@@ -289,7 +305,9 @@ export function ProjectDirectoryPickerDialog({
       }}
       open
     >
-      <DialogContent closeLabel={t("actions.close")} closeDisabled={isAdding}
+      <DialogContent
+        closeLabel={t("actions.close")}
+        closeDisabled={isAdding}
         aria-labelledby="project-directory-picker-title"
         className="grid h-[min(84dvh,42rem)] max-w-2xl grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
         onEscapeKeyDown={(event) => {
@@ -300,8 +318,20 @@ export function ProjectDirectoryPickerDialog({
         }}
       >
         <DialogHeader className="px-4 py-3.5 sm:px-5 sm:py-4">
-          <DialogTitle id="project-directory-picker-title">{t(mode === "relink" ? "newProject.relinkTitle" : mode === "parent" ? "newProject.selectParent" : "projectPicker.title")}</DialogTitle>
-          {hostLabel ? <p className="break-words text-caption text-muted-foreground [overflow-wrap:anywhere]">{hostLabel}</p> : null}
+          <DialogTitle id="project-directory-picker-title">
+            {t(
+              mode === "relink"
+                ? "newProject.relinkTitle"
+                : mode === "parent"
+                  ? "newProject.selectParent"
+                  : "projectPicker.title",
+            )}
+          </DialogTitle>
+          {hostLabel ? (
+            <p className="break-words text-caption text-muted-foreground [overflow-wrap:anywhere]">
+              {hostLabel}
+            </p>
+          ) : null}
           <DialogDescription className="sr-only">
             {t("projectPicker.description")}
           </DialogDescription>
@@ -369,7 +399,13 @@ export function ProjectDirectoryPickerDialog({
               onRootCheckedChange={(path, checked) => {
                 // checkbox 始终进入多目录选择模式，不与直接输入的单目录目标合并。
                 setSubmittedPath(undefined);
-                setSelectedPaths((current) => mode !== "project" ? (checked ? [path] : []) : setProjectRootPathChecked(current, path, checked));
+                setSelectedPaths((current) =>
+                  mode !== "project"
+                    ? checked
+                      ? [path]
+                      : []
+                    : setProjectRootPathChecked(current, path, checked),
+                );
               }}
               selectedPaths={selectedPathSet}
               selectionDisabled={isAdding}
@@ -381,9 +417,11 @@ export function ProjectDirectoryPickerDialog({
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <p aria-live="polite" className="text-caption text-muted-foreground">
-                {mode === "parent" ? t("newProject.parent") : isDirectPathReady
-                  ? t("projectPicker.directPathReady")
-                  : t("projectPicker.selectedRoots", { count: selectedPaths.length })}
+                {mode === "parent"
+                  ? t("newProject.parent")
+                  : isDirectPathReady
+                    ? t("projectPicker.directPathReady")
+                    : t("projectPicker.selectedRoots", { count: selectedPaths.length })}
               </p>
               {mode === "parent" || isDirectPathReady ? null : (
                 <p className="ml-auto text-right text-caption text-muted-foreground">
@@ -399,7 +437,8 @@ export function ProjectDirectoryPickerDialog({
           </div>
           <DialogFooter className="w-full flex-col-reverse sm:w-auto sm:flex-row">
             <Button
-              className="h-10 w-full sm:h-8 sm:w-auto"
+              size="touch"
+              className="w-full sm:w-auto"
               disabled={isAdding}
               onClick={onClose}
               type="button"
@@ -408,7 +447,8 @@ export function ProjectDirectoryPickerDialog({
               {t(mode === "parent" ? "newProject.back" : "actions.cancel")}
             </Button>
             <Button
-              className="h-10 w-full sm:h-8 sm:w-auto"
+              size="touch"
+              className="w-full sm:w-auto"
               disabled={!canAdd || isAdding}
               onClick={() => {
                 if (addPaths.length > 0) void onAdd(addPaths);
@@ -424,9 +464,17 @@ export function ProjectDirectoryPickerDialog({
               ) : (
                 <FolderPlus aria-hidden="true" data-icon="inline-start" />
               )}
-              {t(mode === "relink"
-                ? isAdding ? "newProject.relinking" : "newProject.relink"
-                : isAdding ? "projectPicker.adding" : mode === "parent" ? "newProject.useFolder" : "projectPicker.add")}
+              {t(
+                mode === "relink"
+                  ? isAdding
+                    ? "newProject.relinking"
+                    : "newProject.relink"
+                  : isAdding
+                    ? "projectPicker.adding"
+                    : mode === "parent"
+                      ? "newProject.useFolder"
+                      : "projectPicker.add",
+              )}
             </Button>
           </DialogFooter>
         </div>

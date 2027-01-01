@@ -6,7 +6,7 @@ import type { ProjectOpenAppId } from "@codexly/protocol";
 import { ChevronRight, File, Folder, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { memo, useRef, type HTMLAttributes, type RefCallback } from "react";
 import { i18n } from "../../../i18n/i18n.js";
-import { FileTreeActions } from "../../../shared/components/agent/file-tree.js";
+import { FileTreeActions } from "@codexly/workbench/views/file-tree";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   TooltipLabel,

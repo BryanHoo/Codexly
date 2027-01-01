@@ -11,7 +11,7 @@ import {
   type CodexlyGitCommitReviewClient,
   type CodexlyGitHistoryClient,
 } from "../../projects/project-queries.js";
-import { GitHistoryContent } from "./git-history-list.js";
+import { GitHistoryContent } from "@codexly/workbench/views/git-history-list";
 
 type GitHistoryClient = CodexlyGitHistoryClient & CodexlyGitCommitReviewClient;
 
