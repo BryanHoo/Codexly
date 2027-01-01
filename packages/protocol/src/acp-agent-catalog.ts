@@ -30,6 +30,7 @@ export const AcpAgentRegistrationSchema = Type.Object(
       ),
     ),
     enabled: Type.Boolean(),
+    completeSetup: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -97,6 +98,7 @@ export const AcpAgentCatalogPageSchema = Type.Object(
           installedVersion: Type.Optional(Type.String()),
           installed: Type.Boolean(),
           enabled: Type.Boolean(),
+          setupPending: Type.Optional(Type.Boolean()),
           detected: Type.Boolean(),
           command: Type.Optional(Type.String()),
           args: Type.Optional(Type.Array(Type.String())),

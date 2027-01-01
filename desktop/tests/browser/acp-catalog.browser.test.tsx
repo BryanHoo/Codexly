@@ -41,6 +41,7 @@ for (const width of [390, 1280])
             ...initial.agents[0]!,
             installed: true,
             enabled: false,
+            setupPending: true,
             command: "/bin/antigravity",
             args: ["--acp"],
           },
@@ -108,14 +109,11 @@ for (const width of [390, 1280])
       .element(screen.getByRole("button", { name: "Google Antigravity", exact: true }))
       .toBeVisible();
     const toggle = screen.getByRole("switch", { name: "启用 Google Antigravity" });
-    await expect.element(toggle).not.toBeChecked();
-    expect(client.getAcpAgent).not.toHaveBeenCalled();
-    await toggle.click();
-    await expect.element(toggle).toBeChecked();
-    await expect.element(screen.getByText("待配置", { exact: true })).toBeVisible();
-    expect(client.getAcpAgent).not.toHaveBeenCalled();
-    await screen.getByRole("button", { name: "设置连接" }).click();
+    await expect.element(toggle).not.toBeInTheDocument();
+    expect(configure).not.toHaveBeenCalled();
     await expect.element(screen.getByText("未登录", { exact: true })).toBeVisible();
+    await expect.element(toggle).not.toBeInTheDocument();
+    expect(configure).not.toHaveBeenCalled();
     expect(client.getAcpDefaults).not.toHaveBeenCalled();
     await expect
       .element(screen.getByRole("heading", { name: "会话默认配置", exact: true }))
@@ -363,16 +361,49 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
   await expect.element(progress).not.toBeInTheDocument();
 });
 
+it("打开设置不探测其他待配置助手，选中后本机 API 已有密钥即可启用", async () => {
+  const codex = {
+    engine: "codex" as const, name: "Codex", command: "/bin/codex", args: [],
+    installed: true, enabled: false, setupPending: true, detected: false, description: "", environmentKeys: [],
+  };
+  const other = { ...codex, engine: "acp-codefree-o" as const, name: "CodeFree O", setupPending: false };
+  const client = {
+    getAcpAgentCatalog: async () => ({ agents: [codex, other] }),
+    installAcpAgent: vi.fn(),
+    configureAcpAgent: async () => ({ agents: [{ ...codex, enabled: true, setupPending: false }, other] }),
+    getAcpSettingsSnapshot: vi.fn(async () => ({
+      profile: {
+        engine: codex.engine, protocolVersion: 1, authMethods: [],
+        connection: { source: "native" as const, apiType: "openai", baseUrl: "https://gateway.example/v1", hasCredentials: true },
+      },
+    })),
+    refreshAcpSettingsSnapshot: async () => { throw new Error("models unavailable"); },
+    getAcpDefaults: vi.fn(),
+    setAcpDefaultConfig: vi.fn(),
+  };
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AcpSettingsPanel client={client} language="zh-CN" Field={SettingsField} Select={SettingsSelect} />
+    </QueryClientProvider>,
+  );
+  await expect.element(screen.getByText("CodeFree O 已停用，重新启用后可继续使用。")).toBeVisible();
+  expect(client.getAcpSettingsSnapshot).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect.element(screen.getByRole("switch", { name: "启用 Codex" })).toBeChecked();
+  await expect.element(screen.getByText(/重新检测失败/)).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "重新检测" })).toBeVisible();
+});
+
 it("CodeFree O 安装和快速重装后启用，原地显示连接和会话默认配置", async () => {
   const engine = "acp-codefree-o" as const;
   const agent = { engine, name: "CodeFree O", description: "", detected: false, environmentKeys: [] };
   const available = { agents: [{ ...agent, installed: false, enabled: false }] };
-  const installed = { ...agent, installed: true, enabled: false, command: "/bin/codefree-o-acp" };
+  const installed = { ...agent, installed: true, enabled: false, setupPending: true, command: "/bin/codefree-o-acp" };
   const profile = { engine, protocolVersion: 1, authMethods: [], authStatus: { kind: "account" as const, label: "CodeFree O" } };
   const client = {
     getAcpAgentCatalog: async () => available,
     installAcpAgent: async () => ({ agents: [installed] }),
-    configureAcpAgent: async () => ({ agents: [{ ...installed, enabled: true }] }),
+    configureAcpAgent: async () => ({ agents: [{ ...installed, setupPending: false, enabled: true }] }),
     removeAcpAgent: async () => available,
     getAcpAgent: async () => profile,
     getAcpSettingsSnapshot: async () => null,
@@ -392,9 +423,7 @@ it("CodeFree O 安装和快速重装后启用，原地显示连接和会话默�
   const installAndEnable = async () => {
     await screen.getByRole("button", { name: "安装 CodeFree O" }).click();
     const toggle = screen.getByRole("switch", { name: "启用 CodeFree O" });
-    await toggle.click();
     await expect.element(toggle).toBeChecked();
-    await screen.getByRole("button", { name: "设置连接" }).click();
     await expect.element(screen.getByRole("heading", { name: "会话默认配置" })).toBeVisible();
     await expect.element(screen.getByText("已连接", { exact: true })).toBeVisible();
   };

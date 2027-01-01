@@ -8,10 +8,12 @@ import {
 } from "react";
 import { hashKey, QueryClientContext, type QueryClient } from "@tanstack/react-query";
 import {
+  hasAcpAgentConnection,
   isAcpModelScopedOption,
   type AcpConfigOption,
   type AcpConfigPreview,
   type AcpConfigValues,
+  type AcpSettingsSnapshot,
   type AgentEngine,
 } from "@codexly/protocol";
 
@@ -190,6 +192,15 @@ export function warmAcpPreviews(
       });
     };
     if (readCached) {
+      // 首次配置时工作区还没有该助手。直接沿用刚确认的默认模型，避免等用户打开菜单才显示。
+      const snapshot = cache.getQueryData<AcpSettingsSnapshot>(acpSettingsSnapshotKey(engine));
+      const options = snapshot?.defaults?.configOptions;
+      if (
+        options?.length &&
+        hasAcpAgentConnection(snapshot?.profile) &&
+        !readCachedAcpPreview(cache, engine)?.configOptions.length
+      )
+        publish(previewFromOptions(options));
       void readCached(
         engine,
         AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs ?? 8_000)]),
@@ -348,6 +359,13 @@ export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): 
   return Promise.resolve();
 }
 
+function previewFromOptions(configOptions: AcpConfigOption[]): AcpConfigPreview {
+  return {
+    configOptions,
+    values: Object.fromEntries(configOptions.map(({ id, currentValue }) => [id, currentValue])),
+  };
+}
+
 /** 全局默认值的保存回执包含完整选项，直接更新菜单，避免保存后再次启动临时会话。 */
 export function updateAcpPreviewOptions(
   cache: QueryClient,
@@ -372,8 +390,7 @@ export function updateAcpPreviewOptions(
     ...previous,
     [engine]: {
       ...previous?.[engine],
-      configOptions,
-      values: Object.fromEntries(configOptions.map(({ id, currentValue }) => [id, currentValue])),
+      ...previewFromOptions(configOptions),
     },
   }));
 }

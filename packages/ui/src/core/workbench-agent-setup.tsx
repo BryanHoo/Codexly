@@ -8,7 +8,7 @@ import {
   type AcpSettingsSnapshot,
 } from "@codexly/protocol";
 import { acpSettingsSnapshotKey } from "./acp-preview-cache.js";
-import { AcpComposerSettingsContext } from "./acp-composer-settings.js";
+import { AcpComposerSettingsContext, AcpSetupSettingsContext } from "./acp-composer-settings.js";
 import { Button } from "./button.js";
 import { useSelectedEngines } from "./engine-selection.js";
 
@@ -51,16 +51,31 @@ export function WorkbenchAgentSetup({
   sidebarLabel: string;
   onOpenSidebar: (() => void) | undefined;
 }>) {
-  const { data: installed } = useQuery({
+  const { data: catalogState } = useQuery({
     ...queryOptions<AcpAgentCatalogPage>({
       queryKey: ["acp-agent-catalog"],
       queryFn: skipToken,
     }),
-    select: (catalog) => catalog.agents.some((agent) => agent.installed),
+    select: (catalog) => {
+      const installed = catalog.agents.filter((agent) => agent.installed);
+      if (!installed.length) return "empty";
+      return installed.some((agent) => agent.enabled || agent.setupPending)
+        ? "connect"
+        : "disabled";
+    },
   });
+  const installed = catalogState === "connect" || catalogState === "disabled";
   const openSettings = useContext(AcpComposerSettingsContext);
   const titleId = useId();
   const zh = language.startsWith("zh");
+  const opening = useContext(AcpSetupSettingsContext);
+  if (opening) {
+    return (
+      <main className="grid min-h-0 place-items-center text-body-small text-muted-foreground">
+        <p role="status">{zh ? "正在打开助手设置…" : "Opening assistant settings…"}</p>
+      </main>
+    );
+  }
   const Icon = installed ? Plug : Plus;
   const title = installed
     ? zh
@@ -69,13 +84,18 @@ export function WorkbenchAgentSetup({
     : zh
       ? "添加 AI 助手"
       : "Add an AI assistant";
-  const description = installed
-    ? zh
-      ? "启用助手后，登录账号或连接自定义 API。"
-      : "Enable an assistant, then sign in or connect a custom API."
-    : zh
-      ? "安装一个助手，即可设置连接并开始聊天。"
-      : "Install an assistant to set up a connection and start chatting.";
+  const description =
+    catalogState === "disabled"
+      ? zh
+        ? "助手已停用。打开设置即可重新启用。"
+        : "Your assistants are disabled. Open settings to turn one back on."
+      : installed
+        ? zh
+          ? "选择助手，使用本机登录信息、登录账号或配置自定义 API。"
+          : "Select an assistant to use a local account, sign in, or connect a custom API."
+        : zh
+          ? "安装一个助手，即可设置连接并开始聊天。"
+          : "Install an assistant to set up a connection and start chatting.";
   return (
     <main
       aria-labelledby={titleId}

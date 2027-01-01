@@ -33,7 +33,7 @@ Codexly brings AI coding conversations, parallel tasks, project files, and Git w
 Supports macOS 14.5+ (Apple Silicon / Intel), Windows 10/11 (x64), and Ubuntu 24.04+ (x64).
 
 1. Download the package for your platform from [GitHub Releases](https://github.com/BryanHoo/Codexly/releases) (see [Installation](docs/user/installation.en.md)).
-2. In **Settings → ACP**, install or select an agent, turn it on, then select **Set up connection** to sign in or configure an API. Codex uses the local Codex App Server. Other agents use ACP.
+2. In **Settings → ACP**, install or select an agent. Codexly checks for a local sign-in or API configuration. Sign in or configure an API if prompted. The agent turns on once connected. Codex uses the local Codex App Server. Other agents use ACP.
 3. Add a project folder, create a task, and start working.
 
 ### Web

@@ -449,6 +449,7 @@ export function AcpConnectionForm({
         {connected || (busy && active.current.logout) ? (
           <Button
             key="logout"
+            variant="outline"
             type="button"
             disabled={busy}
             onClick={(event) => {

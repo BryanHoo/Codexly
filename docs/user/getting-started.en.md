@@ -14,12 +14,12 @@ Choose a client, connect an agent, and start your first task in a local project.
 npx --package @bryanhu/codexly@latest codexly start
 ```
 
-Web and desktop show agent scan progress on first launch. Newly discovered agents start disabled. The scan does not check sign-in or API access. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
+Web and desktop show agent scan progress on first launch. The scan checks which assistants are installed. Install an assistant or select **Set up** next to an existing one. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
 
 ## Connect an agent
 
 1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Google Antigravity, CodeFree O), or select a locally discovered agent. Each Codexly release pins the versions of managed agents for both installation and reinstallation. Codexly shows download progress for npm-distributed agents.
-2. Turn on the agent. The switch saves your choice without checking the connection. Select **Set up connection** to sign in or configure a custom API.
+2. Codexly checks the host for an existing sign-in or custom API configuration. Sign in or configure an API if prompted. Once connected, the agent turns on and its switch appears. Select **Done** to return to the workspace.
 3. On subsequent visits, Codexly shows saved settings when available. Select **Detect again** to check the current connection. Once connected, use **Session defaults** to adjust the model, reasoning, and permissions. Desktop uses the local computer. Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
 Codexly connects to the local Codex CLI using App Server. Other agents use ACP. Both are managed in **Settings → ACP**.

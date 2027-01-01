@@ -424,6 +424,10 @@ impl Catalog {
         record["engine"] = json!(engine);
         record["name"] = original.get("name").unwrap_or(&entry["name"]).clone();
         record["enabled"] = json!(original["enabled"] == true);
+        // 新安装（包括移除后重装）需要确认连接，修复已有安装则沿用原状态。
+        if !original["command"].is_string() || original["setupPending"] == true {
+            record["setupPending"] = json!(true);
+        }
         if base.is_none() {
             record["env"] = original.get("env").cloned().unwrap_or_else(|| json!({}));
             if engine == codefree::ENGINE

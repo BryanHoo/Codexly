@@ -238,15 +238,7 @@ async fn registry_handshake(engine: &str) {
                 .exists()
         );
     }
-    let registration = json!({"engine":engine, "name":record["name"], "command":record["command"], "args":record["args"], "enabled":true});
-    let enabled = peer
-        .agents(
-            &db,
-            "agents.configure",
-            json!({"registration":registration}),
-        )
-        .await;
-    assert!(enabled.get("error").is_none(), "{enabled}");
+    assert_eq!(record["setupPending"], true);
     if engine == "acp-codefree-o" {
         let page = peer
             .agents(&db, "agent.inspect", json!({"engine":engine}))
@@ -256,7 +248,14 @@ async fn registry_handshake(engine: &str) {
     }
     peer.finish(true).await;
 
-    // 未登录时 inspect 可直接返回本地状态。用 doctor 真正启动归档中的适配器。
+    // 发布冒烟测试没有真实凭据。只在隔离目录中模拟完成配置，用 doctor 真正启动归档中的适配器。
+    let mut configured = record.clone();
+    configured
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("setupPending");
+    configured["enabled"] = json!(true);
+    std::fs::write(&file, configured.to_string()).unwrap();
     let output = timeout(
         Duration::from_secs(60),
         host().arg("--doctor").kill_on_drop(true).output(),
@@ -828,6 +827,7 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let rows = &page["result"]["agents"];
     assert_eq!(rows[0]["installed"], true);
     assert_eq!(rows[0]["enabled"], false);
+    assert_eq!(rows[0]["setupPending"], true);
     assert_eq!(rows[0]["args"], json!(["app-server"]));
     assert_eq!(rows[0]["version"], "0.180.0");
     assert!(
@@ -1203,6 +1203,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     let row = &result["result"]["agents"][2];
     assert_eq!(row["installed"], true, "{result}");
     assert_eq!(row["enabled"], false);
+    assert_eq!(row["setupPending"], true);
     assert_eq!(row["version"], row["installedVersion"]);
     let dir = root.path().join("宿主 data/agents");
     let runtime = dir.join("runtimes/acp-codefree-o");
@@ -1406,6 +1407,7 @@ async fn staged_version_is_bound_to_original_revision_and_application_start_time
     peer.finish(true).await;
     let mut old: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     old["managed"]["version"] = json!("0.1.0");
+    old.as_object_mut().unwrap().shift_remove("setupPending");
     old["enabled"] = json!(true);
     old["env"] = json!({"TOKEN":"hidden"});
     std::fs::write(&file, old.to_string()).unwrap();
@@ -1565,6 +1567,19 @@ async fn native_cli_installs_pinned_adapter_without_enabling_until_authenticated
     let row = &page["result"]["agents"][2];
     assert_eq!(row["installed"], true, "{page}");
     assert_eq!(row["enabled"], false);
+    // 未登录的 CodeFree O 不可借开关或伪造的配置完成请求进入工作区。
+    let mut registration = json!({"engine":row["engine"],"name":row["name"],"command":row["command"],"args":row["args"],"enabled":true});
+    for _ in 0..2 {
+        let rejected = peer
+            .agents(
+                &db,
+                "agents.configure",
+                json!({"registration":registration}),
+            )
+            .await;
+        assert!(rejected["error"].is_string(), "{rejected}");
+        registration["completeSetup"] = json!(true);
+    }
     assert!(
         row["args"][0]
             .as_str()
@@ -3353,6 +3368,63 @@ async fn authentication_limits_method_and_engine_and_redacts_failures() {
 }
 
 #[tokio::test]
+async fn pending_setup_allows_only_connection_and_stale_completion_cannot_reenable() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let mut registration = register_peer(&dir, "codex", "normal", false);
+    let mut pending = registration.clone();
+    pending["setupPending"] = json!(true);
+    std::fs::write(dir.join("codex.json"), pending.to_string()).unwrap();
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"codex"});
+    for method in ["agent.quota", "settings.read", "catalog.import"] {
+        assert!(peer.agents(&db, method, params.clone()).await["error"].is_string());
+    }
+    assert!(!dir.join("methods").exists());
+    let page = peer
+        .agents(&db, "settings.snapshot.refresh", params.clone())
+        .await;
+    assert_eq!(
+        page["result"]["profile"]["authStatus"]["kind"], "account",
+        "{page}"
+    );
+    let mut finish = registration.clone();
+    finish["enabled"] = json!(true);
+    finish["completeSetup"] = json!(true);
+    let enabled = peer
+        .agents(&db, "agents.configure", json!({"registration":finish}))
+        .await;
+    assert_eq!(enabled["result"]["agents"][0]["enabled"], true, "{enabled}");
+    assert!(enabled["result"]["agents"][0].get("setupPending").is_none());
+    let cached = peer
+        .agents(&db, "settings.snapshot.read", params.clone())
+        .await;
+    assert_eq!(cached["result"], page["result"]);
+    registration["enabled"] = json!(false);
+    let off = peer
+        .agents(
+            &db,
+            "agents.configure",
+            json!({"registration":registration}),
+        )
+        .await;
+    assert_eq!(off["result"]["agents"][0]["enabled"], false);
+    let stale = peer
+        .agents(&db, "agents.configure", json!({"registration":finish}))
+        .await;
+    assert!(stale["error"].is_string());
+    for method in [
+        "settings.snapshot.refresh",
+        "agent.inspect",
+        "providers.list",
+    ] {
+        assert!(peer.agents(&db, method, params.clone()).await["error"].is_string());
+    }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
 async fn toggles_only_change_unchanged_registrations_without_launching_agents() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
@@ -4381,6 +4453,15 @@ async fn snapshot_cold_read_refresh_restart_and_invalidation() {
         peer.agents(&db, read, params.clone()).await["result"],
         page["result"]
     );
+    // 首次配置后还没有独立的模型缓存，重启进入聊天也应沿用同一份默认选项。
+    let menu = peer
+        .agents(&db, "settings.cache.read", params.clone())
+        .await;
+    assert_eq!(
+        menu["result"]["configOptions"],
+        page["result"]["defaults"]["configOptions"]
+    );
+    assert!(menu["result"].get("profile").is_none());
     assert_eq!(
         std::fs::read_to_string(dir.join("methods")).unwrap(),
         "initialize\nauth/status\nsession/new\nsession/close\n"

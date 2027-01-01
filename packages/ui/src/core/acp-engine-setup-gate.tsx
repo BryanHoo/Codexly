@@ -209,12 +209,7 @@ function CatalogSetup({
   );
   const [entered, setEntered] = useState(false);
   const refreshing = useRef(false);
-  const openSettings = useRef(false);
-  const takeSettingsRequest = useCallback(() => {
-    const requested = openSettings.current;
-    openSettings.current = false;
-    return requested;
-  }, []);
+  const [setupRequest, setSetupRequest] = useState<{ engine: AgentEngine; consume: () => void }>();
   const savedCatalog = useQuery({
     queryKey: ["acp-agent-catalog-at-startup"],
     queryFn: ({ signal }) =>
@@ -314,15 +309,20 @@ function CatalogSetup({
         onContinue={() => {
           setEntered(true);
         }}
-        onConfigure={() => {
-          openSettings.current = true;
+        onConfigure={(engine) => {
+          setSetupRequest({
+            engine,
+            consume: () => {
+              setSetupRequest(undefined);
+            },
+          });
           setEntered(true);
         }}
       />
     );
   return (
     <EngineSelectionProvider engines={engines} synchronize storage={privateStorage}>
-      <AcpSetupSettingsContext value={takeSettingsRequest}>
+      <AcpSetupSettingsContext value={setupRequest}>
         <AcpStartupPreview client={client}>{children}</AcpStartupPreview>
       </AcpSetupSettingsContext>
     </EngineSelectionProvider>

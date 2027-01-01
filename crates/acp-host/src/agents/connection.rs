@@ -762,6 +762,9 @@ pub(super) fn spawn(
 }
 
 pub(super) fn has_connection(profile: &Value) -> bool {
+    if profile["providerRestoreFailed"] == true {
+        return false;
+    }
     // 自定义路由优先于 CLI 的登录身份，账号仍在线不能证明网关具备密钥。
     if let Some(route) = profile.get("connection") {
         return profile["engine"] != "codex" || route["hasCredentials"] == true;
@@ -2022,7 +2025,13 @@ impl Catalog {
         self.cancel_config_probe(engine);
         let _guard = self.identity_lock(engine, &cancel).await?;
         let mut stored = self.stored(engine).await?;
-        if stored["enabled"] != true {
+        // 只为待配置的助手开放连接表单所需操作。任务、历史、额度和手动停用仍受启用状态约束。
+        let setup = stored["setupPending"] == true
+            && matches!(
+                method,
+                "agent.inspect" | "agent.authenticate" | "providers.list" | "providers.set"
+            );
+        if stored["enabled"] != true && !setup {
             return Err(FAILED);
         }
         let record = self

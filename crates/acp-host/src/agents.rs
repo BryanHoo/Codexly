@@ -158,6 +158,9 @@ fn list(
             row["version"] = entry["version"].clone();
         }
         if record["command"].is_string() {
+            if record["setupPending"] == true {
+                row["setupPending"] = json!(true);
+            }
             row["command"] = record["command"].clone();
             row["args"] = record["args"].clone();
             if let Some(version) = record["managed"]["version"].as_str()
@@ -488,8 +491,32 @@ impl Catalog {
                     return Err(FAILED);
                 }
                 let engine = input["engine"].as_str().ok_or(FAILED)?;
-                // 开关只保存使用意愿。身份、适配器修复和模型探测都留给用户主动发起的连接。
+                // 迟到的首次启用请求不能中断其他客户端已经建立的会话。
                 let expected = self.stored(engine).await?;
+                let setup = expected["setupPending"] == true;
+                if setup != (input["completeSetup"] == true) {
+                    return Err(FAILED);
+                }
+                if setup {
+                    // 只信任与当前登记、凭据绑定的宿主快照。模型暂不可用时快照可能没有落盘，
+                    // 此时只复核身份，既不重放登录也不以握手成功代替有效连接。
+                    let snapshot = self.read_snapshot(engine, snapshot::Kind::Settings).await?;
+                    let profile = if snapshot.is_null() {
+                        self.identity(
+                            host,
+                            "agent.inspect",
+                            &json!({"engine":engine}),
+                            &Value::Null,
+                            cancel,
+                        )
+                        .await?
+                    } else {
+                        snapshot["profile"].clone()
+                    };
+                    if !connection::has_connection(&profile) {
+                        return Err(FAILED);
+                    }
+                }
                 self.write(
                     host,
                     engine,

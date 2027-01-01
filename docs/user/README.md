@@ -24,7 +24,7 @@ Codexly 是一个本地 AI 编程工作台，通过 Codex App Server 和 ACP v1 
 ## 快速上手
 
 1. **选择入口**：下载[桌面安装包](./installation.md)，或在安装了 Node.js 24+ 的电脑上运行 `npx --package @bryanhu/codexly@latest codexly start`。
-2. **连接智能体**：在「设置 → ACP」安装或选择本机智能体，打开启用开关，点击「设置连接」并按提示登录或配置自定义 API。
+2. **连接智能体**：在「设置 → ACP」安装或选择智能体。已有登录信息或 API 配置会自动读取。按需登录或配置自定义 API，连接成功后自动启用。
 3. **开始第一个任务**：添加本地项目文件夹、新建任务，选好智能体和模型后发送需求。详细步骤见[首次使用](./getting-started.md)。
 4. **按需连接手机**：在主机运行 `codexly start --lan`，手机连同一可信局域网后打开终端显示的地址并输入密码。详见[Web 与移动端](./web.md)。
 

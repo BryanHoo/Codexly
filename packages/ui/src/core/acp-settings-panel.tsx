@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
+import { AcpSetupSettingsContext } from "./acp-composer-settings.js";
 import { AcpAgentMaintenance } from "./acp-agent-maintenance.js";
 import { acpSettingsSnapshotKey, clearAcpAgentCache } from "./acp-preview-cache.js";
 import { SettingsGroup } from "./settings-group.js";
@@ -38,14 +39,20 @@ export function AcpSettingsPanel({
   language,
   Field,
   Select,
-  initialEngine = "codex",
+  initialEngine,
+  onDone,
 }: Readonly<{
   client: Partial<AcpAuthClient & AcpCatalogClient> & AcpDefaultsClient;
   language: "zh-CN" | "en";
-  initialEngine?: AgentEngine;
+  initialEngine?: AgentEngine | undefined;
+  onDone?: () => void;
 }> &
   Pick<AcpConfigOptionsProps, "Field" | "Select">) {
-  const [selection, setEngine] = useState(initialEngine);
+  const setupRequest = useContext(AcpSetupSettingsContext);
+  const [selection, setEngine] = useState(setupRequest?.engine ?? initialEngine);
+  useEffect(() => {
+    setupRequest?.consume();
+  }, [setupRequest]);
   const [adding, setAdding] = useState(false);
   const selectInstalled = (engine: AgentEngine) => {
     setEngine(engine);
@@ -67,11 +74,23 @@ export function AcpSettingsPanel({
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const agents: readonly { engine: AgentEngine; name: string; enabled?: boolean }[] = managed
-    ? (catalog.data?.agents.filter(isInstalledAcpAgent) ?? [])
-    : legacyAgents;
-  const current = agents.find((agent) => agent.engine === selection) ?? agents[0];
+  const agents: readonly {
+    engine: AgentEngine;
+    name: string;
+    enabled?: boolean;
+    setupPending?: boolean;
+  }[] = managed ? (catalog.data?.agents.filter(isInstalledAcpAgent) ?? []) : legacyAgents;
+  // 普通设置优先展示已配置的助手，避免用户管理已有助手时顺带启用刚发现的 CLI。
+  const current =
+    agents.find((agent) => agent.engine === selection) ??
+    agents.find((agent) => !agent.setupPending) ??
+    agents[0];
   const engine = current?.engine;
+  const selectedRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 从引导或安装弹窗跳到列表末尾时，窄屏也要看得到选中的助手和开关。
+    selectedRow.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [engine]);
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
   // 与连接表单观察同一份身份，缓存命中或重新检测都能更新版本，停用时不主动握手。
   const { data } = useQuery<AcpAgentProfile | AcpSettingsSnapshot | null>({
@@ -114,8 +133,8 @@ export function AcpSettingsPanel({
   const configureEnabled = async (target: AgentEngine, checked: boolean) => {
     const agent = catalog.data?.agents.find((agent) => agent.engine === target);
     if (!agent?.command || !client.configureAcpAgent) throw new Error("ACP unavailable");
-    // 开关只更新目录。写入完成前不挂载目标表单，也不提前把目标交给工作区。
-    if (checked) setEngine(target);
+    // 首次连接之后才交给工作区。自动启用不改变当前选中项，也不能覆盖别处的手动停用。
+    if (checked && !agent.setupPending) setEngine(target);
     setUpdating({ engine: target, enabled: checked });
     try {
       const page = await client.configureAcpAgent({
@@ -124,6 +143,7 @@ export function AcpSettingsPanel({
         command: agent.command,
         args: agent.args ?? [],
         enabled: checked,
+        ...(agent.setupPending ? { completeSetup: true } : {}),
       });
       cache.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], page);
       if (!page.agents.some((entry) => entry.engine === target && entry.enabled === checked))
@@ -133,17 +153,18 @@ export function AcpSettingsPanel({
       setUpdating(undefined);
     }
   };
-  const inactive = managed && !selected?.enabled;
+  const pending = selected?.setupPending === true;
+  const inactive = managed && !selected?.enabled && !pending;
   const detail =
-    engine && enabling === engine ? (
+    engine && enabling === engine && !pending ? (
       <p role="status" className="text-body-small text-muted-foreground">
         {chinese ? `正在启用 ${name}…` : `Enabling ${name}…`}
       </p>
     ) : inactive ? (
       <p className="text-body-small text-muted-foreground">
         {chinese
-          ? `${name} 已停用。打开开关后可设置连接。`
-          : `${name} is disabled. Turn it on to set up a connection.`}
+          ? `${name} 已停用，重新启用后可继续使用。`
+          : `${name} is disabled. Turn it back on to resume using it.`}
       </p>
     ) : engine ? (
       <div className="space-y-7">
@@ -153,6 +174,14 @@ export function AcpSettingsPanel({
           engine={engine}
           language={language}
           managed={managed}
+          completeSetup={pending ? () => configureEnabled(engine, true) : undefined}
+          onDone={
+            onDone
+              ? () => {
+                  navigate(onDone);
+                }
+              : undefined
+          }
           connectedContent={(defaults) => (
             <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
               <AcpDefaultSettings
@@ -183,8 +212,8 @@ export function AcpSettingsPanel({
             </h2>
             <p className="text-body-small text-muted-foreground">
               {chinese
-                ? "安装并启用助手后，可登录账号或连接自定义 API。"
-                : "Install and enable an assistant, then sign in or connect a custom API."}
+                ? "安装后会自动查找本机登录信息或 API 配置。确认连接后，助手将自动启用。"
+                : "After installation, we’ll check for a local account or API configuration. The assistant turns on once connected."}
             </p>
           </header>
           <AcpAgentPicker
@@ -223,6 +252,7 @@ export function AcpSettingsPanel({
               return (
                 <div
                   key={agent.engine}
+                  ref={isSelected ? selectedRow : undefined}
                   data-active={isSelected ? "true" : undefined}
                   className={`settings-agent-row group/agent min-w-48 shrink-0 rounded-control lg:min-w-0 ${isSelected ? "" : "hover:bg-control-hover"}`}
                 >
@@ -231,7 +261,7 @@ export function AcpSettingsPanel({
                       type="button"
                       variant="ghost"
                       aria-current={isSelected ? "page" : undefined}
-                      disabled={maintaining}
+                      disabled={maintaining || updating !== undefined}
                       className={`h-10 min-w-0 flex-1 justify-start gap-2.5 px-3 bg-transparent hover:bg-transparent ${isSelected ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                       onClick={() => {
                         if (!isSelected)
@@ -246,70 +276,83 @@ export function AcpSettingsPanel({
                       >
                         <AgentEngineIcon engine={agent.engine} />
                       </span>
-                      <span className="min-w-0 flex-1 text-left text-body-small font-medium">
+                      <span className="min-w-0 flex-1 truncate text-left text-body-small font-medium">
                         {agent.name}
                       </span>
                     </Button>
-                    <TooltipLabel
-                      tip={
-                        lastLegacy
+                    {agent.setupPending ? (
+                      <span className="shrink-0 text-label text-muted-foreground" role="status">
+                        {enabling === agent.engine
                           ? chinese
-                            ? "至少启用一个 Agent"
-                            : "Keep at least one agent enabled"
-                          : undefined
-                      }
-                    >
-                      <Switch
-                        aria-label={chinese ? `启用 ${agent.name}` : `Enable ${agent.name}`}
-                        checked={
-                          managed
-                            ? enabling === agent.engine || !!agent.enabled
-                            : snapshot?.states[agent.engine]?.phase === "preparing" ||
-                              ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
+                            ? "启用中…"
+                            : "Enabling…"
+                          : chinese
+                            ? "待配置"
+                            : "Set up"}
+                      </span>
+                    ) : (
+                      <TooltipLabel
+                        tip={
+                          lastLegacy
+                            ? chinese
+                              ? "至少启用一个 Agent"
+                              : "Keep at least one agent enabled"
+                            : undefined
                         }
-                        disabled={
-                          (!activation && !managed) ||
-                          maintaining ||
-                          updating !== undefined ||
-                          snapshot?.states[agent.engine]?.phase === "preparing" ||
-                          !!lastLegacy
-                        }
-                        onCheckedChange={(checked) => {
-                          navigate(() => {
-                            if (managed) {
-                              void configureEnabled(agent.engine, checked).catch(
-                                (error: unknown) => {
-                                  toast.error(
-                                    errorGuidance(error, language) ??
-                                      (chinese
-                                        ? "未能保存启用状态，请重试。"
-                                        : "Could not save the agent setting. Try again."),
-                                  );
-                                },
-                              );
-                              return;
-                            }
-                            if (!activation) return;
-                            if (!checked) {
-                              activation.disable(agent.engine);
-                              return;
-                            }
-                            void activation
-                              .enable(agent.engine, async (report) => {
-                                report(chinese ? "正在检查智能体…" : "Checking agent…");
-                                if (!client.getAcpAgent) throw new Error("ACP unavailable");
-                                const profile = await client.getAcpAgent(agent.engine);
-                                if (profile.engine !== agent.engine)
-                                  throw new Error("ACP engine mismatch");
-                                cache.setQueryData(["acp-agent-profile", agent.engine], profile);
-                              })
-                              .catch(() => {
-                                /* 准备失败由共享状态显示，开关保持关闭。 */
-                              });
-                          });
-                        }}
-                      />
-                    </TooltipLabel>
+                      >
+                        <Switch
+                          aria-label={chinese ? `启用 ${agent.name}` : `Enable ${agent.name}`}
+                          aria-busy={updating?.engine === agent.engine}
+                          checked={
+                            managed
+                              ? enabling === agent.engine || !!agent.enabled
+                              : snapshot?.states[agent.engine]?.phase === "preparing" ||
+                                ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
+                          }
+                          disabled={
+                            (!activation && !managed) ||
+                            maintaining ||
+                            updating !== undefined ||
+                            snapshot?.states[agent.engine]?.phase === "preparing" ||
+                            !!lastLegacy
+                          }
+                          onCheckedChange={(checked) => {
+                            navigate(() => {
+                              if (managed) {
+                                void configureEnabled(agent.engine, checked).catch(
+                                  (error: unknown) => {
+                                    toast.error(
+                                      errorGuidance(error, language) ??
+                                        (chinese
+                                          ? "未能保存启用状态，请重试。"
+                                          : "Could not save the agent setting. Try again."),
+                                    );
+                                  },
+                                );
+                                return;
+                              }
+                              if (!activation) return;
+                              if (!checked) {
+                                activation.disable(agent.engine);
+                                return;
+                              }
+                              void activation
+                                .enable(agent.engine, async (report) => {
+                                  report(chinese ? "正在检查智能体…" : "Checking agent…");
+                                  if (!client.getAcpAgent) throw new Error("ACP unavailable");
+                                  const profile = await client.getAcpAgent(agent.engine);
+                                  if (profile.engine !== agent.engine)
+                                    throw new Error("ACP engine mismatch");
+                                  cache.setQueryData(["acp-agent-profile", agent.engine], profile);
+                                })
+                                .catch(() => {
+                                  /* 准备失败由共享状态显示，开关保持关闭。 */
+                                });
+                            });
+                          }}
+                        />
+                      </TooltipLabel>
+                    )}
                   </div>
                   {snapshot?.states[agent.engine]?.phase === "failed" &&
                   (snapshot.engines.includes(agent.engine) || engine !== agent.engine) ? (
@@ -330,7 +373,7 @@ export function AcpSettingsPanel({
                 contentAlign="center"
                 className="w-full gap-2 px-2.5 font-medium shadow-sm"
                 ref={addButton}
-                disabled={maintaining}
+                disabled={maintaining || updating !== undefined}
                 onClick={() => {
                   navigate(() => {
                     setAdding(true);

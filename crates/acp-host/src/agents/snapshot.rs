@@ -330,7 +330,7 @@ impl Catalog {
         } else {
             None
         };
-        self.source_at(engine, workspace.as_deref())
+        self.source(engine, workspace.as_deref(), kind)
             .await
             .map(|(stored, saved, revision)| (stored, saved, revision.key))
             .map_err(|_| FAILED)
@@ -340,6 +340,15 @@ impl Catalog {
         &self,
         engine: &str,
         workspace: Option<&Path>,
+    ) -> Result<(Value, Value, Revision)> {
+        self.source(engine, workspace, Kind::Config).await
+    }
+
+    async fn source(
+        &self,
+        engine: &str,
+        workspace: Option<&Path>,
+        kind: Kind,
     ) -> Result<(Value, Value, Revision)> {
         let dir = self.dir.clone();
         let app = self.application.clone();
@@ -354,10 +363,16 @@ impl Catalog {
         spawn_blocking(move || {
             let cwd = dir.parent().ok_or(FAILED)?;
             let stored = read(&dir, &id).map_err(|_| FAILED)?;
-            if stored["enabled"] != true {
+            // 只有连接表单可读取待配置状态。模型预览和实际会话仍要求已启用。
+            let setup = kind == Kind::Settings && stored["setupPending"] == true;
+            if stored["enabled"] != true && !setup {
                 return Err(FAILED);
             }
-            let active = release::active(stored.clone(), selected.as_deref());
+            let mut active = release::active(stored.clone(), selected.as_deref());
+            if setup {
+                // 首次确认后只改变开关，快照沿用启用后的绑定，避免重开设置时再次握手。
+                active = records::complete_setup(active);
+            }
             let saved = settings::read(&cwd.join("settings"), &id, app.as_deref())?;
             let launch_dir = workspace.as_deref().unwrap_or(cwd);
             if id == codefree::ENGINE
@@ -381,7 +396,7 @@ impl Catalog {
         .map_err(|_| FAILED)?
     }
 
-    async fn read_snapshot(&self, engine: &str, kind: Kind) -> Result<Value> {
+    pub(super) async fn read_snapshot(&self, engine: &str, kind: Kind) -> Result<Value> {
         let dir = self.dir.parent().ok_or(FAILED)?.join(kind.directory());
         let id = engine.to_owned();
         let Ok((stored, _, key)) = self.snapshot_source(engine, kind).await else {
@@ -389,20 +404,18 @@ impl Catalog {
         };
         let mut page = spawn_blocking(move || {
             let mut page = kind.cached(&dir, &id, &key);
-            // Codex 的启动预览可能被前台恢复抢占。仅复用同一绑定下已确认的全局选项，
+            // 首次配置后可能还没有独立预览。只复用相同绑定下已连接的全局选项，
             // 不从任务恢复权限或模式，也不把身份字段带入聊天菜单。
-            if kind == Kind::Config
-                && id == "codex"
-                && page["configOptions"].as_array().is_none_or(Vec::is_empty)
-            {
+            if kind == Kind::Config && page["configOptions"].as_array().is_none_or(Vec::is_empty) {
                 let settings = Kind::Settings.cached(
                     &dir.with_file_name(Kind::Settings.directory()),
                     &id,
                     &key,
                 );
-                if let Some(options) = settings["defaults"]["configOptions"]
-                    .as_array()
-                    .filter(|o| !o.is_empty())
+                if connection::has_connection(&settings["profile"])
+                    && let Some(options) = settings["defaults"]["configOptions"]
+                        .as_array()
+                        .filter(|o| !o.is_empty())
                 {
                     let mut fallback = config_page(options);
                     if let Some(models) = page.get_mut("modelOptions") {
@@ -560,7 +573,8 @@ impl Catalog {
     ) -> Result<Value> {
         let _guard = self.identity_lock(engine, cancel).await?;
         let mut stored = self.stored(engine).await?;
-        if stored["enabled"] != true || cancel.is_cancelled() {
+        let setup = kind == Kind::Settings && stored["setupPending"] == true;
+        if (stored["enabled"] != true && !setup) || cancel.is_cancelled() {
             return Err(FAILED);
         }
         let record = self

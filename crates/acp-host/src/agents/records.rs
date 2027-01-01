@@ -40,6 +40,9 @@ pub fn registration(v: &Value, stored: bool) -> bool {
                 }),
                 // 兼容旧登记。不再依据历史自动启用标记启动进程或放行停用的 Agent。
                 "autoEnablePending" => stored && x == true,
+                // 只有安装器和本机发现可以写入待配置状态。旧版停用记录仍按用户明确停用处理。
+                "setupPending" => stored && x == true && v["enabled"] == false,
+                "completeSetup" => !stored && x == true && v["enabled"] == true,
                 "managed" => {
                     stored
                         && x.as_object().is_some_and(|m| m.len() == 2)
@@ -81,6 +84,15 @@ pub enum Change {
     Remove,
 }
 
+/// 设置快照与首次启用使用同一份登记，保留命令、私有环境和托管版本。
+pub(super) fn complete_setup(mut record: Value) -> Value {
+    if let Some(fields) = record.as_object_mut() {
+        fields.shift_remove("setupPending");
+        record["enabled"] = json!(true);
+    }
+    record
+}
+
 pub fn apply(
     dir: &Path,
     engine: &str,
@@ -105,6 +117,13 @@ pub fn apply(
                 input["env"] = current["env"].clone();
             }
             let same = input["command"] == current["command"] && input["args"] == current["args"];
+            if input.get("completeSetup").is_some() {
+                // 首次连接的回执可能晚于其他客户端的停用、移除或换命令。只允许完成原登记。
+                if original["setupPending"] != true || !same || input["env"] != current["env"] {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                return publish(dir, engine, &complete_setup(original));
+            }
             // 仅允许启用已登记且启动参数、私有环境都没变的命令。新登记或改命令仍默认停用。
             input["enabled"] =
                 json!(input["enabled"] == true && same && input["env"] == current["env"]);
@@ -126,6 +145,8 @@ pub fn apply(
                 if original["env"].is_object() {
                     input["env"] = original["env"].clone();
                 }
+            } else {
+                input["setupPending"] = json!(true);
             }
             input
         }

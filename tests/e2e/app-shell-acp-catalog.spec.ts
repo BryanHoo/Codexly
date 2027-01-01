@@ -30,7 +30,22 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     if (request.method() === "GET" && /\/(config-cache|settings-snapshot)$/u.test(path)) return;
     contacts.push(path);
   });
+  const profile = {
+    engine: codefree.engine,
+    protocolVersion: 1,
+    authMethods: [],
+    authStatus: { kind: "account", label: "CodeFree O" },
+  };
+  let configured = false;
+  await page.route("**/v1/acp/agents/acp-codefree-o/settings-snapshot", (route) => {
+    if (route.request().method() === "POST") configured = true;
+    return route.fulfill({ json: configured ? { profile } : null });
+  });
+  await page.route("**/v1/acp/agents/acp-codefree-o/history/import", (route) =>
+    route.fulfill({ json: {} }),
+  );
   await page.route("**/v1/acp/registry/configuration", (route) => {
+    expect(configured).toBe(true);
     const { enabled } = route.request().postDataJSON() as { enabled: boolean };
     return route.fulfill({
       json: {
@@ -74,7 +89,15 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     installing = false;
     await route.fulfill({
       json: {
-        agents: [{ ...codefree, installed: true, enabled: false, command: "/bin/codefree-o" }],
+        agents: [
+          {
+            ...codefree,
+            installed: true,
+            enabled: false,
+            setupPending: true,
+            command: "/bin/codefree-o",
+          },
+        ],
       },
     });
   });
@@ -101,15 +124,22 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   }
   const settings = page.getByRole("region", { name: "全局设置" });
   const toggle = settings.getByRole("switch", { name: "启用 CodeFree O" });
-  await expect(toggle).not.toBeChecked();
-  for (const enabled of [true, false, true]) {
+  await expect(toggle).toBeChecked();
+  await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已连接");
+  const expected = [
+    "/v1/acp/agents/acp-codefree-o/settings-snapshot",
+    "/v1/acp/agents/acp-codefree-o/history/import",
+  ];
+  await expect.poll(() => contacts).toEqual(expected);
+  for (const enabled of [false, true]) {
     await toggle.click();
     await expect(toggle).toBeEnabled();
     await expect(toggle).toBeChecked({ checked: enabled });
-    if (enabled) await expect(settings.getByRole("button", { name: "设置连接" })).toBeVisible();
+    if (enabled)
+      await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已配置");
     await page.clock.runFor(1_500);
     await expect(page.locator('[data-toast][data-type="error"]')).toHaveCount(0);
-    expect(contacts).toEqual([]);
+    expect(contacts).toEqual(expected);
   }
   await settings.getByRole("button", { name: "移除 Agent" }).click();
   expect(removalCount).toBe(0);
@@ -123,5 +153,5 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     settings.getByRole("button", { name: "安装 CodeFree O", exact: true }),
   ).toBeVisible();
   expect(removalCount).toBe(1);
-  expect(contacts).toEqual([]);
+  expect(contacts).toEqual(expected);
 });

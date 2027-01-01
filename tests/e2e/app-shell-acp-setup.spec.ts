@@ -1,6 +1,22 @@
 import { expect, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/v1/capabilities", (route) =>
+    route.fulfill({
+      json: {
+        runtime: "acp",
+        provider: "codex",
+        feedback: { upload: false },
+        goals: { clear: false, read: false, update: false },
+        skills: { list: false, use: false },
+        tasks: { fork: false, list: true, read: true, start: true },
+        turns: { compact: false, interrupt: false, review: false, start: true, steer: false },
+      },
+    }),
+  );
+});
+
 for (const width of [390, 1280]) {
   test(`ACP 首次检测失败可直接重试并隔离旧完成标记 ${String(width)}px @cross-browser`, async ({
     page,
@@ -11,19 +27,6 @@ for (const width of [390, 1280]) {
       if (!localStorage.getItem("codeagent:engine-setup:v1"))
         localStorage.setItem("codeagent:engine-setup:v1", marker);
     }, old);
-    await page.route("**/v1/capabilities", (route) =>
-      route.fulfill({
-        json: {
-          runtime: "acp",
-          provider: "codex",
-          feedback: { upload: false },
-          goals: { clear: false, read: false, update: false },
-          skills: { list: false, use: false },
-          tasks: { fork: false, list: true, read: true, start: true },
-          turns: { compact: false, interrupt: false, review: false, start: true, steer: false },
-        },
-      }),
-    );
     const authenticationRequests: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
@@ -151,3 +154,84 @@ for (const width of [390, 1280]) {
     await expect(editor).toHaveCount(0);
   });
 }
+
+test("引导只配置选中的助手，自定义 API 补全密钥后可直接进入聊天 @cross-browser", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const codex = { ...installedAcpCodex, enabled: false, setupPending: true };
+  const other = { ...codex, engine: "acp-antigravity-acp" as const, name: "Google Antigravity" };
+  await mockAcpWorkspace(page, [other, codex]);
+  const baseUrl = "https://gateway.example/v1";
+  let saved = false;
+  let activated = false;
+  const probes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/acp/agents/acp-antigravity-acp")) probes.push(request.url());
+  });
+  await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
+    route.fulfill({
+      json: {
+        profile: {
+          engine: "codex",
+          protocolVersion: 1,
+          authMethods: [],
+          providerConfiguration: true,
+          authStatus: { kind: "account", label: "ChatGPT" },
+          connection: { source: "native", apiType: "openai", baseUrl, hasCredentials: saved },
+        },
+        defaults: {
+          defaults: {},
+          unmappedLegacy: [],
+          invalidDefaults: [],
+          configOptions: [
+            {
+              id: "model",
+              name: "Model",
+              type: "select",
+              currentValue: "test-model",
+              options: [{ name: "test-model", value: "test-model" }],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route("**/v1/acp/agents/codex/config-cache", (route) => route.fulfill({ json: null }));
+  await page.route("**/v1/acp/agents/codex/providers", (route) => {
+    if (route.request().method() === "PUT") {
+      expect(route.request().postDataJSON()).toMatchObject({
+        baseUrl,
+        headers: { Authorization: "Bearer fixture-key" },
+      });
+      saved = true;
+    }
+    return route.fulfill({
+      json: {
+        providers: [{ providerId: "openai", supported: ["openai"], required: false }],
+        restartRequired: false,
+      },
+    });
+  });
+  await page.route("**/v1/acp/registry/configuration", (route) => {
+    expect(saved).toBe(true);
+    activated = true;
+    return route.fulfill({ json: { agents: [other, installedAcpCodex] } });
+  });
+  await page.goto("/p/codexly");
+  await page.getByRole("button", { name: "配置 Codex" }).click();
+  const settings = page.getByRole("region", { name: "全局设置" });
+  await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("缺少 API Key");
+  await expect(settings.getByRole("switch", { name: /启用/u })).toHaveCount(0);
+  expect(activated).toBe(false);
+  await settings.getByLabel("API Key", { exact: true }).fill("fixture-key");
+  await settings.getByRole("button", { name: "保存连接" }).click();
+  const toggle = settings.getByRole("switch", { name: "启用 Codex" });
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeInViewport({ ratio: 1 });
+  await settings.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "任务输入" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /test-model/u })).toBeVisible();
+  expect(probes).toEqual([]);
+});

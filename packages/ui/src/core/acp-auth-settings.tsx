@@ -1,5 +1,5 @@
 import { errorGuidance } from "@codexly/frontend-core/action-feedback";
-import { TooltipLabel } from "./tooltip.js";
+import { AcpConnectionStatus } from "./acp-connection-status.js";
 import { SettingsGroup } from "./settings-group.js";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,12 +58,16 @@ export function AcpAuthSettings({
   engine,
   language,
   connectedContent,
+  completeSetup,
+  onDone,
   managed = false,
 }: Readonly<{
   client: Partial<AcpAuthClient>;
   engine: AgentEngine;
   language: "zh-CN" | "en";
   connectedContent?: (defaults?: AcpDefaults) => ReactNode;
+  completeSetup?: (() => Promise<void>) | undefined;
+  onDone?: (() => void) | undefined;
   managed?: boolean;
 }>) {
   const chinese = language === "zh-CN";
@@ -71,6 +75,7 @@ export function AcpAuthSettings({
   const attempt = useRef<{ input: string; key: string } | undefined>(undefined);
   const [activeAttempt, setActiveAttempt] = useState<string>();
   const [dirty, setDirty] = useState(false);
+  const [activation, setActivation] = useState<"idle" | "failed" | "done">("idle");
   const supportsSnapshots =
     managed && !!client.getAcpSettingsSnapshot && !!client.refreshAcpSettingsSnapshot;
   const snapshotKey = acpSettingsSnapshotKey(engine);
@@ -82,6 +87,7 @@ export function AcpAuthSettings({
     queryFn: async ({ signal }) => {
       const next = (await client.getAcpSettingsSnapshot?.(engine, { signal })) ?? null;
       signal.throwIfAborted();
+      if (next && next.profile.engine !== engine) throw new Error("ACP engine mismatch");
       const previous = cache.getQueryData<AcpSettingsSnapshot | null>(snapshotKey);
       // 外部换地址或清空密钥不会经过保存流程，同地址缺少凭据时也要撤下旧模型。
       if (
@@ -96,11 +102,11 @@ export function AcpAuthSettings({
       return next;
     },
     // Codex 全局配置可在应用外修改。每次进入设置都让宿主复核本地文件，避免一直复用旧地址或空快照。
-    refetchOnMount: engine === "codex" ? "always" : true,
+    refetchOnMount: engine === "codex" || completeSetup ? "always" : true,
     staleTime: Infinity,
     retry: false,
   });
-  // 空快照不启动 Agent。补读与手动检测共用同一个可取消请求。
+  // 首次配置、补读与手动检测共用同一个可取消请求。
   const live = useQuery({
     queryKey: refreshKey,
     enabled: false,
@@ -142,16 +148,33 @@ export function AcpAuthSettings({
     ? live.isError && live.isFetchedAfterMount
     : profile.isError;
   const profileMessage = errorGuidance(supportsSnapshots ? live.error : profile.error, language);
+  // 本机自定义地址可能只有 URL，首次配置直接补齐协议选项，让用户填入缺失的密钥。
+  const missingKey = engine === "codex" && profileData?.connection?.hasCredentials === false;
+  const loadProvidersOnMount =
+    !!client.getAcpProviders &&
+    ((!managed && profileData?.providerConfiguration === true) || (!!completeSetup && missingKey));
   const providers = useQuery({
     queryKey: ["acp-providers", engine],
-    enabled: !managed && profileData?.providerConfiguration === true && !!client.getAcpProviders,
+    enabled: loadProvidersOnMount,
     queryFn: ({ signal }) =>
       client.getAcpProviders?.(engine, { signal }) ??
       Promise.reject(new Error("ACP providers unavailable")),
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const refresh = async (draft?: AcpConnectionDraft) => {
+  const activate = async () => {
+    if (!completeSetup) return;
+    setActivation("idle");
+    setDirty(false);
+    try {
+      await completeSetup();
+      setActivation("done");
+    } catch {
+      // 登录或密钥已保存，重试时只提交启用状态，不重复认证。
+      setActivation("failed");
+    }
+  };
+  const refresh = async (draft?: AcpConnectionDraft, signal?: AbortSignal) => {
     let updated: AcpAgentProfile | undefined;
     let refreshed: AcpSettingsSnapshot | undefined;
     if (supportsSnapshots) {
@@ -164,6 +187,8 @@ export function AcpAuthSettings({
       if (next.isError) throw new Error("Unable to refresh connection");
       updated = next.data;
     }
+    // 登录回执和身份复核之间仍可取消，取消后不能让迟到的结果触发首次启用。
+    signal?.throwIfAborted();
     // 先确认检测结果属于刚提交的路由，再向设置页和新聊天发布模型，避免旧地址的结果回填缓存。
     const connected = hasAcpAgentConnection(updated);
     if (
@@ -188,21 +213,32 @@ export function AcpAuthSettings({
       (!managed || updated.providerRestoreFailed || providers.isError)
     )
       await providers.refetch({ cancelRefetch: false });
+    if (connected && completeSetup) await activate();
     return updated;
   };
   const connected = hasAcpAgentConnection(profileData);
   const editing = engine === "codex" && connected && dirty;
-  const showDefaults = connected && !editing;
+  const showDefaults = connected && !editing && !completeSetup;
   const missingDefaults =
     showDefaults && supportsSnapshots && engine === "codex" && !snapshot.data?.defaults;
   const detect = () => refresh().catch(() => undefined);
-  // 侧栏可能先发起同一次读取。以设置页收到的首份本地结果为准，升级后缺少默认配置时只补读一次。
-  const loadDefaults = useEffectEvent(() => {
-    if (snapshot.isSuccess && missingDefaults && !routeChanged.current) void detect();
+  const settingUp = !!completeSetup;
+  // 本机配置已带有效凭据时先完成启用，模型列表独立补读，避免模型服务暂时不可用时卡住流程。
+  const loadConnection = useEffectEvent(() => {
+    if (completeSetup) {
+      if (connected && snapshot.isSuccess) void activate();
+      else void detect();
+    } else if (
+      snapshot.isSuccess &&
+      missingDefaults &&
+      !live.isFetchedAfterMount &&
+      !routeChanged.current
+    )
+      void detect();
   });
   useEffect(() => {
-    if (snapshot.isFetchedAfterMount) loadDefaults();
-  }, [snapshot.isFetchedAfterMount]);
+    if (!supportsSnapshots || snapshot.isFetchedAfterMount) loadConnection();
+  }, [settingUp, supportsSnapshots, snapshot.isFetchedAfterMount]);
   const logout = async () => {
     if (!client.logoutAcpAgent) throw new Error("ACP logout unavailable");
     // 取消退出前启动的探测，避免继续用旧凭据的结果判断本次退出。
@@ -212,6 +248,7 @@ export function AcpAuthSettings({
       cache.cancelQueries({ queryKey: profileKey, exact: true }),
     ]);
     await client.logoutAcpAgent(engine, { idempotencyKey: createUuid() });
+    setActivation("idle");
     attempt.current = undefined;
     const updated = await refresh();
     if (!updated || hasAcpAgentConnection(updated))
@@ -274,14 +311,14 @@ export function AcpAuthSettings({
           previous ? { profile: previous.profile } : undefined,
         );
     }
-    const updated = await refresh(draft);
+    const updated = await refresh(draft, signal);
     if (!hasAcpAgentConnection(updated)) throw new Error("ACP connection not confirmed");
     attempt.current = undefined;
     void cache.invalidateQueries({ queryKey: ["acp-defaults", engine], exact: true });
   };
   const reading =
     live.isFetching || profile.isFetching || (supportsSnapshots && snapshot.isFetching);
-  if (managed && !profileData && !profileFailed && !reading)
+  if (managed && !completeSetup && !profileData && !profileFailed && !reading)
     return (
       <SettingsGroup
         title={chinese ? "连接配置" : "Connection settings"}
@@ -324,7 +361,8 @@ export function AcpAuthSettings({
   if (
     !profileData ||
     (supportsSnapshots && snapshot.isFetching && !snapshot.isFetchedAfterMount) ||
-    (!managed && providers.isPending && providers.fetchStatus !== "idle")
+    // 表单主动切换到自定义 API 时必须保留正在编辑的表单，由表单自身显示加载状态。
+    (loadProvidersOnMount && providers.isPending && providers.fetchStatus !== "idle")
   )
     return (
       <LoadingSkeleton
@@ -333,16 +371,25 @@ export function AcpAuthSettings({
         className="p-0"
       />
     );
-  const missingKey = engine === "codex" && profileData.connection?.hasCredentials === false;
   const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
   // 仅从本机文件读取地址时还没有协商供应商能力，检测失败后不能开放无法保存的表单。
   const canRepair = failed && profileData.providerConfiguration && profileData.connection?.baseUrl;
   return (
     <>
+      {activation === "done" && connected && !dirty && onDone ? (
+        <div className="flex items-center justify-between gap-3">
+          <p role="status" className="text-body-small font-medium">
+            {chinese ? "已启用，可以开始聊天了。" : "Assistant enabled. You’re ready to chat."}
+          </p>
+          <Button type="button" onClick={onDone}>
+            {chinese ? "完成" : "Done"}
+          </Button>
+        </div>
+      ) : null}
       <SettingsGroup
         title={chinese ? "连接配置" : "Connection settings"}
         headingAccessory={
-          <ConnectionStatus
+          <AcpConnectionStatus
             profile={failed ? undefined : profileData}
             connected={connected && !failed && !editing}
             editing={editing}
@@ -373,24 +420,39 @@ export function AcpAuthSettings({
               : "Could not read API providers. Detect again to retry."}
           </p>
         ) : null}
-        <AcpConnectionForm
-          profile={profileData}
-          providers={providers.data?.providers ?? emptyProviders}
-          loadProviders={
-            (profileData.providerConfiguration || missingKey) &&
-            client.getAcpProviders &&
-            !providers.data
-              ? async () => (await providers.refetch({ cancelRefetch: false })).data?.providers
-              : undefined
-          }
-          language={language}
-          activeConnection={(connected || missingKey) && !canRepair}
-          dirty={dirty}
-          setDirty={setDirty}
-          submit={submit}
-          logout={logout}
-          refresh={detect}
-        />
+        {activation === "failed" && connected && completeSetup ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 py-2 text-body-small"
+          >
+            <span>
+              {chinese ? "已配置，但启用失败。" : "Configured, but could not enable the assistant."}
+            </span>
+            <Button type="button" onClick={() => void activate()}>
+              {chinese ? "重试启用" : "Retry activation"}
+            </Button>
+          </div>
+        ) : null}
+        {connected && completeSetup ? null : (
+          <AcpConnectionForm
+            profile={profileData}
+            providers={providers.data?.providers ?? emptyProviders}
+            loadProviders={
+              (profileData.providerConfiguration || missingKey) &&
+              client.getAcpProviders &&
+              !providers.data
+                ? async () => (await providers.refetch({ cancelRefetch: false })).data?.providers
+                : undefined
+            }
+            language={language}
+            activeConnection={(connected || (missingKey && !completeSetup)) && !canRepair}
+            dirty={dirty}
+            setDirty={setDirty}
+            submit={submit}
+            logout={logout}
+            refresh={detect}
+          />
+        )}
         {activeAttempt && client.acpAuthElicitation ? (
           <AcpAuthElicitation
             key={activeAttempt}
@@ -416,71 +478,5 @@ export function AcpAuthSettings({
         connectedContent?.(snapshot.data?.defaults)
       ) : null}
     </>
-  );
-}
-
-function ConnectionStatus({
-  profile,
-  connected,
-  editing,
-  cached,
-  chinese,
-}: Readonly<{
-  profile: AcpAgentProfile | undefined;
-  connected: boolean;
-  editing: boolean;
-  cached: boolean;
-  chinese: boolean;
-}>) {
-  const identity = profile?.authStatus;
-  const copy = chinese
-    ? {
-        connected: cached ? "已配置" : "已连接",
-        editing: "待保存",
-        missingKey: "缺少 API Key",
-        signedOut: "未登录",
-        customApi: "自定义 API",
-        unknown: "状态未知",
-        failed: "检测失败",
-      }
-    : {
-        connected: cached ? "Configured" : "Connected",
-        editing: "Unsaved changes",
-        missingKey: "API key required",
-        signedOut: "Not signed in",
-        customApi: "Custom API",
-        unknown: "Status unknown",
-        failed: "Check failed",
-      };
-  let label = copy.unknown;
-  if (!profile) label = copy.failed;
-  else if (editing) label = copy.editing;
-  else if (connected) label = copy.connected;
-  else if (profile.engine === "codex" && profile.connection?.hasCredentials === false)
-    label = copy.missingKey;
-  else if (identity?.kind === "none") label = copy.signedOut;
-  // 标题以纯文字展示连接结论，已连接使用主题色；账号和 API 路由保留为补充提示。
-  const details = [
-    identity?.kind === "account" ? identity.label : undefined,
-    identity?.kind === "account" ? identity.account?.email : undefined,
-    profile?.connection || identity?.kind === "gateway" ? copy.customApi : undefined,
-    identity?.kind === "api_key" ? "API Key" : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    <TooltipLabel tip={details || undefined}>
-      <span
-        role="status"
-        aria-label={chinese ? "连接状态" : "Connection status"}
-        data-connected={connected ? "true" : "false"}
-        className={`settings-badge settings-status-badge shrink-0 whitespace-nowrap font-medium ${
-          connected ? "text-brand" : "text-muted-foreground"
-        }`}
-      >
-        <span aria-hidden="true" className="settings-status-dot" />
-        {label}
-      </span>
-    </TooltipLabel>
   );
 }

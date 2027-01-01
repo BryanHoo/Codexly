@@ -2,7 +2,9 @@ import { expect, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
 for (const width of [390, 1280]) {
-  test(`ACP 设置启用另一引擎保留旧版选择 ${String(width)}px @cross-browser`, async ({ page }) => {
+  test(`ACP 识别本机登录后自动启用，写入失败可单独重试并保留旧版选择 ${String(width)}px @cross-browser`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     const marker = JSON.stringify({ engines: ["codex"], complete: true });
     await page.addInitScript((old) => {
@@ -28,7 +30,7 @@ for (const width of [390, 1280]) {
       command: "/bin/agy",
       enabled: false,
     };
-    await mockAcpWorkspace(page, [installedAcpCodex, antigravity]);
+    await mockAcpWorkspace(page, [installedAcpCodex, { ...antigravity, setupPending: true }]);
     const changes: { method: string; body: unknown }[] = [];
     await page.route("**/v1/acp/registry/configuration", (route) => {
       const { enabled } = route.request().postDataJSON() as { enabled: boolean };
@@ -95,33 +97,14 @@ for (const width of [390, 1280]) {
     await settings.getByRole("button", { name: "ACP", exact: true }).click();
     await settings.getByRole("button", { name: "Google Antigravity", exact: true }).click();
     const enable = settings.getByRole("switch", { name: "启用 Google Antigravity", exact: true });
-    await expect(enable).not.toBeChecked();
-    await expect(enable).toBeEnabled();
-    await expect(
-      settings.getByText("Google Antigravity 已停用。打开开关后可设置连接。"),
-    ).toBeVisible();
-    expect(inspections).toBe(0);
-    expect(snapshotRequests).toEqual([]);
-
-    // 真正的写入失败保留原状态，不把故障误报成未登录，也不启动 Agent。
-    await enable.click();
-    await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
-      "未能保存启用状态，请重试。",
-    );
-    await expect(enable).not.toBeChecked();
-    await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toHaveCount(0);
-    await expect(enable).toBeEnabled();
-    expect(inspections).toBe(0);
-    expect(snapshotRequests).toEqual([]);
-    await enable.click();
+    // 读取已有账号后自动启用。写入失败只重试目录，不要求再次认证。
+    const retry = settings.getByRole("button", { name: "重试启用" });
+    await expect(retry).toBeVisible();
+    await expect(enable).toHaveCount(0);
+    expect(snapshotRequests).toEqual(["GET", "POST"]);
+    expect(changes).toHaveLength(1);
+    await retry.click();
     await expect(enable).toBeChecked();
-    await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
-    const setup = settings.getByRole("button", { name: "设置连接", exact: true });
-    await expect(setup).toBeVisible();
-    expect(snapshotRequests).toEqual(["GET"]);
-    expect(inspections).toBe(0);
-    expect(probes).toEqual([]);
-    await setup.click();
     await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已连接");
     expect(snapshotRequests).toEqual(["GET", "POST"]);
     expect(inspections).toBe(0);
@@ -134,6 +117,7 @@ for (const width of [390, 1280]) {
         command: "/bin/agy",
         args: [],
         enabled: true,
+        completeSetup: true,
       },
     });
     expect(changes[1]).toEqual(changes[0]);
@@ -143,6 +127,9 @@ for (const width of [390, 1280]) {
     // 再次启用只展示已保存的配置，不能把本地数据标成新近验证的连接。
     await enable.click();
     await expect(enable).not.toBeChecked();
+    await expect(
+      settings.getByText("Google Antigravity 已停用，重新启用后可继续使用。"),
+    ).toBeVisible();
     await enable.click();
     await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已配置");
     expect(snapshotRequests).toEqual(["GET", "POST", "GET"]);

@@ -3,6 +3,7 @@ import { ArrowRight, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
 import {
   isInstalledAcpAgent,
   type AcpAgentCatalogPage,
+  type AgentEngine,
   type AcpAgentCatalogProgress,
 } from "@codexly/protocol";
 import { AcpStage } from "./acp-catalog-progress.js";
@@ -38,7 +39,7 @@ export function AcpOnboarding({
   client: Partial<AcpCatalogClient>;
   onRetry: () => void;
   onContinue: () => void;
-  onConfigure: () => void;
+  onConfigure: (engine: AgentEngine) => void;
 }>) {
   const titleId = useId();
   const [installing, setInstalling] = useState(false);
@@ -56,15 +57,15 @@ export function AcpOnboarding({
       ? "稍后设置"
       : "Set up later";
   const description =
-    phase === "install"
-      ? zh
-        ? "选择一个助手，安装并启用后即可设置连接。"
-        : "Install and enable an assistant to set up a connection."
-      : phase === "connect"
+    phase === "install" || phase === "connect"
+      ? installed.length && installed.every((agent) => !agent.setupPending)
         ? zh
-          ? "在设置中启用助手，然后登录账号或连接自定义 API。"
-          : "Enable an assistant in Settings, then sign in or connect a custom API."
-        : undefined;
+          ? "助手已停用。打开设置即可重新启用。"
+          : "Your assistants are disabled. Open settings to turn one back on."
+        : zh
+          ? "选择助手后会自动读取本机登录信息或 API 配置。确认连接后，助手将自动启用。"
+          : "Choose an assistant to check for a local account or API configuration. It turns on once connected."
+      : undefined;
 
   return (
     <main
@@ -151,24 +152,29 @@ export function AcpOnboarding({
                       <AgentEngineIcon engine={agent.engine} />
                     </span>
                     <span className="min-w-0 flex-1 wrap-anywhere font-medium">{agent.name}</span>
-                    <span className="shrink-0 text-label text-muted-foreground">
-                      {agent.error
-                        ? zh
-                          ? "需检查连接"
-                          : "Check connection"
-                        : zh
-                          ? "待启用"
-                          : "Disabled"}
-                    </span>
+                    <Button
+                      type="button"
+                      variant={agent.setupPending ? "default" : "outline"}
+                      size="touch"
+                      aria-label={
+                        agent.setupPending
+                          ? zh
+                            ? `配置 ${agent.name}`
+                            : `Set up ${agent.name}`
+                          : zh
+                            ? `打开 ${agent.name} 设置`
+                            : `Open ${agent.name} settings`
+                      }
+                      onClick={() => {
+                        onConfigure(agent.engine);
+                      }}
+                    >
+                      {agent.setupPending ? (zh ? "配置" : "Set up") : zh ? "打开设置" : "Settings"}
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
                   </li>
                 ))}
               </ul>
-              <div className="flex justify-end border-t border-separator p-3">
-                <Button type="button" onClick={onConfigure}>
-                  {zh ? "连接助手" : "Connect assistant"}
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-              </div>
             </div>
           ) : (
             <AcpAgentPicker

@@ -190,7 +190,8 @@ export function GlobalSettingsPage<
             <AcpSettingsPanel
               client={client}
               language={language === "zh-CN" ? "zh-CN" : "en"}
-              initialEngine={settingsSectionEngine(initialSection) ?? "codex"}
+              initialEngine={settingsSectionEngine(initialSection)}
+              onDone={close}
               Field={SettingsField}
               Select={SettingsSelect}
             />
