@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["./src/scheduled-task-i18n.ts"],
   "exports": {
     "./views/*": {
       "types": "./src/views/*.tsx",
@@ -18,7 +18,9 @@
     "@codexly/client": "workspace:*",
     "@codexly/frontend-core": "workspace:*",
     "@codexly/protocol": "workspace:*",
-    "@codexly/ui": "workspace:*"
+    "@codexly/ui": "workspace:*",
+    "date-fns": "catalog:",
+    "react-datepicker": "catalog:"
   },
   "peerDependencies": {
     "@tanstack/react-query": "catalog:",

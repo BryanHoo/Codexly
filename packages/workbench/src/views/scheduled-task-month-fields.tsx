@@ -1,4 +1,4 @@
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   SCHEDULE_WEEKDAYS,
   scheduleFrequency,

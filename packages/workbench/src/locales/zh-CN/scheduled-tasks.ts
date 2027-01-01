@@ -18,7 +18,7 @@ export const scheduledTasks = {
   chooseDate: "选择日期",
   create: "新建定时任务",
   custom: "自定义",
-  weekends: "周末",
+  weekends: "周末（周六、周日）",
   daily: "每天",
   dateUnavailable: "不可选日期",
   delete: "删除",

@@ -1,6 +1,6 @@
 import { SCHEDULE_OFFSET_MS } from "@codexly/protocol";
 import { useMemo, useState } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   SCHEDULE_WEEKDAYS,
   scheduleFrequency,

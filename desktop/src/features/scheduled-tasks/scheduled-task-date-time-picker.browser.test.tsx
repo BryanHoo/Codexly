@@ -3,11 +3,11 @@ import { render } from "../../../tests/browser/render-component.js";
 import { page } from "vitest/browser";
 
 import "../../shared/styles/globals.css";
-import "../../shared/styles/scheduled-tasks.css";
+import "@codexly/ui/core/scheduled-tasks.css";
 import { I18nextProvider, i18n } from "../../i18n/i18n.js";
-import { ScheduledTaskDateTimePicker } from "./scheduled-task-date-time-picker.js";
-import { ScheduledTaskScheduleFields } from "./scheduled-task-schedule-fields.js";
-import { defaultScheduleDraft } from "./scheduled-task-schedule.js";
+import { ScheduledTaskDateTimePicker } from "@codexly/workbench/views/scheduled-task-date-time-picker";
+import { ScheduledTaskScheduleFields } from "@codexly/workbench/views/scheduled-task-schedule-fields";
+import { defaultScheduleDraft } from "@codexly/workbench/scheduled-task-schedule";
 
 describe("ScheduledTaskDateTimePicker", () => {
   it("opens only from the date control and closes the icon without reopening", async () => {

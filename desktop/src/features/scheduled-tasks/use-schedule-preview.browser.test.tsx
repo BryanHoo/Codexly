@@ -2,7 +2,7 @@ import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
 import type { ScheduledTaskPreview, ScheduledTaskSchedule } from "@/protocol/index.js";
-import { useSchedulePreview, type PreviewSchedule } from "./use-schedule-preview.js";
+import { useSchedulePreview, type PreviewSchedule } from "@codexly/workbench/use-schedule-preview";
 
 const schedule = { type: "rrule", rrule: "FREQ=DAILY", startAtUnixMs: 1_900_000_000_000, timezone: "UTC" } satisfies ScheduledTaskSchedule;
 

@@ -14,7 +14,6 @@ import {
 } from "@codexly/frontend-core/text-file-editor";
 import { splitWorkspaceChinese } from "@codexly/frontend-core/split-workspace-labels";
 import { newProject } from "@codexly/frontend-core/locales/zh-CN/new-project";
-import { scheduledTasks } from "./scheduled-tasks.js";
 import { globalSearch } from "./global-search.js";
 
 export const workbench = {
@@ -23,7 +22,7 @@ export const workbench = {
   textEditor: textFileEditorChinese,
   split: splitWorkspaceChinese,
   globalSearch,
-  scheduledTasks,
+  scheduledTasks: { title: "定时任务", loading: "正在加载定时任务" },
   pet: {
     activeTasks: "活动任务",
     activitySummary: "{{count}} 个活动任务，其中 {{waiting}} 个等待处理",

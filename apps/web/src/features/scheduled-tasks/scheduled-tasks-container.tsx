@@ -1,7 +1,7 @@
 import { AcpPlanPromptComposer } from "./acp-plan-prompt-composer.js";
 import { AcpPlanWorkspace } from "@codexly/ui/core/acp-plan-workspace";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
-import { AcpPlanScheduleFieldAdapter } from "./acp-plan-schedule-field.js";
+import { AcpPlanScheduleFieldAdapter } from "@codexly/workbench/views/acp-plan-schedule-field";
 import { useTranslation } from "../../i18n/i18n.js";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import {
@@ -15,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
 
-import "./scheduled-tasks.css";
+import "@codexly/ui/core/scheduled-tasks.css";
 import type { useWorkbenchShellController } from "../workbench/components/workbench-shell-controller.js";
 import { ScheduledTaskEditor } from "./components/scheduled-task-editor.js";
 import { ScheduledTaskList } from "./components/scheduled-task-list.js";

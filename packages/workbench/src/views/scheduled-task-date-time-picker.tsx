@@ -1,12 +1,12 @@
 import { format } from "date-fns";
 import { enUS, zhCN } from "date-fns/locale";
-import "../../../i18n/scheduled-recurrence.js";
+import "../scheduled-task-i18n.js";
 import { CalendarDays } from "lucide-react";
 import DatePicker, { registerLocale } from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Input } from "../../../shared/components/core/input.js";
+import { useTranslation } from "react-i18next";
+import { Input } from "@codexly/ui/core/input";
 import { resolveScheduledTaskLocale } from "../scheduled-task-schedule.js";
 
 registerLocale("en", enUS);

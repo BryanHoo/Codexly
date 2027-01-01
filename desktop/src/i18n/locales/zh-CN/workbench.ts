@@ -396,7 +396,7 @@ export const workbench = {
     toggleProject: "切换项目 {{project}}",
     unpin: "取消固定",
   },
-  scheduledTasks: { title: "定时任务" },
+  scheduledTasks: { title: "定时任务", loading: "正在加载定时任务" },
   taskBoard: {
     allProjects: "全部项目",
     approval: "待审批",

@@ -4,7 +4,7 @@ import {
   draftToSchedule,
   scheduleToDraft,
   formatScheduledTime,
-} from "./scheduled-task-schedule.js";
+} from "@codexly/workbench/scheduled-task-schedule";
 
 const now = Date.UTC(2030, 0, 1);
 const draft = () => ({ ...defaultScheduleDraft(now), startDate: "2030-01-02", time: "09:15" });

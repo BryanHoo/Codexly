@@ -2,8 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
-import { defaultScheduleDraft, type SchedulePreset } from "../scheduled-task-schedule.js";
-import { ScheduledTaskScheduleFields } from "./scheduled-task-schedule-fields.js";
+import {
+  defaultScheduleDraft,
+  type SchedulePreset,
+} from "@codexly/workbench/scheduled-task-schedule";
+import { ScheduledTaskScheduleFields } from "@codexly/workbench/views/scheduled-task-schedule-fields";
 
 function renderFields(preset: SchedulePreset): string {
   return renderToStaticMarkup(

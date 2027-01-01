@@ -1,8 +1,8 @@
 import { ChevronDown } from "lucide-react";
 import { lazy, memo, Suspense, useMemo, useState } from "react";
-import "../../../i18n/scheduled-recurrence.js";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Input } from "../../../shared/components/core/input.js";
+import "../scheduled-task-i18n.js";
+import { useTranslation } from "react-i18next";
+import { Input } from "@codexly/ui/core/input";
 import {
   SCHEDULE_FREQUENCIES,
   SCHEDULE_WEEKDAYS,

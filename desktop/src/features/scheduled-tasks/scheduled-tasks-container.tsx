@@ -5,9 +5,8 @@ import type { ScheduledTaskSchedule } from "@/protocol/index.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import type { useWorkbenchShellController } from "../workbench/components/workbench-shell-controller.js";
 import { AcpPlanPromptComposer } from "./acp-plan-prompt-composer.js";
-import { AcpPlanScheduleFieldAdapter } from "./acp-plan-schedule-field.js";
-import "../../shared/styles/scheduled-tasks.css";
-import "../../i18n/scheduled-recurrence.js";
+import { AcpPlanScheduleFieldAdapter } from "@codexly/workbench/views/acp-plan-schedule-field";
+import "@codexly/ui/core/scheduled-tasks.css";
 
 export function ScheduledTasksContainer({
   context,

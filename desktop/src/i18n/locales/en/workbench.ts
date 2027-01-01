@@ -397,7 +397,7 @@ export const workbench = {
     toggleProject: "Toggle project {{project}}",
     unpin: "Unpin",
   },
-  scheduledTasks: { title: "Scheduled tasks" },
+  scheduledTasks: { title: "Scheduled tasks", loading: "Loading scheduled tasks" },
   taskBoard: {
     allProjects: "All projects",
     approval: "Awaiting approval",

@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../i18n/i18n.js";
-import { defaultScheduleDraft, draftToSchedule } from "./scheduled-task-schedule.js";
-import { ScheduledTaskScheduleFields } from "./scheduled-task-schedule-fields.js";
+import { defaultScheduleDraft, draftToSchedule } from "@codexly/workbench/scheduled-task-schedule";
+import { ScheduledTaskScheduleFields } from "@codexly/workbench/views/scheduled-task-schedule-fields";
 import "../../shared/styles/globals.css";
-import "../../shared/styles/scheduled-tasks.css";
+import "@codexly/ui/core/scheduled-tasks.css";
 
 function Form() {
   const [schedule, setSchedule] = useState(() => defaultScheduleDraft(Date.UTC(2030, 0, 1)));

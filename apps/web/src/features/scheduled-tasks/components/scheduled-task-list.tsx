@@ -1,3 +1,4 @@
+import "@codexly/workbench/scheduled-task-i18n";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ScheduledTaskSearchInput } from "@codexly/ui/core/scheduled-task-search-input";
 import type { ScheduledTask } from "@codexly/protocol";
@@ -7,7 +8,7 @@ import { useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { formatScheduledTime, scheduleToDraft } from "../scheduled-task-schedule.js";
+import { formatScheduledTime, scheduleToDraft } from "@codexly/workbench/scheduled-task-schedule";
 
 function statusTone(task: ScheduledTask): "failed" | "paused" | "running" | "scheduled" {
   if (task.lastRunStatus === "unknown") return "failed";

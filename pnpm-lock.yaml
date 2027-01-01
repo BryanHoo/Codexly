@@ -306,9 +306,6 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
-      date-fns:
-        specifier: 'catalog:'
-        version: 4.4.0
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)
@@ -327,9 +324,6 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.2.8
-      react-datepicker:
-        specifier: 'catalog:'
-        version: 9.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom:
         specifier: 'catalog:'
         version: 19.2.8(react@19.2.8)
@@ -424,9 +418,6 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
-      date-fns:
-        specifier: 'catalog:'
-        version: 4.4.0
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)
@@ -439,9 +430,6 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.2.8
-      react-datepicker:
-        specifier: 'catalog:'
-        version: 9.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom:
         specifier: 'catalog:'
         version: 19.2.8(react@19.2.8)
@@ -736,6 +724,12 @@ importers:
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.101.4(react@19.2.8)
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
+      react-datepicker:
+        specifier: 'catalog:'
+        version: 9.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       i18next:
         specifier: 'catalog:'
         version: 26.3.6(typescript@6.0.3)

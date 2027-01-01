@@ -30,10 +30,10 @@ import {
   scheduleToDraft,
   scheduleDraftError,
   type ScheduleDraft,
-} from "../scheduled-task-schedule.js";
-import { ScheduledTaskScheduleFields } from "./scheduled-task-schedule-fields.js";
-import { ScheduledTaskPreview } from "./scheduled-task-preview.js";
-import { useSchedulePreview, type PreviewSchedule } from "../use-schedule-preview.js";
+} from "@codexly/workbench/scheduled-task-schedule";
+import { ScheduledTaskScheduleFields } from "@codexly/workbench/views/scheduled-task-schedule-fields";
+import { ScheduledTaskPreview } from "@codexly/workbench/views/scheduled-task-preview";
+import { useSchedulePreview, type PreviewSchedule } from "@codexly/workbench/use-schedule-preview";
 
 type EditorProps = Readonly<{
   composerProps: WorkbenchComposerProps;
