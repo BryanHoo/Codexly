@@ -6,7 +6,7 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 use tokio::sync::OnceCell;
@@ -26,10 +26,99 @@ fn request_digest(bytes: &[u8]) -> [u8; 32] {
     .into()
 }
 
-type Entry = ([u8; 32], Arc<OnceCell<(Instant, StatusCode, Bytes)>>);
-#[derive(Default)]
-pub struct Receipts(Mutex<HashMap<Key, Entry>>);
 type Key = ([u8; 32], String, String, String);
+type Reply = OnceCell<(StatusCode, Bytes)>;
+type Entry = ([u8; 32], Option<Arc<Reply>>);
+const MAX_ENTRIES: usize = 1000;
+const MAX_CACHED_BYTES: usize = 32 * 1024 * 1024;
+const RETENTION: Duration = Duration::from_secs(600);
+
+#[derive(Default)]
+pub struct Receipts {
+    entries: HashMap<Arc<Key>, Entry>,
+    completed: VecDeque<(Instant, Arc<Key>, usize)>,
+    bytes: usize,
+}
+
+impl Receipts {
+    fn expire_first(&mut self) {
+        if let Some((_, key, size)) = self.completed.pop_front() {
+            self.bytes -= size;
+            self.entries.remove(&key);
+        }
+    }
+
+    fn reserve(&mut self, key: &Arc<Key>, digest: [u8; 32]) -> Result<Arc<Reply>, Response> {
+        // 按完成顺序清退，不为每次写入扫描整个缓存。在途请求没有到期时间。
+        while self
+            .completed
+            .front()
+            .is_some_and(|(at, _, _)| at.elapsed() >= RETENTION)
+        {
+            self.expire_first();
+        }
+        if let Some((known, reply)) = self.entries.get(key) {
+            let Some(cell) = reply else {
+                return Err(error(
+                    StatusCode::CONFLICT,
+                    "IDEMPOTENCY_CONFLICT",
+                    "Request already completed. Refresh to read the current state",
+                ));
+            };
+            if cell.initialized() || Arc::strong_count(cell) > 1 {
+                if *known != digest {
+                    return Err(error(
+                        StatusCode::CONFLICT,
+                        "IDEMPOTENCY_CONFLICT",
+                        "Idempotency key was already used with another request",
+                    ));
+                }
+                return Ok(cell.clone());
+            }
+            // 唯一等待者取消了辅助生成，没有回执也没有其他执行者。
+            self.entries.remove(key);
+        }
+        if self.entries.len() >= MAX_ENTRIES {
+            if self.completed.is_empty() {
+                self.entries
+                    .retain(|_, (_, cell)| cell.as_ref().is_some_and(|c| Arc::strong_count(c) > 1));
+                if self.entries.len() >= MAX_ENTRIES {
+                    return Err(error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "IDEMPOTENCY_CAPACITY_EXCEEDED",
+                        "Too many idempotent requests are in progress",
+                    ));
+                }
+            } else {
+                self.expire_first();
+            }
+        }
+        let cell = Arc::new(Reply::new());
+        self.entries
+            .insert(key.clone(), (digest, Some(cell.clone())));
+        Ok(cell)
+    }
+
+    fn finish(&mut self, key: Arc<Key>, status: StatusCode, size: usize) {
+        if !status.is_success() {
+            self.entries.remove(&key);
+            return;
+        }
+        self.completed.push_back((Instant::now(), key, size));
+        self.bytes += size;
+        // 目录和队列可能包含整页数据。优先释放旧正文，保留操作身份，避免大响应挤掉回执后再次执行。
+        // 已经加入的等待者各自持有 OnceCell，仍能收到原始结果。
+        for (_, key, size) in &mut self.completed {
+            if self.bytes <= MAX_CACHED_BYTES {
+                break;
+            }
+            if let Some((_, body)) = self.entries.get_mut(key) {
+                *body = None;
+                self.bytes -= std::mem::take(size);
+            }
+        }
+    }
+}
 
 // 此层只安装在需要幂等的 JSON 写路由。先校验会话再查回执，避免未授权访问缓存。
 pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response {
@@ -54,12 +143,12 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         _ => req.uri().to_string(),
     };
     // 先隔离授权范围，防止受限入口用同一个键拿到高权限入口的响应。
-    let key = (
+    let key = Arc::new((
         state.policy,
         req.method().to_string(),
         target,
         key.to_owned(),
-    );
+    ));
     let limit = if route
         .is_some_and(|path| path.ends_with("/git/commits") || path.ends_with("/git/commit-message"))
     {
@@ -85,59 +174,34 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
     } else {
         request_digest(&bytes)
     };
-    let cell = {
-        let mut items = state.receipts.0.lock().await;
-        items.retain(|_, (_, cell)| match cell.get() {
-            Some((t, status, _)) => status.is_success() && t.elapsed() < Duration::from_secs(600),
-            None => Arc::strong_count(cell) > 1,
-        });
-        if items.len() >= 1000 && !items.contains_key(&key) {
-            let oldest = items
-                .iter()
-                .filter_map(|(k, (_, c))| c.get().map(|(t, _, _)| (k, *t)))
-                .min_by_key(|(_, t)| *t)
-                .map(|(k, _)| k.clone());
-            let Some(old) = oldest else {
-                return error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "IDEMPOTENCY_CAPACITY_EXCEEDED",
-                    "Too many idempotent requests are in progress",
-                );
-            };
-            items.remove(&old);
-        }
-        let (known, cell) = items.entry(key).or_insert_with(|| (digest, Arc::default()));
-        if *known != digest {
-            return error(
-                StatusCode::CONFLICT,
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency key was already used with another request",
-            );
-        }
-        cell.clone()
+    let cell = match state.receipts.lock().await.reserve(&key, digest) {
+        Ok(cell) => cell,
+        Err(response) => return response,
     };
     let Some(lease) = state.activity.enter() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let work = async move {
         let _lease = lease;
-        let (_, status, body) = cell
-            .get_or_init(|| async move {
-                let res = next
-                    .run(Request::from_parts(parts, Body::from(bytes)))
-                    .await;
-                let code = res.status();
-                match to_bytes(res.into_body(), 16 * 1024 * 1024).await {
-                    Ok(data) => (Instant::now(), code, data),
-                    Err(_) => (
-                        Instant::now(),
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Bytes::from_static(b"{}"),
-                    ),
-                }
-            })
-            .await;
-        (*status, body.clone())
+        cell.get_or_init(|| async move {
+            let res = next
+                .run(Request::from_parts(parts, Body::from(bytes)))
+                .await;
+            let code = res.status();
+            // 本层只接收路由已经序列化的 JSON 响应。写入已经提交，缓存预算不能把成功改成 500。
+            let reply = match to_bytes(res.into_body(), usize::MAX).await {
+                Ok(data) => (code, data),
+                Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Bytes::from_static(b"{}")),
+            };
+            state
+                .receipts
+                .lock()
+                .await
+                .finish(key, reply.0, reply.1.len());
+            reply
+        })
+        .await
+        .clone()
     };
     let (code, body) = if generation {
         // 辅助生成跟随 HTTP 请求。断连或超时会释放 ACP 请求并发送 cancelId，
@@ -162,4 +226,59 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         body,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(id: usize) -> Arc<Key> {
+        Arc::new(([0; 32], "POST".into(), "/write".into(), id.to_string()))
+    }
+
+    #[test]
+    fn dropping_large_bodies_does_not_repeat_the_operation() {
+        let mut cache = Receipts::default();
+        let first = cache.reserve(&key(1), [1; 32]).unwrap();
+        let waiting = cache.reserve(&key(1), [1; 32]).unwrap();
+        let ok = (StatusCode::CREATED, Bytes::from_static(b"{}"));
+        cache.finish(key(1), ok.0, MAX_CACHED_BYTES);
+        first.set(ok.clone()).unwrap();
+        let second = cache.reserve(&key(2), [2; 32]).unwrap();
+        cache.finish(key(2), ok.0, ok.1.len());
+        second.set(ok.clone()).unwrap();
+        assert_eq!(waiting.get(), Some(&ok));
+        assert_eq!(
+            cache.reserve(&key(1), [1; 32]).unwrap_err().status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(cache.reserve(&key(2), [2; 32]).unwrap().get(), Some(&ok));
+    }
+
+    #[test]
+    fn capacity_never_replaces_an_in_flight_request() {
+        let mut cache = Receipts::default();
+        let mut active = (0..MAX_ENTRIES)
+            .map(|i| cache.reserve(&key(i), [1; 32]).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            cache
+                .reserve(&key(MAX_ENTRIES), [1; 32])
+                .unwrap_err()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        // 取消没有提交的生成后释放名额，仍在等待的键保持原身份。
+        active.pop();
+        let retry = cache.reserve(&key(MAX_ENTRIES), [1; 32]).unwrap();
+        assert!(Arc::ptr_eq(
+            &active[0],
+            &cache.reserve(&key(0), [1; 32]).unwrap()
+        ));
+        cache.finish(key(MAX_ENTRIES), StatusCode::BAD_REQUEST, 0);
+        assert!(!Arc::ptr_eq(
+            &retry,
+            &cache.reserve(&key(MAX_ENTRIES), [1; 32]).unwrap()
+        ));
+    }
 }

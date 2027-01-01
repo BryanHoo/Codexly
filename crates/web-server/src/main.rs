@@ -113,7 +113,7 @@ struct Backend {
     legacy_questions: tokio::sync::OnceCell<codexly_service::local_catalog::questions::Legacy>,
     diagnostics: Arc<diagnostics::Diagnostics>,
     updates: updates::Updates,
-    receipts: mutations::Receipts,
+    receipts: Mutex<mutations::Receipts>,
     catalog: LocalCatalog,
     events: broadcast::Sender<Value>,
     native_events: broadcast::Sender<Value>,
