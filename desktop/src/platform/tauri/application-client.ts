@@ -1,12 +1,6 @@
-import {
-  CodexlyClient,
-  buildProjectImageFileUrl,
-  buildProjectPdfFileUrl,
-  type ReadOptions,
-} from "@codexly/client";
+import { CodexlyClient, type ReadOptions } from "@codexly/client";
 import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
 import { Channel } from "@tauri-apps/api/core";
-import type { ProjectFileReadOptions } from "@/platform/native-client-types.js";
 import type {
   AppInfoResponse,
   AppUpdateInstallProgress,
@@ -14,7 +8,6 @@ import type {
   ExportDiagnosticsResponse,
 } from "@/protocol/index.js";
 import type { DownloadWorkbenchBackgroundResponse } from "@/protocol/workbench-background.js";
-import { buildNativeProjectAttachmentUrl,buildNativeTaskAttachmentUrl, nativeResourceBase } from "../native-asset-url.js";
 import { daemonTransport } from "./daemon-transport.js";
 import { invoke } from "./native-invoke.js";
 
@@ -23,24 +16,6 @@ export class TauriApplicationClient extends CodexlyClient {
   public constructor() {
     super(daemonTransport);
     this.setProjectCapacityListener(notifyAcpProjectCapacity);
-  }
-
-  public override getProjectAttachmentUrl(projectId: string, attachmentId: string) {
-    return buildNativeProjectAttachmentUrl(projectId, attachmentId);
-  }
-
-  public override getTaskAttachmentUrl(projectId: string, taskId: string, attachmentId: string) {
-    return buildNativeTaskAttachmentUrl(projectId, taskId, attachmentId);
-  }
-
-  public async cacheProjectImage(projectId: string, rootPath: string | undefined, path: string, options: ProjectFileReadOptions = {}) {
-    options.signal?.throwIfAborted();
-    return buildProjectImageFileUrl(nativeResourceBase(), projectId, path, rootPath, options.taskId);
-  }
-
-  public async getProjectPdfFileUrl(projectId: string, rootPath: string | undefined, path: string, options: ProjectFileReadOptions = {}) {
-    options.signal?.throwIfAborted();
-    return buildProjectPdfFileUrl(nativeResourceBase(), projectId, path, rootPath, options.taskId);
   }
 
   public exportDiagnostics() {
@@ -56,7 +31,10 @@ export class TauriApplicationClient extends CodexlyClient {
     return invoke<void>("set_automatic_app_update", { mode });
   }
 
-  public installDesktopUpdate(version: string, options: { onProgress?: (progress: AppUpdateInstallProgress) => void } = {}) {
+  public installDesktopUpdate(
+    version: string,
+    options: { onProgress?: (progress: AppUpdateInstallProgress) => void } = {},
+  ) {
     let latestSequence = 0;
     const onProgress = new Channel<AppUpdateInstallProgress>((progress) => {
       if (progress.sequence <= latestSequence) return;

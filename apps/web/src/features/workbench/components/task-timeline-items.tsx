@@ -1,3 +1,4 @@
+import { codexlyClient } from "../../projects/project-query-contracts.js";
 import { userMessagePresentation } from "@codexly/frontend-core/prompt-content";
 import { ToolInvocationContent } from "@codexly/ui/agent/tool-invocation-content";
 import { BuildPlanButton } from "@codexly/ui/agent/task-timeline-build-plan-button";
@@ -5,7 +6,6 @@ import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { buildCommandOutputUrl, buildTaskAttachmentUrl } from "@codexly/client";
 import type { TextSnapshot } from "@codexly/frontend-core/append-only-text";
 import {
   getReasoningBodyProps,
@@ -158,7 +158,11 @@ export function TimelineItemContent({
             aria-label={i18n.t("timeline.attachments", { ns: "conversation" })}
           >
             {attachments.map((attachment) => {
-              const attachmentUrl = buildTaskAttachmentUrl("", projectId, taskId, attachment.id);
+              const attachmentUrl = codexlyClient.getTaskAttachmentUrl(
+                projectId,
+                taskId,
+                attachment.id,
+              );
               if (attachment.kind === "image") {
                 return (
                   <MessageImageAttachment
@@ -330,9 +334,13 @@ export function TimelineItemContent({
                 loading: i18n.t("projectDialog.loadingSource", { ns: "workbench" }),
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
-              attachmentUrl={(a) => buildTaskAttachmentUrl("", projectId, taskId, a.id)}
+              attachmentUrl={(a) => codexlyClient.getTaskAttachmentUrl(projectId, taskId, a.id)}
               {...(item.liveOutputId && {
-                liveOutputUrl: buildCommandOutputUrl(projectId, taskId, item.liveOutputId),
+                liveOutputUrl: codexlyClient.getCommandOutputUrl(
+                  projectId,
+                  taskId,
+                  item.liveOutputId,
+                ),
               })}
               Attachment={MessageFileAttachment}
             />

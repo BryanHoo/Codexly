@@ -2,14 +2,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createNativeAttachmentDrop } from "./attachment-drop.js";
 
 const mocks = vi.hoisted(() => ({ listen: vi.fn(), native: vi.fn(() => true) }));
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: mocks.native, convertFileSrc: (path: string) => `asset:${path}` }));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: mocks.native }));
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDropEvent: mocks.listen }) }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 it("shares one native subscription, converts high DPI positions and releases the last subscriber", async () => {
   vi.stubGlobal("window", { devicePixelRatio: 2 });
   const unlisten = vi.fn();
   mocks.listen.mockResolvedValueOnce(unlisten);
-  const client = { importHostAttachment: vi.fn() };
+  const client = { getProjectAttachmentUrl: (_project:string,id:string)=>"/attachments/"+id, importHostAttachment: vi.fn() };
   const first = vi.fn();
   const second = vi.fn();
   const stopFirst = await createNativeAttachmentDrop(client, "one").subscribe(first);
@@ -25,19 +25,19 @@ it("shares one native subscription, converts high DPI positions and releases the
 });
 it("imports local paths through the existing client without loading bytes", async () => {
   const attachment = { id: "uploaded-id", kind: "image" as const, name: "图.PNG", size: 3, mediaType: "image/png" };
-  const client = { importHostAttachment: vi.fn(async () => ({ attachment })) };
+  const client = { getProjectAttachmentUrl: (_project:string,id:string)=>"/attachments/"+id, importHostAttachment: vi.fn(async () => ({ attachment })) };
   const adapter = createNativeAttachmentDrop(client, "project");
   await expect(adapter.importPath("C:\\图.PNG")).resolves.toMatchObject({ source: "host", previewUrl: expect.stringContaining("/attachments/uploaded-id"), attachment });
   expect(client.importHostAttachment).toHaveBeenCalledWith("project", "auto", "C:\\图.PNG");
   const folder = { id: "/cache/ref", kind: "directory" as const, name: "资料.png", size: 10, mediaType: "inode/directory" };
-  const folderClient = { importHostAttachment: vi.fn(async () => ({ attachment: folder })) };
+  const folderClient = { getProjectAttachmentUrl: (_project:string,id:string)=>"/attachments/"+id, importHostAttachment: vi.fn(async () => ({ attachment: folder })) };
   await expect(createNativeAttachmentDrop(folderClient, "project").importPath("/tmp/资料.png")).resolves.toMatchObject({
     kind: "directory", attachment: folder, previewUrl: "",
   });
   expect(folderClient.importHostAttachment).toHaveBeenCalledWith("project", "auto", "/tmp/资料.png");
 });
 it("can retry failed registration and skips native APIs in browser previews", async () => {
-  const adapter = createNativeAttachmentDrop({ importHostAttachment: vi.fn() }, "p");
+  const adapter = createNativeAttachmentDrop({ getProjectAttachmentUrl: (_project:string,id:string)=>"/attachments/"+id, importHostAttachment: vi.fn() }, "p");
   mocks.listen.mockRejectedValueOnce(new Error("registration failed"));
   await expect(adapter.subscribe(vi.fn())).rejects.toThrow("registration failed");
   const unlisten = vi.fn();

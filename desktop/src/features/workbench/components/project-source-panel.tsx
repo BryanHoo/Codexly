@@ -23,7 +23,7 @@ import { toast } from "@codexly/ui/core/notifications";
 import { useQueryClient } from "@tanstack/react-query";
 import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ProjectSourceFile } from "@/protocol/index.js";
 import { Code2, Eye } from "lucide-react";
 import {
@@ -150,34 +150,6 @@ export function ProjectSourcePanel({
     queryKey: projectSourceQueryKey(projectId,taskId,rootPath,reference.path),
     staleTime: 30_000,
   });
-  const pdfQuery = useQuery({
-    enabled: previewKind === "pdf",
-    queryKey: ["projects", projectId, taskId ?? null, rootPath ?? null, "pdf-file", reference.path],
-    queryFn: () =>
-      client.getProjectPdfFileUrl(projectId, rootPath, reference.path, {
-        ...(taskId === undefined ? {} : { taskId }),
-      }),
-    staleTime: 30_000,
-    gcTime: 30_000,
-    retry: false,
-  });
-  const imageQuery = useQuery({
-    enabled: previewKind === "image",
-    queryFn: ({ signal }) =>
-      client.cacheProjectImage(projectId, rootPath, reference.path, {
-        signal,
-        ...(taskId === undefined ? {} : { taskId }),
-      }),
-    queryKey: [
-      "projects",
-      projectId,
-      taskId ?? null,
-      rootPath ?? null,
-      "image-file",
-      reference.path,
-    ] as const,
-    staleTime: 30_000,
-  });
   const sourcePages = usePagedSource ? sourceQuery.data?.pages : undefined;
   const sourcePageParams = sourceQuery.data?.pageParams;
   const fetchNextSourcePage = sourceQuery.fetchNextPage;
@@ -210,7 +182,6 @@ export function ProjectSourcePanel({
     },
   }), [sourcePath, rootPath, taskId,client, projectId, onOpenProjectFile, runAfterConfirm]);
 
-  const imageUrl = imageQuery.data ?? "";
   const sourceLanguage = getCodeLanguage(sourcePath);
   const isMarkdown = sourceLanguage === "markdown" || sourceLanguage === "mdx";
   const canRenderMarkdown = isMarkdown && (editor.ready || lastSourcePage?.nextCursor === null);
@@ -303,19 +274,9 @@ export function ProjectSourcePanel({
       {previewKind === "pdf" ? (
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">
           <SourceHeader {...headerProps} />
-          {pdfQuery.data === undefined ? (
-            <p
-              className="grid min-h-0 place-items-center text-body-small"
-              role={pdfQuery.isError ? "alert" : "status"}
-            >
-              {t(
-                pdfQuery.isError ? "projectDialog.loadSourceError" : "projectDialog.loadingSource",
-              )}
-            </p>
-          ) : (
             <PdfPreview
               name={fileName}
-              src={pdfQuery.data}
+              src={client.getProjectPdfFileUrl(projectId,rootPath,reference.path,taskId)}
               labels={{
                 open: t("projectDialog.pdfOpen"),
                 unavailable: t("projectDialog.pdfUnavailable"),
@@ -330,26 +291,11 @@ export function ProjectSourcePanel({
                   .catch(notifyActionError);
               }}
             />
-          )}
         </div>
       ) : previewKind === "image" ? (
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">
           <SourceHeader {...headerProps} />
-          {imageQuery.isPending || imageQuery.error !== null ? (
-            <div className="grid min-h-0 place-items-center overflow-hidden p-4 sm:p-6">
-              {imageQuery.isPending ? (
-                <div className="text-body-small text-muted-foreground" role="status">
-                  {t("projectDialog.loadingSource")}
-                </div>
-              ) : (
-                <div className="text-body-small text-danger" role="alert">
-                  {t("projectDialog.loadImageError")}
-                </div>
-              )}
-            </div>
-          ) : (
-            <ImagePreview alt={fileName} src={imageUrl} />
-          )}
+          <ImagePreview alt={fileName} src={client.getProjectImageFileUrl(projectId,rootPath,reference.path,taskId)} />
         </div>
       ) : editor.ready && !showRenderedMarkdown ? (
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">

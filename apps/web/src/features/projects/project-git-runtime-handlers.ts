@@ -4,7 +4,7 @@ import type {
   ProjectGitActivityReason,
   ProjectGitStatusCoordinator,
 } from "./project-git-status-coordinator.js";
-import { resolveProjectRootFromSelections } from "./project-root-selection.js";
+import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project-root-selection";
 
 type GitStatusCoordinator = Pick<
   ProjectGitStatusCoordinator,

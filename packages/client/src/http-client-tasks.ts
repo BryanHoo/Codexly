@@ -68,7 +68,6 @@ import { v4 as createUuid } from "uuid";
 
 import {
   appendQuery,
-  buildTaskAttachmentUrl,
   projectPath,
   taskPath,
   type AgentAttachmentUploadInput,
@@ -206,10 +205,6 @@ export class TaskHttpClient extends SessionHttpClient {
 
   public getTaskExportUrl(projectId: string, taskId: string): string {
     return this.baseUrl + taskPath(projectId, taskId) + "?export=conversation";
-  }
-
-  public getTaskAttachmentUrl(projectId: string, taskId: string, attachmentId: string): string {
-    return buildTaskAttachmentUrl(this.baseUrl, projectId, taskId, attachmentId);
   }
 
   public async openTaskAttachment(

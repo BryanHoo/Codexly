@@ -1,5 +1,5 @@
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
-import { buildNativeTaskAttachmentUrl } from "@/platform/native-asset-url.js";
 import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@/protocol/index.js";
 import { Files, Paperclip, Wrench } from "lucide-react";
 import { useMemo } from "react";
@@ -233,7 +233,7 @@ export function InspectorSources({
             <InspectorSourceRow
               {...(source.kind === "attachment" && projectId !== undefined && taskId !== undefined
                 ? {
-                    attachmentUrl: buildNativeTaskAttachmentUrl(
+                    attachmentUrl: nativeClient.getTaskAttachmentUrl(
                       projectId,
                       taskId,
                       source.attachment.id,

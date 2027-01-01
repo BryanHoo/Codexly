@@ -1,8 +1,9 @@
+import "../../i18n/i18n.js";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@codexly/ui/core/notifications";
 
-import { prepareSearchFile } from "./open-search-file.js";
+import { prepareSearchFile } from "@codexly/workbench/open-search-file";
 
 vi.mock("@codexly/ui/core/notifications", () => ({ toast: { info: vi.fn() } }));
 

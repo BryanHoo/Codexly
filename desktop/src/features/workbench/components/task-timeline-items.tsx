@@ -5,8 +5,6 @@ import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { buildCommandOutputUrl } from "@codexly/client";
-import { buildNativeTaskAttachmentUrl,nativeResourceBase } from "@/platform/native-asset-url.js";
 import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
@@ -150,7 +148,7 @@ export function TimelineItemContent({
             aria-label={i18n.t("timeline.attachments", { ns: "conversation" })}
           >
             {attachments.map((attachment) => {
-              const attachmentUrl = buildNativeTaskAttachmentUrl(projectId, taskId, attachment.id);
+              const attachmentUrl = nativeClient.getTaskAttachmentUrl(projectId, taskId, attachment.id);
               if (attachment.kind === "image") {
                 return (
                   <MessageImageAttachment
@@ -309,9 +307,9 @@ export function TimelineItemContent({
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
               {...(outputId && {
-                liveOutputUrl: nativeResourceBase() + buildCommandOutputUrl(projectId, taskId, outputId),
+                liveOutputUrl: nativeClient.getCommandOutputUrl(projectId, taskId, outputId),
               })}
-              attachmentUrl={(attachment) => buildNativeTaskAttachmentUrl(projectId, taskId, attachment.id)}
+              attachmentUrl={(attachment) => nativeClient.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
               attachmentScope={{ projectId, taskId }}
               Attachment={MessageFileAttachment}
             />

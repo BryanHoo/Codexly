@@ -1,7 +1,7 @@
 import { searchFiles as coordinateSearchFiles } from "@codexly/frontend-core";
 import type { Project, ProjectFileSearchPage } from "@codexly/protocol";
 
-import type { CodexlyProjectFileSearchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "@codexly/client";
 
 export type SearchFile = ProjectFileSearchPage["data"][number] & {
   projectId: string;
@@ -9,7 +9,7 @@ export type SearchFile = ProjectFileSearchPage["data"][number] & {
 };
 
 export function searchFiles(
-  client: CodexlyProjectFileSearchClient,
+  client: Pick<CodexlyClient, "searchProjectFiles" | "stopProjectFileSearch">,
   projects: readonly Project[],
   query: string,
   signal: AbortSignal,

@@ -18,7 +18,7 @@ import {
 } from "../../../shared/components/core/dialog.js";
 import type { NativeProjectDirectoryClient } from "../project-queries.js";
 import { resolveProjectDirectoryAddPaths } from "@codexly/frontend-core/project-directory-add-target";
-import { setProjectRootPathChecked } from "../project-root-selection.js";
+import { setProjectRootPathChecked } from "@codexly/frontend-core/project-root-selection";
 import { FilesystemPickerToolbar } from "@codexly/ui/core/filesystem-picker-toolbar";
 
 export type ProjectDirectoryState = Readonly<{

@@ -21,12 +21,12 @@ import { Button } from "../../shared/components/core/button.js";
 import { Checkbox } from "../../shared/components/core/checkbox.js";
 import { Input } from "../../shared/components/core/input.js";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/components/core/dialog.js";
-import { prepareSearchFile } from "./open-search-file.js";
+import { prepareSearchFile } from "@codexly/workbench/open-search-file";
 import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useGlobalSearch, type SearchCategory } from "./use-global-search.js";
 import { useHistoryLocation } from "./history-location.js";
 import { SearchOccurrences } from "./search-occurrences.js";
-import type { SearchFile } from "./search-files.js";
+import type { SearchFile } from "@codexly/workbench/search-files";
 
 // 依赖集合变更时重置分页与历史定位，旧引擎的游标和结果不能进入新搜索范围。
 export function GlobalSearchDialog(props: Parameters<typeof GlobalSearchDialogContent>[0]) {

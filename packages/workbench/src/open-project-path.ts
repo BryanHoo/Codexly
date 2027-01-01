@@ -1,9 +1,8 @@
-import { buildProjectFileDownloadUrl } from "@codexly/client";
+import { buildProjectFileDownloadUrl, type CodexlyClient } from "@codexly/client";
 import type { OpenProjectRequest } from "@codexly/protocol";
 import { toast } from "@codexly/ui/core/notifications";
 
-import { i18n } from "../../i18n/i18n.js";
-import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
+import i18n from "i18next";
 
 type OpenProjectPathOptions = Readonly<{
   isLanAccess: boolean;
@@ -14,7 +13,7 @@ type OpenProjectPathOptions = Readonly<{
 }>;
 
 export async function openProjectPath(
-  client: Pick<CodexlyWorkbenchClient, "openProject">,
+  client: Pick<CodexlyClient, "openProject">,
   { isLanAccess, projectId, request, rootPath, signal }: OpenProjectPathOptions,
 ): Promise<void> {
   signal?.throwIfAborted();

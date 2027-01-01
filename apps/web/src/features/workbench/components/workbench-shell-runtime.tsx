@@ -22,7 +22,7 @@ import {
   useProjectData,
   useProjectRootSelection,
 } from "../../projects/project-context.js";
-import { resolveProjectRootFromSelections } from "../../projects/project-root-selection.js";
+import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project-root-selection";
 import {
   modelsQueryOptions,
   projectDefaultsMutationOptions,
@@ -34,7 +34,7 @@ import {
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
 import { useWorkbenchAppUpdates } from "../hooks/use-workbench-app-updates.js";
-import { openProjectPath } from "../open-project-path.js";
+import { openProjectPath } from "@codexly/workbench/open-project-path";
 import { useProjectGitStatusRefresh } from "../hooks/use-project-git-status-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { deriveProjectSidebarConnectionState } from "./project-sidebar.js";

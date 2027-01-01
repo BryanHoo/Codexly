@@ -1,5 +1,5 @@
+import { codexlyClient } from "../../projects/project-query-contracts.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
-import { buildTaskAttachmentUrl } from "@codexly/client";
 import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@codexly/protocol";
 import { Files, Paperclip, Wrench } from "lucide-react";
 import { useMemo } from "react";
@@ -236,8 +236,7 @@ export function InspectorSources({
             <InspectorSourceRow
               {...(source.kind === "attachment" && projectId !== undefined && taskId !== undefined
                 ? {
-                    attachmentUrl: buildTaskAttachmentUrl(
-                      "",
+                    attachmentUrl: codexlyClient.getTaskAttachmentUrl(
                       projectId,
                       taskId,
                       source.attachment.id,

@@ -41,13 +41,13 @@ it("聊天 PDF 仅在点击后挂载原生预览，关闭后释放 iframe", asyn
 
 it("PDF 文件预览保留任务目录，避免调用源码和图片读取", async () => {
   Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: true });
-  const getProjectPdfFileUrl = vi.fn().mockResolvedValue(src);
+  const getProjectPdfFileUrl = vi.fn().mockReturnValue(src);
   const readProjectSourceFile = vi.fn();
-  const cacheProjectImage = vi.fn();
+  const getProjectImageFileUrl = vi.fn();
   const client = {
     getProjectPdfFileUrl,
     readProjectSourceFile,
-    cacheProjectImage,
+    getProjectImageFileUrl,
     openProject: vi.fn(),
   } as unknown as NativeSourceFileClient;
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -67,11 +67,9 @@ it("PDF 文件预览保留任务目录，避免调用源码和图片读取", asy
   );
   await expect.poll(() => document.querySelector("iframe")?.getAttribute("src")).toBe(src);
   expect(document.querySelector("[data-pdf-preview]")?.textContent).not.toContain(labels.open);
-  expect(getProjectPdfFileUrl).toHaveBeenCalledWith("project", "/worktree", "报告.PDF", {
-    taskId: "task",
-  });
+  expect(getProjectPdfFileUrl).toHaveBeenCalledWith("project", "/worktree", "报告.PDF","task");
   expect(readProjectSourceFile).not.toHaveBeenCalled();
-  expect(cacheProjectImage).not.toHaveBeenCalled();
+  expect(getProjectImageFileUrl).not.toHaveBeenCalled();
   cache.clear();
 });
 

@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { prepareSearchFile } from "./open-search-file.js";
+import { prepareSearchFile } from "@codexly/workbench/open-search-file";
 
 const file = {
   projectId: "p",
@@ -14,7 +14,6 @@ describe("search file opening", () => {
   it("falls back to the default application when text preview is unsupported", async () => {
     const client = {
       readProjectSourceFile: vi.fn().mockRejectedValue(new Error("binary")),
-      cacheProjectImage: vi.fn(),
       openProject: vi.fn().mockResolvedValue({}),
     };
     const result = await prepareSearchFile(
@@ -26,12 +25,11 @@ describe("search file opening", () => {
     expect(client.openProject).toHaveBeenCalledWith("p", "/project", {
       appId: "system-default",
       path: "data.bin",
-    });
+    }, {});
   });
   it("does not read document formats into the WebView", async () => {
     const client = {
       readProjectSourceFile: vi.fn(),
-      cacheProjectImage: vi.fn(),
       openProject: vi.fn().mockResolvedValue({}),
     };
     expect(
@@ -45,16 +43,14 @@ describe("search file opening", () => {
   });
 });
 
-it("routes PDF search results to native previews without text reads", async () => {
+it.each([["报告.PDF","pdf"],["Image.PNG","image"]])("直接显示搜索结果 %s，不预读文件", async (path,expected) => {
   const client = {
     readProjectSourceFile: vi.fn(),
-    cacheProjectImage: vi.fn(),
     openProject: vi.fn(),
   };
-  expect(await prepareSearchFile(client, new QueryClient(), { ...file, path: "报告.PDF" })).toBe(
-    "pdf",
+  expect(await prepareSearchFile(client, new QueryClient(), { ...file, path })).toBe(
+    expected,
   );
   expect(client.readProjectSourceFile).not.toHaveBeenCalled();
-  expect(client.cacheProjectImage).not.toHaveBeenCalled();
   expect(client.openProject).not.toHaveBeenCalled();
 });

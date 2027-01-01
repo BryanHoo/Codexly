@@ -6,7 +6,7 @@ import { render } from "./render-component.js";
 import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import { conversation as desktopConversation } from "../../src/i18n/locales/zh-CN/conversation.js";
-import { buildNativeTaskAttachmentUrl } from "../../src/platform/native-asset-url.js";
+import { nativeClient } from "../../src/features/projects/project-query-contracts.js";
 import {
   PromptInput,
   PromptInputSubmit,
@@ -156,7 +156,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
           <DesktopTimeline snapshot={source} />
         </div>
         <PromptInput
-          copiedAttachmentUrl={buildNativeTaskAttachmentUrl}
+          copiedAttachmentUrl={(project,task,id)=>nativeClient.getTaskAttachmentUrl(project,task,id)}
           resetKey="target-task"
           onSubmit={submit}
         >

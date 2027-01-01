@@ -43,7 +43,7 @@ export type NativeProjectFileSearchClient = Pick<
 export type NativeProjectDirectoryClient = Pick<NativeClient, "listProjectDirectories">;
 export type NativeSourceFileClient = Pick<
   NativeClient,
-  "cacheProjectImage" | "getProjectPdfFileUrl" | "openProject" | "readProjectSourceFile" | "readProjectTextFile" | "readProjectTextFileRevision" | "saveProjectTextFile"
+  "getProjectImageFileUrl" | "getProjectPdfFileUrl" | "openProject" | "readProjectSourceFile" | "readProjectTextFile" | "readProjectTextFileRevision" | "saveProjectTextFile"
 >;
 export type NativeProjectOpenClient = Pick<
   NativeClient,

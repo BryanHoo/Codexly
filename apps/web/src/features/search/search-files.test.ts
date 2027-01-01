@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { searchFiles } from "./search-files.js";
+import { searchFiles } from "@codexly/workbench/search-files";
 
 const projects = Array.from({ length: 6 }, (_, index) => ({
   id: `p${String(index)}`,

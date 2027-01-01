@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Project } from "@codexly/protocol";
 
 import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
-import { searchFiles } from "./search-files.js";
+import { searchFiles } from "@codexly/workbench/search-files";
 
 export type SearchCategory = "all" | "tasks" | "history" | "files";
 

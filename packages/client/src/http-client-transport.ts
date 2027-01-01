@@ -64,6 +64,8 @@ const APP_UPDATE_REQUEST_TIMEOUT_MS = 150_000;
 
 export interface CodexlyClientOptions {
   baseUrl?: string;
+  /** 原生浏览器资源由受限协议读取，普通 Web 连接复用 API 基址。 */
+  resourceBaseUrl?: () => string;
   fetch?: typeof globalThis.fetch;
   requestTimeouts?: Partial<CodexlyRequestTimeouts>;
   webSocketFactory?: WebSocketFactory;
@@ -175,6 +177,7 @@ export function buildWorkbenchPetAssetUrl(assetId: string, baseUrl = ""): string
 
 export class CodexlyTransport {
   protected readonly baseUrl: string;
+  protected readonly resourceBaseUrl: () => string;
   protected readonly fetchImplementation: typeof globalThis.fetch;
   protected readonly requestTimeouts: CodexlyRequestTimeouts;
   protected readonly uploadTimeoutOverride: number | undefined;
@@ -184,6 +187,7 @@ export class CodexlyTransport {
 
   public constructor(options: CodexlyClientOptions = {}) {
     this.baseUrl = options.baseUrl?.replace(/\/$/u, "") ?? "";
+    this.resourceBaseUrl = options.resourceBaseUrl ?? (() => this.baseUrl);
     this.fetchImplementation = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.uploadTimeoutOverride = options.requestTimeouts?.mutationMs;
     this.requestTimeouts = {
@@ -195,7 +199,18 @@ export class CodexlyTransport {
   }
 
   public getProjectAttachmentUrl(projectId: string, attachmentId: string): string {
-    return buildProjectAttachmentUrl(this.baseUrl, projectId, attachmentId);
+    return buildProjectAttachmentUrl(this.resourceBaseUrl(), projectId, attachmentId);
+  }
+
+  public getTaskAttachmentUrl(projectId: string, taskId: string, attachmentId: string): string {
+    return buildTaskAttachmentUrl(this.resourceBaseUrl(), projectId, taskId, attachmentId);
+  }
+
+  public getCommandOutputUrl(projectId: string, taskId: string, outputId: string): string {
+    return (
+      this.resourceBaseUrl().replace(/\/$/u, "") +
+      buildCommandOutputUrl(projectId, taskId, outputId)
+    );
   }
 
   public async getHealth(options: ReadOptions = {}): Promise<HealthResponse> {

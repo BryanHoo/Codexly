@@ -47,6 +47,8 @@ export type CodexlyProjectFileSearchClient = Pick<
 export type CodexlyProjectDirectoryClient = Pick<CodexlyClient, "listProjectDirectories">;
 export type CodexlySourceFileClient = Pick<
   CodexlyClient,
+  | "getProjectImageFileUrl"
+  | "getProjectPdfFileUrl"
   | "readProjectSourceFile"
   | "readProjectTextFile"
   | "readProjectTextFileRevision"

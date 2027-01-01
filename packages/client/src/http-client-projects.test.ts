@@ -87,6 +87,33 @@ describe("CodexlyClient project routes", () => {
     );
   });
 
+  it("资源地址沿用任务授权范围，独立于 API 传输地址且无需预读文件", () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const client = new CodexlyClient({
+      baseUrl: "http://localhost",
+      resourceBaseUrl: () => "task-attachment://localhost/",
+      fetch,
+    });
+    const base = "task-attachment://localhost/v1/projects/p";
+    expect(client.getProjectAttachmentUrl("p", "a/b")).toBe(base + "/attachments/a%2Fb");
+    expect(client.getTaskAttachmentUrl("p", "t", "a?b")).toBe(base + "/tasks/t/attachments/a%3Fb");
+    expect(client.getCommandOutputUrl("p", "t", "日志/1")).toBe(
+      base + "/tasks/t/command-output/" + encodeURIComponent("日志/1"),
+    );
+    for (const [kind, url] of [
+      ["image", client.getProjectImageFileUrl("p", "/root 1", "文档/file.png", "t")],
+      ["pdf", client.getProjectPdfFileUrl("p", "/root 1", "文档/file.pdf", "t")],
+    ] as const) {
+      expect(url.split("?")[0]).toBe(base + "/files/" + kind);
+      expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+        taskId: "t",
+        rootPath: "/root 1",
+        path: "文档/file." + (kind === "image" ? "png" : "pdf"),
+      });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("lists and terminates a task background terminal", async () => {
     const terminalPage = {
       data: [

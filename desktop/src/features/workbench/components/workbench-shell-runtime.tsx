@@ -33,7 +33,7 @@ import {
   useProjectData,
   useProjectRootSelection,
 } from "../../projects/project-context.js";
-import { resolveProjectRootFromSelections } from "../../projects/project-root-selection.js";
+import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project-root-selection";
 import {
   appUpdateMutationOptions,
   modelsQueryOptions,

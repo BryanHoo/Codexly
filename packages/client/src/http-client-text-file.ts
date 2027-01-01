@@ -10,11 +10,35 @@ import {
   type SaveProjectTextFileResponse,
 } from "@codexly/protocol";
 
-import { appendQuery, projectPath, type MutationOptions } from "./http-client-transport.js";
+import { buildProjectPdfFileUrl } from "./project-pdf-url.js";
+import {
+  appendQuery,
+  projectPath,
+  buildProjectImageFileUrl,
+  type MutationOptions,
+} from "./http-client-transport.js";
 import type { ProjectFileReadOptions } from "./http-client-options.js";
 import { ProjectDirectoryHttpClient } from "./http-client-project-directory.js";
 
 export class ProjectTextFileHttpClient extends ProjectDirectoryHttpClient {
+  public getProjectImageFileUrl(
+    projectId: string,
+    rootPath: string | undefined,
+    path: string,
+    taskId?: string,
+  ): string {
+    return buildProjectImageFileUrl(this.resourceBaseUrl(), projectId, path, rootPath, taskId);
+  }
+
+  public getProjectPdfFileUrl(
+    projectId: string,
+    rootPath: string | undefined,
+    path: string,
+    taskId?: string,
+  ): string {
+    return buildProjectPdfFileUrl(this.resourceBaseUrl(), projectId, path, rootPath, taskId);
+  }
+
   public async readProjectSourceFile(
     projectId: string,
     rootPath: string | undefined,

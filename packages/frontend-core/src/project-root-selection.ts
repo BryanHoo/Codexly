@@ -30,4 +30,4 @@ export function resolveProjectRootFromSelections(
   );
 }
 
-export { setProjectRootPathChecked } from "@codexly/frontend-core";
+export { setProjectRootPathChecked } from "./single-project-folder.js";

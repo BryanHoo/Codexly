@@ -49,7 +49,7 @@ import { SidebarSettingsButton, type SidebarSettingsSection } from "./project-si
 import { groupTasksByProjectId } from "./project-sidebar-state.js";
 import { ProjectSidebarHeader } from "./project-sidebar-header.js";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
-import type { SearchFile } from "../../search/search-files.js";
+import type { SearchFile } from "@codexly/workbench/search-files";
 export { ProductBrand } from "./project-sidebar-header.js";
 export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";

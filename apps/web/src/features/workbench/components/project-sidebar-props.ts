@@ -1,7 +1,7 @@
 import type { AgentEventConnectionState } from "@codexly/client";
 import type { AppInfoResponse } from "@codexly/protocol";
 
-import type { SearchFile } from "../../search/search-files.js";
+import type { SearchFile } from "@codexly/workbench/search-files";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 
 export type ProjectSidebarProps = Readonly<{

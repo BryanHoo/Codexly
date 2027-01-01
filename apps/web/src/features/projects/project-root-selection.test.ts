@@ -4,7 +4,7 @@ import {
   resolveProjectRootFromSelections,
   resolveSelectedProjectRoot,
   setProjectRootPathChecked,
-} from "./project-root-selection.js";
+} from "@codexly/frontend-core/project-root-selection";
 
 const project = {
   id: "project-1",

@@ -1,8 +1,9 @@
+import "../../i18n/i18n.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@codexly/ui/core/notifications";
 import { buildProjectFileDownloadUrl } from "@codexly/client";
 
-import { openProjectPath } from "./open-project-path.js";
+import { openProjectPath } from "@codexly/workbench/open-project-path";
 
 vi.mock("@codexly/ui/core/notifications", () => ({ toast: { info: vi.fn() } }));
 

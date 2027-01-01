@@ -1,13 +1,13 @@
 import { projectSourceQueryKey } from "@codexly/frontend-core/project-source-pages";
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyClient } from "@codexly/client";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
-import { openProjectPath } from "../workbench/open-project-path.js";
+import { openProjectPath } from "./open-project-path.js";
 import type { SearchFile } from "./search-files.js";
 
 export async function prepareSearchFile(
-  client: Pick<CodexlyWorkbenchClient, "readProjectSourceFile" | "openProject">,
+  client: Pick<CodexlyClient, "readProjectSourceFile" | "openProject">,
   cache: QueryClient,
   file: SearchFile,
   signal?: AbortSignal,

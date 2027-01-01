@@ -23,11 +23,7 @@ import { toast } from "@codexly/ui/core/notifications";
 import { useQueryClient } from "@tanstack/react-query";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  buildProjectPdfFileUrl,
-  buildProjectImageFileUrl,
-  buildProjectFileDownloadUrl,
-} from "@codexly/client";
+import { buildProjectFileDownloadUrl } from "@codexly/client";
 import type { ProjectSourceFile } from "@codexly/protocol";
 import { Code2, Eye } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from "react";
@@ -212,7 +208,6 @@ export function ProjectSourcePanel({
     ],
   );
 
-  const imageUrl = buildProjectImageFileUrl("", projectId, reference.path, rootPath, taskId);
   const sourceLanguage = getCodeLanguage(sourcePath);
   const isMarkdown = sourceLanguage === "markdown" || sourceLanguage === "mdx";
   const canRenderMarkdown = isMarkdown && (editor.ready || sourceData?.nextCursor === null);
@@ -313,7 +308,7 @@ export function ProjectSourcePanel({
             <SourceHeader {...headerProps} />
             <PdfPreview
               name={fileName}
-              src={buildProjectPdfFileUrl("", projectId, reference.path, rootPath, taskId)}
+              src={client.getProjectPdfFileUrl(projectId, rootPath, reference.path, taskId)}
               labels={{
                 open: t("projectDialog.pdfOpen"),
                 unavailable: t("projectDialog.pdfUnavailable"),
@@ -323,7 +318,10 @@ export function ProjectSourcePanel({
         ) : previewKind === "image" ? (
           <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">
             <SourceHeader {...headerProps} />
-            <ImagePreview alt={fileName} src={imageUrl} />
+            <ImagePreview
+              alt={fileName}
+              src={client.getProjectImageFileUrl(projectId, rootPath, reference.path, taskId)}
+            />
           </div>
         ) : editor.ready && !showRenderedMarkdown ? (
           <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">

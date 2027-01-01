@@ -1,6 +1,7 @@
 import type { CodexlyClientOptions } from "@codexly/client";
 import { Channel } from "@tauri-apps/api/core";
 import { v4 as createUuid } from "uuid";
+import { nativeResourceBase } from "../native-asset-url.js";
 import { invoke } from "./native-invoke.js";
 import { createRuntimeEventAcknowledger, type RuntimeDelivery } from "./runtime-event-ack.js";
 
@@ -100,6 +101,7 @@ class DaemonSocket extends EventTarget {
 
 export const daemonTransport: CodexlyClientOptions = {
   baseUrl: "http://localhost",
+  resourceBaseUrl: nativeResourceBase,
   fetch: daemonFetch,
   webSocketFactory: (url) => new DaemonSocket(url),
 };
