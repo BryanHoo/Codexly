@@ -34,7 +34,7 @@ Web、移动浏览器和桌面端都可以在「设置 → 关于」导出诊断
 
 - [Rust 后端架构](./internals/rust-backend-architecture.md) · [迁移接口基线](./internals/rust-backend-inventory.md)
 - [智能体与运行时架构](./internals/agent-engines.md)
-- [状态流转与回执判定](./internals/state-machines.md)
+- [隐式状态机、任务活动与回执判定](./internals/state-machines.md)
 - [ACP 协议接入覆盖](./internals/acp-integration-audit.md)
 - [本地目录、存储与任务](./internals/local-catalog.md)
 - [会话加载与性能](./internals/conversation-performance.md)

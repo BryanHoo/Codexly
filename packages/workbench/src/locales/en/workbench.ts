@@ -404,6 +404,7 @@ export const workbench = {
     pinned: "Pinned",
     runningGroup: "Running",
     approvalCount: "Awaiting confirmation {{count}}",
+    waitingCount: "Needs attention {{count}}",
     showAllTasks: "View all {{count}} tasks",
     closeTaskList: "Close task list",
     projects: "Projects",

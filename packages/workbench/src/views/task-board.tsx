@@ -269,7 +269,10 @@ export function TaskBoard(props: TaskBoardProps) {
   const running = filter(props.running);
   const approval = filter(props.approval);
   const completed = filter(props.completed);
-  const now = useTaskBoardNow(running.length > 0);
+  const hasQuestions = approval.some((task) => task.status === "input");
+  const now = useTaskBoardNow(
+    running.length > 0 || approval.some((task) => task.startedAt !== undefined),
+  );
   const openTaskCard = (
     task: TaskBoardTask | AgentTask,
     tone: "approval" | "completed" | "running",
@@ -288,7 +291,11 @@ export function TaskBoard(props: TaskBoardProps) {
         }}
         pinned={"pinned" in task && task.pinned}
         projectName={projectNames.get(task.projectId) ?? task.projectId}
-        statusLabel={t(`taskBoard.${tone}`)}
+        statusLabel={
+          "status" in task && task.status === "input"
+            ? t("taskBoard.input")
+            : t(`taskBoard.${tone}`)
+        }
         title={task.title}
         tone={tone}
         unviewed={tone === "completed" && props.isTaskUnviewed(task.projectId, task.id)}
@@ -385,7 +392,7 @@ export function TaskBoard(props: TaskBoardProps) {
           count={approval.length}
           emptyLabel={t("taskBoard.emptyApproval")}
           icon={<CircleAlert className="size-3.5" />}
-          label={t("taskBoard.approval")}
+          label={t(hasQuestions ? "taskBoard.waiting" : "taskBoard.approval")}
           tone="approval"
         >
           {approval.map((task) => openTaskCard(task, "approval"))}

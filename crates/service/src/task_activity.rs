@@ -341,6 +341,7 @@ fn is_approval_request_type(request_type: &str) -> bool {
     matches!(
         request_type,
         "command_approval"
+            | "tool_approval"
             | "terminal_input_approval"
             | "file_change_approval"
             | "permissions_approval"

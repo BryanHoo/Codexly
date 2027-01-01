@@ -1,6 +1,8 @@
 export const taskBoard = {
   allProjects: "All projects",
   approval: "Awaiting approval",
+  input: "Awaiting input",
+  waiting: "Needs attention",
   completed: "Completed",
   completedLoadError: "Failed to load completed tasks",
   copyTaskSessionId: "Copy Agent session ID for task {{id}}",

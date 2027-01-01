@@ -1,4 +1,5 @@
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
+import { getActiveTaskStatus } from "@codexly/frontend-core/project-task-status";
 
 import type { TaskActivityMap, TaskActivityRecord } from "@codexly/client/runtime/task-activity";
 
@@ -47,10 +48,8 @@ export function presentPetActivity(
   let running = false;
   let waiting = false;
   for (const record of records) {
-    const awaitingInput =
-      record.pendingApprovalRequestIds.size > 0 ||
-      record.attention === "approval" ||
-      record.attention === "input";
+    const status = getActiveTaskStatus(record);
+    const awaitingInput = status === "approval" || status === "input";
     const completed = record.attention === "completed";
     waiting ||= awaitingInput;
     failed ||= record.attention === "failed";

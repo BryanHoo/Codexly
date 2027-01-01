@@ -1,11 +1,12 @@
 import type { EventCheckpoint, TaskActivitySnapshot } from "@codexly/protocol";
+import { getActiveTaskStatus, type TaskActivityFacts } from "./project-task-status.js";
 
 const keyFor = (task: Pick<TaskActivitySnapshot, "projectId" | "taskId">) =>
   `${task.projectId}\u0000${task.taskId}`;
 
 export function isTerminalTaskActivityEvent(
   event: { type: string; payload?: unknown },
-  previous?: { isRunning: boolean; pendingApprovalRequestIds: ReadonlySet<string> },
+  previous?: TaskActivityFacts,
 ): boolean {
   if (event.type === "turn.completed") return true;
   if (event.type !== "provider.error" && event.type !== "task.status_updated") return false;
@@ -17,7 +18,7 @@ export function isTerminalTaskActivityEvent(
     (payload.status === "failed" ||
       (payload.status === "idle" &&
         previous !== undefined &&
-        (previous.isRunning || previous.pendingApprovalRequestIds.size > 0)))
+        getActiveTaskStatus(previous) !== null))
   );
 }
 

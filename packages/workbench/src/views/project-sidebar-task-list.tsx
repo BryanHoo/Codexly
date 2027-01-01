@@ -237,7 +237,13 @@ export function ProjectSidebarTaskList({
           labels={{
             pinned: t("sidebar.pinned"),
             active: t("sidebar.runningGroup"),
-            approval: (count) => t("sidebar.approvalCount", { count }),
+            approval: (count) =>
+              t(
+                activeTasks.tasks.some((task) => task.status === "input")
+                  ? "sidebar.waitingCount"
+                  : "sidebar.approvalCount",
+                { count },
+              ),
             showAll: (count) => t("sidebar.showAllTasks", { count }),
             close: t("sidebar.closeTaskList"),
           }}

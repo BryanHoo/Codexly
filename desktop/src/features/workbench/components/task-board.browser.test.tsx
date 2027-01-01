@@ -1,4 +1,5 @@
 import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
+import { recordNativeTaskActivity } from "@codexly/client/runtime/task-activity";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -10,7 +11,7 @@ import "@codexly/ui/core/workbench.css";
 import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
-import type { TaskBoardTask } from "@codexly/workbench/task-board-state";
+import { groupTaskBoardTasks, type TaskBoardTask } from "@codexly/workbench/task-board-state";
 import { TaskBoard } from "@codexly/workbench/views/task-board";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { copyText } from "../../../platform/tauri/clipboard.js";
@@ -45,6 +46,17 @@ const otherProjectApprovalTask: AgentTask = {
   title: "校验聚合查询",
   updatedAt: "2026-09-01T08:45:00.000Z",
 };
+
+const waiting = groupTaskBoardTasks(
+  recordNativeTaskActivity(new Map(), {
+    projectId: "project-a",
+    taskId: "question",
+    taskName: "选择执行范围",
+    status: "waiting",
+    requiresApproval: false,
+  }),
+  null,
+);
 
 const projects: readonly Project[] = [
   {
@@ -117,9 +129,9 @@ function TaskBoardHarness({
         onOpenTask={onOpenTask}
         onProjectFilterChange={setSelectedProjectId}
         onRetryCompleted={onRetryCompleted}
-        approval={[approvalTask, otherProjectApprovalTask]}
+        approval={[approvalTask, otherProjectApprovalTask, ...waiting.approval]}
         projects={projects}
-        running={[runningBoardTask]}
+        running={[runningBoardTask, ...waiting.running]}
         selectedProjectId={selectedProjectId}
       />
     </TooltipProvider>
@@ -148,7 +160,9 @@ describe("TaskBoard", () => {
 
     await expect.element(screen.getByRole("heading", { name: "待办 1" })).toBeVisible();
     await expect.element(screen.getByRole("heading", { name: "运行中 1" })).toBeVisible();
-    await expect.element(screen.getByRole("heading", { name: "待审批 2" })).toBeVisible();
+    const waitingList = screen.getByRole("list", { name: "待处理 3" });
+    await expect.element(waitingList.getByText("待回答", { exact: true })).toBeVisible();
+    await expect.element(waitingList.getByText("待审批", { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByRole("heading", { name: "已完成 10" })).toBeVisible();
 
     await expect.element(screen.getByRole("combobox", { name: "项目过滤" })).toHaveTextContent(
@@ -160,6 +174,7 @@ describe("TaskBoard", () => {
     await expect.element(screen.getByRole("heading", { name: "待办 0" })).toBeVisible();
     await expect.element(screen.getByRole("heading", { name: "运行中 0" })).toBeVisible();
     await expect.element(screen.getByRole("heading", { name: "待审批 1" })).toBeVisible();
+    await expect.element(screen.getByText("选择执行范围")).not.toBeInTheDocument();
     await expect.element(screen.getByRole("heading", { name: "已完成 10" })).toBeVisible();
 
     const completedList = screen.getByRole("list", { name: "已完成 10" }).element();

@@ -1,15 +1,22 @@
 import { isAsyncQuestionEvent } from "@codexly/frontend-core/async-question-event";
-import { projectTaskActivitySnapshot } from "@codexly/frontend-core/task-activity-sync";
+import {
+  getActiveTaskStatus,
+  type ActiveTaskStatus,
+  type TaskActivityFacts,
+} from "@codexly/frontend-core/project-task-status";
+import {
+  isTerminalTaskActivityEvent,
+  projectTaskActivitySnapshot,
+} from "@codexly/frontend-core/task-activity-sync";
 import {
   taskEngine,
   type AgentEngine,
   type AgentEvent,
   type AgentTaskSnapshot,
-  type PendingRequest,
   type TaskActivitySnapshot,
 } from "@codexly/protocol";
 
-export type TaskAttention = "approval" | "input" | "completed" | "failed" | null;
+export type TaskAttention = TaskActivityFacts["attention"];
 
 export type TaskActivity = Readonly<{
   attention: TaskAttention;
@@ -17,22 +24,20 @@ export type TaskActivity = Readonly<{
   isRunning: boolean;
 }>;
 
-export type TaskActivityRecord = Readonly<{
-  engine?: AgentEngine | undefined;
-  attention: TaskAttention;
-  isRunning: boolean;
-  pendingApprovalRequestIds: ReadonlySet<string>;
-  projectId: string;
-  startedAt?: string;
-  taskId: string;
-  taskName?: string;
-}>;
+export type TaskActivityRecord = TaskActivityFacts &
+  Readonly<{
+    engine?: AgentEngine | undefined;
+    projectId: string;
+    startedAt?: string;
+    taskId: string;
+    taskName?: string;
+  }>;
 
 export type ActiveTaskActivity = Readonly<{
   id: string;
   projectId: string;
   startedAt?: string;
-  status: "approval" | "input" | "running";
+  status: ActiveTaskStatus;
   title: string;
 }>;
 
@@ -48,29 +53,12 @@ function createTaskActivityKey(projectId: string, taskId: string): string {
   return `${projectId}\u0000${taskId}`;
 }
 
-function isApprovalRequest(request: PendingRequest): boolean {
-  return (
-    request.type === "command_approval" ||
-    request.type === "terminal_input_approval" ||
-    request.type === "plugin_install_suggestion" ||
-    request.type === "file_change_approval" ||
-    request.type === "permissions_approval" ||
-    request.type === "mcp_elicitation"
-  );
-}
-
-function collectPendingApprovalRequestIds(
-  requests: readonly PendingRequest[],
-): ReadonlySet<string> {
-  return new Set(
-    requests
-      .filter((request) => request.status === "pending" && isApprovalRequest(request))
-      .map((request) => request.requestId),
-  );
-}
-
-function setsAreEqual(first: ReadonlySet<string>, second: ReadonlySet<string>): boolean {
-  if (first.size !== second.size) {
+function setsAreEqual(
+  first: ReadonlySet<string> | undefined,
+  second: ReadonlySet<string> | undefined,
+): boolean {
+  if (first === second) return true;
+  if (!first || !second || first.size !== second.size) {
     return false;
   }
   for (const value of first) {
@@ -96,6 +84,7 @@ function replaceTaskActivity(
     currentRecord.isRunning === nextRecord.isRunning &&
     currentRecord.startedAt === nextRecord.startedAt &&
     currentRecord.taskName === nextRecord.taskName &&
+    setsAreEqual(currentRecord.pendingInputRequestIds, nextRecord.pendingInputRequestIds) &&
     setsAreEqual(currentRecord.pendingApprovalRequestIds, nextRecord.pendingApprovalRequestIds)
   ) {
     return activity;
@@ -116,6 +105,7 @@ export function recordRunningTaskActivity(
     engine: currentRecord?.engine,
     isRunning: true,
     pendingApprovalRequestIds: currentRecord?.pendingApprovalRequestIds ?? new Set(),
+    pendingInputRequestIds: currentRecord?.pendingInputRequestIds,
     projectId,
     ...(currentRecord?.startedAt === undefined
       ? { startedAt: new Date().toISOString() }
@@ -140,12 +130,13 @@ export function recordNativeTaskActivity(
 export function listActiveTaskActivities(activity: TaskActivityMap): ActiveTaskActivity[] {
   const activeTasks: ActiveTaskActivity[] = [];
   for (const record of activity.values()) {
-    if (!record.isRunning && record.pendingApprovalRequestIds.size === 0) continue;
+    const status = getActiveTaskStatus(record);
+    if (status === null) continue;
     activeTasks.push({
       id: record.taskId,
       projectId: record.projectId,
       ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
-      status: record.pendingApprovalRequestIds.size > 0 ? "approval" : "running",
+      status,
       title: record.taskName ?? record.taskId,
     });
   }
@@ -161,7 +152,7 @@ export function getTaskActivity(
   return record === undefined
     ? inactiveTaskActivity
     : {
-        attention: record.attention,
+        attention: getActiveTaskStatus(record) === "input" ? "input" : record.attention,
         isAwaitingApproval: record.pendingApprovalRequestIds.size > 0,
         isRunning: record.isRunning,
       };
@@ -185,10 +176,7 @@ export function clearTaskAttention(
 
 export function hasActiveProjectTask(activity: TaskActivityMap, projectId: string): boolean {
   for (const record of activity.values()) {
-    if (
-      record.projectId === projectId &&
-      (record.isRunning || record.pendingApprovalRequestIds.size > 0)
-    ) {
+    if (record.projectId === projectId && getActiveTaskStatus(record) !== null) {
       return true;
     }
   }
@@ -198,10 +186,7 @@ export function hasActiveProjectTask(activity: TaskActivityMap, projectId: strin
 export function getActiveProjectTaskIds(activity: TaskActivityMap, projectId: string): string[] {
   const taskIds: string[] = [];
   for (const record of activity.values()) {
-    if (
-      record.projectId === projectId &&
-      (record.isRunning || record.pendingApprovalRequestIds.size > 0)
-    ) {
+    if (record.projectId === projectId && getActiveTaskStatus(record) !== null) {
       taskIds.push(record.taskId);
     }
   }
@@ -228,26 +213,38 @@ export function recordTaskActivitySnapshot(
   isViewed = false,
 ): TaskActivityMap {
   const currentRecord = activity.get(createTaskActivityKey(snapshot.projectId, snapshot.id));
-  const pendingApprovalRequestIds = collectPendingApprovalRequestIds(snapshot.pendingRequests);
+  const pendingApprovalRequestIds = new Set<string>();
+  let pendingInputRequestIds: Set<string> | undefined;
+  // 与宿主通知一致，user_input 单独等待回答，ACP 工具授权等其他请求都需要审批。
+  for (const request of snapshot.pendingRequests) {
+    if (request.type === "user_input") {
+      (pendingInputRequestIds ??= new Set()).add(request.requestId);
+    } else {
+      pendingApprovalRequestIds.add(request.requestId);
+    }
+  }
   const runningTurn = snapshot.turns.findLast((turn) => turn.status === "running");
-  const attention: TaskAttention =
-    currentRecord?.attention === "input" && snapshot.status === "running"
-      ? "input"
-      : isViewed
-        ? null
-        : pendingApprovalRequestIds.size > 0
-          ? "approval"
-          : snapshot.status === "running"
-            ? null
-            : currentRecord?.attention === "completed" || currentRecord?.attention === "failed"
-              ? currentRecord.attention
-              : null;
+  let attention: TaskAttention = null;
+  if (currentRecord?.attention === "input" && snapshot.status === "running") {
+    // 助手的异步问题独立于 pendingRequests，由活动摘要确认回答或关闭。
+    attention = "input";
+  } else if (!isViewed && pendingApprovalRequestIds.size > 0) {
+    attention = "approval";
+  } else if (
+    !isViewed &&
+    snapshot.status !== "running" &&
+    !pendingInputRequestIds &&
+    (currentRecord?.attention === "completed" || currentRecord?.attention === "failed")
+  ) {
+    attention = currentRecord.attention;
+  }
   return replaceTaskActivity(activity, snapshot.projectId, snapshot.id, {
     attention,
     // 只有完整任务快照缺少引擎时，才按旧任务兼容规则回退为 Codex。
     engine: taskEngine(snapshot),
     isRunning: snapshot.status === "running",
     pendingApprovalRequestIds,
+    pendingInputRequestIds,
     projectId: snapshot.projectId,
     ...(typeof runningTurn?.startedAt !== "string"
       ? currentRecord?.startedAt === undefined
@@ -277,6 +274,7 @@ export function reduceTaskActivityEvent(
   let attention = currentRecord.attention;
   let isRunning = currentRecord.isRunning;
   let pendingApprovalRequestIds = currentRecord.pendingApprovalRequestIds;
+  let pendingInputRequestIds = currentRecord.pendingInputRequestIds;
 
   switch (event.type) {
     case "item.completed":
@@ -298,47 +296,63 @@ export function reduceTaskActivityEvent(
       isRunning = true;
       break;
     case "task.status_updated":
-      isRunning = event.payload.status === "running";
-      if (isRunning && attention !== "input") attention = null;
-      break;
     case "turn.completed":
-      // `failed` 与 `interrupted` 都是未完成终态，必须保留到用户进入 Task 或新 Turn 开始。
+    case "provider.error": {
+      if (event.type === "task.status_updated" && event.payload.status === "running") {
+        isRunning = true;
+        if (attention !== "input") attention = null;
+        break;
+      }
+      // 与已读水位复用终态判定。只对活跃任务用 idle 补齐缺失的结束事件，避免覆盖失败或取消。
+      if (!isTerminalTaskActivityEvent(event, currentRecord)) return activity;
+      const status =
+        event.type === "turn.completed"
+          ? event.payload.turn.status
+          : event.type === "task.status_updated"
+            ? event.payload.status
+            : "failed";
+      const cancelled =
+        event.type === "turn.completed" && event.payload.turn.stopReason === "cancelled";
       attention =
-        isViewed || event.payload.turn.stopReason === "cancelled"
+        isViewed || cancelled
           ? null
-          : event.payload.turn.status === "failed" || event.payload.turn.status === "interrupted"
+          : status === "failed" || status === "interrupted"
             ? "failed"
             : "completed";
       isRunning = false;
       pendingApprovalRequestIds = new Set();
+      pendingInputRequestIds = undefined;
       break;
-    case "provider.error":
-      if (!event.payload.willRetry) {
-        // 可重试错误仍由当前 Turn 恢复；只有 Provider 明确停止重试时才提醒用户。
-        attention = isViewed ? null : "failed";
-        isRunning = false;
-        pendingApprovalRequestIds = new Set();
-      }
-      break;
-    case "pending_request.created":
-      if (isApprovalRequest(event.payload.request)) {
+    }
+    case "pending_request.created": {
+      const request = event.payload.request;
+      if (request.type === "user_input") {
+        // 同步输入和助手异步问题各自结算。普通请求结束不能清掉仍需回答的问题。
+        pendingInputRequestIds = new Set(pendingInputRequestIds).add(request.requestId);
+        if (attention === "completed" || attention === "failed") attention = null;
+      } else {
         if (attention !== "input") attention = isViewed ? null : "approval";
-        pendingApprovalRequestIds = new Set(pendingApprovalRequestIds).add(
-          event.payload.request.requestId,
-        );
+        pendingApprovalRequestIds = new Set(pendingApprovalRequestIds).add(request.requestId);
       }
       break;
+    }
     case "pending_request.resolved":
-    case "pending_request.expired":
-      if (pendingApprovalRequestIds.has(event.payload.request.requestId)) {
+    case "pending_request.expired": {
+      const { requestId } = event.payload.request;
+      if (pendingInputRequestIds?.has(requestId)) {
+        const remaining = new Set(pendingInputRequestIds);
+        remaining.delete(requestId);
+        pendingInputRequestIds = remaining.size ? remaining : undefined;
+      } else if (pendingApprovalRequestIds.has(requestId)) {
         const remainingApprovalRequestIds = new Set(pendingApprovalRequestIds);
-        remainingApprovalRequestIds.delete(event.payload.request.requestId);
+        remainingApprovalRequestIds.delete(requestId);
         pendingApprovalRequestIds = remainingApprovalRequestIds;
         if (remainingApprovalRequestIds.size === 0 && attention === "approval") {
           attention = null;
         }
       }
       break;
+    }
     default:
       return activity;
   }
@@ -349,6 +363,7 @@ export function reduceTaskActivityEvent(
     engine: currentRecord.engine,
     isRunning,
     pendingApprovalRequestIds,
+    pendingInputRequestIds,
     projectId,
     ...(event.type === "turn.started"
       ? typeof event.payload.turn.startedAt === "string"

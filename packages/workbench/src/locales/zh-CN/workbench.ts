@@ -398,6 +398,7 @@ export const workbench = {
     pinned: "已固定",
     runningGroup: "运行中",
     approvalCount: "待确认 {{count}}",
+    waitingCount: "待处理 {{count}}",
     showAllTasks: "查看全部 {{count}} 项",
     closeTaskList: "关闭任务列表",
     projects: "项目",
@@ -423,6 +424,8 @@ export const workbench = {
   taskBoard: {
     allProjects: "全部项目",
     approval: "待审批",
+    input: "待回答",
+    waiting: "待处理",
     completed: "已完成",
     completedLoadError: "已完成任务加载失败",
     copyTaskSessionId: "复制任务 {{id}} 的 Agent 会话 ID",

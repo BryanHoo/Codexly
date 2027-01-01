@@ -12,7 +12,11 @@ After moving or renaming a project folder, open the project's three-dot menu in 
 
 Choose **Remove project** from the project's three-dot menu to remove it from the sidebar. Add the same folder again to restore its chat history, project prompts, and settings. **Delete permanently** clears that Codexly data and cannot be undone. Both actions keep the folder and files on disk.
 
-Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
+Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects.
+
+When a question needs an answer, the sidebar and task board group questions and approvals under **Needs attention**. Each task counts once. A task that needs both shows **Awaiting approval** first, then **Awaiting input** if a question remains. Select the card to open the task.
+
+Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
 The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. After you confirm the CodeFree O connection, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
 

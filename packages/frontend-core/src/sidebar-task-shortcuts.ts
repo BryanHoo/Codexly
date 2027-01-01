@@ -1,22 +1,25 @@
 import type { AgentEngine } from "@codexly/protocol";
+import {
+  getActiveTaskStatus,
+  type ActiveTaskStatus,
+  type TaskActivityFacts,
+} from "./project-task-status.js";
 
 export type SidebarActiveTask = Readonly<{
   engine?: AgentEngine | undefined;
   id: string;
   projectId: string;
   title: string;
-  status: "approval" | "input" | "running";
+  status: ActiveTaskStatus;
 }>;
 
-type ActivityRecord = Readonly<{
-  engine?: AgentEngine | undefined;
-  taskId: string;
-  projectId: string;
-  taskName?: string;
-  isRunning: boolean;
-  attention: "approval" | "input" | "completed" | "failed" | null;
-  pendingApprovalRequestIds: ReadonlySet<string>;
-}>;
+type ActivityRecord = TaskActivityFacts &
+  Readonly<{
+    engine?: AgentEngine | undefined;
+    taskId: string;
+    projectId: string;
+    taskName?: string;
+  }>;
 
 export function getSidebarActiveTasks(
   activity: ReadonlyMap<string, ActivityRecord>,
@@ -28,14 +31,7 @@ export function getSidebarActiveTasks(
   // 保持组内顺序稳定，待审批和待输入任务优先显示。
   for (const record of activity.values()) {
     if (!projectIds.has(record.projectId)) continue;
-    const waiting = record.pendingApprovalRequestIds.size > 0;
-    const status = waiting
-      ? "approval"
-      : record.attention === "input"
-        ? "input"
-        : record.isRunning
-          ? "running"
-          : null;
+    const status = getActiveTaskStatus(record);
     if (status === null) continue;
     // 完成与失败提醒留在任务原有行，运行中栏目只收录仍需执行或处理的任务。
     (status === "running" ? running : approval).push({

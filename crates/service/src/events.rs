@@ -587,6 +587,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tool_approval_and_input_survive_recovery_and_settle_independently() {
+        let events = Events::default();
+        let approval = json!({"type":"tool_approval","requestId":"a","status":"pending"});
+        let input = json!({"type":"user_input","requestId":"q","status":"pending"});
+        let event = |kind: &str, request: &Value| json!({"type":kind,"taskId":"t","payload":{"request":request}});
+        let delivery = events
+            .publish("p", event("pending_request.created", &approval))
+            .await;
+        assert_eq!(
+            delivery.notification.unwrap()["notification"]["kind"],
+            "waitingApproval"
+        );
+        assert_eq!(
+            events.activities().await["data"][0]["requiresApproval"],
+            true
+        );
+
+        let restored = Events::default();
+        let snapshot =
+            json!({"id":"t","title":"t","status":"running","pendingRequests":[approval,input]});
+        restored.observe_snapshot("p", &snapshot).await;
+        assert_eq!(
+            restored.activities().await["data"][0]["requiresApproval"],
+            true
+        );
+        let mut resolved = approval;
+        resolved["status"] = json!("resolved");
+        restored
+            .publish("p", event("pending_request.resolved", &resolved))
+            .await;
+        let page = restored.activities().await;
+        assert_eq!(page["data"][0]["status"], "waiting");
+        assert_eq!(page["data"][0]["requiresApproval"], false);
+        let mut expired = input;
+        expired["status"] = json!("expired");
+        restored
+            .publish("p", event("pending_request.expired", &expired))
+            .await;
+        assert_eq!(restored.activities().await["data"][0]["status"], "running");
+    }
+
+    #[tokio::test]
     async fn recovered_questions_do_not_consume_the_same_reply_twice() {
         let events = Events::default();
         let question = |id: &str| json!({"id":id,"type":"message","role":"assistant","questions":[{"title":"范围"}]});

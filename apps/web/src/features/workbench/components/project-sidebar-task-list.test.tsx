@@ -107,7 +107,7 @@ function renderProjectTaskList(
 
 describe("ProjectSidebarTaskList", () => {
   function activityFor(
-    states: readonly ("running" | "approval" | "completed" | "failed" | null)[],
+    states: readonly ("running" | "approval" | "input" | "completed" | "failed" | null)[],
   ): TaskActivityMap {
     return new Map(
       states.map((state, index) => [
@@ -139,6 +139,13 @@ describe("ProjectSidebarTaskList", () => {
     expect(markup.indexOf('data-sidebar-shortcut-group="active"')).toBeLessThan(
       markup.indexOf('data-testid="project-tree-scroll"'),
     );
+  });
+
+  it("混合等待时侧栏汇总待处理数，任务各自标明审批或回答", () => {
+    const markup = renderProjectTaskList(new Set(), activityFor(["input", "approval"]), true);
+    expect(markup).toContain("待处理 2");
+    expect(markup).toContain('aria-label="任务有待回答的问题"');
+    expect(markup).toContain('aria-label="任务等待审批"');
   });
 
   it("shows the actual engine for active tasks without loading project history", () => {
