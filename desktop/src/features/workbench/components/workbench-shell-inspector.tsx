@@ -27,9 +27,7 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
     inspectorOpen,
     inspectorTab,
     inspectorTask,
-    loadProjectFileDiff,
     openFileDiff,
-    openProjectFileDiff,
     openFileReview,
     openProjectFile,
     projectName,
@@ -78,8 +76,6 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
             gitStatusRefreshing={gitStatusQuery.isFetching}
             gitClient={client}
             onClose={closeInspector}
-                        loadProjectFileDiff={loadProjectFileDiff}
-            onOpenLoadedDiff={openFileDiff}
             onOpenCommit={(commit, repository) => {
               openInspectorDocument({
                 id: `commit:${repository ?? "root"}:${commit.sha}`,
@@ -105,7 +101,7 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
                 : client.updateTaskGoal(projectId, taskId, { status }).then(() => undefined)
             }
 
-            onOpenFileDiff={openProjectFileDiff}
+            onOpenFileDiff={openFileDiff}
             onOpenProjectPath={openProjectPath}
             onOpenProjectFile={openProjectFile}
             onOpenTaskAttachment={(attachmentId) => {

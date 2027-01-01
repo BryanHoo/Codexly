@@ -102,17 +102,11 @@ describe("共享 UI 边界", () => {
     const shared = readFileSync(join(uiRoot, "src/agent/patch-diff-viewer.tsx"), "utf8");
     expect(shared).toContain("@codexly/frontend-core/file-change-patch");
     expect(shared).not.toMatch(/@tauri-apps|@codexly\/client/u);
-    const web = readFileSync(
-      join(root, "apps/web/src/features/diff/patch-diff-viewer.tsx"),
+    const viewer = readFileSync(
+      join(root, "packages/workbench/src/views/patch-diff-viewer.tsx"),
       "utf8",
     );
-    const desktop = readFileSync(
-      join(root, "desktop/src/features/diff/patch-diff-viewer.tsx"),
-      "utf8",
-    );
-    expect(web).toContain("patch={change.diff}");
-    expect(desktop).toContain("patch={change.diff}");
-    expect(web).toContain("@codexly/ui/agent/patch-diff-viewer");
-    expect(desktop).toContain("@codexly/ui/agent/patch-diff-viewer");
+    expect(viewer).toContain("patch={change.diff}");
+    expect(viewer).toContain("@codexly/ui/agent/patch-diff-viewer");
   });
 });

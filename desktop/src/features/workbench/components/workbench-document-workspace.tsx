@@ -21,7 +21,6 @@ export function WorkbenchDocumentWorkspace({ children, context, projectId, enabl
     describe={(document) => describeWorkbenchDocument(document, t("diff.reviewTitle"))}
     renderDocument={(document) => <WorkbenchInspectorDocument
       client={context.client} document={document} projectId={projectId}
-      loadDiff={context.loadProjectFileDiff}
       onClose={() => { void context.removeInspectorDocument(document.id); }} onOpenDiff={context.openFileDiff}
       onOpenProjectFile={(path) => { openDocumentLink(context.openInspectorDocument, document, path); }}
     />}>

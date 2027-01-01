@@ -14,8 +14,7 @@ import { createTaskStore as createDesktopStore } from "@codexly/client/runtime/t
 import { TaskStoreTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline-store.js";
 import { conversationDisplayPreferences as desktopPreferences } from "../../src/features/settings/conversation-display-preferences.js";
 import { i18n } from "../../src/i18n/i18n.js";
-import { FileDiffPanel as WebFileDiffPanel } from "../../../apps/web/src/features/diff/file-diff-panel.js";
-import { FileDiffPanel as DesktopFileDiffPanel } from "../../src/features/diff/file-diff-panel.js";
+import { FileDiffPanel as Panel } from "@codexly/workbench/views/file-diff-panel";
 import "../../src/shared/styles/globals.css";
 
 const time = "2026-11-05T00:00:00Z";
@@ -123,7 +122,6 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     const patch = (before: string, after: string) =>
       `diff --git a/view.ts b/view.ts\n--- a/view.ts\n+++ b/view.ts\n@@ -1 +1 @@\n-${before}\n+${after}\n`;
     const reviewed = { ...change, path: "view.ts", diff: patch("index", "original"), stagedDiff: patch("original", "index") };
-    const Panel = platform.name === "web" ? WebFileDiffPanel : DesktopFileDiffPanel;
     await using screen = await render(<TooltipProvider><Panel change={reviewed} /></TooltipProvider>);
     const content = () => Array.from(document.querySelectorAll(".file-diff-renderer"), (node) => node.shadowRoot?.querySelector("pre")?.textContent);
     await expect.poll(content, { timeout: 10000 }).toEqual([expect.stringMatching(/index.*original/s), expect.stringMatching(/original.*index/s)]);
@@ -143,7 +141,6 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     expect(text()).not.toContain("value249");
     document.querySelector<HTMLButtonElement>(".agent-file-diff-open")!.click();
     expect(actions.onOpenFileDiff).toHaveBeenCalledWith(expect.objectContaining({ diff: large.diff }));
-    const Panel = platform.name === "web" ? WebFileDiffPanel : DesktopFileDiffPanel;
     await screen.rerender(<TooltipProvider><Panel change={large} /></TooltipProvider>);
     await expect.poll(text, { timeout: 10000 }).toContain("value249");
     // 先显示完整正文，后台高亮完成后仍能看到最后一行。
@@ -157,7 +154,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await i18n.changeLanguage("zh-CN");
     platform.preferences.set("independentFileDiffs", true);
     const { store, element } = platform.create();
-    // 复现真实 Codex 空更新：Web 保留空串，桌面规范化后只有文件头。
+    // 历史空更新既可能是空串，也可能只含文件头。
     const emptyChange = { ...change, diff: platform.name === "web" ? "" : "--- a/profile.js\n+++ b/profile.js\n", stats: { additions: 0, removals: 0 } };
     const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: time };
     store.getState().applyEvents([{ ...base, sequence: 1, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed", changes: [emptyChange] } } }]);
@@ -171,7 +168,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await expect.poll(() => document.querySelector('.file-diff-renderer')?.shadowRoot?.textContent ?? '', { timeout: 10000 }).toContain('newValue');
     await screen.unmount();
     // 卡片的“打开文件差异”复用此面板；核对标签页不会留下空白或再报解析失败。
-    const panel = platform.name === "web" ? <WebFileDiffPanel change={emptyChange} /> : <DesktopFileDiffPanel change={emptyChange} />;
+    const panel = <Panel change={emptyChange} />;
     await using preview = await render(<TooltipProvider><div style={{ height: 600 }}>{panel}</div></TooltipProvider>);
     await expect.element(preview.getByText("本次操作没有文本差异", { exact: true })).toBeVisible();
     expect(document.querySelector('.file-diff-renderer')).toBeNull();

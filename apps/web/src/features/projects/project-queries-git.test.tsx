@@ -1,3 +1,7 @@
+import {
+  projectGitCommitFileDiffQueryOptions,
+  projectGitCommitFilesInfiniteQueryOptions,
+} from "@codexly/workbench/project-git-file-diff";
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -6,8 +10,6 @@ import {
   type CodexlyGitStatusClient,
   type CodexlyFileTreeClient,
   projectGitHistoryInfiniteQueryOptions,
-  projectGitCommitFileDiffQueryOptions,
-  projectGitCommitFilesInfiniteQueryOptions,
   projectGitStatusQueryOptions,
   projectGitDetailedStatusQueryOptions,
   projectGitRepositoryStatusQueryOptions,

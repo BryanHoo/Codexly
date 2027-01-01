@@ -15,7 +15,6 @@ import {
 } from "@codexly/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { AgentFileChange } from "../../diff/file-change.js";
 import {
   cacheRenamedProjectTask,
   updateNewTaskTitleFromSnapshotInInfiniteData,
@@ -26,7 +25,6 @@ import {
 } from "../../projects/project-queries.js";
 import type { TaskStoreState } from "@codexly/client/runtime/task-store";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
@@ -77,7 +75,6 @@ export function useWorkbenchShellController(
     queryClient,
     renameMutation,
     runtime,
-    openInspectorDocument,
     setInspectorOpen,
     workbenchShellRef,
     setPendingTaskSelection,
@@ -85,18 +82,6 @@ export function useWorkbenchShellController(
     setTaskRenameOpen,
     taskLaunchState,
   } = shell;
-  const openFileDiff = useCallback(
-    (change: AgentFileChange) => {
-      openInspectorDocument({ id: fileDocumentId("diff", change.path), change, kind: "diff" });
-    },
-    [openInspectorDocument],
-  );
-  const openFileReview = useCallback(
-    (changes: readonly AgentFileChange[]) => {
-      openInspectorDocument({ id: `review:${crypto.randomUUID()}`, changes, kind: "review" });
-    },
-    [openInspectorDocument],
-  );
   const closeTaskRenameDialog = () => {
     setTaskRenameOpen(false);
     requestAnimationFrame(() => {
@@ -346,8 +331,6 @@ export function useWorkbenchShellController(
     handleTaskCreated,
     handleTaskStarted,
     models,
-    openFileDiff,
-    openFileReview,
     renameActiveTask,
     updateDraftSettings,
     updateProjectTaskDefaults,

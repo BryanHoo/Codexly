@@ -164,7 +164,7 @@ export function ChangedFilesCard({
 const FileDiffCard = lazy(() =>
   import("@codexly/ui/agent/file-diff-card").then((module) => ({ default: module.FileDiffCard })),
 );
-const InlinePatchPreview = lazy(() => import("../../diff/patch-diff-viewer.js"));
+const InlinePatchPreview = lazy(() => import("@codexly/workbench/views/patch-diff-viewer"));
 
 const TimelineFileDiff = memo(function TimelineFileDiff({
   change,

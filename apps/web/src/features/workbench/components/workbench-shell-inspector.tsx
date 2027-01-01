@@ -89,7 +89,6 @@ export function WorkbenchShellInspector({
       gitStatusRefreshing={gitStatusQuery.isFetching}
       gitClient={client}
       onClose={closeInspector}
-      onOpenLoadedDiff={openFileDiff}
       onOpenCommit={(commit, repository) => {
         openInspectorDocument({
           id: `commit:${repository ?? "root"}:${commit.sha}`,

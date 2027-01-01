@@ -1,3 +1,4 @@
+import "../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -5,8 +6,11 @@ import {
   FileReviewWorkspace,
   getReviewNavigationDirection,
   resolveReviewIndex,
-} from "./file-review-dialog.js";
-import { ReviewFileTreeNavigation, buildReviewFileTree } from "./file-review-tree.js";
+} from "@codexly/workbench/views/file-review-dialog";
+import {
+  ReviewFileTreeNavigation,
+  buildReviewFileTree,
+} from "@codexly/workbench/views/file-review-tree";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 
 describe("file review navigation", () => {

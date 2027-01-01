@@ -87,11 +87,14 @@ describe("Workbench 加载边界", () => {
     expect(
       readFileSync(join(process.cwd(), "packages/ui/src/agent/code-tokenizer.ts"), "utf8"),
     ).toContain('import("./code-highlighter.js")');
-    expect(readWebSource("features/diff/file-diff-panel.tsx")).toContain(
-      'lazy(() => import("./patch-diff-viewer.js"))',
-    );
-    expect(readWebSource("features/diff/file-review-dialog.tsx")).toContain(
-      'lazy(() => import("./patch-diff-viewer.js"))',
-    );
+    expect(
+      readFileSync(join(process.cwd(), "packages/workbench/src/views/file-diff-panel.tsx"), "utf8"),
+    ).toContain('lazy(() => import("./patch-diff-viewer.js"))');
+    expect(
+      readFileSync(
+        join(process.cwd(), "packages/workbench/src/views/file-review-dialog.tsx"),
+        "utf8",
+      ),
+    ).toContain('lazy(() => import("./patch-diff-viewer.js"))');
   });
 });

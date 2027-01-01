@@ -1,29 +1,27 @@
-import { readGitFilePage } from "@codexly/frontend-core/project-git-file-diff";
 import type { ProjectGitCommit, ProjectGitCommitFileDiff } from "@codexly/protocol";
 import { useInfiniteQuery, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import { FileReviewWorkspace } from "../../diff/file-review-dialog.js";
-import { FileDiffPanel } from "../../diff/file-diff-panel.js";
-import { projectGitFileDiffQueryOptions } from "../project-git-file-diff.js";
-import type {
-  CodexlyGitCommitReviewClient,
-  CodexlyGitStatusClient,
-} from "../../projects/project-queries.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { FileReviewWorkspace } from "./file-review-dialog.js";
+import { FileDiffPanel } from "./file-diff-panel.js";
+import type { CodexlyClient } from "@codexly/client";
+import type { FileNavigationViewStorage } from "../file-navigation-view-preference.js";
 import {
+  type GitCommitReviewClient,
+  projectGitFileDiffQueryOptions,
   projectGitCommitFileDiffQueryOptions,
   projectGitCommitFilesInfiniteQueryOptions,
-} from "../../projects/project-queries.js";
+} from "../project-git-file-diff.js";
 
-const PatchDiffViewer = lazy(() => import("../../diff/patch-diff-viewer.js"));
+const PatchDiffViewer = lazy(() => import("./patch-diff-viewer.js"));
 
 type CommitDiffContentProps = Readonly<{
   change: AgentFileChange;
-  client: CodexlyGitCommitReviewClient;
+  client: GitCommitReviewClient;
   projectId: string;
   repository?: string;
   rootPath: string;
@@ -74,7 +72,7 @@ export function ProjectGitDiff({
 }: Readonly<{
   change: AgentFileChange;
   git: NonNullable<AgentFileChange["git"]>;
-  client: CodexlyGitStatusClient;
+  client: Pick<CodexlyClient, "getProjectGitStatus">;
   projectId: string;
   rootPath: string;
   panel?: boolean;
@@ -82,20 +80,7 @@ export function ProjectGitDiff({
   const query = useQuery(
     projectGitFileDiffQueryOptions(client, projectId, rootPath, change.path, git),
   );
-  const source: AgentFileChange = query.data?.truncated
-    ? {
-        ...change,
-        readPage: (cursor, signal) =>
-          readGitFilePage(change.path, git.side, cursor, (diffStaged, offset) =>
-            client.getProjectGitStatus(
-              projectId,
-              { rootPath, diffPath: change.path, diffStaged, cursor: offset },
-              { signal },
-            ),
-          ),
-      }
-    : change;
-  return <GitDiffContent change={source} query={query} panel={panel} />;
+  return <GitDiffContent change={change} query={query} panel={panel} />;
 }
 
 function GitDiffContent({
@@ -107,6 +92,7 @@ function GitDiffContent({
   query: UseQueryResult<ProjectGitCommitFileDiff>;
   panel?: boolean;
 }>) {
+  const { i18n } = useTranslation("conversation");
   if (query.isPending) {
     return (
       <div
@@ -151,8 +137,9 @@ function GitDiffContent({
 }
 
 type GitCommitReviewProps = Readonly<{
-  client: CodexlyGitCommitReviewClient;
+  client: GitCommitReviewClient;
   commit: ProjectGitCommit;
+  storage: FileNavigationViewStorage;
   onClose: () => void;
   projectId: string;
   repository?: string;
@@ -162,12 +149,13 @@ type GitCommitReviewProps = Readonly<{
 export function GitCommitReview({
   client,
   commit,
+  storage,
   onClose,
   projectId,
   repository,
   rootPath,
 }: GitCommitReviewProps) {
-  useTranslation("conversation");
+  const { i18n } = useTranslation("conversation");
   const [currentIndex, setCurrentIndex] = useState(0);
   const filesQuery = useInfiniteQuery(
     projectGitCommitFilesInfiniteQueryOptions(
@@ -233,6 +221,7 @@ export function GitCommitReview({
         </section>
       ) : (
         <FileReviewWorkspace
+          storage={storage}
           changes={changes}
           compact
           currentIndex={currentIndex}

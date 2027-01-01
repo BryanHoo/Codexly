@@ -17,8 +17,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 
-import type { AgentFileChange } from "../../diff/file-change.js";
-import { notifyActionError } from "@codexly/workbench/action-notifications";
 import {
   cacheCreatedProjectTask,
   replaceProjectTaskInQueryCaches,
@@ -27,8 +25,6 @@ import {
   taskSnapshotQueryOptions,
 } from "../../projects/project-queries.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import { loadProjectGitFileDiff } from "../project-git-file-diff.js";
-import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import {
   createTaskLaunchSnapshot,
   taskLaunchQueryKey,
@@ -70,7 +66,6 @@ export function useWorkbenchShellController(
     client,
     getNewChatSubmissionStartedAt,
     globalSettingsQuery,
-    gitStatusQuery,
     markTaskRunning,
     modelsQuery,
     navigate,
@@ -80,8 +75,6 @@ export function useWorkbenchShellController(
     queryClient,
     renameMutation,
     runtime,
-    selectedRootPath,
-    openInspectorDocument,
     setInspectorOpen,
     workbenchShellRef,
     setPendingTaskSelection,
@@ -89,50 +82,6 @@ export function useWorkbenchShellController(
     setTaskRenameOpen,
     taskLaunchState,
   } = shell;
-  const openFileDiff = useCallback(
-    (change: AgentFileChange) => {
-      openInspectorDocument({ id: fileDocumentId("diff", change.path), change, kind: "diff" });
-    },
-    [openInspectorDocument],
-  );
-  const loadProjectFileDiff = useCallback(
-    (change: AgentFileChange) => {
-      if (selectedRootPath === undefined) {
-        return Promise.reject(new Error("Project root is unavailable"));
-      }
-      return loadProjectGitFileDiff(
-        queryClient,
-        client,
-        projectId,
-        selectedRootPath,
-        gitStatusQuery.data,
-        change,
-      );
-    },
-    [client, gitStatusQuery.data, projectId, queryClient, selectedRootPath],
-  );
-  const openProjectFileDiff = useCallback(
-    (change: AgentFileChange) => {
-      void loadProjectFileDiff(change)
-        .then((loadedChange) => {
-          openInspectorDocument({
-            id: fileDocumentId("diff", loadedChange.path),
-            change: loadedChange,
-            kind: "diff",
-          });
-        })
-        .catch((error: unknown) => {
-          notifyActionError(error instanceof Error ? error : new Error("Git diff is unavailable"));
-        });
-    },
-    [loadProjectFileDiff, openInspectorDocument],
-  );
-  const openFileReview = useCallback(
-    (changes: readonly AgentFileChange[]) => {
-      openInspectorDocument({ id: `review:${crypto.randomUUID()}`, changes, kind: "review" });
-    },
-    [openInspectorDocument],
-  );
   const closeTaskRenameDialog = () => {
     setTaskRenameOpen(false);
     requestAnimationFrame(() => {
@@ -373,10 +322,6 @@ export function useWorkbenchShellController(
     handleTaskCreated,
     handleTaskStarted,
     models,
-    loadProjectFileDiff,
-    openFileDiff,
-    openProjectFileDiff,
-    openFileReview,
     renameActiveTask,
     updateDraftSettings,
     updateProjectTaskDefaults,

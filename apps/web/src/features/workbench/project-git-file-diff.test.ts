@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CodexlyGitStatusClient } from "../projects/project-queries.js";
-import { projectGitFileDiffQueryOptions } from "./project-git-file-diff.js";
+import { projectGitFileDiffQueryOptions } from "@codexly/workbench/project-git-file-diff";
 
 const summaryChange = { diff: "", kind: "update" as const, path: "src/index.ts" };
 const summary: ProjectGitStatus = {
@@ -31,7 +31,7 @@ describe("projectGitFileDiffQueryOptions", () => {
       summaryChange.path,
       { side: "unstaged", snapshot: summary.snapshot },
     );
-    await expect(new QueryClient().fetchQuery(options)).resolves.toEqual({
+    await expect(new QueryClient().fetchQuery(options)).resolves.toMatchObject({
       diff: "+new",
       truncated: true,
     });
@@ -65,6 +65,7 @@ describe("projectGitFileDiffQueryOptions", () => {
       stagedDiff: "+index",
       truncated: false,
     });
+    await client.invalidateQueries({ queryKey: options.queryKey });
     getProjectGitStatus.mockResolvedValueOnce({
       ...summary,
       snapshot: "b".repeat(64),

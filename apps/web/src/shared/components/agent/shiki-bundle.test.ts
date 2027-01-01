@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getCodeLanguage, projectLanguageModules } from "./code-languages.js";
+import { getCodeLanguage, projectLanguageModules } from "@codexly/ui/agent/code-languages";
 import { pierreThemes, shikiThemes } from "@codexly/ui/agent/pierre-themes";
 import { bundledLanguages, createHighlighter } from "@codexly/ui/agent/shiki-bundle";
 

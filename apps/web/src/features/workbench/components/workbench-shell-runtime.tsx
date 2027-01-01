@@ -127,14 +127,20 @@ export function useWorkbenchShellRuntime({
     scopeKey: string;
     tab: WorkbenchInspectorTab;
   }>({ scopeKey: inspectorScopeKey, tab: defaultInspectorTab });
-  const { documentWorkspace, inspectorDocuments, openInspectorDocument, removeInspectorDocument } =
-    useWorkbenchDocuments(
-      projectId,
-      inspectorScopeKey,
-      selectedRootPath,
-      setInspectorOpen,
-      setSidebarOpen,
-    );
+  const {
+    documentWorkspace,
+    inspectorDocuments,
+    openFileDiff,
+    openFileReview,
+    openInspectorDocument,
+    removeInspectorDocument,
+  } = useWorkbenchDocuments(
+    projectId,
+    inspectorScopeKey,
+    selectedRootPath,
+    setInspectorOpen,
+    setSidebarOpen,
+  );
   // 标签选择绑定当前路由身份；新打开的草稿与历史任务都从项目开始。
   const inspectorTab =
     inspectorTabState.scopeKey === inspectorScopeKey ? inspectorTabState.tab : defaultInspectorTab;
@@ -394,6 +400,8 @@ export function useWorkbenchShellRuntime({
     runtime,
     documentWorkspace,
     inspectorDocuments,
+    openFileDiff,
+    openFileReview,
     openInspectorDocument,
     removeInspectorDocument,
     selectedRootId: activeRootId,

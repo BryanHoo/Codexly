@@ -77,7 +77,7 @@ type WorkbenchInspectorProps = Readonly<{
   onFileTreeExpandedChange?: (expandedPaths: Set<string>) => void;
   onClearGoal?: () => Promise<void>;
   onGoalStatusChange?: (status: "active" | "paused") => Promise<void>;
-  onOpenFileDiff?: (change: AgentFileChange) => void;
+  onOpenFileDiff?: (change: AgentFileChange, rootPath?: string) => void;
   onOpenTaskAttachment?: (attachmentId: string) => void;
   onOpenProjectPath?: (appId: ProjectOpenAppId, path?: string) => void;
   onOpenProjectFile?: (path: string, change?: AgentFileChange) => void;
@@ -89,7 +89,6 @@ type WorkbenchInspectorProps = Readonly<{
   onReviewChanges?: (changes: readonly AgentFileChange[]) => void;
   onClose?: () => void;
   onCloseDocument?: (id: string) => void;
-  onOpenLoadedDiff?: (change: AgentFileChange) => void;
   onOpenCommit?: (commit: ProjectGitCommit, repository?: string) => void;
   onTabChange?: (tab: WorkbenchInspectorTab) => void;
   projectName: string;
@@ -139,7 +138,6 @@ export function WorkbenchInspector({
   onReviewChanges = () => undefined,
   onClose,
   onCloseDocument = () => undefined,
-  onOpenLoadedDiff = () => undefined,
   onOpenCommit = () => undefined,
   onTabChange = () => undefined,
   projectId,
@@ -258,7 +256,7 @@ export function WorkbenchInspector({
                 onClose={() => {
                   onCloseDocument(selectedDocument.id);
                 }}
-                onOpenDiff={onOpenLoadedDiff}
+                onOpenDiff={onOpenFileDiff}
                 projectId={projectId ?? projectName}
                 {...(sourceRootPath === undefined ? {} : { rootPath: sourceRootPath })}
               />

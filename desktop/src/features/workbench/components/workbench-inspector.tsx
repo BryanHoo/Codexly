@@ -71,7 +71,6 @@ type WorkbenchInspectorProps = Readonly<{
   contextOnly?: boolean;
   expandedFileTreePaths?: Set<string>;
   documents?: readonly InspectorDocument[];
-  loadProjectFileDiff?: (change: AgentFileChange) => Promise<AgentFileChange>;
   gitStatus?: ProjectGitStatus;
   gitStatusDetails?: ProjectGitStatus | undefined;
   gitStatusDetailsError?: Error | null;
@@ -83,7 +82,7 @@ type WorkbenchInspectorProps = Readonly<{
   onFileTreeExpandedChange?: (expandedPaths: Set<string>) => void;
   onClearGoal?: () => Promise<void>;
   onGoalStatusChange?: (status: "active" | "paused") => Promise<void>;
-  onOpenFileDiff?: (change: AgentFileChange) => void;
+  onOpenFileDiff?: (change: AgentFileChange, rootPath?:string) => void;
   onReviewFileChanges?: (changes: readonly AgentFileChange[]) => void;
   onOpenTaskAttachment?: (attachmentId: string) => void;
   onOpenProjectPath?: (appId: ProjectOpenAppId, path?: string) => void;
@@ -95,7 +94,6 @@ type WorkbenchInspectorProps = Readonly<{
   onCommitChanges?: () => void;
   onClose?: () => void;
   onCloseDocument?: (id: string) => void;
-  onOpenLoadedDiff?: (change: AgentFileChange) => void;
   onOpenCommit?: (commit: ProjectGitCommit, repository?: string) => void;
   onTabChange?: (tab: WorkbenchInspectorTab) => void;
   projectName: string;
@@ -122,7 +120,6 @@ export function WorkbenchInspector({
   contextOnly = false,
   expandedFileTreePaths = emptyExpandedFileTreePaths,
   documents = [],
-  loadProjectFileDiff,
   gitStatus,
   gitStatusDetails,
   gitStatusDetailsError = null,
@@ -146,7 +143,6 @@ export function WorkbenchInspector({
   onCommitChanges = () => undefined,
   onClose,
   onCloseDocument = () => undefined,
-  onOpenLoadedDiff = () => undefined,
   onOpenCommit = () => undefined,
   onTabChange = () => undefined,
   projectId,
@@ -257,11 +253,10 @@ export function WorkbenchInspector({
                 client={gitClient ?? nativeClient}
                 document={selectedDocument}
                 onOpenProjectFile={onOpenProjectFile}
-                {...(loadProjectFileDiff === undefined ? {} : { loadDiff: loadProjectFileDiff })}
                 onClose={() => {
                   onCloseDocument(selectedDocument.id);
                 }}
-                onOpenDiff={onOpenLoadedDiff}
+                onOpenDiff={onOpenFileDiff}
                 projectId={projectId ?? projectName}
                 {...(sourceRootPath === undefined ? {} : { rootPath: sourceRootPath })}
                 {...(taskId === undefined ? {} : { taskId })}

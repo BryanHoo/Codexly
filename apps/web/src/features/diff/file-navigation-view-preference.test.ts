@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   readFileNavigationViewPreference,
   writeFileNavigationViewPreference,
-} from "./file-navigation-view-preference.js";
+} from "@codexly/workbench/file-navigation-view-preference";
 
 describe("file navigation view preference", () => {
   it("defaults to tree and restores only a valid versioned mode", () => {
@@ -25,6 +25,17 @@ describe("file navigation view preference", () => {
     ).toBe("tree");
   });
 
+  it("沿用旧浏览器的审阅方式", () => {
+    expect(
+      readFileNavigationViewPreference("review", {
+        getItem: (key) =>
+          key === "codexly:workbench:file-navigation-view:review:v1"
+            ? '{"version":1,"mode":"list"}'
+            : null,
+      }),
+    ).toBe("list");
+  });
+
   it("persists the latest mode without blocking on storage failures", () => {
     const setItem = vi.fn();
 
@@ -33,12 +44,12 @@ describe("file navigation view preference", () => {
 
     expect(setItem).toHaveBeenNthCalledWith(
       1,
-      "codexly:workbench:file-navigation-view:review:v1",
+      "codeagent:workbench:file-navigation-view:review:v1",
       JSON.stringify({ mode: "list", version: 1 }),
     );
     expect(setItem).toHaveBeenNthCalledWith(
       2,
-      "codexly:workbench:file-navigation-view:changes:v1",
+      "codeagent:workbench:file-navigation-view:changes:v1",
       JSON.stringify({ mode: "tree", version: 1 }),
     );
     expect(() => {

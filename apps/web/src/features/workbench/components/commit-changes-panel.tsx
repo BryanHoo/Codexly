@@ -1,3 +1,5 @@
+import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { commitFilePreview } from "@codexly/workbench/project-git-file-diff";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import type { GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
@@ -14,7 +16,7 @@ import type {
 } from "@codexly/protocol";
 import { useTranslation } from "../../../i18n/i18n.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { useFileNavigationViewPreference } from "../../diff/file-navigation-view-preference.js";
+import { useFileNavigationViewPreference } from "@codexly/workbench/file-navigation-view-preference";
 import { CommitChangesTreeSection } from "./commit-changes-tree.js";
 
 export { collectCommitFileEntries } from "@codexly/ui/core/git-commit-workspace";
@@ -47,7 +49,10 @@ type CommitChangesPanelProps = Readonly<{
 export function CommitChangesPanel(props: CommitChangesPanelProps) {
   const { gitStatus, onOpenFileDiff } = props;
   const { t, i18n } = useTranslation("workbench");
-  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference("changes");
+  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference(
+    "changes",
+    getSafeLocalStorage(),
+  );
   const changes = useMemo(() => {
     // 暂存条目优先，每个文件仅展示一次，预览与实际提交使用相同版本。
     const byPath = new Map(gitStatus.staged.map((change) => [change.path, change]));
@@ -99,15 +104,7 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
               disabled={disabled}
               statsAvailable={gitStatus.stats !== undefined}
               onOpenFileDiff={(change) => {
-                const staged = gitStatus.staged.some((entry) => entry.path === change.path);
-                onOpenFileDiff(
-                  change.diff
-                    ? change
-                    : {
-                        ...change,
-                        git: { snapshot: gitStatus.snapshot, side: staged ? "staged" : "unstaged" },
-                      },
-                );
+                onOpenFileDiff(commitFilePreview(change, gitStatus));
               }}
               onSelectedPathsChange={onChange}
               selectedPaths={selected}

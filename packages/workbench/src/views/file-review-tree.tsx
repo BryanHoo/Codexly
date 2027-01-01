@@ -3,11 +3,12 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { FileCode2 } from "lucide-react";
 import { useMemo } from "react";
 
-import { FileTree, FileTreeFile, FileTreeFolder } from "../../shared/components/agent/file-tree.js";
-import { useTranslation } from "../../i18n/i18n.js";
-import type { AgentFileChange } from "./file-change.js";
-import { countFileChangeLines } from "./file-change.js";
-import type { FileNavigationViewMode } from "./file-navigation-view-preference.js";
+import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
+import { FileTree, FileTreeFile, FileTreeFolder } from "@codexly/ui/agent/file-tree";
+import { useTranslation } from "react-i18next";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { countFileChangeLines } from "@codexly/ui/core/file-change";
+import type { FileNavigationViewMode } from "../file-navigation-view-preference.js";
 
 export type ReviewFileTreeFile = Readonly<{
   additions: number;
@@ -185,6 +186,7 @@ export function ReviewFileTreeNavigation({
   viewMode?: FileNavigationViewMode;
 }>) {
   const { t } = useTranslation("workbench");
+  const { t: translate } = useTranslation("conversation");
   const defaultExpanded = useMemo(() => collectReviewFileTreeFolderPaths(nodes), [nodes]);
   const files = useMemo(() => collectReviewFiles(nodes), [nodes]);
   const fileLabel = (node: ReviewFileTreeFile) =>
@@ -233,13 +235,15 @@ export function ReviewFileTreeNavigation({
   }
 
   return (
-    <FileTree
-      aria-label={t("diff.changedFilesNavigation")}
-      defaultExpanded={defaultExpanded}
-      onSelect={onSelect}
-      selectedPath={selectedPath}
-    >
-      <ReviewFileTreeNodes fileLabel={fileLabel} nodes={nodes} showStats={showStats} />
-    </FileTree>
+    <AgentLocaleProvider translate={(key, values) => translate(key, values ?? {})}>
+      <FileTree
+        aria-label={t("diff.changedFilesNavigation")}
+        defaultExpanded={defaultExpanded}
+        onSelect={onSelect}
+        selectedPath={selectedPath}
+      >
+        <ReviewFileTreeNodes fileLabel={fileLabel} nodes={nodes} showStats={showStats} />
+      </FileTree>
+    </AgentLocaleProvider>
   );
 }

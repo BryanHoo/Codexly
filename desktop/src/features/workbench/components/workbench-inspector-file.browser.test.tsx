@@ -11,10 +11,13 @@ import "../../../shared/styles/workbench.css";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
-import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
+import {
+  documentTabId,
+  type InspectorDocument,
+} from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
 
-vi.mock("../../diff/patch-diff-viewer.js", () => ({
+vi.mock("@codexly/workbench/views/patch-diff-viewer", () => ({
   default: ({ change }: Readonly<{ change: AgentFileChange }>) => <pre>{change.diff}</pre>,
 }));
 
@@ -57,7 +60,10 @@ it("标签溢出时隐藏滚动条，并在点击后露出左右相邻标签", a
           >
             <WorkbenchInspectorTabs
               activeTab={tab}
-              availableTabs={["project", ...documents.map((document) => documentTabId(document.id))]}
+              availableTabs={[
+                "project",
+                ...documents.map((document) => documentTabId(document.id)),
+              ]}
               documents={documents}
               onTabChange={setTab}
             />
@@ -103,8 +109,17 @@ it("标签溢出时隐藏滚动条，并在点击后露出左右相邻标签", a
 
 it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", async () => {
   await i18n.changeLanguage("zh-CN");
-  const loadDiff = vi.fn().mockResolvedValue(change);
+  const sourceRoot = "/workspace/previous";
+  const summary: AgentFileChange = {
+    ...change,
+    diff: "",
+    git: { snapshot: "previous", side: "unstaged" },
+  };
+  const getProjectGitStatus = vi
+    .fn()
+    .mockResolvedValue({ snapshot: "diff", staged: [], unstaged: [change] });
   const client = {
+    getProjectGitStatus,
     readProjectTextFile: vi.fn().mockResolvedValue({
       content: "const value = 'new';\n",
       path: change.path,
@@ -117,7 +132,13 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
   function Harness() {
     const [tab, setTab] = useState<WorkbenchInspectorTab>(documentTabId(sourceId));
     const [documents, setDocuments] = useState<InspectorDocument[]>([
-      { id: sourceId, kind: "source", change, reference: { lineNumber: null, path: change.path } },
+      {
+        id: sourceId,
+        kind: "source",
+        rootPath: sourceRoot,
+        change: summary,
+        reference: { lineNumber: null, path: change.path },
+      },
     ]);
     return (
       <QueryClientProvider client={queryClient}>
@@ -126,15 +147,14 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
             <WorkbenchInspector
               documents={documents}
               gitClient={client}
-              loadProjectFileDiff={loadDiff}
               onCloseDocument={(id) => {
                 setDocuments((current) => current.filter((document) => document.id !== id));
                 setTab(documentTabId(sourceId));
               }}
-              onOpenLoadedDiff={(loadedChange) => {
+              onOpenFileDiff={(loadedChange, rootPath?: string) => {
                 setDocuments((current) => [
                   ...current,
-                  { id: diffId, kind: "diff", change: loadedChange },
+                  { id: diffId, kind: "diff", change: loadedChange, rootPath },
                 ]);
                 setTab(documentTabId(diffId));
               }}
@@ -155,11 +175,15 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
   await using screen = await render(<Harness />);
   // 等全文编辑器挂载，再点击文件标题栏，避免加载期间标题栏换位导致 WebKit 点空。
   await expect.element(screen.getByRole("textbox", { name: change.path })).toBeVisible();
+  expect(getProjectGitStatus).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "查看 Diff" }).click();
   await expect
     .element(screen.getByRole("tab", { name: "Diff: main.ts" }))
     .toHaveAttribute("aria-selected", "true");
-  expect(loadDiff).toHaveBeenCalledExactlyOnceWith(change);
+  await expect
+    .poll(() => getProjectGitStatus.mock.calls[0]?.[1], { timeout: 1500 })
+    .toEqual({ rootPath: sourceRoot, diffPath: change.path, diffStaged: false });
+  await expect.element(screen.getByText(/\+new/)).toBeVisible();
   await expect.element(screen.getByRole("tab", { name: "main.ts", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   await screen

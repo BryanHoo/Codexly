@@ -6,7 +6,7 @@ import type { PushProjectCommitsRequest } from "@codexly/protocol";
 import { shouldClearGitFailureAfterInspect, refreshGitSnapshot, projectPushMutationOptions, projectGitRemoteQueryOptions, projectGitRemoteMutationCallbacks } from "@codexly/frontend-core/project-git-push";
 import type { CommitProjectChangesResponse, PushProjectCommitsResponse, ProjectGitStatus } from "@/protocol/index.js";
 import { useMutation, useQuery, useIsMutating, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
@@ -22,7 +22,6 @@ import {
 } from "../../projects/project-queries.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { useCommitStatusPages } from "../hooks/use-commit-status-pages.js";
-import { loadProjectGitFileDiff } from "../project-git-file-diff.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 
 type CommitChangesControllerProps = Readonly<{
@@ -76,9 +75,6 @@ export function CommitChangesController({
     snapshot: string;
     scope: string;
   }>();
-  const [loadingDiff, setLoadingDiff] = useState(false);
-  const previewRequest = useRef(0);
-  useEffect(() => () => { previewRequest.current++; }, [projectId, rootPath]);
   const pages = useCommitStatusPages(client, projectId, rootPath, null, gitStatus);
   const activeGitStatus = pages.status;
   const scope = JSON.stringify([projectId, rootPath, activeGitStatus.branch]);
@@ -168,18 +164,9 @@ export function CommitChangesController({
         return response.message;
       } : undefined}
       onRefreshStatus={refreshStatus}
-      isDiffLoading={loadingDiff}
       isLoadingMore={pages.loading}
       onLoadMore={() => { void pages.loadMore(); }}
-      onOpenFileDiff={(change) => {
-        const request = ++previewRequest.current;
-        setLoadingDiff(true);
-        void loadProjectGitFileDiff(queryClient, client, projectId, rootPath, activeGitStatus, change,
-          null)
-          .then((loaded) => { if (request === previewRequest.current) onOpenFileDiff(loaded); })
-          .catch((error: unknown) => { if (request === previewRequest.current) notifyActionError(error); })
-          .finally(() => { if (request === previewRequest.current) setLoadingDiff(false); });
-      }}
+      onOpenFileDiff={onOpenFileDiff}
       result={result}
     />
   );

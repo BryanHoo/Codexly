@@ -7,7 +7,6 @@ import type {
   CommitProjectChangesRequest,
   GenerateCommitMessageRequest,
   ProjectGitHistoryPage,
-  ProjectGitCommitFilesPage,
 } from "@/protocol/index.js";
 import { infiniteQueryOptions, mutationOptions, queryOptions } from "@tanstack/react-query";
 
@@ -19,7 +18,6 @@ import {
   type NativeSkillsClient,
   type NativeGitStatusClient,
   type NativeGitHistoryClient,
-  type NativeGitCommitReviewClient,
   type NativeFileTreeReadClient,
   type NativeProjectOpenClient,
   type NativeReadClient,
@@ -265,85 +263,6 @@ export function projectGitHistoryInfiniteQueryOptions(
         { signal },
       ),
     queryKey: ["projects", projectId, rootPath, "git-history", repository ?? null] as const,
-  });
-}
-
-export function projectGitCommitFilesInfiniteQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | undefined,
-  sha: string,
-  enabled: boolean,
-  client: NativeGitCommitReviewClient = nativeClient,
-) {
-  return infiniteQueryOptions<
-    ProjectGitCommitFilesPage,
-    Error,
-    { pageParams: (string | undefined)[]; pages: ProjectGitCommitFilesPage[] },
-    readonly ["projects", string, string, "git-commit-files", string | null, string],
-    string | undefined
-  >({
-    enabled,
-    getNextPageParam: (lastPage, _pages, lastPageParam) =>
-      lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-        ? undefined
-        : lastPage.nextCursor,
-    initialPageParam: undefined,
-    queryFn: ({ pageParam, signal }) =>
-      client.getProjectGitCommitFiles(
-        projectId,
-        {
-          ...(pageParam === undefined ? {} : { cursor: pageParam }),
-          ...(repository === undefined ? {} : { repository }),
-          rootPath,
-          sha,
-        },
-        { signal },
-      ),
-    queryKey: [
-      "projects",
-      projectId,
-      rootPath,
-      "git-commit-files",
-      repository ?? null,
-      sha,
-    ] as const,
-  });
-}
-
-export function projectGitCommitFileDiffQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | undefined,
-  sha: string,
-  path: string,
-  enabled: boolean,
-  client: NativeGitCommitReviewClient = nativeClient,
-) {
-  return queryOptions({
-    enabled,
-    gcTime: 30_000,
-    queryFn: ({ signal }) =>
-      client.getProjectGitCommitFileDiff(
-        projectId,
-        {
-          path,
-          ...(repository === undefined ? {} : { repository }),
-          rootPath,
-          sha,
-        },
-        { signal },
-      ),
-    queryKey: [
-      "projects",
-      projectId,
-      rootPath,
-      "git-commit-diff",
-      repository ?? null,
-      sha,
-      path,
-    ] as const,
-    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

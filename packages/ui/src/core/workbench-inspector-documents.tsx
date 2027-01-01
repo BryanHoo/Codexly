@@ -73,7 +73,27 @@ export function useWorkbenchDocuments(
     },
     [open, projectId, selectedRootPath, setInspectorOpen, setSidebarOpen],
   );
+  // 文件标签可在切换任务后再次打开差异，必须沿用标签的根目录。直接点项目树时使用选中目录。
+  const openFileDiff = useCallback(
+    (change: AgentFileChange, rootPath = selectedRootPath) => {
+      openInspectorDocument({
+        id: fileDocumentId("diff", change.path),
+        change,
+        kind: "diff",
+        rootPath,
+      });
+    },
+    [openInspectorDocument, selectedRootPath],
+  );
+  const openFileReview = useCallback(
+    (changes: readonly AgentFileChange[]) => {
+      openInspectorDocument({ id: "review:" + crypto.randomUUID(), changes, kind: "review" });
+    },
+    [openInspectorDocument],
+  );
   return {
+    openFileDiff,
+    openFileReview,
     documentWorkspace,
     inspectorDocuments: documentWorkspace.documents,
     removeInspectorDocument: documentWorkspace.close,

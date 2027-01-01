@@ -1,5 +1,5 @@
 import { GitDiffPages } from "@codexly/ui/core/git-diff-pages";
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import {
   PatchDiffViewer as SharedPatchDiffViewer,
   configureDiffLanguages,
@@ -8,8 +8,8 @@ import {
 import {
   projectLanguageByExtension,
   projectLanguageByFileName,
-} from "../../shared/components/agent/code-languages.js";
-import type { AgentFileChange } from "./file-change.js";
+} from "@codexly/ui/agent/code-languages";
+import { countFileChangeLines, type AgentFileChange } from "@codexly/ui/core/file-change";
 
 configureDiffLanguages(projectLanguageByExtension, projectLanguageByFileName);
 
@@ -18,6 +18,7 @@ export default function PatchDiffViewer({
   inline,
 }: Readonly<{ change: AgentFileChange; inline?: boolean }>) {
   const { t, i18n } = useTranslation("workbench");
+  const { additions, removals } = countFileChangeLines(change);
   return (
     <>
       {change.truncated ? (
@@ -33,7 +34,10 @@ export default function PatchDiffViewer({
       ) : null}
       <SharedPatchDiffViewer
         unavailableLabel={t("diff.previewUnavailable")}
-        emptyLabel={t("diff.noTextChanges")}
+        emptyLabel={
+          additions === 0 && removals === 0 ? t("diff.noTextChanges") : t("diff.previewUnavailable")
+        }
+        preloadLanguage
         path={change.path}
         kind={change.kind}
         patch={change.diff}

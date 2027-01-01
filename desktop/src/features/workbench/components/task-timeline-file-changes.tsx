@@ -94,7 +94,7 @@ export function ChangedFilesCard({
 
 // 独立展示关闭时不加载卡片模块，避免把新增 UI 计入工作区和编辑器的静态依赖。
 const FileDiffCard = lazy(() => import("@codexly/ui/agent/file-diff-card").then(module => ({ default: module.FileDiffCard })));
-const InlinePatchPreview = lazy(() => import("../../diff/patch-diff-viewer.js"));
+const InlinePatchPreview = lazy(() => import("@codexly/workbench/views/patch-diff-viewer"));
 
 const TimelineFileDiff = memo(function TimelineFileDiff({ change, status, onOpen }: Readonly<{
   change: AgentFileChange;

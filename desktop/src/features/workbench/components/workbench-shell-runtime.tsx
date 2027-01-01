@@ -126,7 +126,7 @@ export function useWorkbenchShellRuntime({
     scopeKey: string;
     tab: WorkbenchInspectorTab;
   }>({ scopeKey: inspectorScopeKey, tab: defaultInspectorTab });
-  const {documentWorkspace, inspectorDocuments, openInspectorDocument, removeInspectorDocument} =
+  const { documentWorkspace, inspectorDocuments, openFileDiff, openFileReview, openInspectorDocument, removeInspectorDocument } =
     useWorkbenchDocuments(projectId, inspectorScopeKey, selectedRootPath, setInspectorOpen, setSidebarOpen);
   const inspectorTab =
     inspectorTabState.scopeKey === inspectorScopeKey ? inspectorTabState.tab : defaultInspectorTab;
@@ -350,6 +350,8 @@ export function useWorkbenchShellRuntime({
     runtime,
     documentWorkspace,
     inspectorDocuments,
+    openFileDiff,
+    openFileReview,
     openInspectorDocument,
     removeInspectorDocument,
     selectedRootId: activeRootId,

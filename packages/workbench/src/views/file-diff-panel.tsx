@@ -2,11 +2,11 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { FileCode2 } from "lucide-react";
 import { lazy, Suspense } from "react";
 
-import { CodeBlockHeader, CodeBlockTitle } from "@codexly/workbench/views/code-block";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/components/core/tooltip.js";
-import { useTranslation } from "../../i18n/i18n.js";
-import type { AgentFileChange } from "./file-change.js";
-import { countFileChangeLines, getFileName } from "./file-change.js";
+import { CodeBlockHeader, CodeBlockTitle } from "./code-block.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { useTranslation } from "react-i18next";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { countFileChangeLines, getFileName } from "@codexly/ui/core/file-change";
 
 const PatchDiffViewer = lazy(() => import("./patch-diff-viewer.js"));
 

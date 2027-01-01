@@ -1,6 +1,8 @@
+import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import {
   ChevronDown,
   ChevronUp,
+  FileCode2,
   Files,
   List,
   ListTree,
@@ -19,11 +21,15 @@ import {
   type ReactNode,
 } from "react";
 
-import { Button } from "../../shared/components/core/button.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/components/core/tooltip.js";
-import { useTranslation } from "../../i18n/i18n.js";
-import type { AgentFileChange } from "./file-change.js";
-import { useFileNavigationViewPreference } from "./file-navigation-view-preference.js";
+import { Button } from "@codexly/ui/core/button";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { useTranslation } from "react-i18next";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { getFileName } from "@codexly/ui/core/file-change";
+import {
+  useFileNavigationViewPreference,
+  type FileNavigationViewStorage,
+} from "../file-navigation-view-preference.js";
 import { buildReviewFileTree, ReviewFileTreeNavigation } from "./file-review-tree.js";
 
 const PatchDiffViewer = lazy(() => import("./patch-diff-viewer.js"));
@@ -64,6 +70,7 @@ type FileReviewWorkspaceProps = Readonly<{
   onClose: () => void;
   onCurrentIndexChange: (index: number) => void;
   renderContent?: (change: AgentFileChange) => ReactNode;
+  storage?: FileNavigationViewStorage | undefined;
   showStats?: boolean;
   titleId: string;
 }>;
@@ -76,11 +83,12 @@ export function FileReviewWorkspace({
   onClose,
   onCurrentIndexChange,
   renderContent,
+  storage,
   showStats = true,
   titleId,
 }: FileReviewWorkspaceProps) {
   const { t } = useTranslation("workbench");
-  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference("review");
+  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference("review", storage);
   const reviewContentRef = useRef<HTMLElement>(null);
   const [navigationOpen, setNavigationOpen] = useState(
     () => !compact && shouldOpenReviewNavigation(),
@@ -134,6 +142,7 @@ export function FileReviewWorkspace({
   }
   const change = changes[currentIndex] ?? firstChange;
   const selectedPath = change.path.replaceAll("\\", "/");
+  const fileName = getFileName(change.path);
   const navigationLabel = t(
     navigationOpen ? "diff.collapseChangedFilesNavigation" : "diff.expandChangedFilesNavigation",
   );
@@ -144,10 +153,19 @@ export function FileReviewWorkspace({
   return (
     <section className="grid h-full min-h-0 w-full min-w-0 grid-rows-[auto_minmax(0,1fr)] bg-raised">
       <header className="flex min-h-toolbar min-w-0 items-center gap-2 px-3 shadow-toolbar sm:px-4">
-        {/* 弹窗标题保持固定，当前文件名和路径由 Diff 区域展示。 */}
-        <h2 className="min-w-0 flex-1 truncate text-body-small font-semibold" id={titleId}>
-          {t("diff.reviewTitle")}
-        </h2>
+        <FileCode2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <TooltipLabel tip={formatDisplayPath(change.path)}>
+            <h2 className="truncate text-body-small font-semibold" id={titleId}>
+              {fileName}
+            </h2>
+          </TooltipLabel>
+          <TooltipLabel tip={formatDisplayPath(change.path)}>
+            <p className="truncate text-caption text-muted-foreground">
+              {formatDisplayPath(change.path)}
+            </p>
+          </TooltipLabel>
+        </div>
         <span className="shrink-0 text-label text-muted-foreground">
           {currentIndex + 1} / {changes.length}
         </span>
