@@ -10,7 +10,7 @@ import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion
 import { MutationCache } from "@tanstack/react-query";
 import { notifyAcpProjectCapacity, toast } from "@codexly/ui/core/notifications";
 
-import { i18n } from "../../i18n/i18n.js";
+import i18n from "i18next";
 
 export const ACTION_NOTIFICATION_META_KEY = "actionNotification";
 
@@ -42,7 +42,7 @@ export function actionErrorMessage(error: unknown): string {
   if (isForkHistoryDeletionError(error)) {
     return i18n.t("errors.taskDeletionBlockedByForks", { ns: "common" });
   }
-  return displayError(error, i18n.language);
+  return notificationGuidance(error, i18n.language) ?? displayError(error, i18n.language);
 }
 
 export function notifyActionError(error: unknown): void {
@@ -50,7 +50,7 @@ export function notifyActionError(error: unknown): void {
     notifyAcpProjectCapacity();
     return;
   }
-  toast.error(notificationGuidance(error, i18n.language) ?? actionErrorMessage(error));
+  toast.error(actionErrorMessage(error));
 }
 
 export function notifyActionSuccess(message: string | { result: ActionResult }): void {
@@ -61,9 +61,10 @@ export function notifyActionSuccess(message: string | { result: ActionResult }):
   );
 }
 
-export function createActionMutationCache(): MutationCache {
+export function createActionMutationCache(recordFailure?: (error: Error) => void): MutationCache {
   return new MutationCache({
     onError(error, _variables, _context, mutation) {
+      recordFailure?.(error);
       const options = readNotificationOptions(mutation);
       if (options !== false && options?.error !== false) notifyActionError(error);
     },

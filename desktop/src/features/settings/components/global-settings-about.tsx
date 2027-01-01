@@ -22,7 +22,7 @@ import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock"
 import {
   notifyActionError,
   notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+} from "@codexly/workbench/action-notifications";
 import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
 
 const externalUpdateModes = ["notify", "off"] as const;

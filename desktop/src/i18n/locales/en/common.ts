@@ -30,17 +30,6 @@ export const common = {
   errors: {
     taskDeletionBlockedByForks:
       "This task can’t be deleted because forked tasks still use its history. You can archive it, or delete the related forked tasks first and try again.",
-    attachmentTooLarge: "The attachment is too large. Files support up to {{fileMiB}} MiB and images up to {{imageMiB}} MiB.",
-    gitPathEncodingUnsupported: "Rename non-UTF-8 Git filenames and retry.",
-    gitRepositoryUnavailable: "Git repository unavailable. Reselect its root.",
-    gitCommandFailed: "Git failed. Check repository status and retry. See diagnostic logs.",
-    gitInvalidBranch: "The branch name is invalid. Change it and try again.",
-    gitLocalChangesOverwritten: "Switching would overwrite local changes. Commit or stash them, then retry.",
-    gitNotFound: "Git was not found. Install Git and restart Codexly.",
-    gitSnapshotChanged: "Files changed. Refresh Git status and retry.",
-    gitStatusTooLarge: "Git data exceeds the limit. Reduce the scope or ignore generated files.",
-    fileOpenTargetUnavailable: "The file does not exist or cannot be accessed. Check whether it was moved or deleted, and check access permissions.",
-    fileOpenApplicationFailed: "The system default application could not open the file. Check its default application in Finder or your file manager.",
     notFoundDescription: "This address does not match a registered application route.",
     notFoundTitle: "Page not found",
     routeErrorLabel: "Route error",

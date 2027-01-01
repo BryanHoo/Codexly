@@ -1,7 +1,7 @@
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
 import { nativeClient } from "../../projects/project-query-contracts.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import {
   classifyMessageAttachment,

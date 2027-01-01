@@ -21,7 +21,7 @@ import { CopyFilePathButton, ProjectSourceError } from "@codexly/ui/core/project
 import { TextEditorNotice } from "@codexly/ui/core/text-editor-notice";
 import { toast } from "@codexly/ui/core/notifications";
 import { useQueryClient } from "@tanstack/react-query";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { ProjectSourceFile } from "@/protocol/index.js";

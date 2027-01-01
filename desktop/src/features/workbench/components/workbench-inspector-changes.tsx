@@ -3,7 +3,7 @@ import type { ProjectGitStatus } from "@/protocol/index.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { actionErrorMessage } from "../../notifications/action-notifications.js";
+import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import { CommitChangesController } from "./commit-changes-controller.js";
 

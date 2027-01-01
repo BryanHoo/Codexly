@@ -1,7 +1,7 @@
 import { appPreferenceStorage } from "../../platform/tauri/app-storage.js";
 import { createProjectTodoProvider } from "@codexly/ui/core/project-todo-context";
 import { nativeClient } from "../projects/project-queries.js";
-import { notifyActionError } from "../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 export const ProjectTodoProvider = createProjectTodoProvider(() => ({
   client: nativeClient,
   editorStorage: appPreferenceStorage,

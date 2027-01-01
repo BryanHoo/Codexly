@@ -8,11 +8,7 @@ import { PendingRequestCard as DesktopCard } from "../../src/features/workbench/
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 
-vi.mock("../../../apps/web/src/features/notifications/action-notifications.js", () => ({
-  notifyActionSuccess: vi.fn(),
-  notifyActionError: vi.fn(),
-}));
-vi.mock("../../src/features/notifications/action-notifications.js", () => ({
+vi.mock("@codexly/workbench/action-notifications", () => ({
   notifyActionSuccess: vi.fn(),
   notifyActionError: vi.fn(),
 }));

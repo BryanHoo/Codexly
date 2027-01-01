@@ -3,10 +3,7 @@ import { createPendingRequestViews } from "@codexly/ui/core/pending-request";
 import { createAcpQuestionDismissals } from "@codexly/ui/core/acp-question-dismissals";
 import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
 import { useTranslation } from "../../../i18n/i18n.js";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 function openExternalUrl(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
 }

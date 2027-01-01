@@ -1,3 +1,5 @@
+import { MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES } from "@codexly/protocol";
+
 export const actionResults = {
   paired: ["此设备已配对", "Device paired"],
   signedOut: ["已退出当前会话", "Signed out"],
@@ -366,15 +368,15 @@ function notificationReason(reason: string, zh: boolean): string | undefined {
         : "The service rejected this action without giving a reason. Check that your selection is still valid.";
     case "PROJECT_PATH_OUTSIDE_WORKSPACE":
       return zh
-        ? "Web 端无权访问此位置。模型的「完全访问」不会扩大 Web 权限。请在运行 Codexly 的电脑上打开，或将文件复制到当前项目。"
-        : "This path is outside the folders the web app can access. Full agent access does not change web permissions. Open it on the host computer or copy the file into this project.";
+        ? "当前连接无权访问此位置。模型的「完全访问」不会扩大文件访问权限。请在运行 Codexly 的电脑上打开，或将文件复制到当前项目。"
+        : "This path is outside the allowed folders. Full agent access does not change file permissions. Open it on the host computer or copy the file into this project.";
     case "PROJECT_PATH_PROTECTED":
       return zh
-        ? "Web 端无法直接访问 .git 目录。请使用项目的 Git 面板查看仓库信息。"
-        : "The web app cannot access the .git folder directly. Use the project's Git panel to inspect the repository.";
+        ? "无法直接访问 .git 目录。请使用项目的 Git 面板查看仓库信息。"
+        : "Codexly cannot access the .git folder directly. Use the project's Git panel to inspect the repository.";
     case "PROJECT_PATH_SYMLINK":
       return zh
-        ? "路径中包含符号链接，Web 端无法通过它访问文件。请在项目中选择原文件。"
+        ? "路径包含无法访问的符号链接。请在项目中选择原文件。"
         : "This path contains a symbolic link. Select the original file in the project instead.";
     case "PROJECT_FILE_PERMISSION_DENIED":
       return zh
@@ -407,10 +409,14 @@ function notificationReason(reason: string, zh: boolean): string | undefined {
       return zh
         ? "文件系统未能完成操作。请检查磁盘是否可用，以及文件所在目录能否访问。"
         : "The file system could not complete the operation. Check that the drive and folder are accessible.";
-    case "Attachment is too large":
+    case "ATTACHMENT_TOO_LARGE":
+    case "Attachment is too large": {
+      const fileMiB = MAX_AGENT_FILE_BYTES / 1024 ** 2;
+      const imageMiB = MAX_AGENT_IMAGE_BYTES / 1024 ** 2;
       return zh
-        ? "附件超过大小限制。请压缩文件或分成多个较小的文件再添加。"
-        : "The attachment exceeds the size limit. Compress it or split it into smaller files.";
+        ? `附件超过大小限制：普通文件最多 ${String(fileMiB)} MiB，图片最多 ${String(imageMiB)} MiB。`
+        : `The attachment is too large. Files support up to ${String(fileMiB)} MiB and images up to ${String(imageMiB)} MiB.`;
+    }
     case "Attachment could not be opened":
       return zh
         ? "系统应用未能打开此附件。请检查该文件类型的默认打开方式。"
@@ -423,6 +429,7 @@ function notificationReason(reason: string, zh: boolean): string | undefined {
       return zh
         ? "当前分支还没有关联远程分支。请先设置上游分支再推送。"
         : "This branch has no upstream. Set its remote tracking branch before pushing.";
+    case "GIT_STATUS_TOO_LARGE":
     case "GIT_OUTPUT_TOO_LARGE":
       return zh
         ? "Git 返回的数据过多。请缩小查看范围，或将生成文件加入 .gitignore。"

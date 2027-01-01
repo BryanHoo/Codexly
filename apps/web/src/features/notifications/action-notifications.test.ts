@@ -16,7 +16,7 @@ import {
   createActionMutationCache,
   notifyActionError,
   notifyActionSuccess,
-} from "./action-notifications.js";
+} from "@codexly/workbench/action-notifications";
 import { i18n } from "../../i18n/i18n.js";
 
 async function executeMutation(
@@ -47,8 +47,29 @@ describe("action notifications", () => {
     expect(actionErrorMessage(failure)).toContain("登录");
   });
 
+  it("上传失败保留真实的附件大小限制并隐藏响应原文", async () => {
+    const failure = {
+      code: "INVALID_REQUEST",
+      message: "Attachment is too large",
+      retryable: false,
+    };
+    const client = new CodexlyClient({
+      fetch: () => Promise.resolve(Response.json(failure, { status: 413 })),
+    });
+    await expect(
+      executeMutation(createActionMutationCache(), () =>
+        client.uploadAttachment("project", {
+          content: new Blob(["abc"]),
+          kind: "file",
+          name: "notes.txt",
+        }),
+      ),
+    ).rejects.toMatchObject({ ...failure, status: 413 });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("512 MiB"));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("50 MiB"));
+  });
   it.each([
-    ["PROJECT_PATH_OUTSIDE_WORKSPACE", "Web 端无权访问", "outside"],
+    ["PROJECT_PATH_OUTSIDE_WORKSPACE", "当前连接无权访问", "outside"],
     ["PROJECT_PATH_SYMLINK", "符号链接", "symbolic link"],
     ["PROJECT_PATH_PROTECTED", ".git", ".git"],
     ["PROJECT_FILE_PERMISSION_DENIED", "系统拒绝", "permission"],

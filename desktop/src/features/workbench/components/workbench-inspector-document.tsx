@@ -6,7 +6,7 @@ import type { AgentFileChange } from "../../diff/file-change.js";
 import { AsyncFileDiff } from "../../diff/async-file-diff.js";
 import { FileDiffPanel } from "../../diff/file-diff-panel.js";
 import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import type { InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";

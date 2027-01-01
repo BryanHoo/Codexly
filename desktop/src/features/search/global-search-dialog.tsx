@@ -22,7 +22,7 @@ import { Checkbox } from "../../shared/components/core/checkbox.js";
 import { Input } from "../../shared/components/core/input.js";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/components/core/dialog.js";
 import { prepareSearchFile } from "./open-search-file.js";
-import { notifyActionError } from "../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useGlobalSearch, type SearchCategory } from "./use-global-search.js";
 import { useHistoryLocation } from "./history-location.js";
 import { SearchOccurrences } from "./search-occurrences.js";

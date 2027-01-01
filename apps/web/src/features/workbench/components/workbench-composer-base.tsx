@@ -12,10 +12,7 @@ import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
 import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";
 import { isPromptSkillContentEmpty } from "@codexly/frontend-core/prompt-content";

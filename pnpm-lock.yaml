@@ -733,6 +733,12 @@ importers:
       '@codexly/ui':
         specifier: workspace:*
         version: link:../ui
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.101.4(react@19.2.8)
+      i18next:
+        specifier: 'catalog:'
+        version: 26.3.6(typescript@6.0.3)
       react:
         specifier: 'catalog:'
         version: 19.2.8

@@ -6,7 +6,7 @@ import type { BingWallpaperInfo as BingWallpaper } from "@codexly/protocol";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { nativeClient } from "../../projects/project-queries.js";
-import { notifyActionError, notifyActionSuccess } from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import type { WorkbenchBackgroundPreference } from "../workbench-background-preference.js";
 import { WallpaperAction, WallpaperImageDialog } from "./wallpaper-controls.js";
 import { bingImageQuery } from "./bing-wallpaper-queries.js";

@@ -17,7 +17,7 @@ import { Button } from "../../shared/components/core/button.js";
 import { Checkbox } from "../../shared/components/core/checkbox.js";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/components/core/dialog.js";
 import { Input } from "../../shared/components/core/input.js";
-import { notifyActionError } from "../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useIsLanAccess } from "../access/access-context.js";
 import type { CodexlyWorkbenchClient } from "../projects/project-query-contracts.js";
 import { useHistoryLocation } from "./history-location.js";

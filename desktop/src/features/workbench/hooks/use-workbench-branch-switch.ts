@@ -6,7 +6,7 @@ import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock"
 import {
   notifyActionError,
   notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+} from "@codexly/workbench/action-notifications";
 import type { WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
 
 const gitStatusQueryKey = (projectId: string, rootPath: string) =>

@@ -20,7 +20,7 @@ import {
 } from "../features/access/access-context.js";
 import { codexlyClient } from "../features/projects/project-queries.js";
 import { createBrowserTaskNotifier } from "../features/notifications/browser-task-notifier.js";
-import { createActionMutationCache } from "../features/notifications/action-notifications.js";
+import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/provider-connection/components/engine-setup-gate.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { getNotificationPreference } from "../features/settings/notification-preference.js";

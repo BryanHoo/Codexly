@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import {
   applyCustomBackgroundMutation,
   createCustomBackgroundImage,

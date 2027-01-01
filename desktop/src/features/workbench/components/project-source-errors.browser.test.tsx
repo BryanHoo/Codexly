@@ -52,7 +52,7 @@ describe.each([
         preview(Object.assign(new Error("Request is invalid"), { code }), file),
       );
       await expect.element(screen.getByRole("alert")).toHaveTextContent(
-        platform === "Web" ? "Web 端无权访问" : "系统拒绝",
+        platform === "Web" ? "当前连接无权访问" : "系统拒绝",
       );
       await expect.element(screen.getByRole("button", { name: "重试", exact: true })).not.toBeInTheDocument();
       await screen.getByRole("button", { name: "复制路径" }).click();

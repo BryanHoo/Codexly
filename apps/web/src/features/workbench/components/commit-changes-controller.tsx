@@ -23,10 +23,7 @@ import { useState } from "react";
 
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyWorkbenchClient } from "../../projects/project-queries.js";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import {
   projectCommitChangesMutationOptions,
   projectCommitMessageMutationOptions,

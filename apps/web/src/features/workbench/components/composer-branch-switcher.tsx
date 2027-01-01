@@ -3,7 +3,7 @@ import {
   type ComposerBranchSwitcherProps,
 } from "@codexly/ui/core/composer-branch-switcher";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 export {
   resolveComposerGitSwitchTargets,
   type ComposerBranchSwitcherProps,

@@ -24,7 +24,7 @@ import {
 import { useTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useInspectorTask } from "./use-inspector-task.js";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
-import { actionErrorMessage, notifyActionError } from "../../notifications/action-notifications.js";
+import { actionErrorMessage, notifyActionError } from "@codexly/workbench/action-notifications";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import { isGitUnavailableError } from "../../projects/project-git-error.js";
 import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";

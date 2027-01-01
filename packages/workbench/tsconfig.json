@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "emitDeclarationOnly": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],

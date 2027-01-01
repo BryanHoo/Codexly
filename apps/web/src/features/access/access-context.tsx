@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import type { CodexlyAccessClient } from "../projects/project-queries.js";
-import { notifyActionError, notifyActionSuccess } from "../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 
 export type AccessError = "load" | null;
 

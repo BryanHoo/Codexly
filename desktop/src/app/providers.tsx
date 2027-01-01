@@ -6,7 +6,8 @@ import { type ReactNode, useEffect } from "react";
 import { Toaster } from "@codexly/ui/core/toaster";
 
 import { ProjectProvider } from "../features/projects/project-context.js";
-import { createActionMutationCache } from "../features/notifications/action-notifications.js";
+import { recordInternalWarning } from "../features/notifications/internal-diagnostics.js";
+import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { I18nextProvider, i18n } from "../i18n/i18n.js";
@@ -20,7 +21,7 @@ export const DEFAULT_QUERY_GC_TIME_MS = 2 * 60_000;
 
 export function createAppQueryClient() {
   const queryClient = new QueryClient({
-    mutationCache: createActionMutationCache(),
+    mutationCache: createActionMutationCache((error)=>recordInternalWarning("action_mutation_failed",error)),
     defaultOptions: {
       queries: {
         gcTime: DEFAULT_QUERY_GC_TIME_MS,

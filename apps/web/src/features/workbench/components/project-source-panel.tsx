@@ -16,7 +16,7 @@ import {
   type TextFileEditorLabels,
 } from "@codexly/frontend-core/text-file-editor";
 import { useInlineTextFile } from "@codexly/ui/core/inline-text-file";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { CopyFilePathButton, ProjectSourceError } from "@codexly/ui/core/project-source-error";
 import { TextEditorNotice } from "@codexly/ui/core/text-editor-notice";
 import { toast } from "@codexly/ui/core/notifications";

@@ -282,7 +282,7 @@ test("routes assistant links, images, and system files by Markdown file rules", 
     }),
     systemFile.click(),
   ]);
-  const failedOpen = page.locator("[data-toast]").filter({ hasText: "Web 端无权访问" });
+  const failedOpen = page.locator("[data-toast]").filter({ hasText: "当前连接无权访问" });
   await expect(failedOpen).toContainText(path);
   await failedOpen.getByRole("button", { name: "复制路径" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path);

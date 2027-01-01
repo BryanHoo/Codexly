@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { i18n } from "../../i18n/i18n.js";
-import { notifyActionError } from "./action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 
 export function useActionErrorToast(error: Error | null, message: string) {
   const notified = useRef(false);

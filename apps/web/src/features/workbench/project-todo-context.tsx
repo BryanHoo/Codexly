@@ -1,6 +1,6 @@
 import { createProjectTodoProvider } from "@codexly/ui/core/project-todo-context";
 import { codexlyClient } from "../projects/project-queries.js";
-import { notifyActionError } from "../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { getSafeLocalStorage } from "../../shared/lib/browser-storage.js";
 import { i18n } from "../../i18n/i18n.js";
 import { createLegacyTodoImporter } from "./project-todo-import.js";

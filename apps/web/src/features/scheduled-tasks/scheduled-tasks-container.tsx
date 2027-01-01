@@ -20,7 +20,7 @@ import type { useWorkbenchShellController } from "../workbench/components/workbe
 import { ScheduledTaskEditor } from "./components/scheduled-task-editor.js";
 import { ScheduledTaskList } from "./components/scheduled-task-list.js";
 import { scheduledTasksQueryOptions } from "./scheduled-task-sync.js";
-import { notifyActionError } from "../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 
 const queryKey = ["scheduled-tasks"] as const;
 const emptyTasks: readonly ScheduledTask[] = [];

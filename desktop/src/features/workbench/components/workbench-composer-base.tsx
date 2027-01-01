@@ -7,7 +7,7 @@ import type { AgentTaskSettings } from "@/protocol/index.js";
 import { useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { AsyncQuestionComposer } from "@codexly/ui/core/async-question-composer";
-import { notifyActionError,notifyActionSuccess } from "../../notifications/action-notifications.js";
+import { notifyActionError,notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
 import { ProjectTodoComposerGate, useProjectTodoEditing } from "@codexly/ui/core/project-todo-context";
 import { interruptComposerTurn } from "@codexly/ui/core/composer-interrupt";

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { useActionErrorToast } from "./use-action-error-toast.js";
-import { notifyActionError } from "./action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 
 const reference = vi.hoisted(() => ({ current: false }));
 vi.mock("react", () => ({
@@ -9,7 +9,7 @@ vi.mock("react", () => ({
     effect();
   },
 }));
-vi.mock("./action-notifications.js", () => ({ notifyActionError: vi.fn() }));
+vi.mock("@codexly/workbench/action-notifications", () => ({ notifyActionError: vi.fn() }));
 
 beforeEach(() => {
   reference.current = false;

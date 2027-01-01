@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { i18n } from "../../i18n/i18n.js";
 import { NativeCommandError } from "../../platform/tauri/native-invoke.js";
-import { actionErrorMessage } from "./action-notifications.js";
+import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 
 describe("actionErrorMessage", () => {
   afterEach(async () => {
@@ -30,20 +30,6 @@ describe("actionErrorMessage", () => {
     );
   });
 
-  it.each([
-    ["FILE_OPEN_TARGET_UNAVAILABLE", "fileOpenTargetUnavailable"],
-    ["FILE_OPEN_APPLICATION_FAILED", "fileOpenApplicationFailed"],
-  ] as const)("localizes %s", (code, key) => {
-    expect(actionErrorMessage(new NativeCommandError(code, "backend fallback"))).toBe(
-      i18n.t(`errors.${key}`, { ns: "common" }),
-    );
-  });
-  it("localizes the missing Git dependency error", () => {
-    const error = new NativeCommandError("GIT_NOT_FOUND", "backend fallback");
-
-    expect(actionErrorMessage(error)).toBe(i18n.t("errors.gitNotFound", { ns: "common" }));
-  });
-
   it("localizes attachment size errors with the file and image limits", async () => {
     const error = new NativeCommandError("ATTACHMENT_TOO_LARGE", "backend fallback");
 
@@ -57,34 +43,24 @@ describe("actionErrorMessage", () => {
   });
 
   it.each([
-    ["GIT_LOCAL_CHANGES_OVERWRITTEN", "gitLocalChangesOverwritten"],
-    ["GIT_STATUS_TOO_LARGE", "gitStatusTooLarge"],
-    ["GIT_COMMAND_FAILED", "gitCommandFailed"],
-    ["GIT_OUTPUT_INVALID", "gitCommandFailed"],
-    ["GIT_OUTPUT_TOO_LARGE", "gitStatusTooLarge"],
-    ["GIT_PATH_ENCODING_UNSUPPORTED", "gitPathEncodingUnsupported"],
-    ["GIT_REPOSITORY_UNAVAILABLE", "gitRepositoryUnavailable"],
-    ["SNAPSHOT_MISMATCH", "gitSnapshotChanged"],
-    ["INVALID_BRANCH", "gitInvalidBranch"],
-  ] as const)("localizes %s without replacing diagnostic details", async (code, key) => {
-    const diagnostic = "original Git stderr";
-    const error = new NativeCommandError(code, diagnostic);
-    await i18n.changeLanguage("zh-CN");
-
-    expect([actionErrorMessage(error), error.message]).toEqual([
-      i18n.t(`errors.${key}`, { ns: "common" }),
-      diagnostic,
-    ]);
-  });
-
-  it("uses the selected English language for Git guidance", async () => {
+    ["FILE_OPEN_TARGET_UNAVAILABLE", "读取权限", "permissions"],
+    ["FILE_OPEN_APPLICATION_FAILED", "应用未能", "could not open"],
+    ["GIT_NOT_FOUND","安装 Git","install Git"],
+    ["GIT_LOCAL_CHANGES_OVERWRITTEN", "git stash", "stash"],
+    ["GIT_STATUS_TOO_LARGE", ".gitignore", "ignore generated files"],
+    ["GIT_COMMAND_FAILED", "git status", "git status"],
+    ["GIT_OUTPUT_INVALID", "git status", "git status"],
+    ["GIT_OUTPUT_TOO_LARGE", ".gitignore", "ignore generated files"],
+    ["GIT_PATH_ENCODING_UNSUPPORTED", "UTF-8", "UTF-8"],
+    ["GIT_REPOSITORY_UNAVAILABLE", "Git 仓库", "repository"],
+    ["SNAPSHOT_MISMATCH", "刷新 Git", "Refresh Git"],
+    ["INVALID_BRANCH", "分支名称", "branch name"],
+  ] as const)("localizes %s without replacing diagnostic details", async (code, zh, en) => {
+    const error = new NativeCommandError(code, "original diagnostic");
+    expect(actionErrorMessage(error)).toContain(zh);
     await i18n.changeLanguage("en");
-
-    expect(
-      actionErrorMessage(
-        new NativeCommandError("GIT_LOCAL_CHANGES_OVERWRITTEN", "original Git stderr"),
-      ),
-    ).toBe(i18n.t("errors.gitLocalChangesOverwritten", { ns: "common" }));
+    expect(actionErrorMessage(error)).toContain(en);
+    expect(error.message).toBe("original diagnostic");
   });
 
   it("explains Codex startup errors from the desktop host in both languages", async () => {

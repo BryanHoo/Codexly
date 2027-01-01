@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import { actionErrorMessage } from "../../notifications/action-notifications.js";
+import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import { useAccess } from "../../access/access-context.js";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { useInspectorTask } from "./use-inspector-task.js";

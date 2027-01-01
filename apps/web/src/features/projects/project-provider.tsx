@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { i18n } from "../../i18n/i18n.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
-import { notifyActionError, notifyActionSuccess } from "../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import {
   buildTaskScopeCollections,
   requestNextProjectTaskPage,

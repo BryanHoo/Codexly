@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react";
 import { i18n } from "../../../i18n/i18n.js";
 import "../../../i18n/settings-general.js";
 import { TemporaryWorkspaceSettingsField } from "./temporary-workspace-settings-field.js";
-import { createActionMutationCache } from "../../notifications/action-notifications.js";
+import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { toast } from "@codexly/ui/core/notifications";
 
 const commands = vi.hoisted(() => ({ get: vi.fn(), choose: vi.fn() }));

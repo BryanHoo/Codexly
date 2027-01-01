@@ -29,10 +29,7 @@ import { v4 as createUuid } from "uuid";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 
 import {
   MessageAction,

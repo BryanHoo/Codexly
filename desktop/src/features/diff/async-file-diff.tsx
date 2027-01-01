@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../i18n/i18n.js";
-import { actionErrorMessage } from "../notifications/action-notifications.js";
+import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 import type { AgentFileChange } from "./file-change.js";
 import { FileDiffPanel } from "./file-diff-panel.js";
 

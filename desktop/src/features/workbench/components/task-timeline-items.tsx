@@ -7,7 +7,7 @@ import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
 import { buildCommandOutputUrl } from "@codexly/client";
 import { buildNativeTaskAttachmentUrl,nativeResourceBase } from "@/platform/native-asset-url.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
 import { FileText } from "lucide-react";

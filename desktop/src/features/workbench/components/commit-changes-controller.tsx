@@ -13,7 +13,7 @@ import type { NativeWorkbenchClient } from "../../projects/project-queries.js";
 import {
   notifyActionError,
   notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+} from "@codexly/workbench/action-notifications";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import {
   projectCommitChangesMutationOptions,

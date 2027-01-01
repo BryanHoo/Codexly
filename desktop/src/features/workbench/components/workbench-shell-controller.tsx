@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import {
   cacheCreatedProjectTask,
   replaceProjectTaskInQueryCaches,

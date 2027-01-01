@@ -2,10 +2,7 @@ import { AppReleaseNotesDialog } from "@codexly/ui/core/app-release-notes-dialog
 import { SettingsAbout } from "@codexly/ui/core/settings-about";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
-import {
-  notifyActionError,
-  notifyActionSuccess,
-} from "../../notifications/action-notifications.js";
+import { notifyActionError, notifyActionSuccess } from "@codexly/workbench/action-notifications";
 import type { AppInfoResponse, AppUpdateProgress } from "@codexly/protocol";
 import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";

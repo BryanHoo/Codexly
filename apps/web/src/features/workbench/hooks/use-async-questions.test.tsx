@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useAsyncQuestions } from "@codexly/ui/core/use-async-questions";
 import { codexlyClient } from "../../projects/project-queries.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
+import { notifyActionError } from "@codexly/workbench/action-notifications";
 import { useActionErrorToast } from "../../notifications/use-action-error-toast.js";
 
 const query = vi.hoisted(() => ({
@@ -32,7 +32,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     setQueryData: cache.setQueryData.bind(cache),
   }),
 }));
-vi.mock("../../notifications/action-notifications.js", () => ({ notifyActionError: vi.fn() }));
+vi.mock("@codexly/workbench/action-notifications", () => ({ notifyActionError: vi.fn() }));
 vi.mock("../../notifications/use-action-error-toast.js", () => ({ useActionErrorToast: vi.fn() }));
 
 function renderQuestions(taskId: string | undefined, isTaskRunning = false) {

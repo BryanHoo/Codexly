@@ -17,6 +17,8 @@
     "@codexly/ui": "workspace:*"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "catalog:",
+    "i18next": "catalog:",
     "react": "catalog:"
   },
   "devDependencies": {
