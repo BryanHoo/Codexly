@@ -234,7 +234,7 @@ impl Runtime {
                 std::net::Ipv4Addr::LOCALHOST
             },
             access: opts.lan_password.map(|pairing_code| access::Access {
-                pairing_code,
+                pairing_code: access::Credential::Code(pairing_code),
                 session_ttl_ms: parsed.duration,
             }),
             allow_external_files: opts.allow_external_files.unwrap_or(false),

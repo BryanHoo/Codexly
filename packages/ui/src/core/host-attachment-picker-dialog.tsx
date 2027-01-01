@@ -159,7 +159,7 @@ type HostAttachmentPickerDialogProps = Readonly<{
     listHostFiles(
       kind: HostFileKind,
       path: string | undefined,
-      options: { signal: AbortSignal; includeHidden: boolean },
+      options: { signal: AbortSignal; includeHidden: boolean; projectId: string },
     ): Promise<HostFileListing>;
     importHostAttachment(
       projectId: string,
@@ -195,8 +195,9 @@ export function HostAttachmentPickerDialog({
   const importLockRef = useRef(false);
   const importAttemptRef = useRef<IdempotencyAttempt | undefined>(undefined);
   const rootQuery = useQuery({
-    queryFn: ({ signal }) => client.listHostFiles(kind, rootPath, { includeHidden, signal }),
-    queryKey: ["host-files", kind, rootPath ?? null, includeHidden] as const,
+    queryFn: ({ signal }) =>
+      client.listHostFiles(kind, rootPath, { includeHidden, projectId, signal }),
+    queryKey: ["host-files", projectId, kind, rootPath ?? null, includeHidden] as const,
     staleTime: 30_000,
   });
   const listing = rootQuery.data;
@@ -204,8 +205,8 @@ export function HostAttachmentPickerDialog({
   const directoryQueries = useQueries({
     queries: expandedDirectoryPaths.map((path) => ({
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        client.listHostFiles(kind, path, { includeHidden, signal }),
-      queryKey: ["host-files", kind, path, includeHidden] as const,
+        client.listHostFiles(kind, path, { includeHidden, projectId, signal }),
+      queryKey: ["host-files", projectId, kind, path, includeHidden] as const,
       staleTime: 30_000,
     })),
   });

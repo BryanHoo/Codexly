@@ -30,6 +30,7 @@ mod todos;
 mod update_registry;
 mod updates;
 mod visibility;
+mod web_access;
 mod workspace;
 use axum::{
     Json, Router,
@@ -167,8 +168,8 @@ async fn assets(State(state): State<App>, mut req: Request) -> Response {
         Err(_) => missing(),
     }
 }
-fn router(state: App) -> Router {
-    let app = Router::new();
+fn router(state: App, control: Option<web_access::Control>) -> Router {
+    let app = web_access::routes(control);
     #[cfg(feature = "e2e")]
     let app = app.merge(probe::routes());
     // 临时任务没有项目 ID。两种入口共用同一组处理器，路径参数只在边界解析一次。

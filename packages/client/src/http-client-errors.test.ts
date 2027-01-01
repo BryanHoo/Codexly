@@ -110,6 +110,33 @@ describe("CodexlyClient transport errors", () => {
     });
   });
 
+  it("transmits web settings in the body and reports concurrent edits", async () => {
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ enabled: false }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { code: "WEB_ACCESS_CONFLICT", message: "Conflict", retryable: false },
+          { status: 409 },
+        ),
+      );
+    const client = new CodexlyClient({ fetch: transport });
+    await expect(client.getWebAccess()).resolves.toEqual({ enabled: false });
+    const change = { revision: "r", password: "test-only" };
+    await expect(client.updateWebAccess(change)).rejects.toMatchObject({
+      status: 409,
+      code: "WEB_ACCESS_CONFLICT",
+    });
+    expect(transport.mock.calls[1]).toEqual([
+      "/v1/web-access",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify(change),
+        credentials: "same-origin",
+      }),
+    ]);
+  });
+
   it("invalidates expired export access and rejects a proxy login page", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

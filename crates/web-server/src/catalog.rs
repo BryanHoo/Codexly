@@ -281,6 +281,7 @@ async fn page(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryQuery {
+    project_id: Option<String>,
     path: Option<PathBuf>,
     include_hidden: Option<bool>,
     kind: Option<String>,
@@ -292,7 +293,12 @@ pub async fn directories(
     Query(query): Query<DirectoryQuery>,
 ) -> Result<Json<Value>, Response> {
     use codexly_service::filesystem;
-    let roots = &state.config.workspace_roots;
+    let files = uri.path() == "/v1/host-files";
+    let roots = if files {
+        attachments::host_roots(&state, query.project_id.as_deref().unwrap_or("temporary")).await?
+    } else {
+        state.config.workspace_roots.clone()
+    };
     let requested = query
         .path
         .or_else(|| roots.first().cloned())
@@ -302,11 +308,20 @@ pub async fn directories(
     let path = tokio::fs::canonicalize(requested)
         .await
         .map_err(|_| invalid())?;
-    if !allowed(&state, &path).await {
+    if !allowed_in(&roots, &path).await {
         return Err(invalid());
     }
     let hidden = query.include_hidden.unwrap_or(false);
-    let mut listing = if uri.path() == "/v1/host-files" {
+    let mut listing = if files {
+        if state.config.remote_files() {
+            codexly_service::workspace::check_user_target(
+                &path,
+                &state.config.application_directory,
+                true,
+            )
+            .await
+            .map_err(|_| invalid())?;
+        }
         let kind = query.kind.as_deref().ok_or_else(invalid)?;
         json!(
             filesystem::list_host_files(&path, None, kind, hidden)

@@ -91,6 +91,19 @@ pub async fn upload(
     register(&state, project, key, upload).await
 }
 
+// 选择器与导入共用同一组真实根。显式工作区是上限，未额外授权的网络
+// 入口只能浏览当前项目或受管临时目录，不能靠自填路径绕过文件访问开关。
+pub async fn host_roots(state: &Server, project: &str) -> Result<Vec<PathBuf>, Response> {
+    if state.config.remote_files()
+        && state.config.workspace_roots.is_empty()
+        && !crate::workspace::external_files(&state.config)
+    {
+        return Ok(vec![crate::workspace::managed_root(state, project).await?]);
+    }
+    submissions::project(state, project).await?;
+    Ok(state.config.workspace_roots.clone())
+}
+
 pub async fn import_host(
     State(state): State<App>,
     Path(params): Path<HashMap<String, String>>,
@@ -98,7 +111,7 @@ pub async fn import_host(
     body: Input,
 ) -> Result<Response, Response> {
     let project = catalog::scope(&params).ok_or_else(missing)?;
-    submissions::project(&state, project).await?;
+    let roots = host_roots(&state, project).await?;
     let key = headers
         .get("idempotency-key")
         .and_then(|k| k.to_str().ok())
@@ -121,7 +134,7 @@ pub async fn import_host(
     let source = tokio::fs::canonicalize(source)
         .await
         .map_err(|_| invalid())?;
-    if !catalog::allowed(&state, &source).await {
+    if !workspace::allowed_in(&roots, &source).await {
         return Err(invalid());
     }
     // 原生拖入与浏览器选择走同一入口，应用数据和本机握手凭据不能转交给智能体。

@@ -142,12 +142,13 @@ export class ProjectHttpClient extends FileCreationHttpClient {
   public async listHostFiles(
     kind: HostFileKind,
     path?: string,
-    options: ListFilesystemEntriesOptions = {},
+    options: ListFilesystemEntriesOptions & { projectId?: string } = {},
   ): Promise<HostFileListing> {
     return this.read(
       appendQuery("/v1/host-files", {
         kind,
         path,
+        projectId: options.projectId,
         includeHidden: options.includeHidden === true ? "true" : undefined,
       }),
       HostFileListingSchema,

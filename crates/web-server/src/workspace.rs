@@ -76,6 +76,11 @@ pub fn outside_workspace() -> Response {
 pub async fn root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {
     let id = catalog::scope(path).ok_or_else(missing)?;
     if id == "temporary" {
+        // 网络入口的无任务请求也必须使用受管临时工作区，不能将 CLI 的启动目录
+        // （默认是用户主目录）当成所有配对设备都能访问的临时目录。
+        if state.config.remote_files() && state.config.workspace_roots.is_empty() {
+            return managed_root(state, id).await;
+        }
         return tokio::fs::canonicalize(&state.temporary_cwd)
             .await
             .map_err(|e| failure(e.into()));
@@ -188,7 +193,17 @@ async fn checked_target(
     Ok(resolved)
 }
 
-fn external_files(config: &Config) -> bool {
+pub async fn managed_root(state: &Server, id: &str) -> Result<PathBuf, Response> {
+    let (_, root) = tasks::access(state)
+        .resolve(&state.catalog, id, None)
+        .await
+        .map_err(tasks::failure)?;
+    tokio::fs::canonicalize(root)
+        .await
+        .map_err(|e| failure(e.into()))
+}
+
+pub fn external_files(config: &Config) -> bool {
     // 反向代理域名不等同于本机使用，只有启用了配对的服务才可显式扩大远程访问。
     config.workspace_roots.is_empty()
         && (!config.remote_files() || (config.access.is_some() && config.allow_external_files))
@@ -253,7 +268,11 @@ async fn file_target(
         // 只剥离根目录，剩余路径仍逐段校验，不能提前解析文件链接。临时任务忽略请求中的 rootPath。
         let requested = std::path::Path::new(name);
         let name = if requested.is_absolute() {
-            let original = if q.contains_key("taskId") {
+            let original = if q.contains_key("taskId")
+                || (config.remote_files()
+                    && config.workspace_roots.is_empty()
+                    && catalog::scope(path) == Some("temporary"))
+            {
                 root
             } else if catalog::scope(path) == Some("temporary") {
                 state.config.standalone_cwd.as_path()

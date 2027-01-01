@@ -6,6 +6,10 @@ import {
   type SharedSavedPrompt,
 } from "@codexly/protocol";
 import {
+  AgentMutationErrorSchema,
+  WebAccessStatusSchema,
+  type WebAccessStatus,
+  type WebAccessChange,
   DiagnosticsResponseSchema,
   EventStreamMetricsResponseSchema,
   type EventStreamMetricsResponse,
@@ -41,6 +45,25 @@ export { TaskHttpClient } from "./http-client-tasks.js";
 import { ApplicationPreferencesHttpClient } from "./http-client-application-preferences.js";
 
 export class CodexlyClient extends ApplicationPreferencesHttpClient {
+  public async getWebAccess(options: ReadOptions = {}): Promise<WebAccessStatus> {
+    return this.read("/v1/web-access", WebAccessStatusSchema, options, AgentMutationErrorSchema);
+  }
+
+  public async updateWebAccess(change: WebAccessChange): Promise<WebAccessStatus> {
+    // 密钥只出现在本次请求体内，修订号负责冲突检测，避免进入通用写入回执。
+    return this.request(
+      "/v1/web-access",
+      WebAccessStatusSchema,
+      {
+        body: JSON.stringify(change),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      },
+      AgentMutationErrorSchema,
+      { timeoutMs: this.requestTimeouts.mutationMs },
+    );
+  }
+
   public optimizePrompt(
     projectId: string,
     text: string,

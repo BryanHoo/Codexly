@@ -67,7 +67,7 @@ fn ttl(value: &str) -> Result<u64, &'static str> {
         .ok_or(INVALID)
 }
 
-fn password(value: &str) -> Result<(), &'static str> {
+pub(crate) fn password(value: &str) -> Result<(), &'static str> {
     // 保留 v1 对 UTF-16 长度及 ASCII 大小写、数字的要求。
     if (16..=128).contains(&value.encode_utf16().count())
         && value.bytes().any(|b| b.is_ascii_uppercase())

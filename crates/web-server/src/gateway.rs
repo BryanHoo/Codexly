@@ -10,6 +10,7 @@ use tokio::{
     time::timeout,
 };
 use uuid::Uuid;
+mod management;
 
 #[derive(serde::Serialize, Deserialize)]
 pub struct Forwarded<C> {
@@ -17,6 +18,8 @@ pub struct Forwarded<C> {
     pub config: C,
     #[serde(default)]
     pub resume: Option<access::Resume>,
+    #[serde(default)]
+    pub manage: bool,
 }
 
 pub type Handshake = ipc::Handshake<Forwarded<Config>>;
@@ -24,7 +27,7 @@ pub type Handshake = ipc::Handshake<Forwarded<Config>>;
 struct Registration {
     endpoint: Endpoint,
     id: Uuid,
-    lease: tokio::io::WriteHalf<Stream>,
+    lease: Option<tokio::io::WriteHalf<Stream>>,
     resume: tokio::sync::watch::Receiver<Option<access::Resume>>,
 }
 
@@ -33,6 +36,7 @@ struct Gateway {
     binary: PathBuf,
     bootstrap: Bootstrap,
     config: Config,
+    control: Option<web_access::Control>,
     current: Mutex<Option<Arc<Registration>>>,
 }
 
@@ -78,6 +82,7 @@ impl Gateway {
             config: Box::new(Forwarded {
                 config: &self.config,
                 resume,
+                manage: self.control.is_some(),
             }),
             executable: self.binary.clone(),
             probe,
@@ -89,12 +94,24 @@ impl Gateway {
         // 持续接收控制通道，避免较多配对会话时写满本机管道，阻塞后台退出。
         let (mut read, lease) = tokio::io::split(stream);
         let (tx, resume) = tokio::sync::watch::channel(None);
-        tokio::spawn(async move {
-            tokio::select! {
-                _ = tx.closed() => {},
-                result = ipc::read(&mut read) => { tx.send_replace(result.ok()); }
-            }
-        });
+        // 仅本机入口接受经后台校验的设置请求。复用私有注册连接，不再额外开放控制端口。
+        let lease = if let Some(control) = self.control.clone() {
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = tx.closed() => {},
+                    _ = web_access::receive(read, lease, control) => {}
+                }
+            });
+            None
+        } else {
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = tx.closed() => {},
+                    result = ipc::read(&mut read) => { tx.send_replace(result.ok()); }
+                }
+            });
+            Some(lease)
+        };
         Ok(Arc::new(Registration {
             endpoint,
             id,
@@ -113,8 +130,10 @@ impl Gateway {
         // 只在交付首字节之前允许换代。已有写入的 TCP 连接出错直接结束，不能透明重发。
         let registration = {
             let mut slot = self.current.lock().await;
-            if let (Some(previous), Some(live)) = (&current, &*slot)
-                && !Arc::ptr_eq(previous, live)
+            if let Some(live) = &*slot
+                && current
+                    .as_ref()
+                    .is_none_or(|previous| !Arc::ptr_eq(previous, live))
             {
                 live.clone()
             } else {
@@ -176,6 +195,7 @@ impl Listener {
         mut config: Config,
         cli: Option<&cli::Cli>,
         probe: bool,
+        control: Option<web_access::Control>,
     ) -> io::Result<Self> {
         config.port = socket.local_addr()?.port();
         let bootstrap = Bootstrap {
@@ -192,6 +212,7 @@ impl Listener {
             binary: std::env::current_exe()?,
             bootstrap,
             config,
+            control,
             current: Mutex::default(),
         });
         let registration = gateway.register(probe, None).await.inspect_err(|e| {
@@ -220,6 +241,24 @@ impl Listener {
         }
     }
 
+    async fn reconfigure(&mut self, access: access::Access, allow: bool, rotate: bool) {
+        // 每个转发任务持有唯一的额外引用。等任务全部退出后，旧的 HTTP 长连接和
+        // WebSocket 均不能再使用旧策略。保留原监听，切换期间没有重新抢占端口的窗口。
+        self.clients.shutdown().await;
+        let gateway = Arc::get_mut(&mut self.gateway).expect("all forwarding tasks stopped");
+        gateway.config.access = Some(access);
+        gateway.config.allow_external_files = allow;
+        let old = gateway.current.get_mut().take();
+        if !rotate && let Some(mut previous) = old.and_then(Arc::into_inner) {
+            if let Some(mut lease) = previous.lease.take() {
+                let _ = lease.write_u8(2).await;
+            }
+            // 后台已休眠时直接复用交还的快照。注册若失败，下一次连接仅按新策略重新注册。
+            let next = gateway.register(false, Some(&previous)).await.ok();
+            *gateway.current.get_mut() = next;
+        }
+    }
+
     async fn stop(&mut self, teardown: bool) {
         self.clients.shutdown().await;
         if teardown
@@ -230,7 +269,8 @@ impl Listener {
                 .await
                 .take()
                 .and_then(Arc::into_inner)
-            && registration.lease.write_u8(1).await.is_ok()
+            && let Some(lease) = &mut registration.lease
+            && lease.write_u8(1).await.is_ok()
         {
             let _ = timeout(Duration::from_secs(9), registration.resume.changed()).await;
         }
@@ -261,21 +301,27 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
             allow_external_files: false,
             ..config.clone()
         };
-        (local, local_config, Some((socket, config.clone())))
+        (local, local_config, Some(socket))
     } else {
         (socket, config.clone(), None)
     };
     let local_port = local_socket.local_addr()?.port();
-    let mut local = Listener::new(local_socket, local_config, cli.as_ref(), cli.is_some()).await?;
-    let mut lan = match network {
-        Some((socket, config)) => Some(Listener::new(socket, config, cli.as_ref(), false).await?),
-        None => None,
-    };
+    let (control, requests) = web_access::channel();
+    let manage = cli.is_some() && !local_config.remote_files();
+    let mut local = Listener::new(
+        local_socket,
+        local_config,
+        cli.as_ref(),
+        cli.is_some(),
+        manage.then_some(control),
+    )
+    .await?;
+    let mut lan = management::Network::new(&config, cli.as_ref(), local_port, network).await?;
     let stop = cli.as_ref().map(|cli| cli.stop.clone()).unwrap_or_default();
     let (teardown, closing) = tokio::sync::oneshot::channel();
     let signal = if let Some(cli) = cli {
         let signal = cli::signal()?;
-        cli.ready(&config, port, local_port, stop.clone()).await?;
+        cli.ready(&config, port, local_port, lan.lan()).await?;
         Some(signal)
     } else {
         let closed = stop.clone();
@@ -301,19 +347,12 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         _ = stop.cancelled() => None,
         reason = &mut signal => Some(reason),
         result = local.run() => return Ok(result?),
-        result = async {
-            match &mut lan {
-                Some(listener) => listener.run().await,
-                None => std::future::pending().await,
-            }
-        } => return Ok(result?),
+        result = lan.run(cli,requests) => return Ok(result?),
     };
     if let Some(cli) = cli {
         cli.stopping(reason);
     }
-    if let Some(mut lan) = lan {
-        lan.stop(false).await;
-    }
+    lan.stop().await;
     local.stop(cli.is_none() && closing.await.is_ok()).await;
     Ok(())
 }

@@ -10,13 +10,12 @@ use std::{
     net::IpAddr,
     time::{Duration, Instant, SystemTime},
 };
-use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 
 #[derive(Clone, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
-    pub(super) pairing_code: String,
+    pub(super) pairing_code: Credential,
     pub(super) session_ttl_ms: Option<u64>,
 }
 
@@ -34,8 +33,10 @@ pub fn cookie(headers: &HeaderMap) -> Option<&str> {
         .find_map(|s| s.trim().strip_prefix("codexly_session="))
 }
 
+mod password;
 mod resume;
 mod views;
+pub use password::{Credential, Verifier};
 pub use resume::Resume;
 
 fn fingerprint(id: &str) -> [u8; 32] {
@@ -118,31 +119,49 @@ pub async fn pair(
     store
         .failures
         .retain(|_, (first, _)| now.duration_since(*first) < Duration::from_secs(60));
-    if store.failures.get(&peer.ip()).is_some_and(|(_, n)| *n >= 5) {
-        return (StatusCode::TOO_MANY_REQUESTS,Json(json!({"code":"PAIRING_RATE_LIMITED","message":"Pairing request failed","retryable":true}))).into_response();
+    let limited = || {
+        (StatusCode::TOO_MANY_REQUESTS,Json(json!({"code":"PAIRING_RATE_LIMITED","message":"Pairing request failed","retryable":true}))).into_response()
+    };
+    if store.failures.len() >= 1000
+        && !store.failures.contains_key(&peer.ip())
+        && let Some(ip) = store
+            .failures
+            .iter()
+            .min_by_key(|(_, v)| v.0)
+            .map(|(k, _)| *k)
+    {
+        store.failures.remove(&ip);
     }
-    if !bool::from(
-        Sha256::digest(code.as_bytes())
-            .as_slice()
-            .ct_eq(Sha256::digest(access.pairing_code.as_bytes()).as_slice()),
-    ) {
-        if store.failures.len() >= 1000
-            && !store.failures.contains_key(&peer.ip())
-            && let Some(ip) = store
-                .failures
-                .iter()
-                .min_by_key(|(_, v)| v.0)
-                .map(|(k, _)| *k)
-        {
-            store.failures.remove(&ip);
-        }
-        store.failures.entry(peer.ip()).or_insert((now, 0)).1 += 1;
+    // 在释放锁之前预占尝试次数，防止并发校验或主动断开绕过限流。
+    // 阻塞散列期间允许已配对请求继续访问，成功后只退还本窗口内自己的次数。
+    let (start, count) = store.failures.entry(peer.ip()).or_insert((now, 0));
+    if *count >= 5 {
+        return limited();
+    }
+    *count += 1;
+    let window = *start;
+    drop(store);
+    let valid = access.pairing_code.verify(code).await;
+    if matches!(valid, Ok(false)) {
         return error(
             StatusCode::FORBIDDEN,
             "PAIRING_FAILED",
             "Pairing request failed",
         );
     }
+    let mut store = state.sessions.lock().await;
+    if let Some((start, count)) = store.failures.get_mut(&peer.ip())
+        && *start == window
+    {
+        *count -= 1;
+        if *count == 0 {
+            store.failures.remove(&peer.ip());
+        }
+    }
+    if valid.is_err() {
+        return limited();
+    }
+    let now = Instant::now();
     // 每个会话独立持有发送端，注销、过期和容量淘汰均会唤醒该会话的所有订阅。
     if store.active.len() >= 1000
         && let Some(id) = store

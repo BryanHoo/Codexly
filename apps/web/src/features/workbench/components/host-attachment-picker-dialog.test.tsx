@@ -15,6 +15,15 @@ describe("HostAttachmentPickerDialog", () => {
   it("renders an accessible loading dialog for the Codexly host", async () => {
     await changeAppLanguage("zh-CN");
     const queryClient = new QueryClient();
+    queryClient.setQueryData<HostFileListing>(
+      ["host-files", "another-project", "image", null, false],
+      {
+        path: "/another",
+        parentPath: null,
+        roots: [],
+        entries: [{ name: "private.png", path: "/another/private.png", type: "file" }],
+      },
+    );
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
@@ -38,6 +47,7 @@ describe("HostAttachmentPickerDialog", () => {
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain("选择部署主机图片");
     expect(markup).toContain("正在读取文件");
+    expect(markup).not.toContain("private.png");
     expect(markup).toContain('aria-label="绝对目录路径"');
     expect(markup).toContain('aria-label="前往此路径"');
     expect(markup).toContain('aria-label="显示隐藏文件"');
@@ -110,7 +120,7 @@ describe("HostAttachmentPickerDialog", () => {
   it("renders a drive selector when multiple Windows filesystem roots are available", async () => {
     await changeAppLanguage("zh-CN");
     const queryClient = new QueryClient();
-    queryClient.setQueryData<HostFileListing>(["host-files", "image", null, false], {
+    queryClient.setQueryData<HostFileListing>(["host-files", "codexly", "image", null, false], {
       entries: [],
       parentPath: null,
       path: "D:\\",

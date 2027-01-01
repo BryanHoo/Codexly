@@ -1,6 +1,6 @@
 use super::*;
 
-// 只在正常空闲退出时，通过原入口的私有控制通道交还内存快照。
+// 只在正常空闲退出或切换文件访问范围时，通过原入口的私有控制通道交还内存快照。
 // 不落盘，不转交 Cookie 明文。重启入口、崩溃或时钟倒退均要求重新配对。
 #[derive(Clone, serde::Serialize, Deserialize)]
 pub struct Resume {
@@ -64,7 +64,7 @@ impl Sessions {
 #[test]
 fn waking_uses_remaining_lifetime_for_sessions_and_rate_limits() {
     let access = Access {
-        pairing_code: "test".into(),
+        pairing_code: Credential::Code("test".into()),
         session_ttl_ms: Some(60_000),
     };
     let session = |value: &str| {

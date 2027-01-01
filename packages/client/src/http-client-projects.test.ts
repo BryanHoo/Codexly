@@ -219,7 +219,10 @@ describe("CodexlyClient project routes", () => {
     const client = new CodexlyClient({ fetch: fetchMock });
 
     await expect(
-      client.listHostFiles("image", listing.path, { includeHidden: true }),
+      client.listHostFiles("image", listing.path, {
+        includeHidden: true,
+        projectId: "sample project",
+      }),
     ).resolves.toEqual(listing);
     await expect(
       client.importHostAttachment("sample project", "image", selectedPath, {
@@ -228,7 +231,7 @@ describe("CodexlyClient project routes", () => {
     ).resolves.toEqual({ attachment });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "/v1/host-files?kind=image&path=%2FUsers%2Fbryan%2FPictures&includeHidden=true",
+      "/v1/host-files?kind=image&path=%2FUsers%2Fbryan%2FPictures&projectId=sample+project&includeHidden=true",
     );
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
       "/v1/projects/sample%20project/attachments/image/host",

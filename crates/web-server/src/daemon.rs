@@ -171,7 +171,7 @@ async fn register(
     executable: PathBuf,
     probe: bool,
 ) -> io::Result<App> {
-    let gateway::Forwarded { config, resume } = forwarded;
+    let gateway::Forwarded { config, resume, .. } = forwarded;
     if config.application_directory != shared.bootstrap.application_directory
         || (!config.host.is_loopback() && config.access.is_none())
     {
@@ -213,24 +213,37 @@ async fn connection(
             executable,
             probe,
         } => {
+            let manage =
+                config.manage && config.config.host.is_loopback() && !config.config.remote_files();
             let app = register(shared.clone(), *config, executable, probe).await;
             let result = app.as_ref().map(|_| ()).map_err(ToString::to_string);
             return if let Ok(app) = app {
-                gateways.lock().await.insert(id, router(app.clone()));
+                let (tx, mut rx) = web_access::channel();
+                gateways
+                    .lock()
+                    .await
+                    .insert(id, router(app.clone(), manage.then_some(tx)));
                 // 启动器保留原端口以支持下次唤醒，空控制通道本身不算用户连接。
                 drop(_lease);
                 let wait = async {
                     ipc::write(&mut stream, &result).await?;
-                    tokio::select! {
-                        signal = stream.read_u8() => signal,
-                        _ = stop.cancelled() => {
-                            if app.config.access.is_some() && shared.activity.active.borrow().is_none() {
-                                let snapshot = app.sessions.lock().await.snapshot();
-                                ipc::write(&mut stream, &snapshot).await?;
-                            }
-                            Ok(0)
+                    let signal = loop {
+                        tokio::select! {
+                            signal = stream.read_u8() => break signal?,
+                            _ = stop.cancelled() => break 0,
+                            Some(request) = rx.recv(), if manage => {
+                                web_access::relay(&mut stream, request).await?;
+                            },
                         }
+                    };
+                    // 仅切换文件策略或正常空闲退出可延续配对。改密、停用和异常掉线不交还快照。
+                    if app.config.access.is_some()
+                        && (signal == 2 || shared.activity.active.borrow().is_none())
+                    {
+                        let snapshot = app.sessions.lock().await.snapshot();
+                        ipc::write(&mut stream, &snapshot).await?;
                     }
+                    Ok::<_, io::Error>(signal)
                 }
                 .await;
                 let mut active = gateways.lock().await;
@@ -354,7 +367,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     let config = internal_config(&shared.bootstrap);
     let state = Server::attach(shared.clone(), config, PathBuf::new()).await;
     // 后台调度和私有入口均不继承首个唤醒者的工作区、会话或网络配置。
-    let local = router(state.clone()).merge(native::routes(state.clone()));
+    let local = router(state.clone(), None).merge(native::routes(state.clone()));
     catalog.recover_interrupted_tasks().await?;
     catalog.unify_plans()?;
     let events = shared.events.clone();

@@ -348,6 +348,8 @@ export const AgentMutationErrorCodeSchema = Type.Union([
   Type.Literal("PROJECT_TODO_NOT_FOUND"),
   Type.Literal("SUBMISSION_OUTCOME_UNKNOWN"),
   Type.Literal("ACCESS_DENIED"),
+  Type.Literal("WEB_ACCESS_CONFLICT"),
+  Type.Literal("WEB_ACCESS_UNAVAILABLE"),
   Type.Literal("IDEMPOTENCY_KEY_REQUIRED"),
   Type.Literal("IDEMPOTENCY_CONFLICT"),
   Type.Literal("IDEMPOTENCY_CAPACITY_EXCEEDED"),

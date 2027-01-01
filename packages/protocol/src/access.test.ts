@@ -6,6 +6,8 @@ import {
   LogoutAccessResponseSchema,
   PairAccessRequestSchema,
   PairAccessResponseSchema,
+  WebAccessStatusSchema,
+  WebAccessChangeSchema,
 } from "./access.js";
 
 describe("Access protocol", () => {
@@ -43,4 +45,40 @@ describe("Access protocol", () => {
       Value.Check(LogoutAccessResponseSchema, { authenticated: false, mode: "lan", version: 1 }),
     ).toBe(true);
   });
+});
+
+it("keeps web settings, secrets and desktop-only service controls separate", () => {
+  const status = {
+    enabled: true,
+    localUrl: "http://127.0.0.1:3210",
+    lanPort: 3211,
+    lanUrls: ["http://192.168.1.10:3211"],
+    passwordSet: true,
+    allowExternalFiles: false,
+    workspaceRestricted: false,
+    persistent: true,
+    revision: "r",
+  };
+  expect(Value.Check(WebAccessStatusSchema, { enabled: false })).toBe(true);
+  expect(Value.Check(WebAccessStatusSchema, status)).toBe(true);
+  for (const extra of [
+    { password: "secret" },
+    { verifier: {} },
+    { localUrl: "https://example.org" },
+    { lanPort: 65536 },
+  ]) {
+    expect(Value.Check(WebAccessStatusSchema, { ...status, ...extra })).toBe(false);
+  }
+  expect(Value.Check(WebAccessChangeSchema, { enabled: true })).toBe(true);
+  expect(
+    Value.Check(WebAccessChangeSchema, { revision: "r", lanEnabled: true, password: "secret" }),
+  ).toBe(true);
+  for (const invalid of [
+    { enabled: false, lanEnabled: true },
+    { password: "secret" },
+    { revision: "r" },
+    { revision: "r", workspaceRestricted: false },
+  ]) {
+    expect(Value.Check(WebAccessChangeSchema, invalid)).toBe(false);
+  }
 });

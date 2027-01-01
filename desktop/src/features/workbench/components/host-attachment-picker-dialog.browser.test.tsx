@@ -169,7 +169,7 @@ it("列表刷新后不能导入已消失的图片，重新选择后从共享客�
   const add = screen.getByRole("button", { name: "添加所选文件" });
   await file.click();
   await expect.element(add).toBeEnabled();
-  const key = ["host-files", "image", null, false];
+  const key = ["host-files", "sample", "image", null, false];
   queryClient.setQueryData(key, { ...images, entries: [] });
   await expect.element(add).toBeDisabled();
   queryClient.setQueryData(key, images);

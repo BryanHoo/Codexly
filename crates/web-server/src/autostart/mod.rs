@@ -79,7 +79,7 @@ fn lock(path: PathBuf) -> Result<fs::File> {
         .map_err(|_| "另一个自启动操作或实例正在运行")?;
     Ok(file)
 }
-fn hash(config: &Value) -> String {
+pub(super) fn hash(config: &Value) -> String {
     Sha256::digest(config.to_string())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -179,7 +179,11 @@ impl Paths {
                     && live["phase"] == "ready"
                     && live["startedAt"] != old["startedAt"]
                 {
-                    println!("后台服务已就绪：http://127.0.0.1:{}", live["port"]);
+                    let local = live["localPort"]
+                        .as_u64()
+                        .or_else(|| live["port"].as_u64())
+                        .ok_or("缺少本机端口")?;
+                    println!("后台服务已就绪：http://127.0.0.1:{local}");
                     return Ok(());
                 }
                 if let Some(s) = self.state()
@@ -382,6 +386,7 @@ pub async fn run(mut rt: Runtime, args: &[String]) -> Result<()> {
                 live["pid"], live["startedAt"]
             );
             if live["lan"] == true {
+                let port = live["lanPort"].as_u64().unwrap_or(port);
                 println!("{}", lan_urls(port as u16).await.join("\n"))
             }
         } else if paths.state().is_some_and(|v| v["phase"] == "failed") {

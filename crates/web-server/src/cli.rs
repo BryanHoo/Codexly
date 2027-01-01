@@ -175,16 +175,35 @@ impl Cli {
         }
     }
 
+    pub async fn network(&mut self, port: Option<u16>) {
+        if let Some(managed) = &mut self.managed
+            && managed.state["lanPort"] != json!(port)
+        {
+            managed.state["lan"] = json!(port.is_some());
+            managed.state["lanPort"] = json!(port);
+            let primary = managed.state["port"].as_u64().map(|p| p as u16);
+            // 登录项状态发布故障不能中断已运行的入口或延误撤销。
+            if managed
+                .publish_phase(primary, self.stop.clone())
+                .await
+                .is_err()
+            {
+                let _ = log(&self.journal, json!({"event":"web_status_failed"}));
+            }
+        }
+    }
+
     pub async fn ready(
         &mut self,
         config: &Config,
         port: u16,
         local_port: u16,
-        stop: CancellationToken,
+        lan: Option<&Config>,
     ) -> io::Result<()> {
         if let Some(managed) = &mut self.managed {
             managed.state["localPort"] = json!(local_port);
-            managed.publish_phase(Some(port), stop).await?;
+            managed.state["lanPort"] = json!(lan.map(|c| c.port));
+            managed.publish_phase(Some(port), self.stop.clone()).await?;
             self.journal = managed.root.join("service.log");
         } else {
             let dir = config.application_directory.join("logs");
@@ -195,12 +214,12 @@ impl Cli {
             eprintln!("[警告] 无法写入 Web 诊断日志，运行期间仍可导出诊断。");
         }
         if self.managed.is_none() {
-            self.announce(config, port, local_port).await;
+            self.announce(config, port, local_port, lan).await;
         }
         Ok(())
     }
 
-    async fn announce(&self, config: &Config, port: u16, local_port: u16) {
+    async fn announce(&self, config: &Config, port: u16, local_port: u16, lan: Option<&Config>) {
         let label = |name: &str, color: u8| {
             if self.color {
                 format!("\x1b[{color}m[{name}]\x1b[0m")
@@ -219,14 +238,16 @@ impl Cli {
         println!("{} Codexly 已启动", label("成功", 32));
         let url = format!("http://127.0.0.1:{local_port}");
         println!("{info} 访问地址: {url}");
-        if let Some(access) = &config.access {
+        if let Some(config) = lan
+            && let Some(access) = &config.access
+        {
             eprintln!("{warning} 局域网模式使用未加密的 HTTP，请仅在可信网络中使用。");
             if config.allow_external_files {
                 eprintln!(
                     "{warning} 已允许所有配对设备读取、下载和修改本机账户可访问的项目外文件。"
                 );
             }
-            let urls = entry::lan_urls(port).await;
+            let urls = entry::lan_urls(config.port).await;
             if urls.is_empty() {
                 eprintln!("{warning} 未找到可用的局域网 IPv4 地址，服务仍在运行。");
             } else {
@@ -235,8 +256,10 @@ impl Cli {
                     println!("  {address}");
                 }
             }
-            if self.show_code {
-                println!("{info} 配对码: {}", access.pairing_code);
+            if self.show_code
+                && let access::Credential::Code(code) = &access.pairing_code
+            {
+                println!("{info} 配对码: {code}");
             } else {
                 println!("{info} 已使用自定义访问密码（不会在终端回显）。");
             }
