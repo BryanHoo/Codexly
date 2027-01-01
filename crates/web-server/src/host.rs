@@ -174,7 +174,8 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
             .env_remove("CODEXLY_LAN_PASSWORD")
             .arg(directory)
             .arg(&config.application_directory)
-            .env("CODEXLY_APPLICATION_GENERATION", "1")
+            // 整轮后台使用同一选版时间，客户端接入或宿主重建都不能提前启用刚下载的版本。
+            .env("CODEXLY_APP_STARTED_AT_MS", state.started_at_ms.to_string())
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

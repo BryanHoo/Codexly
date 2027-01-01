@@ -2381,14 +2381,25 @@ test("后台退出超时期间等待回收，强制退出后恢复中断任务",
   }
 });
 
-test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async () => {
+test("宿主崩溃后恢复任务状态，重建时沿用后台启动时间", async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-exit-"));
   const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "exit.mjs");
-  const server = createRustWebServer({ staticRoot: directory }, directory, process.env, script);
+  // 从其他智能体的终端启动时可能继承旧值，后台要覆盖它。
+  const environment = { ...process.env, CODEXLY_APP_STARTED_AT_MS: "1" };
+  const server = createRustWebServer({ staticRoot: directory }, directory, environment, script);
   try {
-    await writeFile(script, 'process.stdin.once("data",()=>process.exit(1))');
+    await writeFile(
+      script,
+      `
+      import { appendFileSync } from "node:fs";
+      appendFileSync(new URL("starts", import.meta.url), String(process.env.CODEXLY_APP_STARTED_AT_MS) + "\\n");
+      process.stdin.once("data", () => process.exit(1));
+    `,
+    );
+    const before = Date.now();
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const ready = Date.now();
     store
       .prepare("INSERT INTO managed_tasks VALUES('task',?, ?,?,'codex','session',?,0,0,'active')")
       .run(null, "test", directory, 1);
@@ -2396,6 +2407,14 @@ test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async (
     await expect
       .poll(() => readTask(store, "task"), { timeout: 5000 })
       .toMatchObject({ status: "idle", sessionId: "session" });
+    expect((await fetch(origin + "/v1/acp/registry/progress")).status).toBe(503);
+    const [first, ...restarts] = (await readFile(join(directory, "starts"), "utf8"))
+      .trim()
+      .split("\n")
+      .map(Number);
+    expect(first).toBeGreaterThanOrEqual(before);
+    expect(first).toBeLessThanOrEqual(ready);
+    expect(restarts).toEqual([first]);
   } finally {
     await server.close();
     store.close();

@@ -301,6 +301,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         return Err("无效的后台数据目录".into());
     }
     let _owner = ipc::claim(root)?;
+    let started_at_ms = jiff::Timestamp::now().as_millisecond();
     let sources = std::mem::take(&mut bootstrap.legacy_directories);
     let _migration = codexly_service::app_data_migration::prepare(root, &sources)?;
     let catalog = LocalCatalog::at(root)?;
@@ -316,6 +317,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     let idle = Duration::from_millis(bootstrap.idle_timeout_ms.unwrap_or(120_000).max(100));
     let (teardown, mut teardown_rx) = tokio::sync::mpsc::channel(1);
     let shared = Arc::new(Backend {
+        started_at_ms,
         teardown,
         bootstrap,
         catalog: catalog.clone(),

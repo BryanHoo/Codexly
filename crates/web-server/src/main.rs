@@ -105,6 +105,7 @@ impl std::ops::Deref for Server {
 }
 
 struct Backend {
+    started_at_ms: i64,
     activity: daemon::Activity,
     teardown: tokio::sync::mpsc::Sender<codexly_daemon_client::Incoming>,
     bootstrap: codexly_daemon_client::Bootstrap,
