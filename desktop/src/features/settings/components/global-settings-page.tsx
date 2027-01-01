@@ -3,8 +3,7 @@ import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-
 import type { AgentEngine } from "@codexly/protocol";
 import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
-import { createSettingsDraftPersistence } from "@codexly/frontend-core/settings-autosave";
-import { v4 as createUuid } from "uuid";
+import { useGlobalSettingsDraft } from "@codexly/workbench/use-global-settings-draft";
 import { AcpGenerationSettings } from "@codexly/ui/core/acp-generation-settings";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ProjectDataContext } from "@codexly/workbench/views/project-context-state";
@@ -24,7 +23,7 @@ import type {
   ExportDiagnosticsResponse,
   ProjectOpenApp,
 } from "@/protocol/index.js";
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useRef, useState } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
 import { getCurrentLanguage, useTranslation } from "@codexly/workbench/i18n";
@@ -32,10 +31,6 @@ import { getNotificationPreference } from "@codexly/frontend-core/notification-p
 import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
 import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
 import { readInitialTheme } from "@codexly/workbench/global-settings-model";
-import {
-  createGlobalSettingsSaveQueue,
-  SETTINGS_INPUT_DEBOUNCE_MS,
-} from "./global-settings-save.js";
 import {
   SavedPromptsSettings,
   GlobalSettingsAbout,
@@ -109,12 +104,12 @@ export function GlobalSettingsPage<
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     () => resolveSettingsSection(initialSection) as SettingsSectionId,
   );
-  const [draft, setDraft] = useState<T | undefined>(() => settings);
+  const {draft, update, queue, saveStatus} = useGlobalSettingsDraft(settings,
+    (next, baseline, key) => agentRuntime === "acp" ? onSave(next, baseline, key) : onSave(next),
+  );
   const [theme, setTheme] = useState<ThemePreference>(readInitialTheme);
   const [language, setLanguage] = useState(getCurrentLanguage);
   const [notificationsEnabled, setNotificationsEnabled] = useState(getNotificationPreference);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const mounted = useRef(true);
   const closing = useRef(false);
   const [initialProductName] = useState(productNamePreference.getSnapshot);
   const browserDraft = useRef({
@@ -134,66 +129,12 @@ export function GlobalSettingsPage<
     setNotificationsEnabled(browserDraft.current.notificationsEnabled);
     browserSave.queue.save(browserDraft.current);
   };
-  const onSaveRef = useRef(onSave);
-  onSaveRef.current = onSave;
-  const [persistence] = useState(() =>
-    createSettingsDraftPersistence<T>(
-      (next, baseline, key) =>
-        agentRuntime === "acp" ? onSaveRef.current(next, baseline, key) : onSaveRef.current(next),
-      createUuid,
-    ),
-  );
-  const draftRef = useRef(draft);
-  const hasLocalChangesRef = useRef(false);
-  const saveQueueRef = useRef<ReturnType<typeof createGlobalSettingsSaveQueue<T>> | null>(null);
-  if (saveQueueRef.current === null) {
-    saveQueueRef.current = createGlobalSettingsSaveQueue<T>(
-      (next) => persistence.save(next),
-      (status) => {
-        if (mounted.current) setSaveStatus(status);
-      },
-    );
-    if (settings !== undefined) {
-      saveQueueRef.current.reset(settings);
-      persistence.reset(settings);
-    }
-  }
-  const saveQueue = saveQueueRef.current;
-  useEffect(() => {
-    if (settings !== undefined && !hasLocalChangesRef.current) {
-      draftRef.current = settings;
-      setDraft(settings);
-      saveQueue.reset(settings);
-      persistence.reset(settings);
-    }
-  }, [saveQueue, settings, persistence]);
-
-  const updateDraft = (update: (current: T) => T, debounce = false) => {
-    if (draftRef.current === undefined) return;
-    const next = update(draftRef.current);
-    draftRef.current = next;
-    hasLocalChangesRef.current = true;
-    setDraft(next);
-    if (debounce) {
-      saveQueue.schedule(next, SETTINGS_INPUT_DEBOUNCE_MS);
-    } else {
-      saveQueue.save(next);
-    }
-  };
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (hasLocalChangesRef.current) void saveQueue.flush(draftRef.current);
-    };
-  }, [saveQueue]);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     // 返回前等待最新设置落盘；失败时保留当前页面，供用户重试。
     void Promise.all([
-      saveQueue.flush(hasLocalChangesRef.current ? draftRef.current : undefined),
+      queue.flush(),
       browserSave.queue.flush(),
     ]).then(([backendSaved, browserSaved]) => {
       closing.current = false;
@@ -214,6 +155,7 @@ export function GlobalSettingsPage<
       activeSection === "git" ? (
         <SettingsSaveStatus
           status={saveStatus}
+          beforeLeave={queue.flush}
           labels={{
             saving: t("actions.saving"),
             saved: t("actions.saved"),
@@ -221,13 +163,14 @@ export function GlobalSettingsPage<
             retry: t("common:actions.retry"),
           }}
           onRetry={() => {
-            if (draftRef.current !== undefined) saveQueue.save(draftRef.current);
+            void queue.retry();
           }}
         />
       ) : null}
       {activeSection === "appearance" ? (
         <SettingsSaveStatus
           status={browserSave.status}
+          beforeLeave={browserSave.queue.flush}
           labels={{
             saving: t("actions.saving"),
             saved: t("actions.saved"),
@@ -308,7 +251,7 @@ export function GlobalSettingsPage<
                     client={nativeClient}
                     settings={draft}
                     language={language}
-                    onChange={(patch) => updateDraft((current) => ({ ...current, ...patch }))}
+                    onChange={(patch) => update((current) => ({ ...current, ...patch }))}
                   />
                 ) : typeof draft.defaultModel === "string" ? (
                   <DefaultGenerationSettings
@@ -320,18 +263,18 @@ export function GlobalSettingsPage<
                     }}
                     language={language}
                     getModels={getGenerationModels}
-                    onChange={(patch) => updateDraft((current) => ({ ...current, ...patch }))}
+                    onChange={(patch) => update((current) => ({ ...current, ...patch }))}
                   />
                 ) : null}
                 <CommitSettingsPanel
                   showSwitches={agentRuntime === "acp"}
                   settings={draft}
                   onChange={(change, debounce) =>
-                    updateDraft((current) => ({ ...current, ...change(current) }), debounce)
+                    update((current) => ({ ...current, ...change(current) }), debounce)
                   }
                   onFlush={() => {
                     // 失焦只提前提交正在防抖的草稿，失败后由重试按钮复用原请求。
-                    void saveQueue.flush();
+                    void queue.flush();
                   }}
                 />
               </>
@@ -361,7 +304,7 @@ export function GlobalSettingsPage<
                 apps={apps}
                 settings={draft}
                 onFollowUpChange={(followUpBehavior) =>
-                  updateDraft((current) => ({ ...current, followUpBehavior }))
+                  update((current) => ({ ...current, followUpBehavior }))
                 }
                 language={language}
                 notificationsEnabled={notificationsEnabled}
@@ -370,7 +313,7 @@ export function GlobalSettingsPage<
                     updateBrowser({ productName });
                 }}
                 onDefaultOpenAppChange={(defaultOpenAppId) => {
-                  updateDraft((current) => ({ ...current, defaultOpenAppId }));
+                  update((current) => ({ ...current, defaultOpenAppId }));
                 }}
                 onLanguageChange={(language) => updateBrowser({ language })}
                 onNotificationsChange={(notificationsEnabled) =>
@@ -384,7 +327,7 @@ export function GlobalSettingsPage<
             {activeSection === "pets" ? (
               <GlobalSettingsPets
                 onChange={(pet) => {
-                  updateDraft((current) => ({ ...current, pet }));
+                  update((current) => ({ ...current, pet }));
                 }}
                 settings={draft.pet}
               />

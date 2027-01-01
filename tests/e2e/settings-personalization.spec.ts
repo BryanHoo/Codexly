@@ -1,6 +1,56 @@
 import { createAcpCapabilities } from "../../packages/protocol/src/acp-capabilities.js";
-import { mockAcpWorkspace } from "./fixtures/acp-defaults.js";
+import type { WebSocketRoute } from "@playwright/test";
+import { defaultApplicationPreferences, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 import { expect, parseRequestRecord, test } from "./fixtures/app-shell.js";
+
+test("同一设置页保存后继续同步其他客户端的修改，允许再次选回原值", async ({ page }) => {
+  await mockAcpWorkspace(page);
+  await page.route("**/v1/capabilities", (route) =>
+    route.fulfill({ json: createAcpCapabilities("codex") }),
+  );
+  let changes: WebSocketRoute | undefined;
+  await page.routeWebSocket("**/v1/workbench/events", (socket) => {
+    changes = socket;
+    socket.send(JSON.stringify({ type: "workbench.ready" }));
+  });
+  const preferences = { ...defaultApplicationPreferences };
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/v1/application-preferences", (route) => {
+    if (route.request().method() === "PATCH") {
+      const patch = parseRequestRecord(route.request().postData());
+      writes.push(patch);
+      Object.assign(preferences, patch);
+    }
+    return route.fulfill({ json: preferences });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("region", { name: "全局设置" });
+  const steer = settings.getByRole("button", { name: "引导", exact: true });
+  await steer.click();
+  const patch = { followUpBehavior: "steer" };
+  await expect.poll(() => writes).toEqual([patch]);
+  await expect(steer).toHaveAttribute("aria-pressed", "true");
+
+  preferences.followUpBehavior = "queue";
+  expect(changes).toBeDefined();
+  changes?.send(
+    JSON.stringify({
+      type: "catalog.changed",
+      reset: false,
+      projects: false,
+      preferences: true,
+      tasks: [],
+      queues: [],
+    }),
+  );
+  await expect(settings.getByRole("button", { name: "排队", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await steer.click();
+  await expect.poll(() => writes).toEqual([patch, patch]);
+});
 
 test("设置控件沿卡片右边缘对齐并保持参考页面间距", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });

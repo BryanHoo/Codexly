@@ -374,3 +374,34 @@ test(
     }
   },
 );
+
+test("不同入口并发保存应用偏好时只合并各自修改的字段", async () => {
+  const root = await mkdtemp(join(tmpdir(), "daemon-preferences-"));
+  const open = () => createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const first = open(),
+    second = open();
+  try {
+    const [a, b] = await Promise.all([first.listen(listen), second.listen(listen)]);
+    const path = "/v1/application-preferences";
+    const patch = (base: string, key: string, fields: Record<string, string>) =>
+      fetch(base + path, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify(fields),
+      });
+    const responses = await Promise.all([
+      patch(a, "a", { followUpBehavior: "steer" }),
+      patch(b, "b", { commitMessagePrompt: "中文提交" }),
+    ]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    for (const base of [a, b]) {
+      expect(await (await fetch(base + path)).json()).toMatchObject({
+        followUpBehavior: "steer",
+        commitMessagePrompt: "中文提交",
+      });
+    }
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
+});

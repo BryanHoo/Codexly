@@ -3,8 +3,7 @@ import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-
 import type { AgentEngine } from "@codexly/protocol";
 import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
-import { createSettingsDraftPersistence } from "@codexly/frontend-core/settings-autosave";
-import { v4 as createUuid } from "uuid";
+import { useGlobalSettingsDraft } from "@codexly/workbench/use-global-settings-draft";
 import { AcpGenerationSettings } from "@codexly/ui/core/acp-generation-settings";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { exportDiagnostics } from "../../../diagnostics.js";
@@ -17,7 +16,7 @@ import {
   settingsSectionEngine,
 } from "@codexly/frontend-core/settings-navigation";
 import type { AgentGlobalSettings } from "@codexly/protocol";
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useRef, useState } from "react";
 import { changeAppLanguage, getCurrentLanguage, useTranslation } from "@codexly/workbench/i18n";
 import "@codexly/workbench/settings-personalization";
 import { Button } from "../../../shared/components/core/button.js";
@@ -28,10 +27,6 @@ import {
   setNotificationPreference,
 } from "@codexly/frontend-core/notification-preference";
 import { readInitialTheme } from "@codexly/workbench/global-settings-model";
-import {
-  createGlobalSettingsSaveQueue,
-  SETTINGS_INPUT_DEBOUNCE_MS,
-} from "./global-settings-save-queue.js";
 import type { GlobalSettingsPageProps, SettingsClient } from "./global-settings-page-contracts.js";
 import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
@@ -91,15 +86,14 @@ export function GlobalSettingsPage<
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() =>
     resolveSettingsSection(initialSection),
   );
-  const [draft, setDraft] = useState<T | undefined>(() => settings);
+  const { draft, update, queue, saveStatus } = useGlobalSettingsDraft(
+    settings,
+    (next, baseline, key) => (agentRuntime === "acp" ? onSave(next, baseline, key) : onSave(next)),
+  );
   const [theme, setTheme] = useState(readInitialTheme);
   const [language, setLanguage] = useState(getCurrentLanguage);
   const [notificationsEnabled, setNotificationsEnabled] = useState(getNotificationPreference);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const draftRef = useRef(draft);
-  const changed = useRef(false);
   const closing = useRef(false);
-  const mounted = useRef(true);
   const [initialProductName] = useState(productNamePreference.getSnapshot);
   const browserDraft = useRef({
     theme,
@@ -121,63 +115,17 @@ export function GlobalSettingsPage<
     setNotificationsEnabled(browserDraft.current.notificationsEnabled);
     browserSave.queue.save(browserDraft.current);
   };
-  const onSaveRef = useRef(onSave);
-  onSaveRef.current = onSave;
-  const [persistence] = useState(() => {
-    const state = createSettingsDraftPersistence<T>(
-      (next, baseline, key) =>
-        agentRuntime === "acp" ? onSaveRef.current(next, baseline, key) : onSaveRef.current(next),
-      createUuid,
-    );
-    // 旧页面的子组件可能在父 effect 前归一化缺省引擎，基线必须与初始草稿同时建立。
-    if (settings !== undefined) state.reset(settings);
-    return state;
-  });
-  const [queue] = useState(() =>
-    createGlobalSettingsSaveQueue(
-      (next: T) => persistence.save(next),
-      (status) => {
-        if (mounted.current) setSaveStatus(status);
-      },
-    ),
-  );
-  useEffect(() => {
-    if (settings && !changed.current) {
-      draftRef.current = settings;
-      setDraft(settings);
-      queue.reset(settings);
-      persistence.reset(settings);
-    }
-  }, [settings, queue, persistence]);
-  useEffect(() => {
-    mounted.current = true;
-    // 页面卸载时提交最后的防抖草稿，网络请求继续由已有客户端完成。
-    return () => {
-      mounted.current = false;
-      if (changed.current) void queue.flush(draftRef.current);
-    };
-  }, [queue]);
-  const update = (fn: (current: T) => T, debounce = false) => {
-    if (draftRef.current === undefined) return;
-    const next = fn(draftRef.current);
-    changed.current = true;
-    draftRef.current = next;
-    setDraft(next);
-    if (debounce) queue.schedule(next, SETTINGS_INPUT_DEBOUNCE_MS);
-    else queue.save(next);
-  };
   const status = <LoadingSkeleton variant="settings" className="p-0" label={t("loading")} />;
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     // 返回前等待最新设置落盘；失败时保留当前页面，供用户重试。
-    void Promise.all([
-      queue.flush(changed.current ? draftRef.current : undefined),
-      browserSave.queue.flush(),
-    ]).then(([backendSaved, browserSaved]) => {
-      closing.current = false;
-      if (backendSaved && browserSaved) onClose();
-    });
+    void Promise.all([queue.flush(), browserSave.queue.flush()]).then(
+      ([backendSaved, browserSaved]) => {
+        closing.current = false;
+        if (backendSaved && browserSaved) onClose();
+      },
+    );
   };
   const failure = (
     <div role="alert">
@@ -204,6 +152,7 @@ export function GlobalSettingsPage<
       activeSection === "git" ? (
         <SettingsSaveStatus
           status={saveStatus}
+          beforeLeave={queue.flush}
           labels={{
             saving: t("actions.saving"),
             saved: t("actions.saved"),
@@ -211,13 +160,14 @@ export function GlobalSettingsPage<
             retry: t("common:actions.retry"),
           }}
           onRetry={() => {
-            if (draftRef.current !== undefined) queue.save(draftRef.current);
+            void queue.retry();
           }}
         />
       ) : null}
       {activeSection === "appearance" ? (
         <SettingsSaveStatus
           status={browserSave.status}
+          beforeLeave={browserSave.queue.flush}
           labels={{
             saving: t("actions.saving"),
             saved: t("actions.saved"),

@@ -32,11 +32,14 @@ describe("设置自动保存", () => {
       .mockResolvedValue(undefined);
     const queue = createSettingsAutosave(save);
     queue.save("旧选择");
+    expect(queue.reset("外部修改")).toBe(false);
+    queue.save("中间选择");
     queue.save("新选择");
     expect(save).toHaveBeenCalledOnce();
     release();
     expect(await queue.flush()).toBe(false);
     expect(queue.status).toBe("error");
+    expect(queue.reset("外部修改")).toBe(false);
     expect(save.mock.calls).toEqual([["旧选择"], ["新选择"]]);
     expect(await queue.retry()).toBe(true);
     expect(save.mock.calls).toEqual([["旧选择"], ["新选择"], ["新选择"]]);
@@ -50,7 +53,9 @@ describe("设置自动保存", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(save).toHaveBeenCalledWith("草稿");
     queue.schedule("临时输入");
+    expect(queue.reset("外部修改")).toBe(false);
     queue.schedule("草稿");
+    expect(queue.reset("外部修改")).toBe(true);
     await vi.advanceTimersByTimeAsync(400);
     expect(save).toHaveBeenCalledOnce();
   });

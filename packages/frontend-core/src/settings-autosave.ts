@@ -87,7 +87,16 @@ export function createSettingsAutosave<T>(
       return status;
     },
     reset(value: T) {
+      // 目录通知可能先于保存回执抵达。等待本地写入完成，失败快照仍归重试按钮所有。
+      if (pending || status === "saving" || failed) return false;
+      if (scheduled) {
+        if (JSON.stringify(scheduled.value) !== savedHash) return false;
+        // 输入已撤回原值，取消定时器，防止稍后用旧值覆盖刚收到的远端修改。
+        cancelTimer();
+        scheduled = undefined;
+      }
       savedHash = JSON.stringify(value);
+      return true;
     },
     save(value: T) {
       cancelTimer();
