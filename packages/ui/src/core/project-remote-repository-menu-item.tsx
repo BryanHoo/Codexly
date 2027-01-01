@@ -29,13 +29,11 @@ interface Client {
 export function ProjectRemoteRepositoryMenuItem({
   client,
   label,
-  onOpenUrl,
   target,
   variant,
 }: {
   client: Client;
   label: string;
-  onOpenUrl?: ((url: string) => void) | undefined;
   target: RemoteRepositoryTarget;
   variant: "context" | "dropdown";
 }) {
@@ -70,16 +68,8 @@ export function ProjectRemoteRepositoryMenuItem({
     </>
   );
   if (!url) return <Item disabled>{contents}</Item>;
-  // Web 使用真实链接保留用户激活，移动浏览器不会因异步查询而拦截新窗口。
-  return onOpenUrl ? (
-    <Item
-      onSelect={() => {
-        onOpenUrl(url);
-      }}
-    >
-      {contents}
-    </Item>
-  ) : (
+  // 保留浏览器用户激活，原生窗口统一由系统链接处理器接管。
+  return (
     <Item asChild>
       <a href={url} target="_blank" rel="noopener noreferrer">
         {contents}

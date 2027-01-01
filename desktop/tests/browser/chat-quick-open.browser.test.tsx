@@ -5,15 +5,11 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ContextMenu, ContextMenuTrigger } from "@codexly/ui/core/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@codexly/ui/core/dropdown-menu";
 import { WorkbenchShellHeader as WebHeader } from "../../../apps/web/src/features/workbench/components/workbench-shell-header.js";
-import {
-  ProjectOpenContextMenuItems as WebContext,
-  ProjectOpenDropdownMenuItems as WebDropdown,
-} from "../../../apps/web/src/features/workbench/components/project-open-menu.js";
 import { WorkbenchShellHeader as DesktopHeader } from "../../src/features/workbench/components/workbench-shell-header.js";
 import {
-  ProjectOpenContextMenuItems as DesktopContext,
-  ProjectOpenDropdownMenuItems as DesktopDropdown,
-} from "../../src/features/workbench/components/project-open-menu.js";
+  ProjectOpenContextMenuItems as ContextItems,
+  ProjectOpenDropdownMenuItems as DropdownItems,
+} from "@codexly/workbench/views/project-open-menu";
 import "../../src/shared/styles/globals.css";
 import "../../../apps/web/src/shared/styles/globals.css";
 
@@ -23,7 +19,7 @@ const iconDataUrl =
 describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) => {
   it.each(platform === "web" ? [1280] : [360, 1280])("在 %s px 显示入口并执行默认应用和菜单选择", async (width) => {
     await page.viewport(width, 900);
-    const mutateAsync = vi.fn(() => Promise.resolve());
+    const openProjectPath = vi.fn();
     const context = {
       inspectorOpen: false, sidebarOpen: false, title: "聊天",
       globalSettings: { defaultOpenAppId: "visual-studio-code" },
@@ -31,8 +27,8 @@ describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) =
         { id: "visual-studio-code", kind: "editor", name: "Visual Studio Code", iconDataUrl },
         { id: "finder", kind: "file-manager", name: "Finder", iconDataUrl },
       ] } },
-      projectPathOpenMutation: { isPending: false, reset: vi.fn(), mutateAsync },
-      projectPathOpenLockRef: { current: { run: (action: () => Promise<unknown>) => action() } },
+      openProjectPath,
+      projectOpenPending: false,
       t: (key: string) => key,
     };
     await using screen = await render(<TooltipProvider>{platform === "web" ? (
@@ -47,21 +43,18 @@ describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) =
     expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
     await expect.element(open.getByAltText("")).toHaveAttribute("src", iconDataUrl);
     await open.click();
-    expect(mutateAsync).toHaveBeenLastCalledWith({ appId: "visual-studio-code", path: undefined });
+    expect(openProjectPath).toHaveBeenLastCalledWith("visual-studio-code");
     await screen.getByRole("button", { name: /选择打开方式|Choose how to open/u }).click();
     const finder = page.getByRole("menuitem", { name: "Finder", exact: true });
     await expect.element(finder.getByAltText("")).toHaveAttribute("src", iconDataUrl);
     await finder.click();
-    expect(mutateAsync).toHaveBeenLastCalledWith({ appId: "finder", path: undefined });
+    expect(openProjectPath).toHaveBeenLastCalledWith("finder");
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     await screen.unmount();
   });
 });
 
-describe.each([
-  ["web", WebContext, WebDropdown],
-  ["desktop", DesktopContext, DesktopDropdown],
-] as const)("%s 文件快捷打开", (_platform, ContextItems, DropdownItems) => {
+describe("文件快捷打开", () => {
   it.each(["context", "dropdown"] as const)("在 %s 子菜单中显示应用图标", async (entry) => {
     const onSelect = vi.fn();
     const props = {

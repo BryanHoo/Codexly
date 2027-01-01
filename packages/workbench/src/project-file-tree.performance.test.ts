@@ -1,15 +1,16 @@
+/// <reference types="node" />
 import { buildProxiedInstance, createTree, syncDataLoaderFeature } from "@headless-tree/core";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
-import performanceBudgets from "../../../../../../tests/performance-budgets.json" with { type: "json" };
+import performanceBudgets from "../../../tests/performance-budgets.json" with { type: "json" };
 import {
   createProjectFileTreeDataLoader,
   PROJECT_FILE_TREE_PROJECT_ROOT_ID,
   PROJECT_FILE_TREE_ROOT_ID,
   type ProjectFileTreeItem,
 } from "./project-file-tree-model.js";
-import { getProjectFileTreeMaximumMountedRows } from "./project-file-tree-changes.js";
+import { getProjectFileTreeMaximumMountedRows } from "./views/project-file-tree-changes.js";
 
 describe("project file tree performance", () => {
   it("builds 10,000 flat items while keeping mounted rows bounded", async () => {

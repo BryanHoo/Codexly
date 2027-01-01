@@ -5,7 +5,7 @@ export type RemoteRepositoryMenuProps = Readonly<{
   target: RemoteRepositoryTarget;
   variant: "context" | "dropdown";
 }>;
-// 只有展开菜单才加载完整平台适配与查询，避免增加工作台和编辑器首载依赖。
+// 只有展开菜单才加载远程仓库查询，避免增加工作台和编辑器首载依赖。
 const Content = lazy(() => import("./project-remote-repository-menu-content.js"));
 export function ProjectRemoteRepositoryMenuItem(props: RemoteRepositoryMenuProps) {
   return (

@@ -7,7 +7,7 @@ import {
   PROJECT_FILE_TREE_PROJECT_ROOT_ID,
   createProjectFileTreeDataLoader,
   getProjectFileTreeItemId,
-} from "./project-file-tree-model.js";
+} from "@codexly/workbench/project-file-tree-model";
 
 function createQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });

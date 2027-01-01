@@ -1,10 +1,10 @@
 import { filterVisibleProjectFiles } from "@codexly/frontend-core/project-file-visibility";
-import type { ProjectFileTreeEntry } from "@/protocol/index.js";
+import type { ProjectFileTreeEntry } from "@codexly/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { i18n } from "../../../i18n/i18n.js";
-import type { CodexlyFileTreeReadClient } from "../../projects/project-query-contracts.js";
-import { projectFileTreeQueryOptions } from "@codexly/workbench/project-query-options";
+import i18n from "i18next";
+import type { CodexlyFileTreeReadClient } from "./project-query-contracts.js";
+import { projectFileTreeQueryOptions } from "./project-query-options.js";
 
 export const PROJECT_FILE_TREE_ROOT_ID = "\0project-file-tree-root";
 export const PROJECT_FILE_TREE_PROJECT_ROOT_ID = "\0project-file-tree-project-root";

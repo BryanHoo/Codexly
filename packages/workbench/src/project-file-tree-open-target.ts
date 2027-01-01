@@ -4,7 +4,7 @@ import type { ProjectFileTreeItem } from "./project-file-tree-model.js";
 import {
   getProjectTargetAbsolutePath,
   type ProjectOpenContextMenuTarget,
-} from "./project-open-menu.js";
+} from "@codexly/frontend-core/project-open-menu-model";
 
 export function createProjectFileTreeOpenTarget(
   item: ProjectFileTreeItem,

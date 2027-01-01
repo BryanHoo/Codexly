@@ -2,8 +2,8 @@ import { getProjectFileCreationMessages } from "@codexly/ui/core/project-file-cr
 import { useProjectFileCreation as useSharedFileCreation } from "@codexly/ui/core/project-file-creation";
 import type { CreateProjectFileResponse } from "@codexly/protocol";
 import type { RefObject } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
+import { useTranslation } from "react-i18next";
+import type { CodexlyFileTreeClient } from "../project-query-contracts.js";
 
 export function useProjectFileCreation({
   client,

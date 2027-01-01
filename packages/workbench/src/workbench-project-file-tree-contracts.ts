@@ -1,7 +1,7 @@
-import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@/protocol/index.js";
+import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@codexly/protocol";
 
-import type { AgentFileChange } from "../../diff/file-change.js";
-import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import type { CodexlyFileTreeClient } from "./project-query-contracts.js";
 
 export type WorkbenchProjectFileTreeProps = Readonly<{
   client: CodexlyFileTreeClient;

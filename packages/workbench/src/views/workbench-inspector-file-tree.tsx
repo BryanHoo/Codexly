@@ -1,15 +1,11 @@
-import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@/protocol/index.js";
+import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@codexly/protocol";
 import { RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
-import { FileTreeActions } from "@codexly/workbench/views/file-tree";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import i18n from "i18next";
+import { FileTreeActions } from "./file-tree.js";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { ProjectOpenDropdownMenu } from "./project-open-menu.js";
 
 export function ProjectFileTreeRootActions({
@@ -53,10 +49,10 @@ export function ProjectFileTreeRootActions({
         <TooltipTrigger asChild>
           <Button
             aria-label={refreshLabel}
-            className={`size-5 shrink-0 transition-opacity ${
+            className={`shrink-0 transition-opacity ${
               isRefreshing
                 ? "pointer-events-auto opacity-100"
-                : "pointer-events-none opacity-0 group-hover/file-tree-node:pointer-events-auto group-hover/file-tree-node:opacity-100 group-focus-within/file-tree-node:pointer-events-auto group-focus-within/file-tree-node:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                : "pointer-events-none touch-visible-action opacity-0 group-hover/file-tree-node:pointer-events-auto group-hover/file-tree-node:opacity-100 group-focus-within/file-tree-node:pointer-events-auto group-focus-within/file-tree-node:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
             }`}
             disabled={isRefreshing}
             onClick={() => {
@@ -70,9 +66,9 @@ export function ProjectFileTreeRootActions({
                   setRefreshPending(false);
                 });
             }}
-            size="embedded"
+            size="icon-xs"
             type="button"
-            variant="embedded"
+            variant="ghost"
           >
             <RefreshCw
               aria-hidden="true"

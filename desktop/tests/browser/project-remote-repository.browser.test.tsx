@@ -3,15 +3,13 @@ import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  ProjectQuickOpenMenu as WebQuick,
-  ProjectOpenContextMenuItems as WebContext,
-  ProjectOpenDropdownMenuItems as WebDropdown,
-} from "../../../apps/web/src/features/workbench/components/project-open-menu.js";
-import {
-  ProjectQuickOpenMenu as DesktopQuick,
-  ProjectOpenContextMenuItems as DesktopContext,
-  ProjectOpenDropdownMenuItems as DesktopDropdown,
-} from "../../src/features/workbench/components/project-open-menu.js";
+  ProjectQuickOpenMenu as Quick,
+  ProjectOpenContextMenuItems as ContextItems,
+  ProjectOpenDropdownMenuItems as DropdownItems,
+} from "@codexly/workbench/views/project-open-menu";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { handleExternalLink } from "../../src/platform/tauri/external-url.js";
+import "../../src/i18n/i18n.js";
 import { ContextMenu, ContextMenuTrigger } from "@codexly/ui/core/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@codexly/ui/core/dropdown-menu";
 import "../../src/shared/styles/globals.css";
@@ -19,24 +17,11 @@ import "../../src/shared/styles/globals.css";
 const mocks = vi.hoisted(() => ({
   getProjectGitStatus: vi.fn(),
   pushProjectCommits: vi.fn(),
-  openExternalUrl: vi.fn(),
 }));
-vi.mock("../../../apps/web/src/features/projects/project-query-contracts.js", () => ({
-  codexlyClient: mocks,
-}));
-vi.mock("../../src/features/projects/project-query-contracts.js", () => ({ nativeClient: mocks }));
-vi.mock("../../src/platform/tauri/external-url.js", () => ({
-  openExternalUrl: mocks.openExternalUrl,
+vi.mock("@codexly/workbench/views/project-context-state", () => ({
+  useWorkbenchClient: () => mocks,
 }));
 
-async function assertWebLink(item: ReturnType<typeof page.getByRole>) {
-  await expect.element(item).toHaveAttribute("href", "https://github.com/team/repo");
-  await expect.element(item).toHaveAttribute("target", "_blank");
-}
-async function assertDesktopOpen(item: ReturnType<typeof page.getByRole>) {
-  await item.click();
-  expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://github.com/team/repo");
-}
 async function assertNoRepository(item: ReturnType<typeof page.getByRole>) {
   await expect.element(item).not.toBeInTheDocument();
   expect(mocks.pushProjectCommits).not.toHaveBeenCalled();
@@ -45,10 +30,7 @@ async function assertNoRemote(item: ReturnType<typeof page.getByRole>) {
   await expect.element(item).toHaveAttribute("data-disabled");
 }
 
-describe.each([
-  ["web", WebQuick, WebContext, WebDropdown],
-  ["desktop", DesktopQuick, DesktopContext, DesktopDropdown],
-] as const)("%s 远程仓库入口", (platform, Quick, ContextItems, DropdownItems) => {
+describe("远程仓库入口", () => {
   it.each(["quick", "context", "dropdown"] as const)(
     "%s 菜单转换 SSH 地址并打开",
     async (entry) => {
@@ -65,7 +47,6 @@ describe.each([
           remotes: [{ name: "origin", url: "git@github.com:team/repo.git" }],
         },
       });
-      mocks.openExternalUrl.mockResolvedValue(undefined);
       mocks.pushProjectCommits.mockClear();
       const props = {
         apps: [],
@@ -115,7 +96,19 @@ describe.each([
         action: "inspect",
         expectedSnapshot: "a".repeat(64),
       });
-      await (platform === "web" ? assertWebLink : assertDesktopOpen)(item);
+      const url = "https://github.com/team/repo";
+      await expect.element(item).toHaveAttribute("href", url);
+      await expect.element(item).toHaveAttribute("target", "_blank");
+      const invoke = vi.fn().mockResolvedValue(undefined);
+      mockIPC(invoke);
+      window.addEventListener("click", handleExternalLink);
+      try {
+        await item.click();
+        expect(invoke).toHaveBeenCalledExactlyOnceWith("open_external_url", {url});
+      } finally {
+        window.removeEventListener("click", handleExternalLink);
+        clearMocks();
+      }
       await screen.unmount();
       cache.clear();
     },

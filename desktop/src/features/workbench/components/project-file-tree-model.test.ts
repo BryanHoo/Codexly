@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
-import { createProjectFileTreeDataLoader } from "./project-file-tree-model.js";
+import { createProjectFileTreeDataLoader } from "@codexly/workbench/project-file-tree-model";
 
 it.each([
   {paths: ["src/main.ts", "src/.DS_Store", "src/._main.ts", "src/Thumbs.db", "src/desktop.ini"], expected: [{data: {kind: "entry", path: "src/main.ts"}}]},

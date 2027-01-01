@@ -1,11 +1,17 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ProjectOpenAppIcon } from "@codexly/ui/core/project-open-app-icon";
 import { ProjectOpenAppLabel } from "@codexly/ui/core/project-open-app-label";
-import { ProjectRemoteRepositoryMenuItem, type RemoteRepositoryTarget } from "./project-remote-repository-menu-item.js";
+import {
+  ProjectRemoteRepositoryMenuItem,
+  type RemoteRepositoryTarget,
+} from "./project-remote-repository-menu-item.js";
 import { getProjectFileCreationMessages } from "@codexly/ui/core/project-file-creation-labels";
-import { ProjectFileCreationMenuItems, useProjectFileCreationMenuFocus } from "@codexly/ui/core/project-file-creation-menu";
-import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@/protocol/index.js";
-import { AtSign, ChevronDown, Copy, ExternalLink, FolderOpen } from "lucide-react";
+import {
+  ProjectFileCreationMenuItems,
+  useProjectFileCreationMenuFocus,
+} from "@codexly/ui/core/project-file-creation-menu";
+import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppId } from "@codexly/protocol";
+import { AtSign, ChevronDown, Copy, Download, ExternalLink, FolderOpen } from "lucide-react";
 import type { ReactElement } from "react";
 
 import {
@@ -16,16 +22,16 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from "../../../shared/components/core/context-menu.js";
+} from "@codexly/ui/core/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "../../../shared/components/core/dropdown-menu.js";
-import { Button } from "../../../shared/components/core/button.js";
-import { ButtonGroup } from "../../../shared/components/core/button-group.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+} from "@codexly/ui/core/dropdown-menu";
+import { Button } from "@codexly/ui/core/button";
+import { ButtonGroup } from "@codexly/ui/core/button-group";
+import { useTranslation } from "react-i18next";
 import { ProjectFileMutationContextMenuItems } from "@codexly/ui/core/project-file-mutation-menu-items";
 import {
   copyProjectTargetText,
@@ -67,11 +73,11 @@ export function ProjectQuickOpenMenu({
   onSelect,
 }: ProjectQuickOpenMenuProps) {
   const { t } = useTranslation("workbench");
-  // 临时任务没有 Project 根目录，不渲染目录快捷打开入口。
-  if (hidden) {
+  const directoryApps = getProjectOpenAppsForTarget(apps, "directory");
+  // LAN 没有宿主应用时仍允许浏览远程仓库；聊天继续沿用宿主能力判断。
+  if (hidden || (!isDetecting && directoryApps.length === 0 && !remote)) {
     return null;
   }
-  const directoryApps = getProjectOpenAppsForTarget(apps, "directory");
   // 全局默认值不可用时回退到首个宿主应用，确保快捷入口仍可直接执行。
   const selectedApp = directoryApps.find((app) => app.id === defaultOpenAppId) ?? directoryApps[0];
   const openButtonLabel = isDetecting
@@ -82,11 +88,13 @@ export function ProjectQuickOpenMenu({
 
   return (
     <DropdownMenu modal={false}>
-      <ButtonGroup className={`shrink-0 ${className}`}>
+      <ButtonGroup
+        className={`shrink-0 [&>button:first-child]:rounded-r-none [&>button:last-child]:rounded-l-none ${className}`}
+      >
         <TooltipLabel tip={openButtonLabel}>
           <Button
             aria-label={openButtonLabel}
-            className="max-w-28 rounded-r-none border-r-0 max-workbench:min-w-11 max-workbench:px-0"
+            className="max-w-28 border-r-0 max-workbench:min-w-11"
             disabled={selectedApp === undefined || isPending}
             onClick={() => {
               if (selectedApp !== undefined) {
@@ -104,7 +112,6 @@ export function ProjectQuickOpenMenu({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("openMenu.choose")}
-            className="rounded-l-none"
             disabled={(directoryApps.length === 0 && !remote) || isPending}
             size="icon-sm"
             type="button"
@@ -140,6 +147,7 @@ type ProjectOpenContextMenuItemsProps = Readonly<{
   remote?: RemoteRepositoryTarget | undefined;
   apps: readonly ProjectOpenApp[];
   ariaLabel?: string;
+  download?: Readonly<{ name: string; url: string }>;
   isPending: boolean;
   onCreateFile?: () => void;
   onCreateDirectory?: () => void;
@@ -155,6 +163,7 @@ export function ProjectOpenContextMenuItems({
   apps,
   remote,
   ariaLabel,
+  download,
   isPending,
   onCreateFile,
   onCreateDirectory,
@@ -211,35 +220,46 @@ export function ProjectOpenContextMenuItems({
         <Copy aria-hidden="true" className="size-4 text-muted-foreground" />
         <span>{t("openMenu.copyAbsolutePath")}</span>
       </ContextMenuItem>
-      <ContextMenuSub>
-        <ContextMenuSubTrigger>
-          <FolderOpen aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span>{t("openMenu.open")}</span>
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent>
-          {targetApps.map((app) => {
-            const appName = app.kind === "system-default" ? t("openMenu.systemDefault") : app.name;
-            return (
-              <ContextMenuItem
-                aria-label={appName}
-                disabled={isPending}
-                key={app.id}
-                onSelect={() => {
-                  onSelect(app.id, target.path);
-                }}
-              >
-                <ProjectOpenAppIcon app={app} className="text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{appName}</span>
-              </ContextMenuItem>
-            );
-          })}
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+      {targetApps.length === 0 ? null : (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <FolderOpen aria-hidden="true" className="size-4 text-muted-foreground" />
+            <span>{t("openMenu.open")}</span>
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {targetApps.map((app) => {
+              const appName =
+                app.kind === "system-default" ? t("openMenu.systemDefault") : app.name;
+              return (
+                <ContextMenuItem
+                  aria-label={appName}
+                  disabled={isPending}
+                  key={app.id}
+                  onSelect={() => {
+                    onSelect(app.id, target.path);
+                  }}
+                >
+                  <ProjectOpenAppIcon app={app} className="text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate">{appName}</span>
+                </ContextMenuItem>
+              );
+            })}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      )}
       {remote && <ProjectRemoteRepositoryMenuItem target={remote} variant="context" />}
       {target.type === "file" && onOpenInNewWindow !== undefined ? (
         <ContextMenuItem onSelect={onOpenInNewWindow}>
           <ExternalLink aria-hidden="true" className="size-4 text-muted-foreground" />
           <span>{t("openMenu.openInNewWindow")}</span>
+        </ContextMenuItem>
+      ) : null}
+      {target.type === "file" && download !== undefined ? (
+        <ContextMenuItem asChild>
+          <a download={download.name} href={download.url}>
+            <Download aria-hidden="true" className="size-4 text-muted-foreground" />
+            <span>{t("openMenu.download")}</span>
+          </a>
         </ContextMenuItem>
       ) : null}
       {reference === undefined ? null : (
@@ -269,6 +289,7 @@ type ProjectOpenContextMenuProps = Readonly<{
   remote?: RemoteRepositoryTarget | undefined;
   apps: readonly ProjectOpenApp[];
   children: ReactElement;
+  download?: Readonly<{ name: string; url: string }>;
   isPending: boolean;
   onOpen: () => void;
   onCreateFile?: () => void;
@@ -285,6 +306,7 @@ export function ProjectOpenContextMenu({
   apps,
   remote,
   children,
+  download,
   isPending,
   onOpen,
   onCreateFile,
@@ -319,8 +341,11 @@ export function ProjectOpenContextMenu({
         apps={apps}
         remote={remote}
         ariaLabel={t("openMenu.targetLabel", { path: target.path })}
+        {...(download === undefined ? {} : { download })}
         isPending={isPending}
-        {...(onCreateFile === undefined || onCreateDirectory === undefined ? {} : { onCreateFile, onCreateDirectory })}
+        {...(onCreateFile === undefined || onCreateDirectory === undefined
+          ? {}
+          : { onCreateFile, onCreateDirectory })}
         onReference={onReference}
         {...(onOpenInNewWindow === undefined ? {} : { onOpenInNewWindow })}
         onSelect={onSelect}

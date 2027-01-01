@@ -1,24 +1,19 @@
 import { buildProjectFileDownloadUrl } from "@codexly/client";
-import { useIsLanAccess } from "../../access/access-context.js";
-import type { ProjectFileTreeRowProps } from "./workbench-project-file-tree-row-contracts.js";
+import { useIsLanAccess } from "../access-context.js";
+import type { ProjectFileTreeRowProps } from "../workbench-project-file-tree-row-contracts.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import type { ProjectOpenAppId } from "@codexly/protocol";
 import { ChevronRight, File, Folder, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { memo, useRef, type HTMLAttributes, type RefCallback } from "react";
-import { i18n } from "../../../i18n/i18n.js";
-import { FileTreeActions } from "@codexly/workbench/views/file-tree";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  TooltipLabel,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import { getProjectFileTreeItemName } from "./project-file-tree-model.js";
+import i18n from "i18next";
+import { FileTreeActions } from "./file-tree.js";
+import { Button } from "@codexly/ui/core/button";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { getProjectFileTreeItemName } from "../project-file-tree-model.js";
 import { ProjectFileTreeChangeIndicator } from "./project-file-tree-changes.js";
 import { ProjectFileTreeRootActions } from "./workbench-inspector-file-tree.js";
 import { ProjectOpenContextMenu, ProjectOpenDropdownMenu } from "./project-open-menu.js";
-import { createProjectFileTreeOpenTarget } from "./project-file-tree-open-target.js";
+import { createProjectFileTreeOpenTarget } from "../project-file-tree-open-target.js";
 import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { useProjectFileMutations } from "./use-project-file-mutations.js";
 import { useProjectFileCreation } from "./use-project-file-creation.js";
@@ -179,15 +174,15 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
             isExpanded ? "agentComponents.folderCollapse" : "agentComponents.folderExpand",
             { name, ns: "conversation" },
           )}
-          className="inline-grid size-5 shrink-0 place-items-center rounded-control text-muted-foreground hover:text-foreground focus-visible:shadow-focus focus-visible:outline-none"
+          className="shrink-0"
           onClick={(event) => {
             event.stopPropagation();
             if (isExpanded) item.collapse();
             else item.expand();
           }}
-          size="embedded"
+          size="icon-xs"
           type="button"
-          variant="embedded"
+          variant="ghost"
         >
           {isLoading ? (
             <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />

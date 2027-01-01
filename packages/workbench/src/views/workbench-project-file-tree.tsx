@@ -22,7 +22,8 @@ import {
   type RefCallback,
 } from "react";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import {
   createProjectFileTreeDataLoader,
   getProjectFileTreeItemName,
@@ -30,12 +31,12 @@ import {
   PROJECT_FILE_TREE_ROOT_ID,
   resolveProjectFileTreeState,
   type ProjectFileTreeItem,
-} from "./project-file-tree-model.js";
+} from "../project-file-tree-model.js";
 import {
   collectVisibleProjectFileTreeChangeStats,
   pruneCollapsedProjectFileTreePaths,
 } from "./project-file-tree-changes.js";
-import type { WorkbenchProjectFileTreeProps } from "./workbench-project-file-tree-contracts.js";
+import type { WorkbenchProjectFileTreeProps } from "../workbench-project-file-tree-contracts.js";
 
 export const PROJECT_FILE_TREE_ROW_HEIGHT_PX = 28;
 const PROJECT_FILE_TREE_INDENT_PX = 16;

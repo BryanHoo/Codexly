@@ -8,7 +8,7 @@ import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
-import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
+import { WorkbenchProjectFileTree } from "@codexly/workbench/views/workbench-project-file-tree";
 
 const change = {
   diff: "--- a/src/main.ts\n+++ b/src/main.ts\n@@ -1 +1 @@\n-old\n+new\n",

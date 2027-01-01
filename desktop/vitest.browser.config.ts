@@ -46,7 +46,7 @@ export default defineConfig({
       "@codexly/ui > @codemirror/search",
       "@codexly/ui > @codemirror/merge",
       "@codexly/ui > @codemirror/autocomplete",
-      "@tanstack/react-virtual",
+      "@codexly/workbench > @tanstack/react-virtual",
       "@codexly/ui > @base-ui/react/tooltip",
       "@codexly/ui > @base-ui/react/toast",
       "@codexly/ui > @base-ui/react/dialog",

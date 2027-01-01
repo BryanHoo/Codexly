@@ -1,7 +1,7 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { i18n } from "../../../i18n/i18n.js";
-import { getFileChangeStats, type AgentFileChange } from "../../diff/file-change.js";
-import type { ProjectFileTreeItem } from "./project-file-tree-model.js";
+import i18n from "i18next";
+import { countFileChangeLines, type AgentFileChange } from "@codexly/ui/core/file-change";
+import type { ProjectFileTreeItem } from "../project-file-tree-model.js";
 
 const PROJECT_FILE_TREE_OVERSCAN = 8;
 
@@ -51,7 +51,7 @@ export function collectVisibleProjectFileTreeChangeStats(
     if (target === undefined) continue;
 
     const current = statsByPath.get(target.path);
-    const stats = getFileChangeStats(change);
+    const stats = countFileChangeLines(change);
     statsByPath.set(target.path, {
       additions: (current?.additions ?? 0) + stats.additions,
       removals: (current?.removals ?? 0) + stats.removals,

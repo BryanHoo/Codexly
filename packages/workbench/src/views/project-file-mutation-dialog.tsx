@@ -4,7 +4,7 @@ import {
   type ProjectFileDeleteProps,
 } from "@codexly/ui/core/project-file-mutation";
 import { getProjectFileMutationMessages } from "@codexly/ui/core/project-file-creation-labels";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 export function ProjectFileRenameDialog(props: ProjectFileRenameProps) {
   const { t, i18n } = useTranslation("workbench");

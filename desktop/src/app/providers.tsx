@@ -1,3 +1,5 @@
+import { configureProjectFileOpener } from "@codexly/workbench/project-file-popup";
+import { openProjectFileWindow } from "../platform/tauri/project-file-popup.js";
 import { configureExternalUrlOpener } from "@codexly/frontend-core/external-url";
 import { openExternalUrl } from "../platform/tauri/external-url.js";
 import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
@@ -43,6 +45,7 @@ const queryClient = createAppQueryClient();
 // 只有主窗口拥有系统剪贴板写权限，同时负责提示词同步，辅助窗口不加载这些能力。
 configureClipboardWriter(copyText);
 configureExternalUrlOpener(openExternalUrl);
+configureProjectFileOpener(openProjectFileWindow);
 configureSavedPrompts((input)=>nativeClient.syncSavedPrompts(input));
 
 type AppProvidersProps = Readonly<{

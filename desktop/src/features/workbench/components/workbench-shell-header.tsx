@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
 import { resolveQuickOpenVisibility } from "./workbench-panel-layout.js";
-import { ProjectQuickOpenMenu } from "./project-open-menu.js";
+import { ProjectQuickOpenMenu } from "@codexly/workbench/views/project-open-menu";
 import { WorkbenchInspectorCollapse } from "@codexly/ui/core/workbench-inspector-toggle";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 

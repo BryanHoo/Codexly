@@ -1,8 +1,7 @@
-import { createProjectFileOpener } from "@codexly/ui/core/project-file-popup";
-import { invoke } from "../../platform/tauri/native-invoke.js";
-import { recordFrontendDiagnostic } from "../../platform/tauri/diagnostics.js";
+import { invoke } from "./native-invoke.js";
+import { recordFrontendDiagnostic } from "./diagnostics.js";
 
-export const openProjectFileInNewWindow = createProjectFileOpener((parsedUrl) => {
+export function openProjectFileWindow(parsedUrl: URL) {
   parsedUrl.searchParams.set("window", "project-file");
   const route = `${parsedUrl.pathname.replace(/^\/+/u, "")}${parsedUrl.search}`;
   // Tauri WebView 不处理浏览器 popup，统一由受限原生命令创建独立窗口。
@@ -15,4 +14,4 @@ export const openProjectFileInNewWindow = createProjectFileOpener((parsedUrl) =>
       stack: error instanceof Error ? (error.stack ?? null) : null,
     });
   });
-});
+}

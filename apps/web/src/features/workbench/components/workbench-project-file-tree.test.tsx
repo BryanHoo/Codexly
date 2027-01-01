@@ -1,3 +1,4 @@
+import "../../../i18n/i18n.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -5,12 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PROJECT_FILE_TREE_ROW_HEIGHT_PX,
   WorkbenchProjectFileTree,
-} from "./workbench-project-file-tree.js";
+} from "@codexly/workbench/views/workbench-project-file-tree";
 import {
   collectVisibleProjectFileTreeChangeStats,
   ProjectFileTreeChangeIndicator,
   pruneCollapsedProjectFileTreePaths,
-} from "./project-file-tree-changes.js";
+} from "@codexly/workbench/views/project-file-tree-changes";
 
 describe("WorkbenchProjectFileTree", () => {
   it("removes expanded descendants when their parent is collapsed", () => {

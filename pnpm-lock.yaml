@@ -282,12 +282,6 @@ importers:
       '@codexly/workbench':
         specifier: workspace:*
         version: link:../../packages/workbench
-      '@headless-tree/core':
-        specifier: 'catalog:'
-        version: 1.7.0
-      '@headless-tree/react':
-        specifier: 'catalog:'
-        version: 1.7.0(@headless-tree/core@1.7.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@streamdown/mermaid':
         specifier: 'catalog:'
         version: 1.0.2(react@19.2.8)
@@ -297,9 +291,6 @@ importers:
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.18(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@tanstack/react-virtual':
-        specifier: 'catalog:'
-        version: 3.14.10(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       anser:
         specifier: 'catalog:'
         version: 2.3.5
@@ -373,12 +364,6 @@ importers:
       '@codexly/workbench':
         specifier: workspace:*
         version: link:../packages/workbench
-      '@headless-tree/core':
-        specifier: 'catalog:'
-        version: 1.7.0
-      '@headless-tree/react':
-        specifier: 'catalog:'
-        version: 1.7.0(@headless-tree/core@1.7.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@sinclair/typebox':
         specifier: ^0.34.52
         version: 0.34.52
@@ -388,9 +373,6 @@ importers:
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.18(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@tanstack/react-virtual':
-        specifier: 'catalog:'
-        version: 3.14.10(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tauri-apps/api':
         specifier: ^2.12.5
         version: 2.12.5
@@ -703,12 +685,21 @@ importers:
       '@codexly/ui':
         specifier: workspace:*
         version: link:../ui
+      '@headless-tree/core':
+        specifier: 'catalog:'
+        version: 1.7.0
+      '@headless-tree/react':
+        specifier: 'catalog:'
+        version: 1.7.0(@headless-tree/core@1.7.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.101.4(react@19.2.8)
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.18(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@tanstack/react-virtual':
+        specifier: 'catalog:'
+        version: 3.14.10(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0

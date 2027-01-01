@@ -8,7 +8,7 @@ import { render } from "vitest-browser-react";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
+import { WorkbenchProjectFileTree } from "@codexly/workbench/views/workbench-project-file-tree";
 import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
 
 function TreeHarness({ client }: Readonly<{ client: CodexlyFileTreeClient }>) {

@@ -1,3 +1,4 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,11 +11,11 @@ import {
   ProjectQuickOpenMenu,
   ProjectOpenContextMenuItems,
   ProjectOpenDropdownMenuItems,
-} from "./project-open-menu.js";
+} from "@codexly/workbench/views/project-open-menu";
 import {
   ProjectFileDeleteDialog,
   ProjectFileRenameDialog,
-} from "./project-file-mutation-dialog.js";
+} from "@codexly/workbench/views/project-file-mutation-dialog";
 
 describe("getProjectFileManagerApp", () => {
   it("selects only the system file manager for direct folder opening", () => {

@@ -6,8 +6,8 @@ import type {
 } from "@codexly/protocol";
 import type { ItemInstance } from "@headless-tree/core";
 
-import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";
-import type { collectVisibleProjectFileTreeChangeStats } from "./project-file-tree-changes.js";
+import type { CodexlyFileTreeClient } from "./project-query-contracts.js";
+import type { collectVisibleProjectFileTreeChangeStats } from "./views/project-file-tree-changes.js";
 import type { ProjectFileTreeItem } from "./project-file-tree-model.js";
 
 export type ProjectFileTreeRowProps = Readonly<{
