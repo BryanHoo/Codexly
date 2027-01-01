@@ -217,7 +217,9 @@ async fn create(
     let source = task["id"].as_str()?;
     let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
     // 已删除的分支不能再次调用厂商接口。此时还没有创建原生会话和历史副本。
-    let existing = host.call("task.creation", json!({"id":id})).await?;
+    let existing = host
+        .call("task.read", json!({"id":id,"forCreation":true}))
+        .await?;
     if !existing.is_null() {
         return Some(existing);
     }

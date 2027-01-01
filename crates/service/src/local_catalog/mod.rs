@@ -160,7 +160,6 @@ impl LocalCatalog {
                 // 普通聊天首发会保存预览，辅助生成发送提示词前会登记独立的后台会话。
                 operation @ ("acp.queue"
                 | "task.read"
-                | "task.creation"
                 | "task.put"
                 | "task.patch"
                 | "task.preview"

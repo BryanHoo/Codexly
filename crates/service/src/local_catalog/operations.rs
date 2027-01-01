@@ -393,22 +393,24 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             projects(db)
         }
         "task.put" => put_task(db, p),
-        "task.creation" => {
+        "task.read" => {
             let id = string(p, "id")?;
+            let row = read(db, "managed_tasks", id)?;
             // 只在准备创建时区别已删除和从未创建。常规目录读取仍将删除的任务视为不存在。
-            let removed: bool = db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM native_task_removals WHERE digest=?)",
-                    [task_digest(id)],
-                    |row| row.get(0),
-                )
-                .map_err(db_error)?;
-            if removed {
+            if p["forCreation"] == true
+                && row.is_null()
+                && db
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM native_task_removals WHERE digest=?)",
+                        [task_digest(id)],
+                        |row| row.get::<_, bool>(0),
+                    )
+                    .map_err(db_error)?
+            {
                 return Ok(json!({"creationConflict":true}));
             }
-            read(db, "managed_tasks", id)
+            Ok(row)
         }
-        "task.read" => read(db, "managed_tasks", string(p, "id")?),
         "task.preview" => {
             let id = string(p, "id")?;
             if read(db, "managed_tasks", id)?.is_null() {

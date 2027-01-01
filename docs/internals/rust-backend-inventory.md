@@ -279,6 +279,8 @@ set_desktop_pet_drag_position show_desktop_pet start_desktop_pet_native_drag
 - `project.list`、`project.read`
 - `task.list`、`task.patch`、`task.preview`、`task.put`、`task.read`、`task.remove`
 
+创建分支前的 `task.read` 附带 `forCreation: true`。任务缺失时额外检查删除摘要，命中则返回 `creationConflict`，宿主必须在调用智能体前中止。普通读取继续返回空值。
+
 Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bindings` 传入 `engine` 和分批的 `sessionIds`，查询命中会话的自动导入标记。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
 
 ## 共享事件契约

@@ -56,7 +56,7 @@ pub async fn create(
         None
     };
     let existing = catalog
-        .call("task.creation", json!({"id":id}))
+        .call("task.read", json!({"id":id,"forCreation":true}))
         .await
         .map_err(RootError::Catalog)?;
     if existing["creationConflict"] == true {
