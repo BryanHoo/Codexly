@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { WorkbenchUpdatesProvider, useWorkbenchUpdates } from "@codexly/workbench/views/workbench-updates";
 import { appInfoQueryKey, appInfoQueryOptions } from "@codexly/workbench/app-update-query-options";
-import { GlobalSettingsAbout } from "../../src/features/settings/components/global-settings-about.js";
+import { GlobalSettingsAbout } from "@codexly/workbench/views/global-settings-about";
 import { i18n } from "@codexly/workbench/i18n";
 import type { AppInfoResponse } from "../../src/protocol/index.js";
 import { render } from "./render-component.js";
@@ -51,6 +51,7 @@ function aboutView(
         error={null}
         isPending={!data}
         onExportDiagnostics={vi.fn()}
+        onAutomaticUpdate={native.setAutomaticAppUpdate}
         onRetry={vi.fn()}
         onUpdate={onUpdate}
       />

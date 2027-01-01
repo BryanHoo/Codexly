@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { page } from "vitest/browser";
 
 import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
-import { GlobalSettingsAbout } from "./global-settings-about.js";
+import { GlobalSettingsAbout } from "@codexly/workbench/views/global-settings-about";
 import "../../../shared/styles/globals.css";
 
 const appInfo = {

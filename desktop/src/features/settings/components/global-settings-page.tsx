@@ -1,3 +1,4 @@
+import { setAutomaticAppUpdate } from "../../../platform/tauri/application-commands.js";
 import { SettingsActions } from "@codexly/ui/core/settings-group";
 import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-instructions-editor";
 import type { AgentEngine } from "@codexly/protocol";
@@ -193,6 +194,7 @@ export function GlobalSettingsPage<
             isPending={isAppInfoPending}
             onRetry={onRetryAppInfo}
             onExportDiagnostics={onExportDiagnostics}
+            onAutomaticUpdate={setAutomaticAppUpdate}
             onUpdate={onUpdate}
           />
         ) : null}

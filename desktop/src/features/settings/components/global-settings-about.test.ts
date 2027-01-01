@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { i18n } from "@codexly/workbench/i18n";
-import { GlobalSettingsAbout } from "./global-settings-about.js";
+import { GlobalSettingsAbout } from "@codexly/workbench/views/global-settings-about";
 
 const appInfo = {
   appVersion: "0.1.0",

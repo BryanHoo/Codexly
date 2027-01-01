@@ -64,7 +64,7 @@ type DiagnosticAppInfo = Pick<AppInfoResponse, "appVersion">;
 export async function exportDiagnostics(
   client: Pick<CodexlyClient, "getDiagnostics" | "saveDiagnostics" | "diagnosticsDownloadUrl">,
   appInfo?: DiagnosticAppInfo,
-): Promise<string> {
+): Promise<{ status: "downloaded"; fileName: string }> {
   const server = await client.getDiagnostics();
   const exportedAt = new Date().toISOString();
   const result = await client.saveDiagnostics({
@@ -97,5 +97,5 @@ export async function exportDiagnostics(
   } finally {
     anchor.remove();
   }
-  return result.fileName;
+  return { status: "downloaded", fileName: result.fileName };
 }

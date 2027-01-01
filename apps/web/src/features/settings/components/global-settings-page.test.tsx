@@ -18,7 +18,7 @@ import {
 import { CodexlyClient } from "@codexly/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { applyApprovalMode, deriveApprovalMode } from "@codexly/frontend-core/approval-mode";
-import { GlobalSettingsAbout } from "./global-settings-about.js";
+import { GlobalSettingsAbout } from "@codexly/workbench/views/global-settings-about";
 
 async function renderSettingsDialog(
   children: ReactNode,
@@ -72,7 +72,10 @@ const models: AgentModel[] = [
   },
 ];
 
-vi.mock("./global-settings-about.js", async (importOriginal) => await importOriginal());
+vi.mock(
+  "@codexly/workbench/views/global-settings-about",
+  async (importOriginal) => await importOriginal(),
+);
 
 describe("GlobalSettingsPage", () => {
   beforeEach(async () => {

@@ -47,7 +47,9 @@ const GlobalSettingsPets = lazy(() =>
   })),
 );
 const GlobalSettingsAbout = lazy(() =>
-  import("./global-settings-about.js").then((module) => ({ default: module.GlobalSettingsAbout })),
+  import("@codexly/workbench/views/global-settings-about").then((module) => ({
+    default: module.GlobalSettingsAbout,
+  })),
 );
 
 const AcpSettingsPanel = lazy(() =>

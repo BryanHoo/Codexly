@@ -59,8 +59,8 @@ it("downloads one integrated ZIP without buffering its body in the browser", asy
       }),
     ),
   };
-  const name = await exportDiagnostics(client, { appVersion: "0.41.0" });
-  expect(name).toBe("codexly-diagnostics-web-1.zip");
+  const result = await exportDiagnostics(client, { appVersion: "0.41.0" });
+  expect(result).toEqual({ status: "downloaded", fileName: "codexly-diagnostics-web-1.zip" });
   expect(anchor.href).toBe("/v1/diagnostics/downloads/download-id");
   expect(anchor.click).toHaveBeenCalledOnce();
   const input = client.saveDiagnostics.mock.calls[0]?.[0];

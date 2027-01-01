@@ -44,7 +44,6 @@ export const settings = {
       off: "Check manually",
     },
     releaseSource: "GitHub",
-    codeagentVersion: "Codexly version",
     diagnosticsSaved: "Diagnostics exported as {{fileName}}",
     downloading: "Downloading {{percentage}}%",
     updated: "Update complete",

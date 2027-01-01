@@ -43,7 +43,6 @@ export const settings = {
       off: "手动检查",
     },
     releaseSource: "GitHub",
-    codeagentVersion: "Codexly 版本",
     diagnosticsSaved: "诊断日志已导出为 {{fileName}}",
     downloading: "正在下载 {{percentage}}%",
     updated: "更新完成",
