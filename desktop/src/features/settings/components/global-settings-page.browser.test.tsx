@@ -1,8 +1,7 @@
 import { toast, Toaster } from "@codexly/ui/core/toaster";
-import type { AgentGlobalSettings } from "@/protocol/index.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AcpDefaults } from "@codexly/protocol";
+import type { AcpDefaults, AgentGlobalSettings } from "@codexly/protocol";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
@@ -21,7 +20,6 @@ import {
 } from "../../../platform/tauri/app-storage.js";
 import "../../../shared/styles/globals.css";
 import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
-
 
 configureDevicePreferences(appPreferenceStorage);
 
@@ -158,7 +156,7 @@ const acpDefaults: AcpDefaults = {
 };
 
 async function renderSettings(
-  initialSection: "appearance" | "personalization" | "git" = "appearance",
+  initialSection: "appearance" | "git" = "appearance",
 ) {
   await i18n.changeLanguage("zh-CN");
   const onClose = vi.fn();
@@ -232,7 +230,7 @@ async function renderSettings(
             <GlobalSettingsPage
               client={nativeClient}
               onExportDiagnostics={vi.fn()}
-              systemSettings={<SystemSettings/>}
+              systemSettings={<SystemSettings />}
               apps={[{ id: "finder", kind: "file-manager", name: "Finder" }]}
               error={null}
               initialSection={initialSection}
@@ -248,19 +246,8 @@ async function renderSettings(
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  await expect
-    .element(
-      screen.getByRole("heading", {
-        name:
-          initialSection === "appearance"
-            ? "常规"
-            : initialSection === "git"
-              ? "辅助生成"
-              : "Codex",
-        exact: true,
-      }),
-    )
-    .toBeVisible();
+  const name = initialSection === "git" ? "辅助生成" : "常规";
+  await expect.element(screen.getByRole("heading", { name, exact: true })).toBeVisible();
   return { onClose, onSave, screen, setConfig };
 }
 
