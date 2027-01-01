@@ -7,7 +7,7 @@ import { conversationDisplayPreferences } from "@codexly/workbench/conversation-
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 import { groupVisibleTimelineItems, rootTimelineItems, submissionPlacement, timelineProcessKeys } from "@codexly/frontend-core/timeline-items";
-import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navigation.js";
+import { HistoryNavigation, type HistoryAnchor } from "@codexly/workbench/views/history-navigation";
 import type { PendingRequest } from "@/protocol/index.js";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useStore } from "zustand";

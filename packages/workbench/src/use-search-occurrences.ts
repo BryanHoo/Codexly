@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AgentTask } from "@codexly/protocol";
 
-import type { CodexlyGlobalSearchClient } from "../projects/project-query-contracts.js";
+import type { CodexlyGlobalSearchClient } from "./project-query-contracts.js";
 
 export function useSearchOccurrences(
   client: CodexlyGlobalSearchClient,

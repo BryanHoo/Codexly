@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 
-import { useTranslation } from "../../i18n/i18n.js";
-import { Button } from "../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 
 export function SearchPagination({
   cursors,

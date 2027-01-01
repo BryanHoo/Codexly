@@ -1,6 +1,4 @@
 import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
-import "./global-search.css";
-import "../../i18n/global-search.js";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { LoaderCircle, MapPin, RotateCcw } from "lucide-react";
@@ -15,9 +13,9 @@ import type { AgentFileChange } from "../diff/file-change.js";
 import {
   useHistoryLocation,
   type HistoryLocation,
-} from "./history-location.js";
-import { SearchHighlight } from "./search-highlight.js";
-import { resolveHistoryTarget } from "./history-target.js";
+} from "@codexly/workbench/history-location";
+import { SearchHighlight } from "@codexly/workbench/views/search-highlight";
+import { resolveHistoryTarget } from "@codexly/workbench/history-target";
 
 const ignoreDiff = (_change: AgentFileChange) => undefined;
 const ignoreFile = (_reference: MessageFileReference) => undefined;

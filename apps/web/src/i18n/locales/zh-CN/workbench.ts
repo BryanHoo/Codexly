@@ -14,14 +14,12 @@ import {
 } from "@codexly/frontend-core/text-file-editor";
 import { splitWorkspaceChinese } from "@codexly/frontend-core/split-workspace-labels";
 import { newProject } from "@codexly/frontend-core/locales/zh-CN/new-project";
-import { globalSearch } from "./global-search.js";
 
 export const workbench = {
   sidebarFooter: sidebarFooterChinese,
   engine: engineChinese,
   textEditor: textFileEditorChinese,
   split: splitWorkspaceChinese,
-  globalSearch,
   scheduledTasks: { title: "定时任务", loading: "正在加载定时任务" },
   pet: {
     activeTasks: "活动任务",
@@ -397,7 +395,7 @@ export const workbench = {
     projectActions: "{{project}} 的项目操作",
     remove: "移除",
     rename: "重命名",
-    search: globalSearch.title,
+    search: "全局搜索",
     searchAll: "正在搜索全部任务",
     settings: "设置",
     updateAvailableLabel: "，有可用更新",

@@ -1,3 +1,6 @@
+import "../global-search-i18n.js";
+import "./global-search.css";
+
 export function SearchHighlight({
   query,
   range,

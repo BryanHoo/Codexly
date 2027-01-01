@@ -7,7 +7,6 @@ import {
   getTaskRoute,
   requestSplitTaskNavigation,
 } from "@codexly/frontend-core/split-task-navigation";
-import "./global-search.css";
 
 import type { AgentTask, Project, SearchOccurrence } from "@codexly/protocol";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,23 +14,23 @@ import { useNavigate } from "@tanstack/react-router";
 import { CircleX, LoaderCircle, Search, SearchX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { useTranslation } from "../../i18n/i18n.js";
-import { Button } from "../../shared/components/core/button.js";
-import { Checkbox } from "../../shared/components/core/checkbox.js";
-import { Dialog, DialogContent, DialogTitle } from "../../shared/components/core/dialog.js";
-import { Input } from "../../shared/components/core/input.js";
-import { notifyActionError } from "@codexly/workbench/action-notifications";
-import { useIsLanAccess } from "../access/access-context.js";
-import type { CodexlyClient } from "../projects/project-query-contracts.js";
-import { useHistoryLocation } from "./history-location.js";
-import { prepareSearchFile } from "@codexly/workbench/open-search-file";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Checkbox } from "@codexly/ui/core/checkbox";
+import { Dialog, DialogContent, DialogTitle } from "@codexly/ui/core/dialog";
+import { Input } from "@codexly/ui/core/input";
+import { notifyActionError } from "../action-notifications.js";
+import { useIsLanAccess } from "../access-context.js";
+import type { CodexlyClient } from "../project-query-contracts.js";
+import { useHistoryLocation } from "../history-location.js";
+import { prepareSearchFile } from "../open-search-file.js";
 import { SearchOccurrences } from "./search-occurrences.js";
 import { SearchPagination } from "./search-pagination.js";
 import { SearchResults, type SearchResult } from "./search-results.js";
-import type { SearchFile } from "@codexly/workbench/search-files";
-import { useGlobalSearch, type SearchCategory } from "./use-global-search.js";
-import { useSearchOccurrences } from "./use-search-occurrences.js";
-import { useSearchVisibility } from "./use-search-visibility.js";
+import type { SearchFile } from "../search-files.js";
+import { useGlobalSearch, type SearchCategory } from "../use-global-search.js";
+import { useSearchOccurrences } from "../use-search-occurrences.js";
+import { useSearchVisibility } from "../use-search-visibility.js";
 
 // 依赖集合变更时重置分页与历史定位，旧引擎的游标和结果不能进入新搜索范围。
 export function GlobalSearchDialog(props: Parameters<typeof GlobalSearchDialogContent>[0]) {
@@ -235,7 +234,6 @@ function GlobalSearchDialogContent({
               aria-expanded={historyTask === null}
               aria-label={t("globalSearch.title")}
               autoComplete="off"
-              className="h-9 rounded-control appearance-none border-0 bg-transparent p-0 text-body focus-visible:shadow-none"
               data-global-search-input
               maxLength={1024}
               onChange={(event) => {
@@ -271,7 +269,7 @@ function GlobalSearchDialogContent({
               role="combobox"
               spellCheck={false}
               value={query}
-              variant="embedded"
+              variant="search"
             />
             {query.length > 0 ? (
               <Button

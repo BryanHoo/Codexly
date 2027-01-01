@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveHistoryTarget } from "./history-target.js";
+import { resolveHistoryTarget } from "@codexly/workbench/history-target";
 
 const location = {
   itemId: "old-item",

@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Project } from "@codexly/protocol";
 
-import type { CodexlyClient } from "../projects/project-query-contracts.js";
-import { searchFiles } from "@codexly/workbench/search-files";
+import type { CodexlyClient } from "./project-query-contracts.js";
+import { searchFiles } from "./search-files.js";
 
 export type SearchCategory = "all" | "tasks" | "history" | "files";
 

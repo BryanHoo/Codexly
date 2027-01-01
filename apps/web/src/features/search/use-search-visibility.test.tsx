@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useSearchVisibility } from "./use-search-visibility.js";
+import { useSearchVisibility } from "@codexly/workbench/use-search-visibility";
 
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ cancelQueries: vi.fn() }) }));
 

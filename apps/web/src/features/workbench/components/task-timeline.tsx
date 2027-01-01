@@ -2,7 +2,7 @@ import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ReconnectingNotice } from "@codexly/ui/core/reconnecting-notice";
 import type { PendingRequest, Project } from "@codexly/protocol";
 import { lazy, Suspense, useMemo } from "react";
-import { useHistoryLocation } from "../../search/history-location.js";
+import { useHistoryLocation } from "@codexly/workbench/history-location";
 
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 

@@ -52,7 +52,7 @@ const ArchivedTasksDialog = lazy(() =>
   })),
 );
 const GlobalSearchDialog = lazy(() =>
-  import("../../search/global-search-dialog.js").then((module) => ({
+  import("@codexly/workbench/views/global-search-dialog").then((module) => ({
     default: module.GlobalSearchDialog,
   })),
 );

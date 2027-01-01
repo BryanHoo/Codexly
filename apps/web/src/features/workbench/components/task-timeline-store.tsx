@@ -24,7 +24,7 @@ import {
   type TimelineTurnRow,
 } from "@codexly/frontend-core/timeline-turn-groups";
 import { StoredAssistantGroup } from "./task-timeline-store-assistant.js";
-import type { HistoryAnchor } from "../../search/history-navigation.js";
+import type { HistoryAnchor } from "@codexly/workbench/views/history-navigation";
 
 import { i18n } from "../../../i18n/i18n.js";
 

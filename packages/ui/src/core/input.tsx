@@ -15,6 +15,7 @@ const inputVariants = cva(
           "h-8 w-full rounded-control bg-raised px-2.5 text-label shadow-sm focus-visible:shadow-focus",
         default: "h-9 w-full rounded-control bg-control px-3 text-body focus-visible:shadow-focus",
         embedded: "flex-1 bg-transparent",
+        search: "h-9 flex-1 appearance-none rounded-control border-0 bg-transparent p-0 text-body",
         outline:
           "h-11 w-full rounded-control border border-separator-strong bg-panel px-3 text-body-small focus-visible:border-focus focus-visible:shadow-focus sm:h-9",
       },

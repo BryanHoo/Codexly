@@ -1,6 +1,6 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ReconnectingNotice } from "@codexly/ui/core/reconnecting-notice";
-import { useHistoryLocation } from "../../search/history-location.js";
+import { useHistoryLocation } from "@codexly/workbench/history-location";
 import type { PendingRequest, Project } from "@/protocol/index.js";
 import { lazy, Suspense, useMemo } from "react";
 

@@ -1,7 +1,7 @@
 import type { AgentTaskSnapshot } from "@codexly/protocol";
 
 import type { HistoryLocation } from "./history-location.js";
-import type { HistoryAnchor } from "./history-navigation.js";
+import type { HistoryAnchor } from "./views/history-navigation.js";
 
 function normalized(value: string): string {
   return value.trim().replace(/\s+/gu, " ").toLocaleLowerCase();

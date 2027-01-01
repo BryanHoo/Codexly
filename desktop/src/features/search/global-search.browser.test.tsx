@@ -7,8 +7,8 @@ import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import type { CodexlyClient } from "../projects/project-query-contracts.js";
-import { GlobalSearchDialog } from "./global-search-dialog.js";
-import { useHistoryLocation } from "./history-location.js";
+import { GlobalSearchDialog } from "@codexly/workbench/views/global-search-dialog";
+import { useHistoryLocation } from "@codexly/workbench/history-location";
 import "../../shared/styles/globals.css";
 import "../../shared/styles/workbench.css";
 

@@ -1,3 +1,20 @@
+/* 定位使用低对比底色、留白与侧边细线，不改变消息布局尺寸。 */
+[data-search-match="true"] {
+  position: relative;
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, var(--ui-color-accent) 5%, transparent);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--ui-color-accent) 5%, transparent);
+}
+
+[data-search-match="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -14px;
+  width: 2px;
+  border-radius: var(--ui-radius-pill);
+  background: color-mix(in srgb, var(--ui-color-accent) 45%, transparent);
+}
+
 .search-text-match {
   border-radius: 3px;
   color: inherit;

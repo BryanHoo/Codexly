@@ -9,5 +9,5 @@ export const KeyboardShortcutsDialog = lazy(() =>
   import("@codexly/workbench/views/keyboard-shortcuts-dialog").then((module) => ({ default: module.KeyboardShortcutsDialog })),
 );
 export const GlobalSearchDialog = lazy(() =>
-  import("../../search/global-search-dialog.js").then((module) => ({ default: module.GlobalSearchDialog })),
+  import("@codexly/workbench/views/global-search-dialog").then((module) => ({ default: module.GlobalSearchDialog })),
 );

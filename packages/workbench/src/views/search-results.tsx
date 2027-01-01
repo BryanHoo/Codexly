@@ -1,9 +1,9 @@
 import type { AgentTask, SearchOccurrence } from "@codexly/protocol";
 import { CornerDownLeft, File, History, MessageSquare } from "lucide-react";
 
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 import { SearchHighlight } from "./search-highlight.js";
-import type { SearchFile } from "@codexly/workbench/search-files";
+import type { SearchFile } from "../search-files.js";
 
 export type SearchResult = Readonly<{
   file?: SearchFile;

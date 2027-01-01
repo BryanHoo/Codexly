@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveHistoryTarget } from "./history-target.js";
+import { resolveHistoryTarget } from "@codexly/workbench/history-target";
 const location = { projectId: "p", taskId: "t", turnId: "turn", itemId: "original", turnCursor: "cursor", query: "搜索", snippet: "搜索结果正确", snippetMatchRange: { start: 0, end: 2 } };
 function snapshot(texts: string[]) {
   return { turns: [{ id: "turn", status: "completed" as const, error: null, startedAt: null, completedAt: null, items: texts.map((text, i) => ({ id: `message-${i}`, type: "message" as const, role: "assistant" as const, text })) }] };

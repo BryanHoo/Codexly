@@ -14,14 +14,12 @@ import {
 } from "@codexly/frontend-core/text-file-editor";
 import { splitWorkspaceEnglish } from "@codexly/frontend-core/split-workspace-labels";
 import { newProject } from "./new-project.js";
-import { globalSearch } from "./global-search.js";
 import { taskBoard } from "./task-board.js";
 export const workbench = {
   sidebarFooter: sidebarFooterEnglish,
   engine: engineEnglish,
   textEditor: textFileEditorEnglish,
   split: splitWorkspaceEnglish,
-  globalSearch,
   scheduledTasks: { title: "Scheduled tasks", loading: "Loading scheduled tasks" },
   pet: {
     activeTasks: "Active tasks",
@@ -403,7 +401,7 @@ export const workbench = {
     projectActions: "Actions for {{project}}",
     remove: "Remove",
     rename: "Rename",
-    search: globalSearch.title,
+    search: "Global search",
     searchAll: "Searching all tasks",
     settings: "Settings",
     updateAvailableLabel: ", update available",

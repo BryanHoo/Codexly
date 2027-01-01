@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import type { TimelineNavigationItems } from "@codexly/ui/core/timeline-navigation";
 
-import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navigation.js";
+import { HistoryNavigation, type HistoryAnchor } from "@codexly/workbench/views/history-navigation";
 import { TaskTimelineNavigation } from "./task-timeline-navigation.js";
 
 export function TaskTimelineSearchNavigation({
