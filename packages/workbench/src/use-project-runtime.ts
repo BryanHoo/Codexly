@@ -37,7 +37,6 @@ export type ProjectRuntimeClient = Pick<
   | "getTaskActivities"
   | "acknowledgeTaskActivity"
   | "subscribeEvents"
-  | "unsubscribeTask"
   | "readTask"
 >;
 

@@ -58,6 +58,8 @@ class DaemonSocket extends EventTarget {
   readonly #id = createUuid();
   readonly #ack = createRuntimeEventAcknowledger();
   #closed = false;
+  #streamId: number | undefined;
+  #sequence = 0;
 
   constructor(url: string) {
     super();
@@ -68,6 +70,7 @@ class DaemonSocket extends EventTarget {
       if (this.#closed) return;
       if (!opened) {
         opened = true;
+        this.#streamId = frame.streamId;
         this.dispatchEvent(new Event("open"));
       }
       // 空帧只表示握手完成，低频资源流无需等到首次修改才结束重连退避。
@@ -83,6 +86,14 @@ class DaemonSocket extends EventTarget {
         this.#finish(1006);
       },
     );
+  }
+
+  send(data: string) {
+    if (this.#closed || this.#streamId === undefined) return;
+    void invoke("daemon_send", { streamId: this.#streamId, sequence: ++this.#sequence, data }).catch(() => {
+      // 无法传递最新订阅时断开旧连接，交给 SDK 按最新检查点重建。
+      this.close(1006);
+    });
   }
 
   close(code = 1000) {

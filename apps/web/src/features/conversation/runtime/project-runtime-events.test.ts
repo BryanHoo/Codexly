@@ -39,48 +39,36 @@ describe("project runtime events", () => {
     }
   });
 
-  it("retries a busy task unsubscribe until Codex accepts the release", async () => {
-    vi.useFakeTimers();
+  it("共享项目连接只报告仍打开的任务，重连恢复完整集合", () => {
+    const harness = createClientHarness();
+    const manager = createProjectRuntimeManager(harness.client);
+    const attach = (taskId: string) =>
+      manager.attachTaskStore(
+        createSnapshotResponse(taskId),
+        createTaskStore({ projectId: "project-1", taskId }),
+        vi.fn(),
+      );
     try {
-      const harness = createClientHarness();
-      harness.client.unsubscribeTask
-        .mockResolvedValueOnce({ status: "busy", taskId: "task-1" })
-        .mockResolvedValueOnce({ status: "unsubscribed", taskId: "task-1" });
-      const manager = createProjectRuntimeManager(harness.client);
-      manager.observeSnapshot(createSnapshotResponse("task-1"));
-
-      harness.emit(createTurnCompletedEvent("task-1", 1));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(harness.client.unsubscribeTask).toHaveBeenCalledTimes(1);
-
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(harness.client.unsubscribeTask).toHaveBeenCalledTimes(2);
-      expect(harness.client.unsubscribeTask).toHaveBeenLastCalledWith("project-1", "task-1");
-      manager.dispose();
+      const first = attach("a");
+      const options = harness.client.subscribeEvents.mock.calls[0]?.[0];
+      const send = vi.fn<(ids: readonly string[]) => void>();
+      options?.onTaskViewsReady?.(send);
+      expect(send).toHaveBeenLastCalledWith(["a"]);
+      const second = attach("b");
+      const mirror = attach("a");
+      expect(send).toHaveBeenLastCalledWith(["a", "b"]);
+      first();
+      expect(new Set(send.mock.calls.at(-1)?.[0])).toEqual(new Set(["a", "b"]));
+      const resumed = vi.fn();
+      options?.onTaskViewsReady?.(resumed);
+      expect(resumed).toHaveBeenLastCalledWith(["b", "a"]);
+      mirror();
+      expect(resumed).toHaveBeenLastCalledWith(["b"]);
+      second();
+      expect(resumed).toHaveBeenLastCalledWith([]);
+      expect(harness.client.subscribeEvents).toHaveBeenCalledOnce();
     } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("cancels a busy unsubscribe retry when the task gains a new consumer", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = createClientHarness();
-      harness.client.unsubscribeTask.mockResolvedValue({ status: "busy", taskId: "task-1" });
-      const manager = createProjectRuntimeManager(harness.client);
-      const response = createSnapshotResponse("task-1");
-      manager.observeSnapshot(response);
-
-      harness.emit(createTurnCompletedEvent("task-1", 1));
-      await vi.advanceTimersByTimeAsync(0);
-      const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
-      manager.attachTaskStore(response, store, vi.fn());
-
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(harness.client.unsubscribeTask).toHaveBeenCalledOnce();
       manager.dispose();
-    } finally {
-      vi.useRealTimers();
     }
   });
 

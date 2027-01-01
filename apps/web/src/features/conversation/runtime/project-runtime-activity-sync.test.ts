@@ -169,7 +169,6 @@ test.each(["completed", "interrupted", "failed"] as const)(
   (status) => {
     let emit: (event: AgentEvent) => void = () => undefined;
     const runtime = createProjectRuntimeManager({
-      unsubscribeTask: () => Promise.resolve({ status: "unsubscribed" }),
       subscribeEvents: (options: { onEvent: typeof emit }) => {
         emit = options.onEvent;
         return () => undefined;

@@ -17,7 +17,6 @@ import {
 } from "./project-runtime-history.js";
 
 import { TaskEventTarget } from "./project-runtime-recovery.js";
-import { TaskUnsubscribeRetryController } from "./task-unsubscribe-retry.js";
 
 type ProjectRuntimeCallbacks = Readonly<{
   getTaskActivity: () => TaskActivityMap;
@@ -34,7 +33,7 @@ export class ProjectEventRuntime {
   readonly #idleTimeoutMs: number;
   readonly #projectId: string;
   readonly #activeTaskRecovery: ActiveTaskSnapshotRecoveryController<AgentTaskSnapshotResponse>;
-  readonly #taskUnsubscribe: TaskUnsubscribeRetryController;
+  #publishViews: ((taskIds: readonly string[]) => void) | undefined;
   readonly #targets = new Map<TaskStore, TaskEventTarget>();
   #connectionCleanup: (() => void) | undefined;
   #connectionState: AgentEventConnectionState = "closed";
@@ -68,16 +67,6 @@ export class ProjectEventRuntime {
       },
       (error) => {
         (this.#diagnostics.onWarning ?? recordInternalWarning)("snapshot_recovery_failed", error);
-      },
-    );
-    this.#taskUnsubscribe = new TaskUnsubscribeRetryController(
-      projectId,
-      client,
-      (error, taskId) => {
-        (this.#diagnostics.onWarning ?? recordInternalWarning)("task_unsubscribe_failed", error, {
-          projectId,
-          taskId,
-        });
       },
     );
   }
@@ -125,7 +114,6 @@ export class ProjectEventRuntime {
     recoverSnapshot: RecoverTaskSnapshot,
     response?: AgentTaskSnapshotResponse,
   ): () => void {
-    this.#taskUnsubscribe.cancel(store.getState().taskId);
     this.#touch();
     let target = this.#targets.get(store);
     if (target === undefined) {
@@ -139,6 +127,7 @@ export class ProjectEventRuntime {
         this.#diagnostics,
       );
       this.#targets.set(store, target);
+      this.#syncViews();
     } else {
       target.addConsumer(recoverSnapshot);
     }
@@ -161,7 +150,7 @@ export class ProjectEventRuntime {
       }
       currentTarget.dispose();
       this.#targets.delete(store);
-      this.#taskUnsubscribe.request(store.getState().taskId);
+      this.#syncViews();
       this.#touch();
       this.#reevaluateIdleRelease();
     };
@@ -174,7 +163,6 @@ export class ProjectEventRuntime {
     this.#disposed = true;
     this.#clearIdleTimer();
     this.#activeTaskRecovery.dispose();
-    this.#taskUnsubscribe.dispose();
     this.#stopConnection();
     this.#terminalConnectionError = undefined;
     for (const target of this.#targets.values()) {
@@ -185,7 +173,6 @@ export class ProjectEventRuntime {
   }
 
   public forgetTask(taskId: string): void {
-    this.#taskUnsubscribe.cancel(taskId);
     this.#activeTaskRecovery.forgetTask(taskId);
     this.#reevaluateIdleRelease();
   }
@@ -269,7 +256,12 @@ export class ProjectEventRuntime {
     const subscription = { invalidated: false };
     const cleanup = this.#client.subscribeEvents({
       afterSequence: checkpoint.sequence,
+      onTaskViewsReady: (publish) => {
+        this.#publishViews = publish;
+        if (this.#targets.size > 0) this.#syncViews();
+      },
       onConnectionState: (state) => {
+        if (state !== "connected") this.#publishViews = undefined;
         this.#connectionState = state;
         if (state === "reconnecting") {
           this.#snapshotRecoveryRequired = true;
@@ -310,9 +302,6 @@ export class ProjectEventRuntime {
             target.apply(event);
           }
         }
-        if (event.type === "turn.completed" && !this.#hasTaskConsumers(event.taskId)) {
-          this.#taskUnsubscribe.request(event.taskId);
-        }
         this.#reevaluateIdleRelease();
       },
       onResyncRequired: () => {
@@ -333,13 +322,12 @@ export class ProjectEventRuntime {
     else this.#connectionCleanup = cleanup;
   }
 
-  #hasTaskConsumers(taskId: string): boolean {
-    for (const store of this.#targets.keys()) {
-      if (store.getState().taskId === taskId) {
-        return true;
-      }
-    }
-    return false;
+  #syncViews(): void {
+    if (!this.#publishViews) return;
+    // 分屏可能展示同一任务。通过已有项目连接上报去重后的集合，断网时由后台统一释放。
+    const ids = new Set<string>();
+    for (const store of this.#targets.keys()) ids.add(store.getState().taskId);
+    this.#publishViews([...ids]);
   }
 
   #hydrateRecoveredSnapshot(
@@ -417,6 +405,7 @@ export class ProjectEventRuntime {
   #stopConnection(): void {
     const cleanup = this.#connectionCleanup;
     this.#connectionCleanup = undefined;
+    this.#publishViews = undefined;
     try {
       cleanup?.();
     } catch (error) {

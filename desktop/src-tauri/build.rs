@@ -22,6 +22,7 @@ fn main() {
     let app_manifest = tauri_build::AppManifest::new().commands(&[
         "daemon_request",
         "daemon_subscribe",
+        "daemon_send",
         "dismiss_task_notifications",
         "enable_autostart",
         "get_tray_icon_visible",

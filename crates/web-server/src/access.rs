@@ -35,6 +35,7 @@ pub fn cookie(headers: &HeaderMap) -> Option<&str> {
 }
 
 mod resume;
+mod views;
 pub use resume::Resume;
 
 fn fingerprint(id: &str) -> [u8; 32] {
@@ -286,6 +287,7 @@ const HEARTBEAT: Duration = Duration::from_secs(30);
 pub(crate) struct Heartbeat {
     deadline: tokio::time::Instant,
     awaiting_pong: bool,
+    views: Option<views::Subscription>,
 }
 
 impl Heartbeat {
@@ -293,6 +295,7 @@ impl Heartbeat {
         Self {
             deadline: tokio::time::Instant::now() + HEARTBEAT,
             awaiting_pong: false,
+            views: None,
         }
     }
 
@@ -319,6 +322,11 @@ impl Heartbeat {
                 incoming = socket.recv() => match incoming?.ok()? {
                     Message::Close(_) => return None,
                     Message::Pong(_) => self.awaiting_pong = false,
+                    Message::Text(text) => {
+                        if let Some(views) = &mut self.views {
+                            views.update(&text);
+                        }
+                    }
                     _ => {}
                 },
                 result = &mut change => return result.ok(),
@@ -404,8 +412,9 @@ pub async fn events(
     })
 }
 
-async fn project_events(state: &Server, project: &str, mut after: u64, socket: &mut WebSocket) {
+async fn project_events(state: &App, project: &str, mut after: u64, socket: &mut WebSocket) {
     let mut heartbeat = Heartbeat::new();
+    heartbeat.views = Some(views::Subscription::new(state, project));
     let mut ready = false;
     loop {
         // 读取保留窗口与订阅通知在同一把锁内完成，补发期间到达的增量会触发下一轮读取。

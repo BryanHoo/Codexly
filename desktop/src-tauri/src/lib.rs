@@ -20,7 +20,8 @@ use application::{
     commands::{get_app_info, install_app_update, set_automatic_app_update},
     conversation_export_commands::save_conversation_export,
     daemon_transport::{
-        acknowledge_runtime_events, cancel_native_request, daemon_request, daemon_subscribe,
+        acknowledge_runtime_events, cancel_native_request, daemon_request, daemon_send,
+        daemon_subscribe,
     },
     desktop_pet_commands::{
         DesktopPetRuntime, configure_desktop_pet, get_desktop_pet_drag_strategy,
@@ -149,6 +150,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             daemon_request,
             daemon_subscribe,
+            daemon_send,
             application::notification_commands::dismiss_task_notifications,
             enable_autostart,
             get_tray_icon_visible,

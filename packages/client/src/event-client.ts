@@ -12,8 +12,10 @@ import { getWebSocketReconnectDelay, shouldReconnectWebSocket } from "./websocke
 
 export type AgentEventConnectionState = "closed" | "connected" | "connecting" | "reconnecting";
 
-// 订阅只消费服务端推送。本机通道和浏览器共用相同的校验、断线补发与退避逻辑。
-export type EventSocket = Pick<WebSocket, "addEventListener" | "removeEventListener" | "close">;
+// 项目事件流可上报当前可见任务。只读的通知流和已有自定义传输仍可仅监听服务端推送。
+export type EventSocket = Pick<WebSocket, "addEventListener" | "removeEventListener" | "close"> & {
+  send?: (data: string) => void;
+};
 export type WebSocketFactory = (url: string) => EventSocket;
 
 export interface SubscribeAgentEventsOptions {
@@ -21,6 +23,7 @@ export interface SubscribeAgentEventsOptions {
   onConnectionState?: (state: AgentEventConnectionState) => void;
   onError?: (error: Error) => void;
   onEvent: (event: AgentEvent) => void;
+  onTaskViewsReady?: (publish: (taskIds: readonly string[]) => void) => void;
   onResyncRequired: (message: ResyncRequired) => void;
   projectId: string;
   reconnectDelayMs?: number;
@@ -205,6 +208,19 @@ export function startAgentEventSubscription(
         // ready 只确认握手成功；完整交付该 checkpoint 后才重置网络退避。
         if (lastSequence === readySequence) reconnectAttempt = 0;
         setState("connected");
+        // 握手核实会话后再登记。切换连接时丢弃旧视图更新，不向刚建立的其他连接写入。
+        if (currentSocket.send && isCurrentConnection()) {
+          options.onTaskViewsReady?.((taskViews) => {
+            if (!isCurrentConnection()) return;
+            try {
+              currentSocket.send?.(JSON.stringify({ taskViews }));
+            } catch (cause) {
+              closeSocket(1000, "Task view update failed");
+              reportConnectionError(cause);
+              retry();
+            }
+          });
+        }
         return;
       }
       if (readySequence === undefined) {

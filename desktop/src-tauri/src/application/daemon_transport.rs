@@ -148,7 +148,12 @@ pub fn cancel_native_request(
 #[derive(Default)]
 pub(super) struct Subscriptions {
     next: AtomicU32,
-    acks: Mutex<HashMap<u32, watch::Sender<u64>>>,
+    streams: Mutex<HashMap<u32, Subscription>>,
+}
+
+struct Subscription {
+    ack: watch::Sender<u64>,
+    latest: watch::Sender<(u64, String)>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,17 +176,46 @@ pub fn acknowledge_runtime_events(
     // 单个 Tauri Channel 有序到达，确认按连续批次提交。延迟重试只前移水位，不能倒退。
     let streams = state
         .subscriptions
-        .acks
+        .streams
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     if let (Some(sender), Some(ack)) = (streams.get(&stream_id), delivery_ids.into_iter().max()) {
-        sender.send_if_modified(|last| {
+        sender.ack.send_if_modified(|last| {
             if ack > *last {
                 *last = ack;
                 true
             } else {
                 false
             }
+        });
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn daemon_send(
+    window: WebviewWindow,
+    stream_id: u32,
+    sequence: u64,
+    data: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    if window.label() != "main" || data.len() > 65536 || sequence == 0 {
+        return Err(AppError::FilesystemRequestFailed);
+    }
+    let streams = state
+        .subscriptions
+        .streams
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(stream) = streams.get(&stream_id) {
+        // SDK 上报的是完整选择，快速切换时只需向原连接转发最新帧，乱序的 IPC 不能覆盖新选择。
+        stream.latest.send_if_modified(|last| {
+            if sequence <= last.0 {
+                return false;
+            }
+            *last = (sequence, data);
+            true
         });
     }
     Ok(())
@@ -209,20 +243,21 @@ pub async fn daemon_subscribe(
     let subscriptions = &state.subscriptions;
     let stream_id = subscriptions.next.fetch_add(1, Ordering::Relaxed);
     let (ack, receiver) = watch::channel(0);
+    let (latest, outgoing) = watch::channel((0, String::new()));
     subscriptions
-        .acks
+        .streams
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(stream_id, ack);
+        .insert(stream_id, Subscription { ack, latest });
     let status = state
         .requests
         .run(
             Some(&key),
-            forward(&daemon, &path, stream_id, on_event, receiver),
+            forward(&daemon, &path, stream_id, on_event, receiver, outgoing),
         )
         .await;
     subscriptions
-        .acks
+        .streams
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&stream_id);
@@ -235,6 +270,7 @@ async fn forward(
     stream_id: u32,
     channel: Channel<Delivery>,
     mut ack: watch::Receiver<u64>,
+    mut outgoing: watch::Receiver<(u64, String)>,
 ) -> u16 {
     let Ok(mut socket) = daemon.0.subscribe(path).await else {
         return 1006;
@@ -269,10 +305,20 @@ async fn forward(
                 break;
             }
         }
-        let data = match socket.receive().await {
-            Ok(Frame::Text(text)) => text,
-            Ok(Frame::Close(code)) => return code,
-            Err(_) => return 1006,
+        let data = tokio::select! {
+            frame = socket.receive() => match frame {
+                Ok(Frame::Text(text)) => text,
+                Ok(Frame::Close(code)) => return code,
+                Err(_) => return 1006,
+            },
+            changed = outgoing.changed() => {
+                if changed.is_err() { return 1001; }
+                let data = outgoing.borrow_and_update().1.clone();
+                if !matches!(tokio::time::timeout(Duration::from_secs(30), socket.send(data)).await, Ok(Ok(()))) {
+                    return 1006;
+                }
+                continue;
+            }
         };
         sent += 1;
         pending.push_back((sent, data.len()));

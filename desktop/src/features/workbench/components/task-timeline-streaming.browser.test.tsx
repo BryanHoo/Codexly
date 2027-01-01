@@ -139,7 +139,6 @@ it("分屏保持挂载时，新消息首字仍触发快照同步且迟到快照�
   let emit: SubscribeAgentEventsOptions["onEvent"] = () => { throw new Error("尚未连接事件流"); };
   const client: CodexlyRuntimeClient = {
     readTask: vi.fn(() => pending),
-    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId, status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       emit = options.onEvent;
       options.onConnectionState?.("connected");

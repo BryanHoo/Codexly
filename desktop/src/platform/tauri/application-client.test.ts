@@ -66,7 +66,7 @@ it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",asyn
   const state = vi.fn();
   const onResyncRequired=vi.fn();
   const unsubscribe=nativeClient.subscribeEvents({
-    projectId:"p",sessionId:"s",afterSequence:7,onEvent:vi.fn(),onConnectionState:state,onResyncRequired
+    projectId:"p",sessionId:"s",afterSequence:7,onEvent:vi.fn(),onConnectionState:state,onResyncRequired, onTaskViewsReady:send=>send(["history"])
   });
   const [cmd, {path,requestId,onEvent}]=invoke.mock.calls[0]!;
   expect(cmd).toBe("daemon_subscribe");
@@ -74,6 +74,7 @@ it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",asyn
   onEvent.onmessage({streamId:2,deliveryId:0,data:null});
   onEvent.onmessage({streamId:2,deliveryId:1,data:JSON.stringify({version:3,type:"connection.ready",sessionId:"s",latestSequence:7})});
   expect(state).toHaveBeenCalledWith("connected");
+  expect(invoke).toHaveBeenCalledWith("daemon_send", {streamId:2,sequence:1,data:JSON.stringify({taskViews:["history"]})});
   await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith("acknowledge_runtime_events",{streamId:2,deliveryIds:[1]}));
   unsubscribe();
   expect(invoke).toHaveBeenCalledWith("cancel_native_request",{requestId});

@@ -1,7 +1,7 @@
 //! 桌面使用与公开入口相同的 HTTP 和 WebSocket 协议。私有套接字不监听 TCP，
 //! 调用方只能提供 API 路径和业务请求头，无法指定远程主机、代理、Cookie 或升级协议。
 use super::*;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     Request, Response,
@@ -32,6 +32,13 @@ pub enum Frame {
 }
 
 impl Events {
+    pub async fn send(&mut self, data: String) -> io::Result<()> {
+        self.0
+            .send(Message::Text(data.into()))
+            .await
+            .map_err(io::Error::other)
+    }
+
     pub async fn receive(&mut self) -> io::Result<Frame> {
         while let Some(message) = self.0.next().await {
             match message.map_err(io::Error::other)? {

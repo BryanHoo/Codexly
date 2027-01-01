@@ -49,8 +49,6 @@ export function useSidebarTaskActions(
       });
       forgetTask(task.projectId, task.id);
       removeRetainedTaskRuntime(task.projectId, task.id);
-      // 已确认删除或归档，路由跳转失败也要释放本视图的订阅，不能影响其他客户端。
-      void client.unsubscribeTask(task.projectId, task.id).catch(() => undefined);
 
       // 永久删除保留分屏并打开新聊天，归档只关闭对应面板。单窗口回到同项目草稿。
       const handled = workspace?.dismiss(target, action === "delete" ? "new-chat" : "close");

@@ -37,6 +37,7 @@ function createCloseEvent(code: number, reason = ""): Event {
 }
 
 class FakeWebSocket extends EventTarget {
+  public readonly send = vi.fn<(data: string) => void>();
   public readonly url: string;
   public readyState: number = WebSocket.CONNECTING;
 
@@ -114,6 +115,33 @@ afterEach(() => {
 });
 
 describe("CodexlyClient realtime events", () => {
+  it("重连后重新登记可见任务，失效连接不能继续发送租约", async () => {
+    vi.useFakeTimers();
+    const { client, sockets } = createHarness();
+    const publish = vi.fn<(update: (ids: readonly string[]) => void) => void>((update) => {
+      update(["one"]);
+    });
+    const close = client.subscribeEvents({
+      afterSequence: 3,
+      projectId: "codexly",
+      sessionId: "runtime-1",
+      onEvent: vi.fn(),
+      onResyncRequired: vi.fn(),
+      onTaskViewsReady: publish,
+    });
+    sockets[0]?.receive(ready);
+    expect(sockets[0]?.send).toHaveBeenLastCalledWith(JSON.stringify({ taskViews: ["one"] }));
+    sockets[0]?.serverClose();
+    await vi.advanceTimersByTimeAsync(6_000);
+    sockets[1]?.receive(ready);
+    expect(sockets[1]?.send).toHaveBeenLastCalledWith(JSON.stringify({ taskViews: ["one"] }));
+    publish.mock.calls[0]?.[0]([]);
+    expect(sockets[0]?.send).toHaveBeenCalledOnce();
+    close();
+    publish.mock.calls[1]?.[0]([]);
+    expect(sockets[1]?.send).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["session expiry", 1008, "Access session expired"],
     ["session revocation", 1008, "Access session expired"],

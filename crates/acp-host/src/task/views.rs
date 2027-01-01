@@ -25,7 +25,7 @@ pub(crate) struct Views {
     pub(super) outputs: output::Outputs,
     tasks: RefCell<HashMap<Key, Rc<Mutex<View>>>>,
     pub(super) checking: RefCell<HashSet<Key>>,
-    exporting: RefCell<HashSet<Key>>,
+    before_turn: RefCell<HashSet<Key>>,
     closing: RefCell<HashSet<String>>,
     retained: Cell<usize>,
     pub(crate) detached: tokio::sync::Notify,
@@ -125,7 +125,8 @@ impl View {
                 && self.live.as_ref().is_some_and(|live| live.bound_to(&task))
             {
                 if !self.detach() {
-                    self.release(host, true).await?;
+                    // 只结束空闲会话，仍在查看历史的窗口继续持有缓存保护。
+                    self.close_session().await;
                 }
                 "unsubscribed"
             } else {
@@ -265,8 +266,8 @@ impl View {
             return None;
         }
         if method == "task.retain" {
-            // 仅通过目录验证归属。首次实际读取才保护缓存，保留视图不加载原生会话。
-            metadata(host, scope, id, &cancel).await?;
+            // 视图在首屏到达后登记。只验证目录归属并保留已绑定的历史，不加载原生会话。
+            let task = metadata(host, scope, id, &cancel).await?;
             if !self.leases.contains(lease) {
                 if self.leases.len() >= 64
                     || (self.leases.is_empty() && host.views.retained.get() >= 512)
@@ -274,6 +275,14 @@ impl View {
                     return None;
                 }
                 if self.leases.is_empty() {
+                    // 首屏读取可能已经释放跨进程缓存锁。空任务尚无历史，等实际读取时再领取。
+                    if task["sessionId"].is_string() && self.cache.is_none() {
+                        history::acquire(host, self, id).await?;
+                    }
+                    // 领取缓存期间其他任务也可完成登记，计数前必须再次检查全局上限。
+                    if host.views.retained.get() >= 512 {
+                        return None;
+                    }
                     host.views.retained.set(host.views.retained.get() + 1);
                 }
                 self.leases.insert(lease.to_owned());
@@ -347,6 +356,11 @@ impl Views {
             return;
         };
         // 取候选和锁定之间没有让出事件循环。先关闭进程再交还缓存，避免迟到的通知写入已淘汰的历史。
+        // 正常退订只回收引擎；异常隔离的共享进程仍按原协议交还旧绑定和缓存，供下一次恢复重取。
+        if !view.leases.is_empty() && !view.live.as_ref().is_some_and(|live| live.retiring()) {
+            view.close_session().await;
+            return;
+        }
         if view.release(host, true).await.is_some()
             && view.leases.is_empty()
             && view.failed.is_none()
@@ -583,11 +597,11 @@ impl Views {
         }
         let turn = matches!(method, "turn.start" | "prompt.start");
         // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
-        // 空闲任务可能仅因附件预览持锁。只允许一次发送等待该次读取，取消时不提交。
-        let wait_for_export = turn && self.exporting.borrow_mut().remove(&key);
-        let mut guard = Some(if turn && !checking && !wait_for_export {
+        // 附件读取和视图增减都不是提交。允许一次发送等待这些短操作，不能把打开第二个窗口误判为重复提交。
+        let wait_for_read = turn && self.before_turn.borrow_mut().remove(&key);
+        let mut guard = Some(if turn && !checking && !wait_for_read {
             entry.try_lock().map_err(|_| failure)?
-        } else if wait_for_export {
+        } else if wait_for_read {
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => return Err(failure),
@@ -596,10 +610,10 @@ impl Views {
         } else {
             entry.lock().await
         });
-        let exporting =
-            method == "attachment.export" && guard.as_ref().is_some_and(|v| v.running.is_none());
-        if exporting {
-            self.exporting.borrow_mut().insert(key.clone());
+        let before_turn = matches!(method, "attachment.export" | "task.retain" | "task.release")
+            && guard.as_ref().is_some_and(|v| v.running.is_none());
+        if before_turn {
+            self.before_turn.borrow_mut().insert(key.clone());
         }
         let result = if turn {
             if guard.as_ref().ok_or(failure)?.running.is_some() {
@@ -672,8 +686,8 @@ impl Views {
                 .release(host, method != "search.occurrences")
                 .await
                 .is_some();
-        if exporting {
-            self.exporting.borrow_mut().remove(&key);
+        if before_turn {
+            self.before_turn.borrow_mut().remove(&key);
         }
         // 释放租约可能异步等待目录回执。移除任务映射前重新检查余量，避免下一回合抢在终态前入队。
         if (turn || delivery || (release && method == "task.read"))

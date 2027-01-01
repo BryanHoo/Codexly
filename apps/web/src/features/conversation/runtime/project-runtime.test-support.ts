@@ -152,7 +152,6 @@ type ClientHarness = Readonly<{
   client: Readonly<{
     readTask: Mock<CodexlyRuntimeClient["readTask"]>;
     subscribeEvents: Mock<CodexlyRuntimeClient["subscribeEvents"]>;
-    unsubscribeTask: Mock<CodexlyRuntimeClient["unsubscribeTask"]>;
   }>;
   closeConnection: Mock<() => void>;
   connectionError: (error: Error) => void;
@@ -174,12 +173,6 @@ export function createClientHarness(): ClientHarness {
       subscription = options;
       return closeConnection;
     }),
-    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) =>
-      Promise.resolve({
-        status: "unsubscribed",
-        taskId,
-      }),
-    ),
   } satisfies CodexlyRuntimeClient;
 
   return {

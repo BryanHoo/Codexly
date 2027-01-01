@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { browser, expect } from "@wdio/globals";
 import { withWebGateway } from "./daemon-gateway.js";
 import { passthroughNativeCommands } from "./mock-runtime.js";
@@ -61,10 +63,73 @@ describe("原生 WebView 与独立后台", () => {
     expect(result).toEqual({ health: [200, "ok"], blocked: true, connected: true, status: 1000 });
   });
 
+  it("WebView 通过同一事件连接保护历史，关闭订阅后释放", async () => {
+    await passthroughNativeCommands([
+      "daemon_request",
+      "daemon_subscribe",
+      "daemon_send",
+      "acknowledge_runtime_events",
+      "cancel_native_request",
+    ]);
+    await withWebGateway(async (web) => {
+      const { task } = await web.startTask("temporary", { idempotencyKey: randomUUID() });
+      const { checkpoint } = await web.readTask("temporary", task.id, { summary: true });
+      // 只读 WDIO 自己的隔离目录。空任务在实际读取时才领取缓存，覆盖 WebView 到后台的上行帧。
+      const locks = new DatabaseSync(join(process.env.CODEXLY_WDIO_DATA!, "state.sqlite3"), {
+        readOnly: true,
+      });
+      try {
+        const hash = createHash("sha256").update(task.id).digest("hex");
+        const locked = locks.prepare(
+          "SELECT 1 FROM acp_storage_locks WHERE resource LIKE 'history-cache:%' || ?",
+        );
+        const ready = await browser.executeAsync(
+          (id, cursor, done) => {
+            const bridge = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__!;
+            void bridge.connect().then(
+              (client) => {
+                const stop = client.subscribeEvents({
+                  projectId: "temporary",
+                  afterSequence: cursor.sequence,
+                  sessionId: cursor.sessionId,
+                  onEvent: () => undefined,
+                  onTaskViewsReady: (publish) => {
+                    publish([id]);
+                    done(true);
+                  },
+                  onResyncRequired: () => done(false),
+                  onError: () => done(false),
+                });
+                bridge.handlers.stopHistory = stop;
+              },
+              () => done(false),
+            );
+          },
+          task.id,
+          checkpoint,
+        );
+        expect(ready).toBe(true);
+        await browser.waitUntil(async () => {
+          await web.readTask("temporary", task.id, { summary: true });
+          return Boolean(locked.get(hash));
+        });
+        await browser.execute(() => {
+          const handlers = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__!.handlers;
+          handlers.stopHistory?.({});
+          delete handlers.stopHistory;
+        });
+        await browser.waitUntil(() => !locked.get(hash));
+      } finally {
+        locks.close();
+      }
+    });
+  });
+
   it("两个 SDK 复用任务回执，Web 改名通过实际订阅到达桌面，桌面置顶回写 Web", async () => {
     await passthroughNativeCommands([
       "daemon_request",
       "daemon_subscribe",
+      "daemon_send",
       "acknowledge_runtime_events",
       "cancel_native_request",
     ]);

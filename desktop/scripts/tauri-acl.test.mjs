@@ -97,7 +97,7 @@ void test("frontend IPC calls have registered handlers and at least one enabled 
 });
 
 void test("runtime subscriptions, PTY and system exports stay isolated from auxiliary windows", () => {
-  const commands = ["daemon_subscribe", "acknowledge_runtime_events", "create_project_terminal", "save_conversation_export","install_app_update"];
+  const commands = ["daemon_subscribe", "daemon_send", "acknowledge_runtime_events", "create_project_terminal", "save_conversation_export","install_app_update"];
   for (const command of commands) assert.ok(allowedByWindow("main").has(command), `${command} denied in main`);
   for (const label of ["project-file-test", "desktop-pet"]) {
     for (const command of commands) assert.ok(!allowedByWindow(label).has(command), `${command} unexpectedly granted to ${label}`);
@@ -113,7 +113,7 @@ void test("independent file windows can persist Markdown preview preferences and
 
 void test("window entry points retain their required app and plugin permissions", () => {
   const required = {
-    main: ["configure_desktop_pet", "daemon_request", "daemon_subscribe","acknowledge_runtime_events","cancel_native_request","open_project_file_window"],
+    main: ["configure_desktop_pet", "daemon_request", "daemon_subscribe", "daemon_send","acknowledge_runtime_events","cancel_native_request","open_project_file_window"],
     "project-file-test": ["initialize_app_storage","daemon_request","cancel_native_request","open_external_url"],
     "desktop-pet": ["get_desktop_pet_state","get_desktop_pet_drag_strategy","get_desktop_pet_position","show_desktop_pet","set_desktop_pet_drag_position","start_desktop_pet_native_drag","move_desktop_pet","layout_desktop_pet","open_desktop_pet_task","daemon_request","cancel_native_request"],
   };
@@ -176,6 +176,6 @@ void test("生产命令和每个窗口的授权与 Rust 迁移基线一致", () 
     assert.deepEqual(allowedByWindow(label.replace("*", "test")), commands, label);
     for (const command of commands) expected.add(command);
   }
-  assert.equal(expected.size, 41);
+  assert.equal(expected.size, 42);
   assert.deepEqual(production, expected);
 });

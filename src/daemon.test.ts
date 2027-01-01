@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import WebSocket from "ws";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -166,6 +168,98 @@ test("任务创建跨连接和重启幂等，临时工作区独立且不可由�
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test(
+  "同一任务在两条项目连接中共享缓存保护，断网和切换只释放自己的视图",
+  { timeout: 15_000 },
+  async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-views-")));
+    const workspace = join(root, "allowed");
+    await mkdir(workspace);
+    const app = createRustWebServer(
+      { staticRoot: join(root, "web"), workspaceRoots: [workspace] },
+      root,
+    );
+    const sockets: WebSocket[] = [];
+    try {
+      const origin = await app.listen(listen);
+      const open = async () => {
+        const socket = new WebSocket(
+          origin.replace("http:", "ws:") + "/v1/temporary/events?afterSequence=0",
+          { origin },
+        );
+        sockets.push(socket);
+        const frame: unknown = (
+          await once(socket, "message", { signal: AbortSignal.timeout(5000) })
+        )[0];
+        expect(JSON.parse(String(frame))).toMatchObject({ type: "connection.ready" });
+        return socket;
+      };
+      const db = new DatabaseSync(join(root, "state-v2.sqlite3"));
+      try {
+        const create = async (key: string) => {
+          const response = await fetch(origin + "/v1/temporary/tasks", {
+            method: "POST",
+            headers: { "content-type": "application/json", "idempotency-key": key },
+            body: JSON.stringify({ engine: "codex" }),
+          });
+          const { task } = (await response.json()) as { task: { id: string } };
+          db.prepare("UPDATE managed_tasks SET session_id=? WHERE id=?").run(key, task.id);
+          return task.id;
+        };
+        const shared = await create("shared");
+        const other = await create("other");
+        const outside = await create("private");
+        db.prepare("UPDATE managed_tasks SET cwd=? WHERE id=?").run(root, outside);
+        // 历史锁仍使用旧客户端能识别的 state.sqlite3。任务和回执使用 state-v2.sqlite3。
+        db.prepare("ATTACH DATABASE ? AS locks").run(join(root, "state.sqlite3"));
+        const owner = (id: string) =>
+          db
+            .prepare(
+              "SELECT owner FROM locks.acp_storage_locks WHERE resource LIKE 'history-cache:%' || ?",
+            )
+            .get(createHash("sha256").update(id).digest("hex"))?.["owner"];
+        const a = await open();
+        const b = await open();
+        a.send(JSON.stringify({ taskViews: [shared, shared] }));
+        await expect
+          .poll(
+            () =>
+              db
+                .prepare("SELECT name FROM locks.sqlite_master WHERE name='acp_storage_locks'")
+                .get(),
+            { timeout: 3000 },
+          )
+          .toBeDefined();
+        await expect.poll(() => owner(shared), { timeout: 3000 }).toBeTypeOf("string");
+        const protectedBy = owner(shared);
+        b.send(JSON.stringify({ taskViews: [outside, shared, other] }));
+        await expect.poll(() => owner(other), { timeout: 3000 }).toBeTypeOf("string");
+        expect(owner(outside)).toBeUndefined();
+        a.terminate();
+        b.send(JSON.stringify({ taskViews: [shared] }));
+        await expect.poll(() => owner(other), { timeout: 3000 }).toBeUndefined();
+        expect(owner(shared)).toBe(protectedBy);
+        // 旧客户端的退订没有这条连接的租约，不得撤销它。
+        const status = await fetch(origin + "/v1/temporary/tasks/" + shared + "/unsubscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        expect(await status.json()).toMatchObject({ taskId: shared, status: "notLoaded" });
+        expect(owner(shared)).toBe(protectedBy);
+        b.terminate();
+        await expect.poll(() => owner(shared), { timeout: 3000 }).toBeUndefined();
+      } finally {
+        db.close();
+      }
+    } finally {
+      for (const socket of sockets) socket.terminate();
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("升级前的桌面首发回执与未决请求不能触发第二次执行", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-receipt-")));

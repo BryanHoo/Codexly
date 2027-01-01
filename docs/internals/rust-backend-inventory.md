@@ -214,17 +214,17 @@ PUT /v1/scheduled-tasks/:taskId
 
 ## 桌面命令与窗口权限
 
-独立后台版本将原 102 个生产命令收敛为 41 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
+独立后台版本将原 102 个生产命令收敛为 42 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。`daemon_send` 只向已建立的事件连接转发最新的订阅帧。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。
 
 [窗口授权](../../desktop/src-tauri/src/application/daemon_transport.rs)在 Rust 端再次检查实际 WebView 标签、方法和路径。文件窗口只接受源文件、文本读取与保存、关联应用打开和图像或 PDF 预览。桌宠只读取宠物目录和资源。取消操作按窗口隔离，辅助窗口不能订阅事件、创建任务、运行终端或推送 Git。资源协议只允许白名单上的 GET 和应用自身来源。系统偏好、原生通知与终端目录校验仅在私有连接上安装，WebView 的通用业务请求不能调用它们。
 
-### `main` 窗口的 32 个命令
+### `main` 窗口的 33 个命令
 
 ```text
 ack_project_terminal acknowledge_runtime_events cancel_native_request
 choose_temporary_workspace_root close_project_terminal configure_desktop_pet
 connect_project_terminals create_project_terminal daemon_request
-daemon_subscribe dismiss_task_notifications download_workbench_background
+daemon_send daemon_subscribe dismiss_task_notifications download_workbench_background
 enable_autostart export_diagnostics get_app_info
 get_temporary_workspace_settings get_tray_icon_visible initialize_app_storage
 install_app_update list_custom_backgrounds open_external_url
@@ -284,6 +284,8 @@ set_desktop_pet_drag_position show_desktop_pet start_desktop_pet_native_drag
 Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bindings` 传入 `engine` 和分批的 `sessionIds`，查询命中会话的自动导入标记。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
 
 ## 共享事件契约
+
+项目连接收到 `connection.ready` 后，SDK 用 `{"taskViews":["任务 ID"]}` 上报当前打开的任务集合。每次变更都替换完整集合，空数组释放本连接的所有视图。后台检查任务归属和工作区权限，为每条连接分配独立租约，同一任务共享缓存。连接断开或配对授权失效后释放该连接的租约，重连后由 SDK 重新登记。每条连接最多登记 64 个任务，只查看侧栏时不发送该帧。
 
 [AgentEventSchema](../../packages/protocol/src/agent-event.ts) 及其[公共事件](../../packages/protocol/src/event-common.ts)、[会话事件](../../packages/protocol/src/acp-session.ts) 共 31 个联合分支。测试按真实能力声明选择可触发事件，其余验证解码兼容。
 

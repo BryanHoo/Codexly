@@ -38,7 +38,6 @@ it("synchronizes a generated title to the running shortcut and visible task with
   let onEvent: SubscribeAgentEventsOptions["onEvent"] = () => undefined;
   const client = {
     readTask: vi.fn(async () => createSnapshot("project-1", "task-1")),
-    unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
     subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
       onEvent = options.onEvent;
       return () => undefined;
@@ -72,7 +71,6 @@ describe("ProjectRuntimeManager task activity restoration", () => {
       let onEvent: SubscribeAgentEventsOptions["onEvent"] = () => undefined;
       const client: CodexlyRuntimeClient = {
         readTask: vi.fn(async () => response),
-        unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
         subscribeEvents: vi.fn((options) => {
           onEvent = options.onEvent;
           return () => undefined;
@@ -136,7 +134,6 @@ describe("ProjectRuntimeManager task activity restoration", () => {
       readTask: vi.fn(async (projectId: string, taskId: string) =>
         createSnapshot(projectId, taskId),
       ),
-      unsubscribeTask: vi.fn<CodexlyRuntimeClient["unsubscribeTask"]>((_, taskId) => Promise.resolve({taskId,status:"unsubscribed"})),
       subscribeEvents: vi.fn((options: SubscribeAgentEventsOptions) => {
         onEvent = options.onEvent;
         return () => undefined;

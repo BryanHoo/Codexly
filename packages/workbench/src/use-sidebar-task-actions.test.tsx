@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   dismiss: vi.fn(),
   navigate: vi.fn(),
   mutateAsync: vi.fn(),
-  unsubscribeTask: vi.fn(),
   removeQueries: vi.fn(),
   forgetTask: vi.fn(),
   removeRuntime: vi.fn(),
@@ -26,7 +25,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ removeQueries: mocks.removeQueries }),
 }));
 vi.mock("@codexly/workbench/views/project-context-state", () => ({
-  useProjectData: () => ({ client: { unsubscribeTask: mocks.unsubscribeTask } }),
+  useProjectData: () => ({ client: {} }),
   useProjectActions: () => ({ forgetTask: mocks.forgetTask }),
 }));
 vi.mock("@codexly/workbench/project-query-options", () => ({
@@ -56,7 +55,6 @@ describe("删除任务时保留分屏工作区", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.mutateAsync.mockResolvedValue({ taskId: task.id, tasks: [] });
-    mocks.unsubscribeTask.mockResolvedValue(undefined);
   });
 
   it.each(["deleted", "other"])("删除 %s 路由下的分屏任务在原窗口打开新聊天", async (active) => {
@@ -69,7 +67,7 @@ describe("删除任务时保留分屏工作区", () => {
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.removeRuntime).toHaveBeenCalledWith(task.projectId, task.id);
-    expect(mocks.unsubscribeTask).toHaveBeenCalledWith(task.projectId, task.id);
+    expect(mocks.forgetTask).toHaveBeenCalledWith(task.projectId, task.id);
   });
 
   it("归档成功只关闭目标分屏并释放订阅", async () => {
@@ -80,7 +78,7 @@ describe("删除任务时保留分屏工作区", () => {
       "close",
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.unsubscribeTask).toHaveBeenCalledWith(task.projectId, task.id);
+    expect(mocks.forgetTask).toHaveBeenCalledWith(task.projectId, task.id);
   });
 
   it("普通单窗口删除仍导航到空聊天", async () => {
@@ -97,6 +95,6 @@ describe("删除任务时保留分屏工作区", () => {
     await confirm(task.id);
     expect(mocks.dismiss).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.unsubscribeTask).not.toHaveBeenCalled();
+    expect(mocks.forgetTask).not.toHaveBeenCalled();
   });
 });

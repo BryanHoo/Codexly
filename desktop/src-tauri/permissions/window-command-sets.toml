@@ -9,6 +9,7 @@ permissions = [
   "allow-record-frontend-diagnostic",
   "allow-export-diagnostics",
   "allow-daemon-subscribe",
+  "allow-daemon-send",
 
   "allow-enable-autostart",
   "allow-get-tray-icon-visible",

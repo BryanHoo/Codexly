@@ -182,6 +182,7 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
       defaults: {
         configure_desktop_pet: null,
         acknowledge_runtime_events: null,
+        daemon_send: null,
         read_task: null,
         list_queued_submissions: {data:[]},
         get_app_info: {

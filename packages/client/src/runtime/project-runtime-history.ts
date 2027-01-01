@@ -4,10 +4,7 @@ import { estimateRetainedBytes } from "@codexly/frontend-core/byte-lru";
 import type { CodexlyClient } from "../http-client.js";
 import type { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 
-export type CodexlyRuntimeClient = Pick<
-  CodexlyClient,
-  "readTask" | "subscribeEvents" | "unsubscribeTask"
->;
+export type CodexlyRuntimeClient = Pick<CodexlyClient, "readTask" | "subscribeEvents">;
 export type TaskNotifier = Readonly<{
   notify: (projectId: string, event: AgentEvent, taskTitle: string) => void;
   requestPermission: () => Promise<void>;

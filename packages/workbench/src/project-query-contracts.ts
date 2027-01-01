@@ -37,10 +37,7 @@ export type CodexlyFileTreeClient = Pick<
   "createProjectFile" | "deleteProjectFile" | "listProjectFiles" | "renameProjectFile"
 >;
 export type CodexlyProjectDirectoryClient = Pick<CodexlyClient, "listProjectDirectories">;
-export type CodexlyRuntimeClient = Pick<
-  CodexlyClient,
-  "readTask" | "subscribeEvents" | "unsubscribeTask"
->;
+export type { CodexlyRuntimeClient } from "@codexly/client/runtime/project-runtime";
 export type CodexlyAppUpdateClient = Pick<
   CodexlyClient,
   "getAppInfo" | "getAppUpdateProgress" | "installAppUpdate"
