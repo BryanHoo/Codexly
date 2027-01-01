@@ -24,6 +24,7 @@ import {
 } from "../project-query-options.js";
 import {
   ProjectDataContext,
+  WorkbenchClientContext,
   ProjectActionsContext,
   ProjectActivityContext,
   ProjectRootSelectionContext,
@@ -370,15 +371,17 @@ export function ProjectProvider({
           projectId={project.id}
         />
       ))}
-      <ProjectDataContext.Provider value={dataValue}>
-        <ProjectActionsContext.Provider value={actionsValue}>
-          <ProjectRootSelectionContext.Provider value={rootSelectionValue}>
-            <ProjectActivityContext.Provider value={activityValue}>
-              {children}
-            </ProjectActivityContext.Provider>
-          </ProjectRootSelectionContext.Provider>
-        </ProjectActionsContext.Provider>
-      </ProjectDataContext.Provider>
+      <WorkbenchClientContext value={client}>
+        <ProjectDataContext.Provider value={dataValue}>
+          <ProjectActionsContext.Provider value={actionsValue}>
+            <ProjectRootSelectionContext.Provider value={rootSelectionValue}>
+              <ProjectActivityContext.Provider value={activityValue}>
+                {children}
+              </ProjectActivityContext.Provider>
+            </ProjectRootSelectionContext.Provider>
+          </ProjectActionsContext.Provider>
+        </ProjectDataContext.Provider>
+      </WorkbenchClientContext>
     </>
   );
 }

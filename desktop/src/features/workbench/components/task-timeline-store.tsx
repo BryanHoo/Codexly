@@ -5,7 +5,7 @@ import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-paginati
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "./timeline-image-provider.js";
+import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
 import { groupVisibleTimelineItems, rootTimelineItems, submissionPlacement, timelineProcessKeys } from "@codexly/frontend-core/timeline-items";
 import { HistoryNavigation, type HistoryAnchor } from "@codexly/workbench/views/history-navigation";
 import type { PendingRequest } from "@/protocol/index.js";

@@ -8,6 +8,7 @@ import { TaskEventTarget } from "@codexly/client/runtime/project-runtime-recover
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TimelineItemContent } from "./task-timeline-items.js";
+import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { createProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
@@ -33,6 +34,38 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${path}`,
 }));
 
+it("展开命令后先展示调用参数，再展示输出和截断提示", async () => {
+  await changeAppLanguage("zh-CN");
+  await using screen = await render(
+    <TooltipProvider>
+      <TimelineItemContent
+        isLastTurnItem
+        item={{
+          command: "pnpm check",
+          cwd: "/workspace/Codexly",
+          id: "command-expanded",
+          output: "268 passed",
+          outputOmitted: { bytes: 128, lines: 3 },
+          status: "completed",
+          type: "command",
+        }}
+        onOpenFileDiff={vi.fn()}
+        onOpenSourceFile={vi.fn()}
+        projectId="codexly"
+        taskId="task-1"
+        turnStatus="completed"
+      />
+    </TooltipProvider>,
+  );
+  expect(screen.container.textContent).not.toContain("268 passed");
+  await screen.getByRole("button").click();
+  await expect.element(screen.getByText("命令输出已省略 128 个 UTF-8 字节和 3 行")).toBeVisible();
+  const content = screen.container.textContent ?? "";
+  expect(content).toContain('"command": "pnpm check"');
+  expect(content).toContain('"cwd": "/workspace/Codexly"');
+  expect(content).toMatch(/参数.*268 passed/su);
+});
+
 it("大日志从当前任务授权的系统入口打开", async () => {
   await changeAppLanguage("zh-CN");
   using fetchPage = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
@@ -45,6 +78,7 @@ it("大日志从当前任务授权的系统入口打开", async () => {
   using open = vi.spyOn(nativeClient, "openTaskAttachment").mockResolvedValue({ attachmentId: "history-log", status: "opened" });
   await using screen = await render(
     <QueryClientProvider client={new QueryClient()}><TooltipProvider>
+      <WorkbenchClientContext value={nativeClient}>
       <TimelineItemContent
         isLastTurnItem
         item={{
@@ -59,6 +93,7 @@ it("大日志从当前任务授权的系统入口打开", async () => {
         taskId="task"
         turnStatus="completed"
       />
+      </WorkbenchClientContext>
     </TooltipProvider></QueryClientProvider>,
   );
   await screen.getByRole("button", { name: /已保存日志/u }).click();

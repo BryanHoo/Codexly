@@ -7,7 +7,7 @@ import { conversationDisplayPreferences } from "@codexly/workbench/conversation-
 import { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
 export { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "./timeline-image-provider.js";
+import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
 import {
   groupVisibleTimelineItems,
   rootTimelineItems,

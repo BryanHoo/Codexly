@@ -4,7 +4,7 @@ import {
   type MessageSourceAttachmentProps,
 } from "@codexly/ui/core/message-source-attachment";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 type Props = Pick<
   MessageSourceAttachmentProps,
@@ -13,7 +13,6 @@ type Props = Pick<
 
 export function MessageSourceAttachment(props: Props) {
   const { t } = useTranslation(["conversation", "workbench"]);
-  // 文案与平台渲染参数留在端内，共享组件统一处理预览状态和资源生命周期。
   return (
     <SharedMessageSourceAttachment
       {...props}

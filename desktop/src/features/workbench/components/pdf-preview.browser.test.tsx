@@ -6,7 +6,7 @@ import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { CodexlyClient } from "../../projects/project-query-contracts.js";
-import { MessageFileAttachment } from "./message-file-attachment.js";
+import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 import "../../../shared/styles/globals.css";
 

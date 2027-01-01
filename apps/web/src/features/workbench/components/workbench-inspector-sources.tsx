@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { i18n } from "../../../i18n/i18n.js";
 import { InspectorSection } from "./workbench-inspector-sections.js";
 import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
-import { MessageSourceAttachment } from "./message-source-attachment.js";
+import { MessageSourceAttachment } from "@codexly/workbench/views/message-source-attachment";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   TooltipLabel,

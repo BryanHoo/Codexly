@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
+import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
 
 const menuActions = vi.hoisted(() => new Map<string, () => void>());
 

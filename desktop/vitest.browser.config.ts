@@ -30,6 +30,7 @@ export default defineConfig({
   optimizeDeps: {
     // 提前打包共享 Tooltip 和懒加载面板，避免中途重新优化依赖、重载页面并重复加载 React。
     include: [
+      "@wdio/tauri-plugin",
       "@tauri-apps/api/mocks",
       "@tauri-apps/api/webview",
       "@tauri-apps/api/core",

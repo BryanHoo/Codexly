@@ -4,8 +4,11 @@ import {
   subscribeMobileWorkspace,
 } from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { QueryClientContext } from "@tanstack/react-query";
-import type { CodexlyClient } from "@codexly/client";
-import type { Project } from "@codexly/protocol";
+import {
+  ProjectDataContext,
+  ProjectRootSelectionContext,
+  useWorkbenchClient,
+} from "./project-context-state.js";
 import {
   MessageFilePreviewContext,
   MessageFileRootContext,
@@ -28,17 +31,12 @@ export function TimelineImageProvider({
   taskId,
   projectId,
   rootPath,
-  projects,
-  client,
-  rootSelections,
-}: TimelineImageProps & {
-  client: Pick<
-    CodexlyClient,
-    "getProjectImageFileUrl" | "searchProjectFiles" | "readProjectSourceFile"
-  >;
-  projects: readonly Project[] | undefined;
-  rootSelections: ReadonlyMap<string, string> | undefined;
-}) {
+}: TimelineImageProps) {
+  const data = useContext(ProjectDataContext);
+  const fallback = useWorkbenchClient();
+  const client = data?.client ?? fallback;
+  const projects = data?.projects;
+  const rootSelections = useContext(ProjectRootSelectionContext)?.selectedRootIds;
   const queryClient = useContext(QueryClientContext);
   // 普通任务不携带 workspacePath，沿用所属项目的根选择；worktree 明确绑定的目录始终优先。
   const project =

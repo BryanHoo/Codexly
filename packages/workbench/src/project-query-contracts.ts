@@ -12,6 +12,13 @@ export function createWorkbenchClient(options?: CodexlyClientOptions) {
   return client;
 }
 
+let httpClient: CodexlyClient | undefined;
+
+// 浏览器及独立预览共用默认 HTTP 客户端。已注入传输的工作台不创建第二个 SDK 实例。
+export function getHttpClient() {
+  return (httpClient ??= createWorkbenchClient());
+}
+
 export type CodexlyReadClient = Pick<CodexlyClient, "listProjects" | "listTasks" | "readTask">;
 export type CodexlyGlobalSearchClient = Pick<
   CodexlyClient,

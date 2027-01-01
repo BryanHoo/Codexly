@@ -1,3 +1,6 @@
+import { notifyActionError } from "../action-notifications.js";
+import { useWorkbenchClient } from "./project-context-state.js";
+import { MessageImageAttachment } from "./message-image-attachment.js";
 import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
@@ -9,15 +12,11 @@ import {
 import type { AgentMessageAttachment } from "@codexly/protocol";
 import type { ReactNode } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
-import {
-  Attachment,
-  AttachmentInfo,
-  AttachmentPreview,
-} from "@codexly/workbench/views/attachments";
+import i18n from "i18next";
+import { Attachment, AttachmentInfo, AttachmentPreview } from "./attachments.js";
 import { cn } from "@codexly/ui/lib/utils";
-import { useIsLanAccess } from "../../access/access-context.js";
-import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
+import { useIsLanAccess } from "../access-context.js";
+import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 type MessageFileAttachmentProps = Readonly<{
   attachment: AgentMessageAttachment;
@@ -25,6 +24,7 @@ type MessageFileAttachmentProps = Readonly<{
   className?: string;
   url: string;
   projectId?: string;
+  taskId?: string;
 }>;
 
 export function MessageFileAttachment({
@@ -33,8 +33,28 @@ export function MessageFileAttachment({
   className,
   url,
   projectId,
+  taskId,
 }: MessageFileAttachmentProps) {
   const isLanAccess = useIsLanAccess();
+  const client = useWorkbenchClient();
+  const history = attachment.id.startsWith("history-");
+  // 只交付当前任务和附件 ID。原件由宿主按任务引用导出，局域网访问者继续使用下载。
+  const openOriginal =
+    !isLanAccess && projectId && taskId && history
+      ? () => {
+          void client.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
+        }
+      : undefined;
+  if (attachment.kind === "image") {
+    return (
+      <MessageImageAttachment
+        name={attachment.name}
+        thumbnail={history && attachment.size > 64 * 1024}
+        url={url}
+        {...(openOriginal && { openOriginal })}
+      />
+    );
+  }
   if (attachment.kind === "directory") {
     return (
       <Attachment
@@ -61,9 +81,12 @@ export function MessageFileAttachment({
     </Attachment>
   );
   const kind = classifyMessageAttachment(attachment);
-  if (kind === "pdf") {
+  // 大型历史文件的整份响应会阻塞 WebView，源码始终分段预览，其余文件在本机交给系统。
+  const openLargeOriginal = attachment.size > 16 * 1024 * 1024 && openOriginal;
+  if (kind === "pdf" && !openLargeOriginal) {
     return (
       <PdfAttachment
+        {...(openOriginal && { onOpen: openOriginal })}
         wrapTrigger={(trigger) => (
           <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
             {trigger}
@@ -93,9 +116,15 @@ export function MessageFileAttachment({
       <MessageSourceAttachment
         size={attachment.size}
         fallback={
-          <a className="truncate text-brand" href={url} download={attachment.name}>
-            {i18n.t("timeline.downloadAttachment", { name: attachment.name, ns: "conversation" })}
-          </a>
+          openOriginal ? (
+            <button className="truncate text-brand" type="button" onClick={openOriginal}>
+              {i18n.t("timeline.openAttachment", { name: attachment.name, ns: "conversation" })}
+            </button>
+          ) : (
+            <a className="truncate text-brand" href={url} download={attachment.name}>
+              {i18n.t("timeline.downloadAttachment", { name: attachment.name, ns: "conversation" })}
+            </a>
+          )
         }
         name={attachment.name}
         triggerChildren={
@@ -106,6 +135,18 @@ export function MessageFileAttachment({
         triggerClassName={triggerClassName}
         url={url}
       />
+    ) : openLargeOriginal ? (
+      <button
+        type="button"
+        className={triggerClassName}
+        aria-label={i18n.t("timeline.openAttachment", {
+          name: attachment.name,
+          ns: "conversation",
+        })}
+        onClick={openLargeOriginal}
+      >
+        {content}
+      </button>
     ) : (
       <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
         <a

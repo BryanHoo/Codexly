@@ -18,7 +18,7 @@ import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "./timeline-image-provider.js";
+import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
 
 const SubagentDialog = /* @__PURE__ */ withAgentLocale(SharedSubagentDialog);
 const SubagentContent = /* @__PURE__ */ withAgentLocale(SharedSubagentContent);

@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
-import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
+import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 
 describe("时间线正文渲染", () => {

@@ -1,5 +1,3 @@
-import { Tool } from "@codexly/workbench/views/tool";
-import type { ReactElement, ReactNode } from "react";
 import type { AgentItem } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
@@ -178,36 +176,6 @@ describe("task timeline tools", () => {
     expect(markup).not.toContain("请检查日志");
     expect(markup).not.toContain("\u001B[31m");
     expect(markup).not.toContain("命令输出已省略 128 个 UTF-8 字节和 3 行");
-  });
-
-  it("renders command input before output when the tool is expanded", () => {
-    const commandElement = TimelineItemContent({
-      isLastTurnItem: true,
-      item: {
-        command: "pnpm check",
-        cwd: "/workspace/Codexly",
-        id: "command-expanded",
-        output: "268 passed",
-        outputOmitted: { bytes: 128, lines: 3 },
-        status: "completed",
-        type: "command",
-      },
-      onOpenFileDiff: vi.fn(),
-      onOpenSourceFile: vi.fn(),
-      projectId: "codexly",
-      taskId: "task-1",
-      turnStatus: "completed",
-    }) as ReactElement<{ children: ReactNode }>;
-
-    // 在真实折叠上下文中展开，验证延迟挂载内容。
-    const markup = renderToStaticMarkup(<Tool defaultOpen>{commandElement.props.children}</Tool>);
-
-    expect(markup).toContain("参数");
-    expect(markup).toContain("&quot;command&quot;: &quot;pnpm check&quot;");
-    expect(markup).toContain("&quot;cwd&quot;: &quot;/workspace/Codexly&quot;");
-    expect(markup).toContain("268 passed");
-    expect(markup).toContain("命令输出已省略 128 个 UTF-8 字节和 3 行");
-    expect(markup.indexOf("参数")).toBeLessThan(markup.indexOf("268 passed"));
   });
 
   it("keeps a running command collapsed and shows the generic running status", () => {

@@ -1,4 +1,4 @@
-import { codexlyClient } from "../../projects/project-query-contracts.js";
+import { useWorkbenchClient } from "@codexly/workbench/views/project-context-state";
 import { userMessagePresentation } from "@codexly/frontend-core/prompt-content";
 import { ToolInvocationContent } from "@codexly/ui/agent/tool-invocation-content";
 import { BuildPlanButton } from "@codexly/ui/agent/task-timeline-build-plan-button";
@@ -44,8 +44,7 @@ import { Tool, ToolBody, ToolContent, ToolHeader, ToolInput } from "@codexly/wor
 import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
 import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { MessageFileAttachment } from "./message-file-attachment.js";
-import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
+import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";
 import { MessageSkills } from "@codexly/ui/agent/prompt-reference-token";
 import { parseSubagentOperation } from "./subagent.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";
@@ -95,6 +94,7 @@ export function TimelineItemContent({
   textSource?: TextSnapshot;
   turnStatus: AgentTurn["status"];
 }>) {
+  const client = useWorkbenchClient();
   const toolDuration =
     (item.type === "command" || item.type === "tool") && itemTiming !== undefined ? (
       <ToolDuration status={item.status} timing={itemTiming} />
@@ -148,31 +148,15 @@ export function TimelineItemContent({
             className={`${item.role === "user" ? "justify-end" : "justify-start"} gap-2 px-0 pb-0`}
             aria-label={i18n.t("timeline.attachments", { ns: "conversation" })}
           >
-            {attachments.map((attachment) => {
-              const attachmentUrl = codexlyClient.getTaskAttachmentUrl(
-                projectId,
-                taskId,
-                attachment.id,
-              );
-              if (attachment.kind === "image") {
-                return (
-                  <MessageImageAttachment
-                    key={attachment.id}
-                    name={attachment.name}
-                    thumbnail={attachment.id.startsWith("history-") && attachment.size > 64 * 1024}
-                    url={attachmentUrl}
-                  />
-                );
-              }
-              return (
-                <MessageFileAttachment
-                  attachment={attachment}
-                  key={attachment.id}
-                  projectId={projectId}
-                  url={attachmentUrl}
-                />
-              );
-            })}
+            {attachments.map((attachment) => (
+              <MessageFileAttachment
+                attachment={attachment}
+                key={attachment.id}
+                projectId={projectId}
+                taskId={taskId}
+                url={client.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
+              />
+            ))}
           </Attachments>
         );
       if (item.role === "assistant") {
@@ -325,14 +309,11 @@ export function TimelineItemContent({
                 loading: i18n.t("projectDialog.loadingSource", { ns: "workbench" }),
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
-              attachmentUrl={(a) => codexlyClient.getTaskAttachmentUrl(projectId, taskId, a.id)}
+              attachmentUrl={(a) => client.getTaskAttachmentUrl(projectId, taskId, a.id)}
               {...(item.liveOutputId && {
-                liveOutputUrl: codexlyClient.getCommandOutputUrl(
-                  projectId,
-                  taskId,
-                  item.liveOutputId,
-                ),
+                liveOutputUrl: client.getCommandOutputUrl(projectId, taskId, item.liveOutputId),
               })}
+              attachmentScope={{ projectId, taskId }}
               Attachment={MessageFileAttachment}
             />
           </ToolContent>

@@ -5,8 +5,7 @@ import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { notifyActionError } from "@codexly/workbench/action-notifications";
-import { nativeClient } from "../../projects/project-query-contracts.js";
+import { useWorkbenchClient } from "@codexly/workbench/views/project-context-state";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
 import { FileText } from "lucide-react";
 
@@ -50,8 +49,7 @@ import {
 import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/client/runtime/task-store";
 import type { CommandOutputView } from "@codexly/client/runtime/command-output-buffer";
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { MessageFileAttachment } from "./message-file-attachment.js";
-import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
+import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";
 import {MessageSkills} from "@codexly/ui/agent/prompt-reference-token";
 import { AsyncQuestionHistory } from "@codexly/ui/core/async-question-history";
 import { parseSubagentOperation } from "./subagent.js";
@@ -104,6 +102,7 @@ export function TimelineItemContent({
   turnStatus: AgentTurn["status"];
   textSource?: TextSnapshot;
 }>) {
+  const client = useWorkbenchClient();
   const toolDuration =
     (item.type === "command" || item.type === "tool") && itemTiming !== undefined ? (
       <ToolDuration status={item.status} timing={itemTiming} />
@@ -147,27 +146,15 @@ export function TimelineItemContent({
             className={`${item.role === "user" ? "justify-end" : "justify-start"} gap-2 px-0 pb-0`}
             aria-label={i18n.t("timeline.attachments", { ns: "conversation" })}
           >
-            {attachments.map((attachment) => {
-              const attachmentUrl = nativeClient.getTaskAttachmentUrl(projectId, taskId, attachment.id);
-              if (attachment.kind === "image") {
-                return (
-                  <MessageImageAttachment
-                    key={attachment.id}
-                    name={attachment.name}
-                    {...(attachment.id.startsWith("history-") && {
-                      thumbnail: attachment.size > 64 * 1024,
-                      openOriginal: () => {
-                        void nativeClient.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
-                      },
-                    })}
-                    url={attachmentUrl}
-                  />
-                );
-              }
-              return (
-                <MessageFileAttachment attachment={attachment} key={attachment.id} projectId={projectId} taskId={taskId} url={attachmentUrl} />
-              );
-            })}
+            {attachments.map((attachment) => (
+                <MessageFileAttachment
+                  attachment={attachment}
+                  key={attachment.id}
+                  projectId={projectId}
+                  taskId={taskId}
+                  url={client.getTaskAttachmentUrl(projectId,taskId,attachment.id)}
+                />
+            ))}
           </Attachments>
         );
 
@@ -307,9 +294,9 @@ export function TimelineItemContent({
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
               {...(outputId && {
-                liveOutputUrl: nativeClient.getCommandOutputUrl(projectId, taskId, outputId),
+                liveOutputUrl: client.getCommandOutputUrl(projectId, taskId, outputId),
               })}
-              attachmentUrl={(attachment) => nativeClient.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
+              attachmentUrl={(attachment) => client.getTaskAttachmentUrl(projectId, taskId, attachment.id)}
               attachmentScope={{ projectId, taskId }}
               Attachment={MessageFileAttachment}
             />

@@ -1,4 +1,4 @@
-import { createWorkbenchClient } from "@codexly/workbench/project-query-contracts";
+import { getHttpClient } from "@codexly/workbench/project-query-contracts";
 export * from "@codexly/workbench/project-query-contracts";
 
-export const codexlyClient = createWorkbenchClient();
+export const codexlyClient = getHttpClient();

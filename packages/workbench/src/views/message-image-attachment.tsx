@@ -72,10 +72,10 @@ export function MessageImageAttachment({
             <DialogTitle className="min-w-0 flex-1 truncate text-body-small" id={titleId}>
               {name}
             </DialogTitle>
-            {openOriginal ? (
+            {openOriginal && !isLanAccess && (
               <Button
                 aria-label={t("timeline.openAttachment", { name })}
-                className="me-10"
+                className={triggerChildren === undefined ? undefined : "me-10"}
                 onClick={openOriginal}
                 size="icon"
                 type="button"
@@ -83,18 +83,17 @@ export function MessageImageAttachment({
               >
                 <ExternalLink aria-hidden="true" />
               </Button>
-            ) : (
-              triggerChildren === undefined && (
-                <Button asChild className="me-10" size="icon" variant="ghost">
-                  <a
-                    href={url}
-                    download={name}
-                    aria-label={t("timeline.downloadAttachment", { name })}
-                  >
-                    <Download aria-hidden="true" />
-                  </a>
-                </Button>
-              )
+            )}
+            {triggerChildren === undefined && (
+              <Button asChild className="me-10" size="icon" variant="ghost">
+                <a
+                  href={url}
+                  download={name}
+                  aria-label={t("timeline.downloadAttachment", { name })}
+                >
+                  <Download aria-hidden="true" />
+                </a>
+              </Button>
             )}
           </header>
           <ImagePreview alt={name} src={url} />
