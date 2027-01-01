@@ -22,6 +22,15 @@ export interface CommandOutputBudget {
   commandOutputBytesByItemKey: Map<string, number>;
 }
 
+export function createCommandOutputBudget(): CommandOutputBudget {
+  return {
+    commandOutputAccessByItemKey: new Map(),
+    commandOutputAccessSequence: 0,
+    commandOutputBytes: 0,
+    commandOutputBytesByItemKey: new Map(),
+  };
+}
+
 export type CommandOutputBudgetUpdate = Readonly<{
   budget: CommandOutputBudget;
   retainedBytesDeltaByItemKey: ReadonlyMap<string, number>;
@@ -33,18 +42,17 @@ export function updateCommandOutputBudget<Store extends CommandOutputStore>(inpu
   sourceItemStoresByKey: ReadonlyMap<string, Store>;
   touchedItemKeys: readonly string[];
 }): CommandOutputBudgetUpdate {
-  const commandOutputAccessByItemKey = input.previousBudget.commandOutputAccessByItemKey;
-  const commandOutputBytesByItemKey = input.previousBudget.commandOutputBytesByItemKey;
-  let commandOutputAccessSequence = input.previousBudget.commandOutputAccessSequence;
-  let commandOutputBytes = input.previousBudget.commandOutputBytes;
+  const { commandOutputAccessByItemKey, commandOutputBytesByItemKey } = input.previousBudget;
+  let { commandOutputAccessSequence, commandOutputBytes } = input.previousBudget;
   const retainedBytesDeltaByItemKey = new Map<string, number>();
 
   for (const itemKey of new Set(input.touchedItemKeys)) {
     const previousOutputBytes = commandOutputBytesByItemKey.get(itemKey) ?? 0;
     const itemStore = input.sourceItemStoresByKey.get(itemKey);
     const commandOutput = itemStore?.readCommandOutput();
+    // 删除后重新插入将最近写入的命令移到 Map 末尾，超限时按迭代顺序淘汰，无需排序。
+    commandOutputAccessByItemKey.delete(itemKey);
     if (!commandOutput?.hasOutput) {
-      commandOutputAccessByItemKey.delete(itemKey);
       commandOutputBytesByItemKey.delete(itemKey);
       commandOutputBytes -= previousOutputBytes;
       continue;
@@ -54,33 +62,12 @@ export function updateCommandOutputBudget<Store extends CommandOutputStore>(inpu
     commandOutputBytes += commandOutput.outputBytes - previousOutputBytes;
     // 重建历史页索引时，已淘汰的占位符仍占预算，但不能再次作为输出淘汰。
     const item = itemStore?.peek();
-    if (item?.type === "command" && item.output === RETAINED_COMMAND_OUTPUT_MARKER) {
-      commandOutputAccessByItemKey.delete(itemKey);
-      continue;
-    }
+    if (item?.type === "command" && item.output === RETAINED_COMMAND_OUTPUT_MARKER) continue;
     commandOutputAccessSequence += 1;
     commandOutputAccessByItemKey.set(itemKey, commandOutputAccessSequence);
   }
 
-  if (commandOutputBytes <= MAX_TASK_COMMAND_OUTPUT_BYTES) {
-    return {
-      budget: {
-        commandOutputAccessByItemKey,
-        commandOutputAccessSequence,
-        commandOutputBytes,
-        commandOutputBytesByItemKey,
-      },
-      retainedBytesDeltaByItemKey,
-    };
-  }
-
-  // 仅在任务预算溢出时遍历 LRU 索引，流式热路径无需扫描全部 Timeline Item。
-  const leastRecentlyUsedItemKeys = [...commandOutputAccessByItemKey.keys()].toSorted(
-    (leftItemKey, rightItemKey) =>
-      (commandOutputAccessByItemKey.get(leftItemKey) ?? 0) -
-      (commandOutputAccessByItemKey.get(rightItemKey) ?? 0),
-  );
-  for (const itemKey of leastRecentlyUsedItemKeys) {
+  for (const itemKey of commandOutputAccessByItemKey.keys()) {
     if (commandOutputBytes <= MAX_TASK_COMMAND_OUTPUT_BYTES) {
       break;
     }

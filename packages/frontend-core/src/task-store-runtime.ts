@@ -1,6 +1,10 @@
 import type { EventCheckpoint } from "@codexly/protocol";
 
-import type { CommandOutputBudget, CommandOutputBudgetUpdate } from "./command-output-budget.js";
+import {
+  createCommandOutputBudget,
+  type CommandOutputBudget,
+  type CommandOutputBudgetUpdate,
+} from "./command-output-budget.js";
 import { estimateRetainedBytes } from "./byte-lru.js";
 import {
   restoreLegacyInterruptedReplies,
@@ -177,10 +181,7 @@ export function createTaskStoreRuntime<
     initialResponse === undefined
       ? {
           checkpoint: null,
-          commandOutputAccessByItemKey: new Map<string, number>(),
-          commandOutputAccessSequence: 0,
-          commandOutputBytesByItemKey: new Map<string, number>(),
-          commandOutputBytes: 0,
+          ...createCommandOutputBudget(),
           itemKeysByTurnId: {},
           itemStoresByKey: new Map<string, ItemStore>(),
           itemStructureRevision: 0,
@@ -338,16 +339,15 @@ function prependNormalizedHistory<Item, ItemStore extends StoreItemHandle<Item>,
     }
   }
   const { budget: commandOutputBudget, retainedBytesDeltaByItemKey } = updateCommandOutputBudget({
-    previousBudget: {
-      commandOutputAccessByItemKey: new Map<string, number>(),
-      commandOutputAccessSequence: 0,
-      commandOutputBytes: 0,
-      commandOutputBytesByItemKey: new Map<string, number>(),
-    },
+    previousBudget: createCommandOutputBudget(),
     changedItemStores,
     sourceItemStoresByKey: itemStoresByKey,
-    // 旧页先进入访问索引，当前时间线随后进入，确保超限时优先淘汰历史输出。
-    touchedItemKeys: [...addedItemKeys, ...state.itemStoresByKey.keys()],
+    // 旧页先淘汰。已打开的命令沿用最近写入顺序，最后补回只占字节预算的占位符。
+    touchedItemKeys: [
+      ...addedItemKeys,
+      ...state.commandOutputAccessByItemKey.keys(),
+      ...state.commandOutputBytesByItemKey.keys(),
+    ],
   });
   let retainedBytes =
     state.retainedBytes -

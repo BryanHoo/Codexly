@@ -1,22 +1,9 @@
-import type { PendingRequest } from "@codexly/protocol";
+import type { AgentEvent, AgentItem } from "@codexly/protocol";
 import { expect, test } from "vitest";
+import { fixtureTurn, response, timestamp, type Response } from "./task-fixture.js";
 
-const timestamp = "2026-10-17T00:00:00.000Z";
-interface Message {
-  id: string;
-  type: "message";
-  role: "user" | "assistant";
-  text: string;
-  identityAliases?: string[];
-  attachments?: { id: string; kind: "image"; mediaType: "image/png"; name: string; size: number }[];
-}
-interface Tool {
-  id: string;
-  type: "tool";
-  name: string;
-  status: "running" | "completed";
-}
-type Item = Message | Tool;
+type Message = Extract<AgentItem, { type: "message" }>;
+type Tool = Extract<AgentItem, { type: "tool" }>;
 const message = (id: string, text = "Hello", aliases?: string[]): Message => ({
   id,
   type: "message",
@@ -33,48 +20,6 @@ const image = (id: string): Message => ({
     { id: `image-${id}`, kind: "image", mediaType: "image/png", name: `${id}.png`, size: 100 },
   ],
 });
-function response(items: Item[], sessionId = "session", sequence = 0) {
-  return {
-    checkpoint: { sessionId, sequence },
-    snapshot: {
-      id: "task",
-      projectId: "project",
-      title: "契约测试",
-      pinned: false,
-      updatedAt: timestamp,
-      status: "running" as const,
-      contextUsage: null,
-      goal: null,
-      plan: null,
-      pendingRequests: [] as PendingRequest[],
-      turnsNextCursor: null as string | null,
-      settings: {
-        approvalPolicy: "on-request" as const,
-        approvalsReviewer: "user" as const,
-        model: "model",
-        reasoningEffort: "high",
-        sandboxMode: "workspace-write" as const,
-      },
-      turns: [
-        {
-          id: "turn",
-          status: "running" as const,
-          startedAt: timestamp,
-          completedAt: null,
-          error: null,
-          items,
-          itemTimings: {} as Record<string, { startedAtMs?: number; completedAtMs?: number }>,
-        },
-      ],
-    },
-  };
-}
-type Response = ReturnType<typeof response>;
-function fixtureTurn(initial: Response) {
-  const turn = initial.snapshot.turns[0];
-  if (turn === undefined) throw new Error("契约样本必须包含一个回合");
-  return turn;
-}
 const envelope = (sequence: number, sessionId = "session") => ({
   version: 2 as const,
   provider: "codex" as const,
@@ -84,29 +29,16 @@ const envelope = (sequence: number, sessionId = "session") => ({
   sessionId,
   sequence,
 });
-const completed = (item: Item, sequence: number, sessionId = "session") => ({
+const completed = (item: AgentItem, sequence: number, sessionId = "session") => ({
   ...envelope(sequence, sessionId),
   type: "item.completed" as const,
   itemId: item.id,
   payload: { item },
 });
-type ContractEvent =
-  | ReturnType<typeof completed>
-  | (Omit<ReturnType<typeof completed>, "type"> & { type: "item.started" })
-  | ({
-      type: "task.notice";
-      payload: { code: "runtime_warning"; level: "warning"; message: string };
-    } & ReturnType<typeof envelope>)
-  | ({
-      type: "turn.completed";
-      payload: {
-        turn: Omit<Response["snapshot"]["turns"][number], "status"> & { status: "completed" };
-      };
-    } & ReturnType<typeof envelope>);
 interface ContractStore {
   getState(): {
     reconcile(response: Response): void;
-    applyEvents(events: readonly ContractEvent[]): void;
+    applyEvents(events: readonly AgentEvent[]): void;
     notices: readonly unknown[];
     retainedBytes: number;
     reconstructSnapshot():
@@ -157,92 +89,55 @@ export function taskIdentityContract(createStore: (initial: Response) => Contrac
     store.getState().applyEvents([completed(message("canonical", "完成", ["old"]), 1)]);
     expect(ids(store)).toEqual(["canonical", "tail"]);
   });
-  test("切回任务后旧回答 ID 再次出现仍原位接管，缺省别名不能丢失身份", () => {
-    const answer = {
-      ...message("native-answer", "范围\n整个项目", ["persisted-answer"]),
-      role: "user" as const,
-    };
-    const withoutAliases = {
-      id: answer.id,
-      type: answer.type,
-      role: answer.role,
-      text: answer.text,
-    };
-    const tail = message("tail", "继续执行");
-    const store = createStore(response([answer, tail]));
-    // 中间快照可能不带别名；之后恢复持久回答时仍须识别同一实体。
-    store.getState().reconcile(response([withoutAliases, tail]));
-    for (let index = 0; index < 3; index++) {
-      store.getState().reconcile(response([tail, { ...withoutAliases, id: "persisted-answer" }]));
-      expect(ids(store)).toEqual(["persisted-answer", "tail"]);
-      store.getState().reconcile(response([withoutAliases, tail]));
-      expect(ids(store)).toEqual(["native-answer", "tail"]);
-    }
-  });
-  test.each(["item.started", "item.completed", "turn.completed"] as const)(
-    "%s 省略别名后恢复异步回答仍只显示一次且保持原位置",
+  // 26ba43e9、a0956009、af17d8e4：任何一次省略别名都不能撤销已确认的等价关系。
+  test.each(["snapshot", "item.started", "item.completed", "turn.completed"] as const)(
+    "%s 与后续快照交替使用原生和持久 ID，回答始终唯一且原位",
     (type) => {
-      const answer = {
-        ...message("native-answer", "结构方案\n确认，按此方案实施", ["persisted-answer"]),
-        role: "user" as const,
-      };
-      const { identityAliases: _aliases, ...native } = answer;
-      const tail = message("tail", "结构方案已确认，我现在按此实施。");
-      const store = createStore(response([answer, tail]));
-      // 实时/终态事件不携带服务端补充的持久回答别名，不能撤销已确认的身份关系。
-      store.getState().applyEvents([
-        type === "turn.completed"
-          ? {
-              ...envelope(1),
-              type,
-              payload: {
-                turn: { ...fixtureTurn(response([native, tail])), status: "completed" },
-              },
-            }
-          : { ...completed(native, 1), type },
-      ]);
-      for (let index = 0; index < 3; index++) {
-        store
-          .getState()
-          .reconcile(response([tail, { ...native, id: "persisted-answer" }], "session", 1));
-        expect(ids(store)).toEqual(["persisted-answer", "tail"]);
-        store.getState().reconcile(response([native, tail], "session", 1));
-        expect(ids(store)).toEqual(["native-answer", "tail"]);
-      }
-    },
-  );
-  test.each(["item.started", "item.completed", "turn.completed"] as const)(
-    "%s 使用已知旧别名返回时不能在助手回复后追加第二条回答",
-    (type) => {
+      const idsToReplay = ["native-answer", "persisted-answer"];
       const answer = {
         ...message("native-answer", "范围\n整个项目", ["persisted-answer"]),
         role: "user" as const,
       };
+      const { identityAliases: _aliases, ...native } = answer;
       const tail = message("tail", "继续执行");
-      const store = createStore(response([answer, tail]));
-      const late = { ...answer, id: "persisted-answer", identityAliases: [] };
-      for (let sequence = 1; sequence <= 3; sequence++) {
-        store.getState().applyEvents([
-          type === "turn.completed"
-            ? {
-                ...envelope(sequence),
-                type,
-                payload: {
-                  turn: { ...fixtureTurn(response([late, tail])), status: "completed" },
-                },
+      // 穷举连续三次回执的身份，包括重复送达、双向切换和显式空别名。
+      for (const first of idsToReplay)
+        for (const second of idsToReplay)
+          for (const third of idsToReplay) {
+            const store = createStore(response([answer, tail]));
+            for (const [index, id] of [first, second, third].entries()) {
+              const sequence = index + 1;
+              const item = { ...native, id, ...(index === 1 ? { identityAliases: [] } : {}) };
+              if (type === "snapshot") {
+                store.getState().reconcile(response([tail, item], "session", sequence));
+              } else {
+                store.getState().applyEvents([
+                  type === "turn.completed"
+                    ? {
+                        ...envelope(sequence),
+                        type,
+                        payload: {
+                          turn: { ...fixtureTurn(response([item, tail])), status: "completed" },
+                        },
+                      }
+                    : { ...completed(item, sequence), type },
+                ]);
               }
-            : { ...completed(late, sequence), type },
-        ]);
-        const snapshot = store.getState().reconstructSnapshot();
-        expect(snapshot?.turns[0]?.items).toHaveLength(2);
-        expect(snapshot?.turns[0]?.items[1]?.id).toBe("tail");
-        if (type !== "turn.completed") {
-          const authoritative = createStore(
-            response([{ ...late, identityAliases: ["native-answer"] }, tail], "session", sequence),
-          );
-          expect(store.getState().retainedBytes).toBe(authoritative.getState().retainedBytes);
-        }
-      }
+              expect(ids(store)).toEqual([id, "tail"]);
+              if (type === "item.started" || type === "item.completed") {
+                const canonical = {
+                  ...item,
+                  identityAliases: idsToReplay.filter((alias) => alias !== id),
+                };
+                const authoritative = createStore(response([canonical, tail], "session", sequence));
+                expect(store.getState().retainedBytes).toBe(authoritative.getState().retainedBytes);
+              }
+            }
+            for (const id of idsToReplay) {
+              store.getState().reconcile(response([tail, { ...native, id }], "session", 3));
+              expect(ids(store)).toEqual([id, "tail"]);
+            }
+          }
     },
   );
   test("别名接管释放旧正文的内存预算", () => {

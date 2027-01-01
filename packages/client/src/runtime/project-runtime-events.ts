@@ -83,7 +83,7 @@ export class ProjectEventRuntime {
     }
 
     storeState.reconcile(response);
-    return this.#attachTaskStore(response.checkpoint, store, recoverSnapshot, response);
+    return this.#attachTaskStore(store, recoverSnapshot, response);
   }
 
   public resumeTaskStore(
@@ -105,11 +105,10 @@ export class ProjectEventRuntime {
     )
       return undefined;
     // 保留规范化实体，直接回放后台事件；最新进度不再等待整份快照传输和水合。
-    return this.#attachTaskStore(checkpoint, store, recoverSnapshot);
+    return this.#attachTaskStore(store, recoverSnapshot);
   }
 
   #attachTaskStore(
-    checkpoint: EventCheckpoint,
     store: TaskStore,
     recoverSnapshot: RecoverTaskSnapshot,
     response?: AgentTaskSnapshotResponse,
@@ -136,7 +135,7 @@ export class ProjectEventRuntime {
       this.#connectionState === "closed" ? "connecting" : this.#connectionState,
     );
     if (response !== undefined) this.observeSnapshot(response);
-    this.#replayEvents(checkpoint, target);
+    this.#replayEvents(target);
 
     let attached = true;
     return () => {
@@ -169,7 +168,7 @@ export class ProjectEventRuntime {
       target.dispose();
     }
     this.#targets.clear();
-    this.#clearEventHistory();
+    this.#eventHistory.reset();
   }
 
   public forgetTask(taskId: string): void {
@@ -191,7 +190,7 @@ export class ProjectEventRuntime {
     for (const target of this.#targets.values()) {
       if (this.#terminalConnectionError !== undefined) {
         target.failConnection(this.#terminalConnectionError);
-      } else if (target.sessionId !== response.checkpoint.sessionId) {
+      } else if (target.checkpoint?.sessionId !== response.checkpoint.sessionId) {
         target.requestRecovery();
       } else {
         target.setConnectionState(this.#connectionState);
@@ -213,23 +212,14 @@ export class ProjectEventRuntime {
     this.observeSnapshot(response);
     for (const target of matchingTargets) {
       target.setConnectionState(this.#connectionState);
-      this.#replayEvents(response.checkpoint, target);
+      this.#replayEvents(target);
     }
-  }
-
-  #appendEventHistory(event: AgentEvent): void {
-    // 有界历史用于补齐 Snapshot 请求期间到达的事件，超出预算后由 Snapshot 恢复兜底。
-    this.#eventHistory.append(event);
   }
 
   #assertSnapshotProject(response: AgentTaskSnapshotResponse): void {
     if (response.snapshot.projectId !== this.#projectId) {
       throw new Error("Snapshot Project does not match the Project Runtime");
     }
-  }
-
-  #clearEventHistory(): void {
-    this.#eventHistory.reset();
   }
 
   #clearIdleTimer(): void {
@@ -294,7 +284,7 @@ export class ProjectEventRuntime {
       },
       onEvent: (event) => {
         this.#latestSequence = event.sequence;
-        this.#appendEventHistory(event);
+        this.#eventHistory.append(event);
         this.#callbacks.onActivityEvent(this.#projectId, event);
         // 先更新轻量 Activity，再只向同 taskId 的详细 Store 分发，避免重复解析和跨 Task 缓冲。
         for (const [store, target] of this.#targets) {
@@ -344,10 +334,10 @@ export class ProjectEventRuntime {
       throw new Error("Task store identity does not match the recovered snapshot");
     }
 
-    storeState.reconcile(response);
-    target.resetForSnapshot();
+    // 自动恢复和手动刷新使用同一暂停边界，避免隐藏详情提前重建 Store。
+    target.reconcileSnapshot(response);
     this.#callbacks.onSnapshot(response);
-    this.#replayEvents(response.checkpoint, target);
+    this.#replayEvents(target);
   }
 
   #reevaluateIdleRelease(): void {
@@ -373,9 +363,14 @@ export class ProjectEventRuntime {
     }, remainingIdleMs);
   }
 
-  #replayEvents(checkpoint: EventCheckpoint, target: TaskEventTarget): void {
+  #replayEvents(target: TaskEventTarget): void {
     if (this.#terminalConnectionError !== undefined) return;
-    if (!this.#eventHistory.canReplay(checkpoint, this.#sessionId, this.#latestSequence)) {
+    // 同会话的迟到快照可能已被 Store 拒绝。以实际采用的检查点决定回放边界。
+    const checkpoint = target.checkpoint;
+    if (
+      !checkpoint ||
+      !this.#eventHistory.canReplay(checkpoint, this.#sessionId, this.#latestSequence)
+    ) {
       // Snapshot checkpoint 早于客户端保留窗口时禁止猜测缺失事件，直接请求权威快照。
       target.requestRecovery();
       return;

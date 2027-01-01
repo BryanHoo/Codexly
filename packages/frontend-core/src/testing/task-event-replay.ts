@@ -1,8 +1,7 @@
-import type { AgentEvent, AcpSessionState } from "@codexly/protocol";
+import type { AgentEvent, AgentItem, AcpSessionState } from "@codexly/protocol";
 import { describe, expect, test, vi } from "vitest";
 
-const timestamp = "2026-10-29T00:00:00.000Z";
-const identity = { projectId: "project", taskId: "task" };
+import { fixtureTurn, identity, response, timestamp, type Response } from "./task-fixture.js";
 const envelope = (sequence: number, provider: string) => ({
   version: 2 as const,
   provider,
@@ -18,83 +17,6 @@ const message = (id: string, role: "assistant" | "user", text: string) => ({
   role,
   text,
 });
-type Item =
-  | ReturnType<typeof message>
-  | {
-      id: string;
-      type: "command";
-      command: string;
-      cwd: string;
-      status: "running" | "completed";
-      output?: string;
-      outputOmitted: { bytes: number; lines: number };
-    };
-function response(items: Item[] = []) {
-  return {
-    checkpoint: { sequence: 0, sessionId: "session" },
-    snapshot: {
-      id: identity.taskId,
-      projectId: identity.projectId,
-      title: "事件回放",
-      pinned: false,
-      updatedAt: timestamp,
-      status: "running" as const,
-      contextUsage: null,
-      goal: null,
-      plan: null,
-      pendingRequests: [],
-      turnsNextCursor: null,
-      settings: {
-        approvalPolicy: "on-request" as const,
-        approvalsReviewer: "user" as const,
-        model: "model",
-        reasoningEffort: "high",
-        sandboxMode: "workspace-write" as const,
-      },
-      turns: [
-        {
-          id: "turn",
-          status: "running" as const,
-          startedAt: timestamp,
-          completedAt: null as string | null,
-          error: null,
-          items,
-        },
-      ],
-    },
-  };
-}
-type Response = ReturnType<typeof response>;
-function fixtureTurn(initial: Response) {
-  const turn = initial.snapshot.turns[0];
-  if (turn === undefined) throw new Error("回放样本必须包含一个回合");
-  return turn;
-}
-type Turn = Response["snapshot"]["turns"][number];
-type ReplayEvent =
-  | Extract<
-      AgentEvent,
-      {
-        type:
-          | "message.delta"
-          | "command.output_delta"
-          | "pending_request.created"
-          | "pending_request.resolved"
-          | "pending_request.expired"
-          | "provider.error"
-          | "task.metadata_changed"
-          | "acp.session.updated";
-      }
-    >
-  | (ReturnType<typeof envelope> &
-      (
-        | { type: "turn.started"; payload: { turn: Turn } }
-        | {
-            type: "turn.completed";
-            payload: { turn: Omit<Turn, "status"> & { status: "completed" } };
-          }
-        | { type: "item.started" | "item.completed"; itemId: string; payload: { item: Item } }
-      ));
 interface ReplayItem {
   id: string;
   type: string;
@@ -106,7 +28,7 @@ interface ReplayItem {
 interface ReplayStore {
   getState(): {
     snapshotMetadata: { id: string; title: string; acpSession?: AcpSessionState } | null;
-    applyEvents(events: readonly ReplayEvent[]): void;
+    applyEvents(events: readonly AgentEvent[]): void;
     checkpoint: { sequence: number; sessionId: string } | null;
     itemStoresByKey: Map<string, { read(): unknown; subscribe(listener: () => void): () => void }>;
     getItem(itemId: string, turnId: string): ReplayItem | undefined;
@@ -119,10 +41,7 @@ interface ReplayStore {
 }
 
 /** 同一组预设事件直接喂入真实 Store；不引入模拟模型、网络或人为等待。 */
-export function runTaskEventReplayContract<Store extends ReplayStore>(
-  createStore: (initial: Response) => Store,
-  appendReasoning: (store: Store, sequence: number, provider: string) => void,
-): void {
+export function runTaskEventReplayContract(createStore: (initial: Response) => ReplayStore): void {
   for (const provider of ["codex", "acp-fixture"]) {
     describe(`${provider} 共享事件回放`, () => {
       test("ACP会话状态完整替换且隔离任务/连接，普通消息实体保持不变", () => {
@@ -168,7 +87,7 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
         expect(store.getState().snapshotMetadata?.acpSession).toEqual(replaced);
         expect(store.getState().checkpoint?.sequence).toBe(2);
       });
-      const ids = (store: Store) =>
+      const ids = (store: ReplayStore) =>
         store
           .getState()
           .reconstructSnapshot()
@@ -235,10 +154,9 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
         ]);
         expect(ids(store)).toEqual(["user", "assistant"]);
       });
-      test.each([false, true])("批量模式 %s 保持重复过滤、审批和终态合并一致", (batched) => {
+      test("任意分批均保持重复过滤、审批和终态合并一致", () => {
         const initial = response([message("user", "user", "执行检查")]);
-        const store = createStore(initial);
-        const command: Item = {
+        const command: AgentItem = {
           id: "command",
           type: "command",
           command: "pwd",
@@ -259,13 +177,13 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
           expiresAt: null,
           availableDecisions: ["allow" as const, "deny" as const],
         };
-        const delta: ReplayEvent = {
+        const delta: AgentEvent = {
           ...envelope(5, provider),
           type: "message.delta",
           itemId: "assistant",
           payload: { delta: "你好 🌏" },
         };
-        const events: ReplayEvent[] = [
+        const events: AgentEvent[] = [
           {
             ...envelope(1, provider),
             type: "item.started",
@@ -301,34 +219,43 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
             payload: { delta: "，完成" },
           },
         ];
-        if (batched) store.getState().applyEvents(events);
-        else for (const event of events) store.getState().applyEvents([event]);
-        expect(store.getState().checkpoint).toEqual({ sessionId: "session", sequence: 6 });
-        expect(store.getState().getItem("assistant", "turn")?.text).toBe("你好 🌏，完成");
-        expect(store.getState().getItem("command", "turn")?.output).toBe("/work\n");
-        expect(store.getState().pendingRequestsById["approval"]?.status).toBe("resolved");
-        // 终态仅携带正文摘要时，实时命令仍保留，且完整正文只接管同一实体。
-        store.getState().applyEvents([
-          {
-            ...envelope(7, provider),
-            type: "turn.completed",
-            payload: {
-              turn: {
-                ...fixtureTurn(initial),
-                status: "completed",
-                completedAt: timestamp,
-                items: [
-                  message("user", "user", "执行检查"),
-                  message("assistant", "assistant", "你好 🌏，完成。"),
-                ],
+        // 每个相邻事件之间都可选择是否分批，覆盖逐条、整批和所有中间边界。
+        for (let cuts = 0; cuts < 2 ** (events.length - 1); cuts++) {
+          const store = createStore(initial);
+          let start = 0;
+          for (let end = 1; end <= events.length; end++) {
+            if (end === events.length || (cuts & (1 << (end - 1))) !== 0) {
+              store.getState().applyEvents(events.slice(start, end));
+              start = end;
+            }
+          }
+          expect(store.getState().checkpoint).toEqual({ sessionId: "session", sequence: 6 });
+          expect(store.getState().getItem("assistant", "turn")?.text).toBe("你好 🌏，完成");
+          expect(store.getState().getItem("command", "turn")?.output).toBe("/work\n");
+          expect(store.getState().pendingRequestsById["approval"]?.status).toBe("resolved");
+          // 终态仅携带正文摘要时，实时命令仍保留，且完整正文只接管同一实体。
+          store.getState().applyEvents([
+            {
+              ...envelope(7, provider),
+              type: "turn.completed",
+              payload: {
+                turn: {
+                  ...fixtureTurn(initial),
+                  status: "completed",
+                  completedAt: timestamp,
+                  items: [
+                    message("user", "user", "执行检查"),
+                    message("assistant", "assistant", "你好 🌏，完成。"),
+                  ],
+                },
               },
             },
-          },
-        ]);
-        expect(ids(store)).toEqual(["user", "command", "assistant"]);
-        expect(store.getState().getItem("assistant", "turn")?.text).toBe("你好 🌏，完成。");
-        expect(store.getState().reconstructSnapshot()?.turns[0]?.status).toBe("completed");
-        expect(store.getState().retainedBytes).toBeGreaterThan(0);
+          ]);
+          expect(ids(store)).toEqual(["user", "command", "assistant"]);
+          expect(store.getState().getItem("assistant", "turn")?.text).toBe("你好 🌏，完成。");
+          expect(store.getState().reconstructSnapshot()?.turns[0]?.status).toBe("completed");
+          expect(store.getState().retainedBytes).toBeGreaterThan(0);
+        }
       });
       test("可重试错误由新输出解除，审批过期保留终态并拒绝旧事件重放", () => {
         const store = createStore(response([message("assistant", "assistant", "开始")]));
@@ -345,7 +272,7 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
           expiresAt: null,
           availableDecisions: ["allow" as const, "deny" as const],
         };
-        const created: ReplayEvent = {
+        const created: AgentEvent = {
           ...envelope(1, provider),
           itemId: "tool",
           type: "pending_request.created",
@@ -383,7 +310,14 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
       });
       test("推理通过平台适配保持公开摘要，不混入助手正文", () => {
         const store = createStore(response());
-        appendReasoning(store, 1, provider);
+        store.getState().applyEvents([
+          {
+            ...envelope(1, provider),
+            itemId: "reasoning",
+            type: "reasoning.delta",
+            payload: { delta: "公开摘要", field: "summary" },
+          },
+        ]);
         const reasoning = store.getState().getItem("reasoning", "turn");
         expect(reasoning?.summary ?? reasoning?.text).toBe("公开摘要");
         expect(store.getState().getItem("assistant", "turn")).toBeUndefined();

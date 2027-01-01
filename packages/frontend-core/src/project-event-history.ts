@@ -1,3 +1,5 @@
+import type { AgentEvent } from "@codexly/protocol";
+
 type SequencedEvent = Readonly<{ sequence: number }>;
 
 type Entry<Event> = Readonly<{ event: Event; retainedBytes: number }>;
@@ -7,6 +9,7 @@ export class ProjectEventHistory<Event extends SequencedEvent> {
   readonly #entries: (Entry<Event> | undefined)[];
   readonly #estimateBytes: (event: Event) => number;
   #floorSequence = 0;
+  #latestSequence: number | undefined = 0;
   readonly #maxBytes: number;
   readonly #maxEvents: number;
   #retainedBytes = 0;
@@ -53,6 +56,13 @@ export class ProjectEventHistory<Event extends SequencedEvent> {
       this.reset(event.sequence);
       return;
     }
+    // SDK 按递增整数交付事件。其他调用方若传入重复或乱序序号，本轮退回完整过滤。
+    if (this.#latestSequence !== undefined) {
+      this.#latestSequence =
+        Number.isSafeInteger(event.sequence) && event.sequence > this.#latestSequence
+          ? event.sequence
+          : undefined;
+    }
     if (this.#count === this.#maxEvents) this.#evictOldest();
     this.#entries[(this.#start + this.#count) % this.#maxEvents] = { event, retainedBytes };
     this.#count += 1;
@@ -61,14 +71,20 @@ export class ProjectEventHistory<Event extends SequencedEvent> {
   }
 
   public forEachAfter(sequence: number, visit: (event: Event) => void): void {
-    for (let offset = 0; offset < this.#count; offset += 1) {
+    // 授权过滤可能留下空洞。末尾序号与检查点之差是待回放条数的上界，仍逐条核对候选项。
+    const start =
+      this.#latestSequence === undefined
+        ? 0
+        : Math.max(0, this.#count - (this.#latestSequence - Math.floor(sequence)));
+    for (let offset = start; offset < this.#count; offset += 1) {
       const entry = this.#entries[(this.#start + offset) % this.#maxEvents];
       if (entry !== undefined && entry.event.sequence > sequence) visit(entry.event);
     }
   }
 
   public reset(floorSequence = this.#floorSequence): void {
-    this.#entries.fill(undefined);
+    if (this.#count > 0) this.#entries.fill(undefined);
+    this.#latestSequence = floorSequence;
     this.#count = 0;
     this.#floorSequence = floorSequence;
     this.#retainedBytes = 0;
@@ -86,7 +102,11 @@ export class ProjectEventHistory<Event extends SequencedEvent> {
   }
 }
 
-export function isDeltaEvent(event: Readonly<{ type: string }>): boolean {
+export type DeltaEvent = Extract<AgentEvent, { payload: { delta: string } }>;
+
+export function isDeltaEvent(
+  event: Readonly<{ type: string }>,
+): event is { type: DeltaEvent["type"] } {
   return (
     event.type === "message.delta" ||
     event.type === "plan.delta" ||

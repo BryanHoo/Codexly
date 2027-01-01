@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { QueuedComposerPrompt } from "@codexly/ui/core/composer-queue-state";
 import {
+  getTaskStoreUserMessageIds,
+  getTurnUserMessageIds,
   hasQueuedPromptFinishedInSnapshot,
   hasQueuedPromptFinishedInStore,
   mapAgentQueuedSubmission,
@@ -44,14 +46,29 @@ describe("composer queue state", () => {
       }),
     ).toEqual([]);
   });
-  it.each(["completed", "failed"] as const)(
-    "clears pending delivery on %s without a new user item",
+  it.each(["running", "completed", "failed", "interrupted"] as const)(
+    "没有新用户消息时，快照和实时事件都只在回合终态解除等待 %s",
     (status) => {
+      const turn = {
+        id: waitingPrompt.turnId,
+        status,
+        error: null,
+        startedAt: "2026-08-25T00:00:00.000Z",
+        completedAt: status === "running" ? null : "2026-08-25T00:00:01.000Z",
+      };
+      const finished = status !== "running";
       expect(
         hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-          turns: [{ id: "turn-1", items: [], status }],
+          turns: [{ ...turn, items: [] }],
         }),
-      ).toBe(true);
+      ).toBe(finished);
+      expect(
+        hasQueuedPromptFinishedInStore(waitingPrompt, {
+          getItemByKey: () => undefined,
+          itemKeysByTurnId: {},
+          turnsById: { [turn.id]: turn },
+        }),
+      ).toBe(finished);
     },
   );
   it("switches a started queued image to the submitted Task preview", () => {
@@ -86,59 +103,6 @@ describe("composer queue state", () => {
     ]);
   });
 
-  it("keeps accepted steer loading when only an assistant message streams", () => {
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [
-          {
-            id: "turn-1",
-            items: [
-              {
-                id: "assistant-before",
-                role: "assistant",
-                text: "回复",
-                type: "message",
-              },
-            ],
-            status: "running",
-          },
-        ],
-      }),
-    ).toBe(false);
-  });
-
-  it("dismisses accepted steer loading when its Turn is interrupted", () => {
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [
-          {
-            id: "turn-1",
-            items: [],
-            status: "interrupted",
-          },
-        ],
-      }),
-    ).toBe(true);
-  });
-
-  it("dismisses accepted steer loading from the realtime Store interrupt state", () => {
-    expect(
-      hasQueuedPromptFinishedInStore(waitingPrompt, {
-        getItemByKey: () => undefined,
-        itemKeysByTurnId: {},
-        turnsById: {
-          "turn-1": {
-            completedAt: "2026-08-25T00:00:01.000Z",
-            error: null,
-            id: "turn-1",
-            startedAt: "2026-08-25T00:00:00.000Z",
-            status: "interrupted",
-          },
-        },
-      }),
-    ).toBe(true);
-  });
-
   it("allows editing only before a queued prompt is accepted as a steer", () => {
     expect(resolveQueuedPromptEdit(queuedPrompt)).toEqual({
       files: [],
@@ -163,23 +127,6 @@ describe("composer queue state", () => {
         () => "generated-id",
       ),
     ).toEqual([expect.objectContaining({ id: queuedPrompt.id, status: "awaiting-response" })]);
-  });
-
-  it("dismisses steer loading when the streamed user message appears", () => {
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [
-          {
-            id: "turn-1",
-            items: [
-              { id: "user-before", role: "user", text: "之前", type: "message" },
-              { id: "user-after", role: "user", text: "补充失败测试", type: "message" },
-            ],
-            status: "running",
-          },
-        ],
-      }),
-    ).toBe(true);
   });
 
   it("maps queued image and file metadata to reusable host attachments", () => {
@@ -222,58 +169,56 @@ describe("composer queue state", () => {
 });
 
 describe("引导与异步回答的消息确认", () => {
-  it("其他设备的新消息不能提前确认当前引导", () => {
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [
-          {
-            id: "turn-1",
-            status: "running",
-            items: [{ id: "other-device", type: "message", role: "user", text: "先继续其他工作" }],
-          },
-        ],
-      }),
-    ).toBe(false);
+  it("助手增量、其他设备的输入和不同附件均不确认本次引导，之后的真实回执仍能生效", () => {
+    const user = { id: "new", type: "message", role: "user", text: waitingPrompt.text } as const;
+    const previous = { ...user, id: "user-before", text: "之前" };
+    const file = {
+      id: "file",
+      kind: "file",
+      name: "a.txt",
+      size: 1,
+      mediaType: "text/plain",
+    } as const;
+    for (const unrelated of [
+      { ...user, id: "assistant", role: "assistant" as const, text: "回复" },
+      { ...user, id: "other-device", text: "先继续其他工作" },
+      { ...user, id: "other-file", attachments: [file] },
+    ]) {
+      const items = [previous, unrelated];
+      const turn = { id: waitingPrompt.turnId, status: "running", items } as const;
+      expect(hasQueuedPromptFinishedInSnapshot(waitingPrompt, { turns: [turn] })).toBe(false);
+      expect(
+        hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
+          turns: [{ ...turn, items: [...items, user] }],
+        }),
+      ).toBe(true);
+    }
   });
-  it("相同正文但附件不同的消息不能确认当前引导", () => {
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [
-          {
-            id: "turn-1",
-            status: "running",
-            items: [
-              {
-                id: "other-file",
-                type: "message",
-                role: "user",
-                text: waitingPrompt.text,
-                attachments: [
-                  { id: "file", kind: "file", name: "a.txt", size: 1, mediaType: "text/plain" },
-                ],
-              },
-            ],
-          },
-        ],
-      }),
-    ).toBe(false);
-  });
-  it("仅确认本次发送后到达的相同正文消息", () => {
-    const item = {
+  it("发送前记录的旧身份在主 ID 与别名互换后也不能确认新消息", () => {
+    const turnId = waitingPrompt.turnId;
+    const turn = { id: turnId, status: "running" } as const;
+    const old = {
       id: "user-before",
+      identityAliases: ["native", "history"],
       type: "message" as const,
       role: "user" as const,
       text: waitingPrompt.text,
     };
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [{ id: "turn-1", status: "running", items: [item] }],
-      }),
-    ).toBe(false);
-    expect(
-      hasQueuedPromptFinishedInSnapshot(waitingPrompt, {
-        turns: [{ id: "turn-1", status: "running", items: [{ ...item, id: "new-answer" }] }],
-      }),
-    ).toBe(true);
+    const snapshot = { turns: [{ ...turn, items: [old] }] };
+    const state = { getItemByKey: () => old, itemKeysByTurnId: { [turnId]: [old.id] } };
+    for (const userMessageIds of [
+      getTurnUserMessageIds(snapshot, turnId),
+      getTaskStoreUserMessageIds(state, turnId),
+    ]) {
+      for (const id of [old.id, ...old.identityAliases, "new-answer"]) {
+        const item = { id, type: old.type, role: old.role, text: old.text };
+        expect(
+          hasQueuedPromptFinishedInSnapshot(
+            { ...waitingPrompt, userMessageIds },
+            { turns: [{ ...turn, items: [item] }] },
+          ),
+        ).toBe(id === "new-answer");
+      }
+    }
   });
 });

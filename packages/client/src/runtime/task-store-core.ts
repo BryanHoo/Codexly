@@ -1,9 +1,10 @@
 import {
+  createCommandOutputBudget,
   RETAINED_COMMAND_OUTPUT_MARKER,
   updateCommandOutputBudget,
 } from "@codexly/frontend-core/command-output-budget";
 import type { TaskStoreRuntimeState } from "@codexly/frontend-core/task-store-runtime";
-import { createTaskItemKey, retainPendingRequest } from "@codexly/frontend-core";
+import { createTaskItemKey, retainPendingRequest, type DeltaEvent } from "@codexly/frontend-core";
 import { AppendOnlyTextBuffer, type TextSnapshot } from "@codexly/frontend-core/append-only-text";
 import type {
   AgentEvent,
@@ -64,18 +65,6 @@ export type TaskStore = StoreApi<TaskStoreState>;
 export interface TaskItemStoreState {
   revision: number;
 }
-
-type DeltaEvent = Extract<
-  AgentEvent,
-  {
-    type:
-      | "compaction.summary_delta"
-      | "command.output_delta"
-      | "message.delta"
-      | "plan.delta"
-      | "reasoning.delta";
-  }
->;
 
 export interface TaskItemStore extends StoreApi<TaskItemStoreState> {
   appendDelta: (event: DeltaEvent) => boolean;
@@ -306,11 +295,11 @@ export function normalizeSnapshot(response: TaskStoreHydrationResponse): Normali
     const { items, ...normalizedTurn } = turn;
     turnIds.push(turn.id);
     turnsById[turn.id] = normalizedTurn;
-    itemKeysByTurnId[turn.id] = items.map((item) => createTaskItemKey(turn.id, item.id));
-    for (const item of items) {
+    itemKeysByTurnId[turn.id] = items.map((item) => {
       const itemKey = createTaskItemKey(turn.id, item.id);
       itemStoresByKey.set(itemKey, createTaskItemStore(item));
-    }
+      return itemKey;
+    });
   }
 
   let pendingRequestState: Pick<TaskStoreState, "pendingRequestIds" | "pendingRequestsById"> = {
@@ -322,12 +311,7 @@ export function normalizeSnapshot(response: TaskStoreHydrationResponse): Normali
   }
 
   const { budget: boundedCommandOutputs } = updateCommandOutputBudget({
-    previousBudget: {
-      commandOutputAccessByItemKey: new Map<string, number>(),
-      commandOutputAccessSequence: 0,
-      commandOutputBytes: 0,
-      commandOutputBytesByItemKey: new Map<string, number>(),
-    },
+    previousBudget: createCommandOutputBudget(),
     sourceItemStoresByKey: itemStoresByKey,
     touchedItemKeys: [...itemStoresByKey.keys()],
   });

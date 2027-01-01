@@ -1,3 +1,4 @@
+import type { DeltaEvent } from "@codexly/frontend-core";
 import type { AgentEvent, AgentItem, PendingRequest } from "@codexly/protocol";
 import type { TaskEventState } from "@codexly/frontend-core/task-event-model";
 import { createTaskEventReducer } from "@codexly/frontend-core/task-event-reducer";
@@ -15,12 +16,7 @@ type EventState = TaskEventState<PendingRequest, TaskSnapshotMetadata, TaskItemS
 export const isPersistentNotice = (notice: TaskNotice): boolean =>
   notice.payload.code === "runtime_warning" || notice.payload.code === "acp_notice";
 
-function createDeltaItem(
-  event: Extract<
-    AgentEvent,
-    { type: "message.delta" | "reasoning.delta" | "plan.delta" | "command.output_delta" }
-  >,
-): AgentItem | undefined {
+function createDeltaItem(event: DeltaEvent): AgentItem | undefined {
   switch (event.type) {
     case "message.delta":
       return {
@@ -53,7 +49,8 @@ function createDeltaItem(
         type: "command",
       };
     }
-    default:
+    case "compaction.summary_delta":
+      // 压缩条目的状态由先到的 item.started 指定，单条摘要不能推断状态。
       return undefined;
   }
 }

@@ -35,6 +35,23 @@ pnpm build
 pnpm exec vitest run --config vitest.performance.config.ts tests/performance/daemon-stream.performance.test.ts --reporter=verbose --silent=false
 ```
 
+### 客户端项目历史补读
+
+在 Apple M1 Pro、Node.js 24.19.0 上对比 `1f9716e7` 和工作区的 `ProjectEventHistory.forEachAfter`。在 2,048 条、4 MiB 的窗口写入 4,099 条连续事件，每条计 512 字节。每轮查询 10,000 次并核对返回序号总和。两个版本在同一进程交替运行，预热 4 轮，取后 9 轮中位数。耗时仅包含查找与回调，未计入传输、状态更新或界面渲染。
+
+| 每次补读条数 | 原耗时     | 优化后     |
+| ------------ | ---------- | ---------- |
+| 0            | 54.490 ms  | 0.031 ms   |
+| 1            | 53.868 ms  | 0.056 ms   |
+| 8            | 53.951 ms  | 0.251 ms   |
+| 2,048        | 142.787 ms | 144.331 ms |
+
+序号差越小，能排除的旧事件越多。补读末尾 8 条时约快 215 倍，全量回放本次慢约 1.1%。用以下命令复测当前版本的[四种窗口](../../packages/frontend-core/src/project-event-history.performance.test.ts)。
+
+```sh
+pnpm test:performance packages/frontend-core/src/project-event-history.performance.test.ts --reporter=verbose --silent=false
+```
+
 ## 桌面基准
 
 以下命令在 `desktop/` 目录执行。

@@ -1,3 +1,4 @@
+import type { DeltaEvent } from "./project-event-history.js";
 import type { AgentEvent, AgentTaskSnapshot, AgentTurn, TaskEventModel } from "@codexly/protocol";
 
 export type TaskEventTurn = Omit<AgentTurn, "items">;
@@ -46,14 +47,7 @@ export interface TaskReasoningPayload {
 }
 export type TaskDeltaEvent<Reasoning> = Extract<
   TaskEventModel<never, never, never, Reasoning>,
-  {
-    type:
-      | "compaction.summary_delta"
-      | "message.delta"
-      | "plan.delta"
-      | "reasoning.delta"
-      | "command.output_delta";
-  }
+  { type: DeltaEvent["type"] }
 >;
 export interface TaskEventItem {
   id: string;

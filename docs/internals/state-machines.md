@@ -16,10 +16,10 @@
 
 只对已接受的本次引导判断。回合存在明确终态时立即结束等待，失败和中断仍保留各自的结果。缺少回合信息时继续检查已有条目。
 
-1. 跳过非用户消息，以及主 ID 或别名出现在发送前记录里的旧消息。
+1. 发送前记录已有用户消息的主 ID 和别名。跳过非用户消息，以及任一身份出现在记录里的旧消息。
 2. 本次发送 ID 命中主 ID 或任一别名时确认。历史附件可以换 ID。
 3. 本次有发送 ID，候选消息只有其他 ACP 引导身份时跳过该候选，继续检查余下消息。
-4. 身份不足时兼容旧运行时，匹配去除首尾空白的正文、附件 ID 和技能名。完全相同且没有可区分身份的消息仍可能混淆。
+4. 身份不足时兼容旧运行时，匹配去除首尾空白的正文、附件 ID 和技能名。附件和技能可重排，重复次数必须相同。完全相同且没有可区分身份的消息仍可能混淆。
 5. 没有匹配时继续等待。助手增量、其他设备的不同输入、网络重连本身都不能确认投递。
 
 回归入口包括[共享判定测试](../../packages/frontend-core/src/prompt-delivery.test.ts)、[Web 队列测试](../../apps/web/src/features/workbench/composer-queue-state.test.ts)、[桌面队列测试](../../desktop/src/features/workbench/composer-queue-state.test.ts)和[真实 HTTP 提交测试](../../tests/e2e/rust-submission.spec.ts)。
@@ -61,6 +61,12 @@
 | 工作台与分屏   | 创建或选择窗格 → 拖动、调整、切换焦点 → 关闭并重选。窄屏面板另有显隐状态                       | 核心层 `split-workspace`、`split-workspace-selection`，共享工作台 `workbench-inspector-activation`                                              |
 | 会话阅读       | 自动跟随 ↔ 暂停阅读，跳转、加载历史和内容增高改变锚点                                          | 共享界面 `agent/conversation-anchor`、`agent/conversation-reading-space`                                                                        |
 | 流式渲染       | 追加增量 → 保留未闭合块 → 定稿。代码高亮、图表和差异预览可延迟完成                             | 核心层 `incremental-markdown-blocks`、共享界面 `agent/markdown-finalization`                                                                    |
+
+#### 项目事件回放的验证边界
+
+同会话下，从 Store 或待提交快照实际采用的检查点继续回放。只在保留序号严格递增时用序号差限制扫描范围，授权过滤可留下空洞。重复或乱序时逐项过滤，缺少历史时重读快照。
+
+`z3 docs/internals/project-event-history.smt2` 的五项[反例查询](project-event-history.smt2)应全部返回 `unsat`。模型验证整数序号上界、跳过前缀的安全性、环形数组追加和淘汰时的槽位、同会话检查点选择。模型假定非负整数序号，未建模 JavaScript 运行时和网络时序。[窗口与参考列表对照](../../packages/frontend-core/src/hot-paths.test.ts)和[暂停与迟到快照测试](../../apps/web/src/features/conversation/runtime/project-runtime-properties.test.ts)直接运行实现。
 
 ### 写入、工作区与平台
 

@@ -114,8 +114,11 @@ export function retainAcceptedSteerPrompt(
 }
 
 function getUserMessageIds(items: readonly AgentItem[]): readonly string[] {
+  // 重连后的历史消息可能只带原生 ID，发送前要同时记住已知别名。
   return items.flatMap((item) =>
-    item.type === "message" && item.role === "user" ? [item.id] : [],
+    item.type === "message" && item.role === "user"
+      ? [item.id, ...(item.identityAliases ?? [])]
+      : [],
   );
 }
 

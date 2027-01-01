@@ -1,23 +1,24 @@
-import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
+import { acceptTaskEvent } from "@codexly/frontend-core";
 import { scheduleEventFlush } from "@codexly/frontend-core/event-flush-scheduler";
 import type { AgentEventConnectionState } from "../event-client.js";
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
-import type { RuntimeDiagnostics } from "./project-runtime-history.js";
-import { getApplicationDetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
+import {
+  getApplicationDetailViewUpdateGate,
+  type DetailViewUpdateGate,
+} from "@codexly/frontend-core/application-visibility";
 import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { AgentEventBuffer } from "./task-runtime.js";
 import type { TaskStore } from "./task-store.js";
 
 import { SnapshotRecoveryController } from "@codexly/frontend-core/task-snapshot-recovery";
-import type { RecoverTaskSnapshot } from "./project-runtime-history.js";
-import { isDeltaEvent } from "./project-runtime-history.js";
+import {
+  isDeltaEvent,
+  type RuntimeDiagnostics,
+  type RecoverTaskSnapshot,
+} from "./project-runtime-history.js";
 
 export class TaskEventTarget {
   readonly #buffer = new AgentEventBuffer();
-  readonly #onRecoveredSnapshot: (
-    response: AgentTaskSnapshotResponse,
-    target: TaskEventTarget,
-  ) => void;
   readonly #recoverSnapshots = new Set<RecoverTaskSnapshot>();
   readonly #recovery: SnapshotRecoveryController<AgentTaskSnapshotResponse>;
   readonly #store: TaskStore;
@@ -28,7 +29,7 @@ export class TaskEventTarget {
   #pendingSnapshot: AgentTaskSnapshotResponse | undefined;
   #suspended: boolean;
   #suspendedBufferOverflowed = false;
-  #unsubscribeUpdateGate: () => void = () => undefined;
+  readonly #unsubscribeUpdateGate: () => void;
 
   public constructor(
     store: TaskStore,
@@ -39,14 +40,13 @@ export class TaskEventTarget {
   ) {
     this.#store = store;
     this.#recoverSnapshots.add(recoverSnapshot);
-    this.#onRecoveredSnapshot = onRecoveredSnapshot;
     this.#updateGate = updateGate;
     this.#diagnostics = diagnostics;
     this.#suspended = updateGate.isSuspended();
     this.#recovery = new SnapshotRecoveryController(
       async () => this.#recoverSnapshots.values().next().value?.(),
       (response) => {
-        this.#onRecoveredSnapshot(response, this);
+        onRecoveredSnapshot(response, this);
       },
       () => {
         this.setConnectionState("reconnecting");
@@ -60,10 +60,8 @@ export class TaskEventTarget {
     });
   }
 
-  public get sessionId(): string | undefined {
-    return (
-      this.#pendingSnapshot?.checkpoint.sessionId ?? this.#store.getState().checkpoint?.sessionId
-    );
+  public get checkpoint() {
+    return this.#pendingSnapshot?.checkpoint ?? this.#store.getState().checkpoint;
   }
 
   public get taskId(): string {
@@ -81,20 +79,29 @@ export class TaskEventTarget {
 
   public resetForSnapshot(): void {
     // 新 Snapshot 是当前 Store 的权威基线，清除旧帧并允许后续事件重新进入增量路径。
+    this.#discardPending();
+    this.#recovery.reset();
+  }
+
+  #discardPending(): void {
     this.#clearScheduledFlush();
     this.#buffer.drain();
     this.#pendingConnectionState = undefined;
     this.#pendingSnapshot = undefined;
     this.#suspendedBufferOverflowed = false;
-    this.#recovery.reset();
   }
 
   public reconcileSnapshot(response: AgentTaskSnapshotResponse): void {
     if (this.#suspended) {
       // 调用方紧接着从项目历史回放。旧缓冲可能已跨快照合并，不能再按末尾序号保留；
       // 这里只延迟 Store 提交，必须立即结束恢复态，否则回放和后续实时事件都会被丢弃。
+      const current = this.checkpoint;
+      const stale =
+        current?.sessionId === response.checkpoint.sessionId &&
+        current.sequence > response.checkpoint.sequence;
+      const pending = stale ? this.#pendingSnapshot : response;
       this.resetForSnapshot();
-      this.#pendingSnapshot = response;
+      this.#pendingSnapshot = pending;
       return;
     }
     this.#store.getState().reconcile(response);
@@ -105,6 +112,9 @@ export class TaskEventTarget {
     if (!this.#recovery.isReady) {
       return;
     }
+    // 快照可能领先于订阅。已提交内容必须在合并前排除，否则会被新序号带入下一批。
+    const checkpoint = this.checkpoint;
+    if (checkpoint && !acceptTaskEvent(this.taskId, checkpoint, event)) return;
     if (event.type === "acp.write_access.updated" && event.payload.historyChanged) {
       // 重放可能替换整页回合及分页游标，用新快照一起校准。
       this.requestRecovery();
@@ -130,34 +140,25 @@ export class TaskEventTarget {
         this.#store.getState().applyEvents([event]);
         return;
       }
-      if (!this.#buffer.push(event)) {
-        this.requestRecovery();
-        return;
-      }
+      if (!this.#buffer.push(event)) this.requestRecovery();
       return;
     }
-    this.#flushThrough(event.sequence);
+    this.#clearScheduledFlush();
+    this.#store.getState().applyEvents(this.#buffer.flushThrough(event.sequence));
     this.#store.getState().applyEvents([event]);
   }
 
   public dispose(): void {
     this.#unsubscribeUpdateGate();
     this.#recovery.dispose();
-    this.#clearScheduledFlush();
-    this.#buffer.drain();
-    this.#pendingConnectionState = undefined;
-    this.#pendingSnapshot = undefined;
-    this.#suspendedBufferOverflowed = false;
+    this.#discardPending();
   }
 
   public requestRecovery(): void {
     if (!this.#recovery.isReady) {
       return;
     }
-    this.#clearScheduledFlush();
-    this.#buffer.drain();
-    this.#pendingSnapshot = undefined;
-    this.#suspendedBufferOverflowed = false;
+    this.#discardPending();
     this.#recovery.requestRecovery();
   }
 
@@ -185,11 +186,6 @@ export class TaskEventTarget {
     }
   }
 
-  #flushThrough(sequence: number): void {
-    this.#clearScheduledFlush();
-    this.#store.getState().applyEvents(this.#buffer.flushThrough(sequence));
-  }
-
   #clearScheduledFlush(): void {
     this.#cancelFlush?.();
     this.#cancelFlush = undefined;
@@ -205,20 +201,14 @@ export class TaskEventTarget {
     }
     if (this.#suspendedBufferOverflowed) {
       // 溢出后跳过本轮回放，旧连接态不能留到下一次切回前台。
-      this.#pendingConnectionState = undefined;
       this.requestRecovery();
       return;
     }
-    let pendingEvents = this.#buffer.drain();
+    const pendingEvents = this.#buffer.drain();
     const pendingSnapshot = this.#pendingSnapshot;
     this.#pendingSnapshot = undefined;
     if (pendingSnapshot !== undefined) {
       this.#store.getState().reconcile(pendingSnapshot);
-      pendingEvents = pendingEvents.filter(
-        (event) =>
-          event.sessionId === pendingSnapshot.checkpoint.sessionId &&
-          event.sequence > pendingSnapshot.checkpoint.sequence,
-      );
     }
     const pendingConnectionState = this.#pendingConnectionState;
     this.#pendingConnectionState = undefined;

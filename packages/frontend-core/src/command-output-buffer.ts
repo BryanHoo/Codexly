@@ -20,7 +20,8 @@ const DEFAULT_MAX_LINES = 10_000;
 const MAX_CHUNK_BYTES = 16 * 1_024;
 const MAX_CHUNK_LINES = 256;
 
-const textDecoder = new TextDecoder();
+// 每块来自已解码的 JS 正文，块首 U+FEFF 也是内容，不能按文件的 BOM 吞掉。
+const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const textEncoder = new TextEncoder();
 
 class RetainedTextChunk implements TextChunk {
@@ -80,14 +81,14 @@ export class CommandOutputBuffer {
     outputOmitted: AgentCommandOutputOmission,
     options: Readonly<{ maxBytes?: number; maxLines?: number }> = {},
   ) {
-    const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-    const maxLines = Math.max(1, options.maxLines ?? DEFAULT_MAX_LINES);
-    const headLines = Math.ceil(maxLines / 2);
-    const tailLines = maxLines - headLines;
+    const maxBytes = Math.max(0, Math.floor(options.maxBytes ?? DEFAULT_MAX_BYTES));
+    const maxLines = Math.max(1, Math.floor(options.maxLines ?? DEFAULT_MAX_LINES));
+    // 最后一行不需要换行符。单行预算也要保留首尾，但不能留下中间的换行。
+    const headLines = Math.min(maxLines - 1, Math.ceil(maxLines / 2));
     this.#headByteLimit = Math.ceil(maxBytes / 2);
     this.#tailByteLimit = maxBytes - this.#headByteLimit;
     this.#headNewlineLimit = headLines;
-    this.#tailNewlineLimit = Math.max(0, tailLines - 1);
+    this.#tailNewlineLimit = maxLines - 1 - headLines;
     this.replace(output, outputOmitted);
   }
 
@@ -139,64 +140,51 @@ export class CommandOutputBuffer {
   }
 
   #appendEncoded(encodedValue: Uint8Array): void {
-    let tailStart = 0;
-    if (!this.#headClosed) {
-      const headLength = findPrefixLength(
-        encodedValue,
-        this.#headByteLimit - this.#headBytes,
-        this.#headNewlineLimit - this.#headNewlines,
-      );
-      if (headLength > 0) {
-        const appended = this.#appendEncodedChunks(
-          this.#headChunks,
-          encodedValue.subarray(0, headLength),
-        );
-        this.#headBytes += appended.bytes;
-        this.#headNewlines += appended.newlines;
-      }
-      tailStart = headLength;
-      this.#headClosed = headLength < encodedValue.byteLength;
-    }
-
-    if (tailStart < encodedValue.byteLength) {
-      const appended = this.#appendEncodedChunks(
-        this.#tailChunks,
-        encodedValue.subarray(tailStart),
-      );
-      this.#tailBytes += appended.bytes;
-      this.#tailNewlines += appended.newlines;
-      this.#enforceTailLimits();
-    }
-  }
-
-  #appendEncodedChunks(
-    chunks: RetainedTextChunk[],
-    encodedValue: Uint8Array,
-  ): Readonly<{ bytes: number; newlines: number }> {
-    let startIndex = 0;
-    let totalNewlines = 0;
-    while (startIndex < encodedValue.byteLength) {
-      let endIndex = startIndex;
-      let newlineCount = 0;
-      while (endIndex < encodedValue.byteLength) {
-        const leadingByte = encodedValue[endIndex] ?? 0;
-        const codePointBytes = getUtf8CodePointLength(leadingByte);
-        if (endIndex > startIndex && endIndex + codePointBytes - startIndex > MAX_CHUNK_BYTES) {
+    let start = 0;
+    while (start < encodedValue.length) {
+      const head = !this.#headClosed;
+      const bytes = head
+        ? Math.min(MAX_CHUNK_BYTES, this.#headByteLimit - this.#headBytes)
+        : MAX_CHUNK_BYTES;
+      const lines = head
+        ? Math.min(MAX_CHUNK_LINES, this.#headNewlineLimit - this.#headNewlines)
+        : MAX_CHUNK_LINES;
+      let end = Math.min(start + bytes, encodedValue.length);
+      // TextEncoder 已保证输入合法。只在截断处回退到码点边界，块内无需逐字符解码。
+      while (end > start && ((encodedValue[end] ?? 0) & 0xc0) === 0x80) end--;
+      let newlines = 0;
+      for (let cursor = start; cursor < end; cursor++) {
+        if (encodedValue[cursor] !== 10) continue;
+        if (lines === 0) {
+          end = cursor;
+          this.#headClosed = true;
           break;
         }
-        endIndex += codePointBytes;
-        if (leadingByte === 10) {
-          newlineCount += 1;
-          if (newlineCount >= MAX_CHUNK_LINES) break;
+        if (++newlines === lines) {
+          end = cursor + 1;
+          break;
         }
       }
-      const encodedChunk = encodedValue.slice(startIndex, endIndex);
-      chunks.push(new RetainedTextChunk(this.#nextChunkId++, encodedChunk, newlineCount));
-      totalNewlines += newlineCount;
+      if (head) {
+        this.#headBytes += end - start;
+        this.#headNewlines += newlines;
+        // 头部剩余空间容不下下一个码点时，后续较短的字符也不能越过它进入头部。
+        if (end === start || (newlines > 0 && this.#headNewlines === this.#headNewlineLimit)) {
+          this.#headClosed = true;
+        }
+        if (end === start) continue;
+      } else {
+        this.#tailBytes += end - start;
+        this.#tailNewlines += newlines;
+      }
+      const chunks = head ? this.#headChunks : this.#tailChunks;
+      chunks.push(
+        new RetainedTextChunk(this.#nextChunkId++, encodedValue.slice(start, end), newlines),
+      );
       this.#mergeTailChunks(chunks);
-      startIndex = endIndex;
+      start = end;
     }
-    return { bytes: encodedValue.byteLength, newlines: totalNewlines };
+    this.#enforceTailLimits();
   }
 
   #mergeTailChunks(chunks: RetainedTextChunk[]): void {
@@ -233,7 +221,7 @@ export class CommandOutputBuffer {
       const chunk = this.#tailChunks[removed];
       if (chunk === undefined) break;
       const cut = findEvictionLength(
-        chunk.encodedValue,
+        chunk,
         this.#tailBytes - this.#tailByteLimit,
         this.#tailNewlines - this.#tailNewlineLimit,
       );
@@ -264,39 +252,20 @@ export class CommandOutputBuffer {
   }
 }
 
-function findPrefixLength(encodedValue: Uint8Array, maxBytes: number, maxNewlines: number): number {
-  let index = 0;
-  let newlines = 0;
-  while (index < encodedValue.byteLength) {
-    if (newlines >= maxNewlines) break;
-    const leadingByte = encodedValue[index] ?? 0;
-    const codePointBytes = getUtf8CodePointLength(leadingByte);
-    if (index + codePointBytes > maxBytes) break;
-    if (leadingByte === 10 && newlines >= maxNewlines) break;
-    index += codePointBytes;
-    if (leadingByte === 10) newlines += 1;
-  }
-  return index;
-}
-
 function findEvictionLength(
-  encodedValue: Uint8Array,
+  chunk: RetainedTextChunk,
   minimumBytes: number,
   minimumNewlines: number,
 ): Readonly<{ bytes: number; newlines: number }> {
+  // 整块淘汰直接复用统计，只在最后一块定位截断点，跳过 UTF-8 续字节。
+  if (minimumBytes >= chunk.byteLength || minimumNewlines > chunk.newlineCount) {
+    return { bytes: chunk.byteLength, newlines: chunk.newlineCount };
+  }
   let bytes = 0;
   let newlines = 0;
-  while (bytes < encodedValue.byteLength && (bytes < minimumBytes || newlines < minimumNewlines)) {
-    const leadingByte = encodedValue[bytes] ?? 0;
-    bytes += getUtf8CodePointLength(leadingByte);
-    if (leadingByte === 10) newlines += 1;
+  while (bytes < minimumBytes || newlines < minimumNewlines) {
+    if (chunk.encodedValue[bytes++] === 10) newlines++;
   }
+  while (((chunk.encodedValue[bytes] ?? 0) & 0xc0) === 0x80) bytes++;
   return { bytes, newlines };
-}
-
-function getUtf8CodePointLength(leadingByte: number): number {
-  if ((leadingByte & 0x80) === 0) return 1;
-  if ((leadingByte & 0xe0) === 0xc0) return 2;
-  if ((leadingByte & 0xf0) === 0xe0) return 3;
-  return 4;
 }

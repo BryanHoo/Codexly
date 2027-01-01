@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CommandOutputBuffer } from "@codexly/client/runtime/command-output-buffer";
 import {
   createTaskStore,
-  createTaskItemKey,
   MAX_TASK_COMMAND_OUTPUT_BYTES,
+  RETAINED_COMMAND_OUTPUT_MARKER,
 } from "@codexly/client/runtime/task-store";
 import {
   timestamp,
@@ -125,43 +125,57 @@ describe("task store output retention", () => {
     });
   });
 
-  it("evicts least-recently-used command output when a task exceeds its byte budget", () => {
-    const commandOutput = "x".repeat(1_000_000);
-    const store = createTaskStore(
-      { projectId: "project-1", taskId: "task-1" },
-      createResponse({
-        turns: [
-          {
-            completedAt: timestamp,
-            error: null,
-            id: "turn-command-history",
-            items: Array.from({ length: 9 }, (_, commandIndex) => ({
-              command: `command-${String(commandIndex)}`,
-              cwd: "/workspace",
-              id: `command-${String(commandIndex)}`,
-              output: commandOutput,
-              outputOmitted: { bytes: 0, lines: 0 },
-              status: "completed" as const,
-              type: "command" as const,
-            })),
-            startedAt: timestamp,
-            status: "completed",
-          },
-        ],
-      }),
-    );
+  it("每次超出任务预算都按最后写入顺序淘汰，恢复输出时累计省略量", () => {
+    const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, createResponse());
+    const block = "x".repeat(999_999) + "\n";
+    const written = new Map<number, number>();
+    const live = new Set<number>();
+    let sequence = 10;
+    // 每条约 1 MB。触碰旧命令改变淘汰顺序，随后恢复已淘汰命令并再次触发淘汰。
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 0, 8, 2, 1, 9, 10, 11, 12, 13, 14, 15, 1]) {
+      const delta = live.has(index) ? "甲" : block;
+      const previous = written.get(index) ?? 0;
+      written.set(index, previous + (delta === block ? block.length : 3));
+      live.delete(index);
+      live.add(index);
+      if (live.size > 8) {
+        const oldest = live.values().next().value;
+        if (oldest === undefined) throw new Error("缺少应淘汰的命令");
+        live.delete(oldest);
+      }
+      store.getState().applyEvents([
+        {
+          ...eventEnvelope(++sequence),
+          type: "command.output_delta",
+          turnId: "turn-running",
+          itemId: String(index),
+          payload: { delta },
+        },
+      ]);
 
-    const state = store.getState();
-    expect(state.commandOutputBytes).toBeLessThanOrEqual(MAX_TASK_COMMAND_OUTPUT_BYTES);
-    expect(state.getItem("command-0", "turn-command-history")).toMatchObject({
-      outputOmitted: { bytes: commandOutput.length, lines: 0 },
-    });
-    expect(state.getItem("command-8", "turn-command-history")).toMatchObject({
-      output: commandOutput,
-    });
-    expect(
-      state.itemStoresByKey.get(createTaskItemKey("turn-command-history", "command-8"))?.peek(),
-    ).not.toHaveProperty("output");
+      // 补读历史不能重排当前命令的访问次序。
+      if (index === 0 && previous > 0)
+        store.getState().prependHistory(createResponse({ turns: [] }));
+      const state = store.getState();
+      expect(state.commandOutputBytes).toBeLessThanOrEqual(MAX_TASK_COMMAND_OUTPUT_BYTES);
+      let total = 0;
+      for (const [id, bytes] of written) {
+        const item = state.itemStoresByKey.get(runningItemKey(String(id)));
+        const output = item?.readCommandOutput();
+        if (!output || !item) throw new Error("缺少命令输出");
+        total += output.outputBytes;
+        if (live.has(id)) {
+          expect(item.peek()).not.toHaveProperty("output");
+          expect(output.outputOmitted.bytes + output.outputBytes).toBe(bytes);
+        } else {
+          expect(item.read()).toMatchObject({
+            output: RETAINED_COMMAND_OUTPUT_MARKER,
+            outputOmitted: { bytes },
+          });
+        }
+      }
+      expect(total).toBe(state.commandOutputBytes);
+    }
   });
 
   it("only scans and encodes the appended command output chunk", () => {

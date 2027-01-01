@@ -1,36 +1,25 @@
+import { isDeltaEvent, type DeltaEvent } from "@codexly/frontend-core/project-event-history";
+import { estimateRetainedBytes, getUtf8ByteLength } from "@codexly/frontend-core/byte-lru";
 import {
   stripLeadingAgentSkillReferences,
   type AgentEvent,
   type AgentItem,
   type AgentMessageAttachment,
   type AgentPromptInput,
-  type AgentTaskSnapshot,
   type AgentTurn,
-  type PendingRequest,
 } from "@codexly/protocol";
+import type { ReconstructedTaskSnapshot } from "./task-store-core.js";
 
-const MAX_BUFFERED_DELTA_BYTES = 1_048_576;
-const MAX_BUFFERED_DELTA_EVENTS = 1_000;
-const textEncoder = new TextEncoder();
+const MAX_BUFFERED_BYTES = 1_048_576;
+const MAX_BUFFERED_EVENTS = 1_000;
 
 // HTTP Snapshot 只含 pending；实时会话额外保留本次连接内的终态展示。
-export type RuntimeTaskSnapshot = Omit<AgentTaskSnapshot, "pendingRequests"> &
-  Readonly<{ pendingRequests: readonly PendingRequest[] }>;
+export type RuntimeTaskSnapshot = ReconstructedTaskSnapshot;
 
-function normalizeSubmittedSkillText(turn: AgentTurn): AgentTurn {
-  const items = turn.items.map((item): AgentItem => {
-    if (item.type !== "message" || item.role !== "user" || (item.skills?.length ?? 0) === 0) {
-      return item;
-    }
-    const text = stripLeadingAgentSkillReferences(item.text, item.skills ?? []);
-    if (text === item.text) {
-      return item;
-    }
-    return { ...item, text };
-  });
-
-  // turn/start 可能先返回已结构化的 Skill，同时仍保留同名 `$name` 正文。
-  return items.some((item, index) => item !== turn.items[index]) ? { ...turn, items } : turn;
+function isUserMessage(
+  item: AgentItem,
+): item is Extract<AgentItem, { type: "message" }> & { role: "user" } {
+  return item.type === "message" && item.role === "user";
 }
 
 export function mergeSubmittedPromptIntoSnapshot<T extends RuntimeTaskSnapshot>(
@@ -39,125 +28,80 @@ export function mergeSubmittedPromptIntoSnapshot<T extends RuntimeTaskSnapshot>(
   input: Pick<AgentPromptInput, "attachments" | "skills" | "text"> &
     Readonly<{ messageAttachments?: readonly AgentMessageAttachment[] }>,
 ): Omit<T, "turns" | "status"> & Pick<RuntimeTaskSnapshot, "turns" | "status"> {
-  const normalizedSubmittedTurn = normalizeSubmittedSkillText(submittedTurn);
-  const submittedUserMessage = normalizedSubmittedTurn.items.find(
-    (item) => item.type === "message" && item.role === "user",
-  );
-  if (
-    input.text.length === 0 &&
-    input.skills.length === 0 &&
-    input.attachments.length === 0 &&
-    submittedUserMessage === undefined
-  ) {
+  const submitted = submittedTurn.items.find(isUserMessage);
+  if (!submitted && !input.text && !input.skills.length && !input.attachments.length)
     return snapshot;
-  }
-  const turnIndex = snapshot.turns.findIndex((turn) => turn.id === normalizedSubmittedTurn.id);
-  const snapshotTurn = snapshot.turns[turnIndex];
-  const currentTurn = normalizeSubmittedSkillText(snapshotTurn ?? normalizedSubmittedTurn);
-  const currentUserMessageIndex = currentTurn.items.findIndex(
-    (item) => item.type === "message" && item.role === "user",
-  );
-  const currentUserMessage = currentTurn.items[currentUserMessageIndex];
-  const alreadyContainsUserMessage = currentUserMessageIndex >= 0;
-  if (turnIndex >= 0 && currentUserMessage?.type === "message") {
-    if (
-      (currentUserMessage.attachments?.length ?? 0) > 0 ||
-      (input.messageAttachments?.length ?? 0) === 0
-    ) {
-      if (currentTurn === snapshotTurn) {
-        return snapshot;
-      }
-      const turns = [...snapshot.turns];
-      turns[turnIndex] = currentTurn;
-      return { ...snapshot, turns };
-    }
-    // Runtime 可能先创建空用户 Item；在权威附件到达前补齐本地上传元数据。
-    const turns = [...snapshot.turns];
-    const items = [...currentTurn.items];
-    items[currentUserMessageIndex] = {
-      ...currentUserMessage,
-      attachments: [...(input.messageAttachments ?? [])],
-      ...(input.text.length === 0 ? { text: "" } : {}),
-    };
-    turns[turnIndex] = { ...currentTurn, items };
-    return { ...snapshot, turns };
-  }
 
-  // Provider 的运行中 Snapshot 可能暂时缺少用户项；保留本次提交直到权威消息到达。
-  const mergedTurn: AgentTurn = alreadyContainsUserMessage
-    ? currentTurn
-    : {
-        ...currentTurn,
-        items: [
-          submittedUserMessage ?? {
-            id: `submitted-user-${submittedTurn.id}`,
-            role: "user",
-            ...(input.skills.length === 0
-              ? {}
-              : { skills: input.skills.map((skill) => ({ name: skill.name })) }),
-            ...((input.messageAttachments?.length ?? 0) === 0
-              ? {}
-              : { attachments: [...(input.messageAttachments ?? [])] }),
-            text: input.text,
-            type: "message",
-          },
-          ...currentTurn.items,
-        ],
-      };
-  if (turnIndex < 0) {
+  const index = snapshot.turns.findIndex((turn) => turn.id === submittedTurn.id);
+  const current = snapshot.turns[index] ?? submittedTurn;
+  const user = current.items.find(isUserMessage);
+  // 实时实体优先，其次为提交回执。二者都缺失时才创建占位，保留已到达的助手消息。
+  const first: AgentItem = user ??
+    submitted ?? {
+      id: `submitted-user-${submittedTurn.id}`,
+      type: "message",
+      role: "user",
+      text: input.text,
+      ...(input.skills.length ? { skills: input.skills.map(({ name }) => ({ name })) } : {}),
+    };
+  const source = user ? current.items : [first, ...current.items];
+  const items = source.map((item): AgentItem => {
+    if (!isUserMessage(item)) return item;
+    const text = item.skills?.length
+      ? stripLeadingAgentSkillReferences(item.text, item.skills)
+      : item.text;
+    // 无论回执和快照谁先到，首次合并即补齐附件。原生附件只属于身份匹配的消息。
+    if (item === first && !item.attachments?.length) {
+      const attachments =
+        submitted?.id === item.id && submitted.attachments?.length
+          ? submitted.attachments
+          : input.messageAttachments;
+      if (attachments?.length)
+        return { ...item, attachments: [...attachments], text: input.text ? text : "" };
+    }
+    return text === item.text ? item : { ...item, text };
+  });
+  const merged = items.every((item, i) => item === current.items[i])
+    ? current
+    : { ...current, items };
+  if (index < 0) {
     return {
       ...snapshot,
-      status: mergedTurn.status === "running" ? "running" : snapshot.status,
-      turns: [...snapshot.turns, mergedTurn],
+      status: merged.status === "running" ? "running" : snapshot.status,
+      turns: [...snapshot.turns, merged],
     };
   }
+  if (merged === current) return snapshot;
   const turns = [...snapshot.turns];
-  turns[turnIndex] = mergedTurn;
-  return {
-    ...snapshot,
-    turns,
-  };
+  turns[index] = merged;
+  return { ...snapshot, turns };
 }
 
-function isDeltaEvent(
-  event: AgentEvent,
-): event is Extract<
-  AgentEvent,
-  { type: "command.output_delta" | "message.delta" | "plan.delta" | "reasoning.delta" }
-> {
+// 标识符可能自带冒号。与宿主一样按字段判断，推理段落也不能跨段合并。
+function sameDeltaStream(previous: AgentEvent, next: DeltaEvent): previous is DeltaEvent {
   return (
-    event.type === "message.delta" ||
-    event.type === "plan.delta" ||
-    event.type === "reasoning.delta" ||
-    event.type === "command.output_delta"
+    previous.type === next.type &&
+    previous.sessionId === next.sessionId &&
+    previous.provider === next.provider &&
+    previous.taskId === next.taskId &&
+    previous.turnId === next.turnId &&
+    previous.itemId === next.itemId &&
+    (previous.type !== "reasoning.delta" ||
+      (next.type === "reasoning.delta" &&
+        previous.payload.field === next.payload.field &&
+        previous.payload.sectionIndex === next.payload.sectionIndex))
   );
 }
-
-function deltaKey(event: Extract<AgentEvent, { itemId: string }>): string {
-  const field =
-    event.type === "reasoning.delta"
-      ? `${event.payload.field}:${String(event.payload.sectionIndex ?? -1)}`
-      : "value";
-  return `${event.taskId}:${event.turnId}:${event.itemId}:${event.type}:${field}`;
-}
-
-type BufferedDeltaEvent = Readonly<{
-  event: Extract<
-    AgentEvent,
-    { type: "command.output_delta" | "message.delta" | "plan.delta" | "reasoning.delta" }
-  >;
-  retainedBytes: number;
-}>;
 
 export class AgentEventBuffer {
   readonly #maxBytes: number;
   readonly #maxEvents: number;
-  readonly #events: BufferedDeltaEvent[] = [];
+  readonly #events: { event: AgentEvent; retainedBytes: number }[] = [];
   #bufferedBytes = 0;
 
   public constructor(options: Readonly<{ maxBytes?: number; maxEvents?: number }> = {}) {
-    this.#maxBytes = options.maxBytes ?? MAX_BUFFERED_DELTA_BYTES;
-    this.#maxEvents = options.maxEvents ?? MAX_BUFFERED_DELTA_EVENTS;
+    this.#maxBytes = options.maxBytes ?? MAX_BUFFERED_BYTES;
+    this.#maxEvents = options.maxEvents ?? MAX_BUFFERED_EVENTS;
     if (!Number.isInteger(this.#maxBytes) || this.#maxBytes <= 0) {
       throw new RangeError("Agent Event buffer maxBytes must be a positive integer");
     }
@@ -167,34 +111,31 @@ export class AgentEventBuffer {
   }
 
   public push(event: AgentEvent): boolean {
-    if (!isDeltaEvent(event)) {
-      throw new TypeError("Only Agent Event deltas can be buffered");
-    }
-    const key = deltaKey(event);
-    const previousEntry = this.#events.at(-1);
-    const previous = previousEntry?.event;
-    const mergesPrevious = previous !== undefined && deltaKey(previous) === key;
-    const deltaBytes = textEncoder.encode(event.payload.delta).byteLength;
-    const nextEventCount = this.#events.length + (mergesPrevious ? 0 : 1);
-    if (nextEventCount > this.#maxEvents || this.#bufferedBytes + deltaBytes > this.#maxBytes) {
-      // 溢出后丢弃未确认 Delta，由调用方取消订阅并通过 Snapshot 恢复。
+    const previous = this.#events.at(-1);
+    const prior = previous?.event;
+    const delta = isDeltaEvent(event);
+    const merge = delta && prior !== undefined && sameDeltaStream(prior, event);
+    // 详情暂停时终态、审批等也要按序保留。只合并增量，其余事件按完整负载计入预算。
+    const remaining = this.#maxBytes - this.#bufferedBytes;
+    const retainedBytes = delta
+      ? getUtf8ByteLength(event.payload.delta)
+      : estimateRetainedBytes(event, remaining);
+    if (retainedBytes > remaining || (!merge && this.#events.length >= this.#maxEvents)) {
+      // 超限时整批作废，调用方从权威快照恢复，不能只提交前半段。
       this.#events.length = 0;
       this.#bufferedBytes = 0;
       return false;
     }
-    this.#bufferedBytes += deltaBytes;
-    if (!mergesPrevious) {
-      this.#events.push({ event, retainedBytes: deltaBytes });
-      return true;
-    }
-    // 仅合并相邻 Delta，避免跨 Item 覆盖较早事件并改变 Timeline 顺序。
-    this.#events[this.#events.length - 1] = {
-      event: {
+    this.#bufferedBytes += retainedBytes;
+    if (merge && previous) {
+      previous.event = {
         ...event,
-        payload: { ...event.payload, delta: `${previous.payload.delta}${event.payload.delta}` },
-      } as BufferedDeltaEvent["event"],
-      retainedBytes: (previousEntry?.retainedBytes ?? 0) + deltaBytes,
-    };
+        payload: { ...event.payload, delta: prior.payload.delta + event.payload.delta },
+      } as DeltaEvent;
+      previous.retainedBytes += retainedBytes;
+    } else {
+      this.#events.push({ event, retainedBytes });
+    }
     return true;
   }
 

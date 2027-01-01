@@ -35,8 +35,10 @@ type DeliveredPrompt = Readonly<{
 
 function sameValues(expected: readonly string[], actual: readonly string[]): boolean {
   if (expected.length !== actual.length) return false;
-  const values = new Set(actual);
-  return expected.every((value) => values.has(value));
+  if (expected.every((value, index) => value === actual[index])) return true;
+  // 旧运行时允许重排，重复技能名或附件 ID 的次数仍要逐一对应。
+  const sorted = [...expected].sort();
+  return [...actual].sort().every((value, index) => value === sorted[index]);
 }
 
 /** 引导与异步回答共用确认规则：仅由本次输入的真实用户消息或回合终态解除等待。 */

@@ -12,66 +12,54 @@ const item = {
   skills: [{ name: "review" }],
 };
 
-test("附件和技能均对应本次输入时才确认发送", () => {
-  expect(hasPromptDeliveryFinished([], [item], "running", prompt)).toBe(true);
-  expect(
-    hasPromptDeliveryFinished(
-      [],
-      [{ ...item, attachments: [{ id: "file-b" }] }],
-      "running",
-      prompt,
-    ),
-  ).toBe(false);
-  expect(
-    hasPromptDeliveryFinished([], [{ ...item, skills: [{ name: "other" }] }], "running", prompt),
-  ).toBe(false);
+test("无发送身份时附件和技能允许重排，不能漏掉重复项或混入其他值", () => {
+  // 穷举两个值组成的零至三项序列，用各值出现次数作为独立判定。
+  const variants: string[][] = [[]];
+  for (const values of variants) {
+    if (values.length < 3) variants.push([...values, "a"], [...values, "b"]);
+  }
+  for (const expected of variants) {
+    for (const actual of variants) {
+      const matches =
+        expected.length === actual.length &&
+        expected.filter((v) => v === "a").length === actual.filter((v) => v === "a").length;
+      const attachments = actual.map((id) => ({ id }));
+      const skills = actual.map((name) => ({ name }));
+      expect(
+        hasPromptDeliveryFinished([], [{ ...item, attachments }], "running", {
+          ...prompt,
+          attachmentIds: expected,
+        }),
+      ).toBe(matches);
+      expect(
+        hasPromptDeliveryFinished([], [{ ...item, skills }], "running", {
+          ...prompt,
+          skillNames: expected,
+        }),
+      ).toBe(matches);
+    }
+  }
 });
 
-test("旧消息别名不确认新发送，权威回合终态始终结束等待", () => {
-  expect(
-    hasPromptDeliveryFinished(
-      ["live"],
-      [{ ...item, identityAliases: ["live"] }],
-      "running",
-      prompt,
-    ),
-  ).toBe(false);
-  expect(hasPromptDeliveryFinished([], [], undefined, prompt)).toBe(false);
-  expect(hasPromptDeliveryFinished([], [], "completed", prompt)).toBe(true);
-});
-
-test("图文引导凭用户消息身份结束等待，历史图片 ID 可以与上传 ID 不同", () => {
+test("旧消息与其他发送的主 ID 或别名均不能确认本次投递，终态始终结束等待", () => {
   const messageId = acpSteeringMessageId("turn", "direct", "send-1");
-  const delivery = { ...prompt, messageId, skillNames: [] };
-  const message = { ...item, attachments: [{ id: "history-image" }], skills: [] };
-  expect(hasPromptDeliveryFinished([], [message], "running", delivery)).toBe(false);
-  expect(
-    hasPromptDeliveryFinished(
-      [],
-      [{ ...item, id: acpSteeringMessageId("turn", "queue", "send-1"), skills: [] }],
-      "running",
-      delivery,
-    ),
-  ).toBe(false);
-  expect(hasPromptDeliveryFinished([], [{ ...message, id: messageId }], "running", delivery)).toBe(
-    true,
-  );
-  expect(
-    hasPromptDeliveryFinished(
-      [],
-      [{ ...message, identityAliases: [messageId] }],
-      "running",
-      delivery,
-    ),
-  ).toBe(true);
-});
-
-test("同文引导换用历史 ID 后，其他发送的别名不能确认本次投递", () => {
-  const messageId = acpSteeringMessageId("turn", "direct", "send-2");
   const otherId = acpSteeringMessageId("turn", "queue", "send-1");
   const delivery = { ...prompt, messageId };
-  const history = { ...item, identityAliases: ["native", otherId] };
-  expect(hasPromptDeliveryFinished([], [history], "running", delivery)).toBe(false);
-  expect(hasPromptDeliveryFinished([], [history], "interrupted", delivery)).toBe(true);
-  expect(hasPromptDeliveryFinished([], [item], "running", delivery)).toBe(true);
+  const image = { ...item, attachments: [{ id: "history-image" }] };
+  for (const status of [undefined, "running", "completed", "failed", "interrupted"] as const) {
+    const finished = status !== undefined && status !== "running";
+    expect(hasPromptDeliveryFinished([], [], status, delivery)).toBe(finished);
+    expect(hasPromptDeliveryFinished([], [item], status, delivery)).toBe(true);
+    expect(hasPromptDeliveryFinished([], [image], status, delivery)).toBe(finished);
+    for (const alias of [false, true]) {
+      const identify = (id: string) => (alias ? { identityAliases: ["native", id] } : { id });
+      const old = { ...item, ...identify("live") };
+      const other = { ...item, ...identify(otherId) };
+      const own = { ...image, ...identify(messageId) };
+      expect(hasPromptDeliveryFinished(["live"], [old], status, prompt)).toBe(finished);
+      expect(hasPromptDeliveryFinished([], [other], status, delivery)).toBe(finished);
+      expect(hasPromptDeliveryFinished([], [own], status, delivery)).toBe(true);
+      expect(hasPromptDeliveryFinished(["live"], [old, other, own], status, delivery)).toBe(true);
+    }
+  }
 });
