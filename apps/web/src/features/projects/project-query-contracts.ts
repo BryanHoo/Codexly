@@ -127,16 +127,7 @@ export type CodexlyMutationClient = Pick<
 export type CodexlyPendingRequestClient = Pick<CodexlyClient, "resolvePendingRequest">;
 export type CodexlyScheduledTaskClient = Pick<
   CodexlyClient,
-  | "previewAcpConfig"
-  | "createScheduledTask"
-  | "deleteScheduledTask"
-  | "listScheduledTasks"
-  | "previewScheduledTask"
-  | "readNavigableTask"
-  | "subscribeScheduledTasks"
-  | "runScheduledTaskNow"
-  | "setScheduledTaskEnabled"
-  | "updateScheduledTask"
+  "previewAcpConfig" | "previewScheduledTask" | "readNavigableTask"
 >;
 export type CodexlyWorkbenchClient = QuestionClient &
   Partial<Pick<CodexlyClient, "cancelAcpBackground">> &

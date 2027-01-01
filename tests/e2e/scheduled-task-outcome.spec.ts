@@ -1,55 +1,29 @@
-import type { ScheduledTask } from "@codexly/protocol";
 import { expect, test } from "./fixtures/app-shell.js";
+import { mockScheduledPlans, savedPlan } from "./fixtures/scheduled-plans.js";
 
-for (const status of ["unknown", "cleanup_pending"] as const) {
-  test(`blocks repeated scheduled launch for ${status} @cross-browser`, async ({ page }) => {
-    const task: ScheduledTask = {
-      id: "schedule-outcome",
-      name: "巡检恢复",
-      projectId: "codexly",
-      projectName: "Codexly",
-      enabled: false,
-      messageAttachments: [],
-      prompt: { type: "prompt", text: "检查变更", attachments: [], skills: [] },
-      schedule: { type: "once", atUnixMs: Date.now() + 60_000 },
-      turnOptions: {
-        approvalPolicy: "never",
-        approvalsReviewer: "user",
-        model: "gpt-5.6-sol",
-        reasoningEffort: "high",
-        sandboxMode: "workspace-write",
-      },
-      createdAtUnixMs: Date.now(),
-      updatedAtUnixMs: Date.now(),
-      lastRunAtUnixMs: Date.now(),
-      nextRunAtUnixMs: null,
-      lastRunStatus: status,
-      runs: [
-        {
-          id: "run-outcome",
-          status,
-          taskId: "task-a",
-          error: null,
-          startedAtUnixMs: Date.now(),
-          finishedAtUnixMs: Date.now(),
-        },
-      ],
-    };
-    await page.route("**/v1/scheduled-tasks", (route) => route.fulfill({ json: { data: [task] } }));
-    await page.routeWebSocket("**/v1/scheduled-tasks/events", (socket) => {
-      socket.send(JSON.stringify({ type: "scheduled-tasks.changed" }));
+for (const status of ["unknown", "claimed"] as const) {
+  test(`计划处于 ${status} 时只允许查看历史，不允许重复启动或覆盖 @cross-browser`, async ({
+    page,
+  }) => {
+    const plan = savedPlan("巡检恢复");
+    plan.canEdit = false;
+    const state = await mockScheduledPlans(page, plan);
+    state.history.push({
+      runId: "run-outcome",
+      status,
+      taskId: "task-a",
+      error: null,
+      claimedAt: Date.now(),
+      definitionRevision: 3,
     });
     await page.goto("/p/codexly/scheduled");
-    await page.getByRole("button", { name: task.name, exact: true }).click();
+    await page.getByRole("button", { name: plan.definition.name, exact: true }).click();
     await expect(page.getByRole("button", { name: "立即运行", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "保存任务", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "保存计划", exact: true })).toBeDisabled();
+    await expect(page.getByText("计划有运行中或待确认的记录，暂时无法编辑。")).toBeVisible();
     await expect(
-      page.getByText(
-        status === "unknown"
-          ? "启动结果尚未确认，已暂停再次运行。请先查看对应对话；确认后可删除此计划并重新创建。"
-          : "任务已启动，正在重试资源清理，无需再次运行。",
-      ),
+      page.getByText(status === "unknown" ? "待确认" : "准备启动", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "task-a", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "打开任务", exact: true })).toBeVisible();
   });
 }

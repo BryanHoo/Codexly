@@ -13,7 +13,6 @@ export function ScheduledTasksView(
   props: Readonly<{
     context: ReturnType<typeof useWorkbenchShellController>;
     projectId: string;
-    temporary: boolean;
   }>,
 ) {
   const { t } = useTranslation("workbench");

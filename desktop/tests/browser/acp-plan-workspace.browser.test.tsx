@@ -31,7 +31,7 @@ function ComposerProviders({ children }: { children: ReactNode }) {
 
 function fixture(){
  const save=vi.fn(async(id:string,input:Record<string,unknown>)=>({source:"web",scheduleId:id,revision:Number(input.expectedRevision)+1,definition:input.definition,state:{revision:Number(input.expectedStateRevision)+1,definitionRevision:Number(input.expectedRevision)+1,nextRunAt:null},canEdit:true,resources:[]}));
- const client={getProjectAttachmentUrl:buildProjectAttachmentUrl.bind(null,""),subscribeAcpPlans:vi.fn(()=>()=>{}),previewScheduledTask: vi.fn(async () => ({ dates: [Date.now() + 60000] })), submitTask: vi.fn(), createAcpTask: vi.fn(), readAcpPlanHistory: vi.fn(async () => ({ projectId:"p",data:[] })), listScheduledTasks:vi.fn(async()=>({data:[]})),subscribeScheduledTasks:vi.fn(()=>()=>{}),listAcpPlans:vi.fn(async()=>({data:[],nextCursor:null})),saveAcpPlan:save,uploadAttachment:vi.fn(),stageAcpPlanAttachment:vi.fn(),readAcpPlan:vi.fn(),deleteAcpPlan:vi.fn(),previewAcpConfig:vi.fn(async()=>({values:{flag:false},configOptions:[{id:"flag",name:"允许写入",type:"boolean",currentValue:false}]}))};
+ const client={getProjectAttachmentUrl:buildProjectAttachmentUrl.bind(null,""),subscribeAcpPlans:vi.fn(()=>()=>{}),previewScheduledTask: vi.fn(async () => ({ dates: [Date.now() + 60000] })), submitTask: vi.fn(), createAcpTask: vi.fn(), readAcpPlanHistory: vi.fn(async () => ({ projectId:"p",data:[] })), listAcpPlans:vi.fn(async()=>({data:[],nextCursor:null})),saveAcpPlan:save,uploadAttachment:vi.fn(),stageAcpPlanAttachment:vi.fn(),readAcpPlan:vi.fn(),deleteAcpPlan:vi.fn(),previewAcpConfig:vi.fn(async()=>({values:{flag:false},configOptions:[{id:"flag",name:"允许写入",type:"boolean",currentValue:false}]}))};
  return {client,save,context:{client,capabilities:{runtime:"acp",tasks:{start:true},turns:{start:true},skills:{list:false,use:false}},projects:[{id:"p",name:"项目甲"}],models:[],modelsQuery:{},skillsQuery:{data:{data:[]}},gitStatusQuery:{},globalSettings:{},t:(key:string)=>key,navigate:vi.fn()}};
 }
 beforeEach(async () => {
@@ -99,7 +99,7 @@ it(`${name} 新草稿关闭有保护，窄屏无水平溢出，且不再提供�
  await screen.getByRole("button",{name:"继续编辑",exact:true}).click();await expect.element(screen.getByRole("textbox",{name:"计划名称",exact:true})).toHaveValue("未保存");
  await screen.getByRole("button",{name:"取消",exact:true}).click();await screen.getByRole("button",{name:"放弃修改",exact:true}).click();
  await expect.element(screen.getByRole("button",{name:"原有计划与运行记录",exact:true})).not.toBeInTheDocument();
- expect(h.client.listScheduledTasks).not.toHaveBeenCalled();
+ expect(h.client.listAcpPlans).toHaveBeenCalled();
  await screen.unmount();
 });
 

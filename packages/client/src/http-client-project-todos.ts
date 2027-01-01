@@ -11,11 +11,11 @@ import {
   type SaveProjectTodoRequest,
 } from "@codexly/protocol";
 import { Type } from "@sinclair/typebox";
-import { ScheduledTaskHttpClient } from "./http-client-scheduled-tasks.js";
+import { TaskHttpClient } from "./http-client-tasks.js";
 import { projectPath, type MutationOptions, type ReadOptions } from "./http-client-transport.js";
 import { subscribeResourceChanges } from "./resource-change-events.js";
 
-export class ProjectTodoHttpClient extends ScheduledTaskHttpClient {
+export class ProjectTodoHttpClient extends TaskHttpClient {
   compressHistory(options: MutationOptions = {}) {
     return this.mutation("/v1/history/compress", {}, HistoryCompressionResultSchema, options);
   }

@@ -1,1 +1,2 @@
-declare module "react-datepicker/dist/react-datepicker.css";
+// 共享组件按需导入样式，由两端构建器处理；声明仅用于副作用导入的类型检查。
+declare module "*.css";

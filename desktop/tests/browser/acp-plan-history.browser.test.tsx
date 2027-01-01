@@ -47,7 +47,6 @@ function fixture() {
       client,
       capabilities: { runtime: "acp" },
       projects: [],
-      t: () => "任务已不可用",
       navigate,
     },
   };
@@ -110,7 +109,7 @@ for (const [name, Container] of [
     await screen.getByRole("button", { name: "任务操作 · 巡检", exact: true }).click();
     await screen.getByRole("menuitem", { name: "运行记录", exact: true }).click();
     await screen.getByRole("button", { name: "打开任务", exact: true }).click();
-    await expect.element(screen.getByText("任务已不可用",{exact:true})).toBeVisible();
+    await expect.element(screen.getByText("任务已删除、归档或不可用。", { exact: true })).toBeVisible();
     expect(h.navigate).not.toHaveBeenCalled();
     h.client.readAcpPlanHistory.mockRejectedValueOnce(new Error("历史读取失败"));
     await screen.getByRole("button", { name: "刷新记录", exact: true }).click();

@@ -9,7 +9,7 @@ class Socket extends EventTarget {
   }
   changed() {
     this.dispatchEvent(
-      new MessageEvent("message", { data: JSON.stringify({ type: "scheduled-tasks.changed" }) }),
+      new MessageEvent("message", { data: JSON.stringify({ type: "acp-plans.changed" }) }),
     );
   }
 }
@@ -25,8 +25,8 @@ describe("scheduled task push subscription", () => {
     });
     const client = new CodexlyClient({ baseUrl: "https://host.test", webSocketFactory: factory });
     const changed = vi.fn();
-    const unsubscribe = client.subscribeScheduledTasks(changed);
-    expect(factory).toHaveBeenCalledWith("wss://host.test/v1/scheduled-tasks/events");
+    const unsubscribe = client.subscribeAcpPlans(changed);
+    expect(factory).toHaveBeenCalledWith("wss://host.test/v1/acp/plans/events");
     sockets[0]?.changed();
     expect(changed).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -50,7 +50,7 @@ describe("scheduled task push subscription", () => {
     const factory = vi.fn(() => socket as unknown as WebSocket);
     const client = new CodexlyClient({ baseUrl: "http://host.test", webSocketFactory: factory });
     const changed = vi.fn();
-    const unsubscribe = client.subscribeScheduledTasks(changed);
+    const unsubscribe = client.subscribeAcpPlans(changed);
     socket.dispatchEvent(new MessageEvent("message", { data }));
     expect(close.mock.calls[0]?.[0]).toBe(1000);
     socket.changed();
@@ -64,7 +64,7 @@ describe("scheduled task push subscription", () => {
     const socket = new Socket();
     const factory = vi.fn(() => socket as unknown as WebSocket);
     const client = new CodexlyClient({ baseUrl: "http://host.test", webSocketFactory: factory });
-    const unsubscribe = client.subscribeScheduledTasks(vi.fn());
+    const unsubscribe = client.subscribeAcpPlans(vi.fn());
     socket.close(1006);
     vi.advanceTimersByTime(600);
     socket.dispatchEvent(new Event("open"));
@@ -79,7 +79,7 @@ describe("scheduled task push subscription", () => {
     const socket = new Socket();
     const factory = vi.fn(() => socket as unknown as WebSocket);
     const client = new CodexlyClient({ baseUrl: "http://host.test", webSocketFactory: factory });
-    const unsubscribe = client.subscribeScheduledTasks(vi.fn());
+    const unsubscribe = client.subscribeAcpPlans(vi.fn());
     socket.close(1008);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(factory).toHaveBeenCalledOnce();

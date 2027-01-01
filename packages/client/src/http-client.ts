@@ -34,7 +34,6 @@ export {
 } from "./http-client-transport.js";
 export { ProjectHttpClient, type ListFilesystemEntriesOptions } from "./http-client-projects.js";
 export { TaskHttpClient } from "./http-client-tasks.js";
-export { ScheduledTaskHttpClient } from "./http-client-scheduled-tasks.js";
 
 import { ApplicationPreferencesHttpClient } from "./http-client-application-preferences.js";
 

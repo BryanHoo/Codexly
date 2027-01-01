@@ -11,6 +11,11 @@ import {
   type StageAcpPlanResource,
   type ListAcpPlans,
 } from "@codexly/protocol/acp-plan-api";
+import {
+  ScheduledTaskPreviewSchema,
+  type ScheduledTaskPreview,
+  type ScheduledTaskSchedule,
+} from "@codexly/protocol";
 import type { AgentMessageAttachment } from "@codexly/protocol";
 import { AcpHttpClient } from "./http-client-acp.js";
 import { subscribeResourceChanges } from "./resource-change-events.js";
@@ -44,6 +49,18 @@ export class AcpPlanHttpClient extends AcpHttpClient {
       }
     };
   }
+  public previewScheduledTask(
+    schedule: ScheduledTaskSchedule,
+    options: MutationOptions = {},
+  ): Promise<ScheduledTaskPreview> {
+    return this.mutation(
+      "/v1/scheduled-tasks/preview",
+      { schedule },
+      ScheduledTaskPreviewSchema,
+      options,
+    );
+  }
+
   listAcpPlans(query: ListAcpPlans = {}, options: ReadOptions = {}) {
     const params = new URLSearchParams();
     if (query.after !== undefined) params.set("after", query.after);

@@ -429,11 +429,6 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
                   if (value) patch({ schedule: value });
                 }}
               />
-              {!validSchedule ? (
-                <p role="alert" className="scheduled-task-error">
-                  {l.invalidSchedule}
-                </p>
-              ) : null}
             </section>
           </fieldset>
           {props.runHistory}

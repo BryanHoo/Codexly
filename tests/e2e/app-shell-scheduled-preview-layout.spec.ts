@@ -1,3 +1,4 @@
+import { mockScheduledPlans } from "./fixtures/scheduled-plans.js";
 import type { Route } from "@playwright/test";
 import { expect, test } from "./fixtures/app-shell.js";
 
@@ -7,12 +8,12 @@ test("preview recalculation preserves editor height and scroll position @cross-b
   // 以东八区的 09:30 固定时钟，使默认的一小时后始终显示为 10:30。
   await page.clock.setFixedTime(new Date("2030-01-02T09:30:00+08:00"));
   const requests: Route[] = [];
-  await page.route("**/v1/scheduled-tasks", (route) => route.fulfill({ json: { data: [] } }));
+  await mockScheduledPlans(page);
   await page.route("**/v1/scheduled-tasks/preview", (route) => {
     requests.push(route);
   });
   await page.goto("/p/codexly/scheduled");
-  await page.getByRole("button", { name: "新建定时任务" }).click();
+  await page.getByRole("button", { name: "新建计划" }).click();
   await page.getByRole("combobox", { name: "重复规则" }).selectOption("daily");
   await expect.poll(() => requests.length).toBe(1);
   const first = requests[0];

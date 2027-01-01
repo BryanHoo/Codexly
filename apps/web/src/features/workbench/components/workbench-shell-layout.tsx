@@ -239,7 +239,7 @@ export function WorkbenchShellLayout({
               enabled={!utilityView}
             >
               {scheduled ? (
-                <ScheduledTasksView context={context} projectId={projectId} temporary={temporary} />
+                <ScheduledTasksView context={context} projectId={projectId} />
               ) : board ? (
                 <TaskBoardView projectId={projectId} />
               ) : loadFailure !== undefined ? (

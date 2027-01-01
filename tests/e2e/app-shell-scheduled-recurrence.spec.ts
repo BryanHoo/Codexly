@@ -1,15 +1,16 @@
+import { mockScheduledPlans } from "./fixtures/scheduled-plans.js";
 import type { Route } from "@playwright/test";
 import { expect, test } from "./fixtures/app-shell.js";
 
 test("date pickers share themed calendars and separate date-only selection @cross-browser", async ({
   page,
 }) => {
-  await page.route("**/v1/scheduled-tasks", (route) => route.fulfill({ json: { data: [] } }));
+  await mockScheduledPlans(page);
   await page.route("**/v1/scheduled-tasks/preview", (route) =>
     route.fulfill({ json: { dates: [] } }),
   );
   await page.goto("/p/codexly/scheduled");
-  await page.getByRole("button", { name: "新建定时任务" }).click();
+  await page.getByRole("button", { name: "新建计划" }).click();
   const time = page.getByRole("textbox", { name: "触发时间", exact: true });
   await time.click();
   const calendar = page.locator(".react-datepicker");
@@ -31,13 +32,13 @@ test("date pickers share themed calendars and separate date-only selection @cros
 test("visual recurrence shares previews and stays within a narrow viewport @cross-browser", async ({
   page,
 }) => {
-  await page.route("**/v1/scheduled-tasks", (route) => route.fulfill({ json: { data: [] } }));
+  await mockScheduledPlans(page);
   const previews: Route[] = [];
   await page.route("**/v1/scheduled-tasks/preview", (route) => {
     previews.push(route);
   });
   await page.goto("/p/codexly/scheduled");
-  await page.getByRole("button", { name: "新建定时任务" }).click();
+  await page.getByRole("button", { name: "新建计划" }).click();
   const now = new Date();
   await page.clock.install({ time: now });
   // 安装时钟与暂停之间可能已流逝数毫秒，暂停目标必须在未来。
@@ -69,7 +70,7 @@ test("visual recurrence shares previews and stays within a narrow viewport @cros
   await expect(page.locator(".scheduled-task-preview time")).toHaveCount(3);
   await page.getByRole("button", { name: "展开 5 次" }).click();
   await expect(page.locator(".scheduled-task-preview time")).toHaveCount(5);
-  await page.getByRole("textbox", { name: "任务名称" }).fill("重复规则测试");
+  await page.getByRole("textbox", { name: "计划名称" }).fill("重复规则测试");
   await page.getByRole("textbox", { name: "任务输入" }).fill("检查项目");
   await page.clock.runFor(1_000);
   expect(previews).toHaveLength(2);
@@ -96,7 +97,7 @@ test("visual recurrence shares previews and stays within a narrow viewport @cros
   await page.getByRole("combobox", { name: "结束", exact: true }).selectOption("count");
   await page.getByRole("spinbutton", { name: "计划次数" }).fill("0");
   await expect(page.getByRole("alert")).toContainText("计划次数需为");
-  await expect(page.getByRole("button", { name: "保存任务" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "保存计划" })).toBeDisabled();
   await page.clock.runFor(500);
   expect(previews).toHaveLength(2);
 });

@@ -35,7 +35,7 @@ export const AcpPlanScheduleFieldAdapter: AcpPlanScheduleField = ({
       <ScheduledTaskPreview
         schedule={draft}
         {...result}
-        error={edited ? scheduleDraftError(draft) : undefined}
+        error={edited && !schedule ? (scheduleDraftError(draft) ?? "scheduleInvalid") : undefined}
       />
     </fieldset>
   );

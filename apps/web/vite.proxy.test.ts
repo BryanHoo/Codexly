@@ -33,7 +33,7 @@ it("delivers writes and authenticated-origin event upgrades through the developm
       body: "{}",
     });
     expect(response.status).toBe(200);
-    socket = new WebSocket(`${origin.replace("http:", "ws:")}/v1/scheduled-tasks/events`, {
+    socket = new WebSocket(`${origin.replace("http:", "ws:")}/v1/acp/plans/events`, {
       origin,
       handshakeTimeout: 2_000,
     });
@@ -47,7 +47,7 @@ it("delivers writes and authenticated-origin event upgrades through the developm
       });
       socket?.once("error", reject);
     });
-    expect(JSON.parse(message)).toEqual({ type: "scheduled-tasks.changed" });
+    expect(JSON.parse(message)).toEqual({ type: "acp-plans.changed" });
   } finally {
     socket?.terminate();
     await vite?.close();

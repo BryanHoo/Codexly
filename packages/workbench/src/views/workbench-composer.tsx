@@ -41,7 +41,9 @@ export function WorkbenchComposer(props: WorkbenchComposerProps) {
           props.runtime?.metadata?.acpSession) &&
         !props.onCaptureSubmission ? (
           <AcpComposer {...props} taskId={props.taskId} />
-        ) : !props.taskId && props.capabilities?.runtime === "acp" && !props.onCaptureSubmission ? (
+        ) : !props.taskId &&
+          (props.scheduledCapture || props.capabilities?.runtime === "acp") &&
+          !props.onCaptureSubmission ? (
           <AcpDraftComposer {...props} />
         ) : props.settings ? (
           <LegacyComposer {...props} settings={props.settings} />
