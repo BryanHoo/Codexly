@@ -1,7 +1,8 @@
-use super::{CatalogError, db_error, string};
+use super::{CatalogError, LocalCatalog, db_error, project_path, string};
+use crate::sidebar::ProjectPage;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::{collections::HashSet, path::Path, sync::OnceLock};
 
 fn sql() -> Result<&'static Value, CatalogError> {
     static SQL: OnceLock<Value> = OnceLock::new();
@@ -40,8 +41,44 @@ fn encode(prompt: &Value) -> Result<String, CatalogError> {
     }
     Ok(value.to_string())
 }
-/// 与 Web Worker 使用同一份 SQL；短写事务避免跨进程读改写覆盖和迁移后重复导入。
-pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, CatalogError> {
+impl LocalCatalog {
+    pub async fn sync_saved_prompts(
+        &self,
+        input: Value,
+        scope: Option<ProjectPage>,
+    ) -> Result<Value, CatalogError> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.with_database(|db| execute(db, &input, scope)))
+            .await
+            .map_err(|_| CatalogError::StateUnavailable)?
+    }
+}
+
+// 路径授权使用异步文件系统检查。在事务内再核对实际路径，避免两次检查之间的项目重连扩大范围。
+fn visible_projects(db: &Connection, scope: ProjectPage) -> Result<HashSet<String>, CatalogError> {
+    let mut path = db
+        .prepare_cached("SELECT path FROM visible_projects WHERE id=?")
+        .map_err(db_error)?;
+    let mut visible = HashSet::new();
+    for project in scope.data {
+        let current: Option<String> = path
+            .query_row([&project.id], |row| row.get(0))
+            .optional()
+            .map_err(db_error)?;
+        if let (Some(current), [root]) = (current, project.roots.as_slice())
+            && project_path(Path::new(&current)) == root.path
+        {
+            visible.insert(project.id);
+        }
+    }
+    Ok(visible)
+}
+
+fn execute(
+    db: &mut Connection,
+    input: &Value,
+    scope: Option<ProjectPage>,
+) -> Result<Value, CatalogError> {
     let sql = sql()?;
     let transaction = db
         .transaction_with_behavior(if input["action"] == "list" {
@@ -50,8 +87,38 @@ pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, Catal
             TransactionBehavior::Immediate
         })
         .map_err(db_error)?;
+    let visible = scope
+        .map(|scope| visible_projects(&transaction, scope))
+        .transpose()?;
+    let allowed = |project: Option<&str>| {
+        project.is_none_or(|id| {
+            visible
+                .as_ref()
+                .is_none_or(|projects| projects.contains(id))
+        })
+    };
+    // 更新、移入、移出与删除都要核对旧记录。导入也可能命中旧版未标记的同名 ID。
+    let authorize = |prompt: &Value| -> Result<(), CatalogError> {
+        if visible.is_none() {
+            return Ok(());
+        }
+        let previous: Option<String> = transaction
+            .prepare_cached("SELECT project_id FROM saved_prompts WHERE id=?")
+            .map_err(db_error)?
+            .query_row([string(prompt, "id")?], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()
+            .map_err(db_error)?
+            .flatten();
+        if !allowed(previous.as_deref()) || !allowed(prompt["projectId"].as_str()) {
+            return Err(CatalogError::ProjectNotFound);
+        }
+        Ok(())
+    };
     match string(input, "action")? {
         "save" => {
+            authorize(&input["prompt"])?;
             let prompt = encode(&input["prompt"])?;
             let duplicate = transaction
                 .query_row(string(sql, "duplicate")?, [&prompt], |_| Ok(true))
@@ -74,6 +141,7 @@ pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, Catal
                 .filter(|v| v.len() <= 1000)
                 .ok_or(CatalogError::InvalidMessage)?;
             for entry in prompts {
+                authorize(entry)?;
                 let prompt = encode(entry)?;
                 if transaction
                     .execute(string(sql, "receipt")?, [&prompt])
@@ -91,6 +159,7 @@ pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, Catal
             if id.is_empty() || id.encode_utf16().take(201).count() > 200 {
                 return Err(CatalogError::InvalidMessage);
             }
+            authorize(input)?;
             let payload = input.to_string();
             transaction
                 .execute(string(sql, "receipt")?, [&payload])
@@ -102,25 +171,72 @@ pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, Catal
         "list" => {}
         _ => return Err(CatalogError::InvalidMessage),
     }
-    let rows = transaction
-        .prepare_cached(string(sql, "list")?)
-        .map_err(db_error)?
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(db_error)?;
-    let values = rows
-        .iter()
-        .map(|row| serde_json::from_str::<Value>(row).map_err(|_| CatalogError::InvalidMessage))
-        .collect::<Result<Vec<_>, _>>()?;
+    // 在 SQL 内过滤未获授权的正文。未限定范围传 NULL，空数组只返回全局提示词。
+    let projects = visible.map(|ids| json!(ids).to_string());
+    let mut values = Vec::new();
+    {
+        let mut list = transaction
+            .prepare_cached(string(sql, "list")?)
+            .map_err(db_error)?;
+        let mut rows = list.query([projects]).map_err(db_error)?;
+        while let Some(row) = rows.next().map_err(db_error)? {
+            let raw: String = row.get(0).map_err(db_error)?;
+            values.push(serde_json::from_str(&raw).map_err(|_| CatalogError::InvalidMessage)?);
+        }
+    }
     transaction.commit().map_err(db_error)?;
-    Ok(json!(values))
+    Ok(Value::Array(values))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_catalog::LocalCatalog;
+    #[tokio::test]
+    async fn stale_project_access_cannot_read_or_delete_prompts_after_relink() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = LocalCatalog::at(directory.path()).unwrap();
+        let root = directory.path();
+        store
+            .call(
+                "project.put",
+                json!({"id":"p","path":root,"name":"原项目","createdAt":"2026-07-01"}),
+            )
+            .await
+            .unwrap();
+        let previous = store.project_page().await.unwrap();
+        let prompt = json!({"id":"old","name":"检查","content":"正文","projectId":"p"});
+        let all = store
+            .sync_saved_prompts(
+                json!({"action":"save","prompt":prompt}),
+                Some(previous.clone()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(all, json!([prompt]));
+        store
+            .call(
+                "project.relink",
+                json!({"id":"p","old":root,"path":root.join("new")}),
+            )
+            .await
+            .unwrap();
+        let list = json!({"action":"list"});
+        assert_eq!(
+            store
+                .sync_saved_prompts(list.clone(), Some(previous.clone()))
+                .await
+                .unwrap(),
+            json!([])
+        );
+        assert!(matches!(
+            store
+                .sync_saved_prompts(json!({"action":"remove","id":"old"}), Some(previous))
+                .await,
+            Err(CatalogError::ProjectNotFound)
+        ));
+        assert_eq!(store.sync_saved_prompts(list, None).await.unwrap(), all);
+    }
+
     #[tokio::test]
     async fn shares_prompts_and_does_not_resurrect_deleted_imports() {
         let directory = tempfile::tempdir().unwrap();
@@ -128,24 +244,18 @@ mod tests {
         let prompt = json!({"id":"old","name":"检查","content":"正文"});
         assert_eq!(
             store
-                .call(
-                    "prompts.sync",
-                    json!({"action":"import","prompts":[prompt]})
-                )
+                .sync_saved_prompts(json!({"action":"import","prompts":[prompt]}), None)
                 .await
                 .unwrap(),
             json!([prompt])
         );
         store
-            .call("prompts.sync", json!({"action":"remove","id":"old"}))
+            .sync_saved_prompts(json!({"action":"remove","id":"old"}), None)
             .await
             .unwrap();
         assert_eq!(
             store
-                .call(
-                    "prompts.sync",
-                    json!({"action":"import","prompts":[prompt]})
-                )
+                .sync_saved_prompts(json!({"action":"import","prompts":[prompt]}), None)
                 .await
                 .unwrap(),
             json!([])

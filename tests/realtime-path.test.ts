@@ -197,3 +197,56 @@ it("不同启动目录复用临时任务的实际工作区，允许授权端中�
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("受限入口只读写全局及已授权项目的提示词，导入或改归属失败时原值不动", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "prompts-scope-")));
+  const visible = join(root, "visible");
+  const hidden = join(root, "hidden");
+  await Promise.all([mkdir(visible), mkdir(hidden)]);
+  const server = (workspaceRoots: string[]) =>
+    createRustWebServer({ staticRoot: join(root, "web"), workspaceRoots }, root);
+  const owner = server([]);
+  const peer = server([visible]);
+  const listen = { host: "127.0.0.1", port: 0 };
+  try {
+    const full = new CodexlyClient({ baseUrl: await owner.listen(listen) });
+    const limited = new CodexlyClient({ baseUrl: await peer.listen(listen) });
+    const global = { id: "common", name: "共享", content: "共用" };
+    const own = {
+      id: "a",
+      name: "清单",
+      content: "可见",
+      projectId: (await full.addProject([visible])).project.id,
+    };
+    const other = {
+      id: "b",
+      name: "清单",
+      content: "私有",
+      projectId: (await full.addProject([hidden])).project.id,
+    };
+    await full.syncSavedPrompts({ action: "import", prompts: [global, other] });
+    const permitted = [global, own];
+    expect.soft(await limited.syncSavedPrompts({ action: "save", prompt: own })).toEqual(permitted);
+    expect.soft(await limited.syncSavedPrompts({ action: "list" })).toEqual(permitted);
+    const outside = { ...other, id: own.id, name: "转出" };
+    const denied = { status: 400, code: "PROJECT_PATH_OUTSIDE_WORKSPACE" };
+    for (const request of [
+      { action: "save", prompt: outside },
+      { action: "save", prompt: { ...global, id: other.id, name: "转入" } },
+      { action: "remove", id: other.id },
+      {
+        action: "import",
+        prompts: [
+          { ...global, id: "c" },
+          { ...other, id: "d" },
+        ],
+      },
+    ] as const) {
+      await expect.soft(limited.syncSavedPrompts(request)).rejects.toMatchObject(denied);
+    }
+    expect(await full.syncSavedPrompts({ action: "list" })).toEqual([global, other, own]);
+  } finally {
+    await Promise.all([owner.close(), peer.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
+});

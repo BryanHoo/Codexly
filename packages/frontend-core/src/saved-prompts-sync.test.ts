@@ -47,3 +47,30 @@ test("coalesces concurrent refreshes and keeps a delayed read from overwriting a
   expect(publish).toHaveBeenLastCalledWith([updated]);
   expect(request).toHaveBeenNthCalledWith(2, { action: "save", prompt: updated });
 });
+
+test("旧提示词含无权访问的项目时保留源数据，正常导入获准项目并加载共享列表", async () => {
+  const common = { id: "common", name: "全局", content: "共用" };
+  const own = { ...common, id: "mine", projectId: "visible" };
+  const hidden = { ...common, id: "private", projectId: "outside" };
+  const imported: (typeof common)[] = [];
+  const clearLegacy = vi.fn();
+  const publish = vi.fn();
+  const sync = createSavedPromptsSync({
+    request: (input) => {
+      if (input.action === "import") {
+        if (input.prompts.some((item) => item.projectId === "outside"))
+          return Promise.reject(
+            Object.assign(new Error("outside"), { code: "PROJECT_PATH_OUTSIDE_WORKSPACE" }),
+          );
+        imported.push(...input.prompts);
+      }
+      return Promise.resolve(imported);
+    },
+    readLegacy: () => [common, hidden, own],
+    clearLegacy,
+    publish,
+  });
+  await sync.refresh();
+  expect(clearLegacy).not.toHaveBeenCalled();
+  expect(publish).toHaveBeenLastCalledWith([common, own]);
+});

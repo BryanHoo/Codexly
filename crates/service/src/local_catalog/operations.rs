@@ -285,7 +285,6 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         | "acp.submission.complete"
         | "acp.submission.recover"
         | "acp.submission.retry" => super::acp_submissions::execute(db, op, p),
-        "prompts.sync" => super::saved_prompts::execute(db, p),
         "project.list" => projects(db),
         "project.read" => read(db, "managed_projects", string(p, "id")?),
         "project.register" | "project.relink" => {

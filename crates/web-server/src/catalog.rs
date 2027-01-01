@@ -36,8 +36,18 @@ pub async fn prompts(State(state): State<App>, input: Input) -> Response {
         }
         _ => return invalid(),
     };
-    match state.catalog.call("prompts.sync", input).await {
+    // 授权来自当前入口，不允许调用方自行指定可见项目。全量入口同时兼容旧库中的离线项目。
+    let scope = if state.config.workspace_roots.is_empty() {
+        None
+    } else {
+        match visibility::projects(&state).await {
+            Ok(page) => Some(page),
+            Err(e) => return failure(e),
+        }
+    };
+    match state.catalog.sync_saved_prompts(input, scope).await {
         Ok(value) => Json(value).into_response(),
+        Err(CatalogError::ProjectNotFound) => workspace::outside_workspace(),
         Err(e) => failure(e),
     }
 }
