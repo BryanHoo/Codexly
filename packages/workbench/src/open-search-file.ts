@@ -11,7 +11,7 @@ export async function prepareSearchFile(
   cache: QueryClient,
   file: SearchFile,
   signal?: AbortSignal,
-  isLanAccess = false,
+  remoteFiles = false,
 ): Promise<"source" | "image" | "pdf" | null> {
   signal?.throwIfAborted();
   const kind = classifyProjectFileReference(file.path);
@@ -37,7 +37,7 @@ export async function prepareSearchFile(
     }
   }
   await openProjectPath(client, {
-    isLanAccess,
+    remoteFiles,
     projectId: file.projectId,
     rootPath: file.rootPath,
     request: { appId: "system-default", path: file.path },

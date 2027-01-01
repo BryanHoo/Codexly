@@ -8,32 +8,40 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
-test("downloads a project file from its LAN context menu", async ({ page }) => {
-  await enableLanAccess(page);
-  await page.route("**/v1/projects/codexly/files/download?*", async (route) => {
-    await route.fulfill({
-      body: "# Architecture",
-      contentType: "application/octet-stream",
-      headers: { "content-disposition": "attachment; filename=architecture-design.md" },
+for (const mode of ["LAN", "proxy"])
+  test(`downloads a project file from its ${mode} context menu`, async ({ page }) => {
+    if (mode === "LAN") await enableLanAccess(page);
+    else
+      await page.route("**/v1/access", async (route) => {
+        await route.fulfill({
+          json: { authenticated: true, mode: "local", version: 1 },
+          headers: { "x-codexly-file-access": "remote" },
+        });
+      });
+    await page.route("**/v1/projects/codexly/files/download?*", async (route) => {
+      await route.fulfill({
+        body: "# Architecture",
+        contentType: "application/octet-stream",
+        headers: { "content-disposition": "attachment; filename=architecture-design.md" },
+      });
     });
+    await page.goto("/p/codexly/t/task-1");
+    await page.getByRole("button", { name: "展开上下文面板" }).click();
+
+    const inspector = page.getByRole("complementary", { name: "运行环境" });
+    await inspector.getByRole("tab", { name: "项目" }).click();
+    const fileTree = inspector.getByRole("tree", { name: "项目文件" });
+    await fileTree.getByRole("treeitem", { name: "docs" }).click();
+    const file = fileTree.getByRole("treeitem", { name: "architecture-design.md" });
+    await file.hover();
+    await file.getByRole("button", { name: "docs/architecture-design.md 的操作" }).click();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "下载文件" }).click();
+    const download = await downloadPromise;
+
+    expect(download.suggestedFilename()).toBe("architecture-design.md");
   });
-  await page.goto("/p/codexly/t/task-1");
-  await page.getByRole("button", { name: "展开上下文面板" }).click();
-
-  const inspector = page.getByRole("complementary", { name: "运行环境" });
-  await inspector.getByRole("tab", { name: "项目" }).click();
-  const fileTree = inspector.getByRole("tree", { name: "项目文件" });
-  await fileTree.getByRole("treeitem", { name: "docs" }).click();
-  const file = fileTree.getByRole("treeitem", { name: "architecture-design.md" });
-  await file.hover();
-  await file.getByRole("button", { name: "docs/architecture-design.md 的操作" }).click();
-
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "下载文件" }).click();
-  const download = await downloadPromise;
-
-  expect(download.suggestedFilename()).toBe("architecture-design.md");
-});
 
 test("project file tree refresh, context menu, and ellipsis share target actions", async ({
   page,

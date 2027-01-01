@@ -3,7 +3,7 @@ import {
   getServerMobileWorkspace,
   subscribeMobileWorkspace,
 } from "@codexly/frontend-core/workbench-panel-breakpoints";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import { MessageFileDownloadContext } from "./message-file-download.js";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
@@ -40,10 +40,10 @@ export function TimelineResourceProvider({
   const projects = data?.projects;
   const rootSelections = useContext(ProjectRootSelectionContext)?.selectedRootIds;
   const queryClient = useContext(QueryClientContext);
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const downloadScope = useMemo(
-    () => (isLanAccess && taskId ? { projectId, taskId } : null),
-    [isLanAccess, projectId, taskId],
+    () => (remoteFiles && taskId ? { projectId, taskId } : null),
+    [remoteFiles, projectId, taskId],
   );
   // 普通任务不携带 workspacePath，沿用所属项目的根选择；worktree 明确绑定的目录始终优先。
   const project =

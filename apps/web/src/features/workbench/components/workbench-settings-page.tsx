@@ -1,3 +1,4 @@
+import { useAccess } from "../../access/access-context.js";
 import { lazy, Suspense } from "react";
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
@@ -12,9 +13,9 @@ export function WorkbenchSettingsPage({
   context: ReturnType<typeof useWorkbenchShellController>;
   projectToolsEnabled: boolean;
 }>) {
+  const access = useAccess();
   const {
     client,
-    access,
     appInfoQuery,
     appUpdateMutation,
     appUpdateProgressQuery,

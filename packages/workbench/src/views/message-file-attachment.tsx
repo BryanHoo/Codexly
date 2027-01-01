@@ -15,7 +15,7 @@ import type { ReactNode } from "react";
 import i18n from "i18next";
 import { Attachment, AttachmentInfo, AttachmentPreview } from "./attachments.js";
 import { cn } from "@codexly/ui/lib/utils";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 type MessageFileAttachmentProps = Readonly<{
@@ -35,12 +35,12 @@ export function MessageFileAttachment({
   projectId,
   taskId,
 }: MessageFileAttachmentProps) {
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const client = useWorkbenchClient();
   const history = attachment.id.startsWith("history-");
   // 只交付当前任务和附件 ID。原件由宿主按任务引用导出，局域网访问者继续使用下载。
   const openOriginal =
-    !isLanAccess && projectId && taskId && history
+    !remoteFiles && projectId && taskId && history
       ? () => {
           void client.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
         }
@@ -88,7 +88,7 @@ export function MessageFileAttachment({
       <PdfAttachment
         {...(openOriginal && { onOpen: openOriginal })}
         wrapTrigger={(trigger) => (
-          <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
+          <LanDownloadContextMenu enabled={remoteFiles} name={attachment.name} url={url}>
             {trigger}
           </LanDownloadContextMenu>
         )}
@@ -128,7 +128,7 @@ export function MessageFileAttachment({
         }
         name={attachment.name}
         triggerChildren={
-          <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
+          <LanDownloadContextMenu enabled={remoteFiles} name={attachment.name} url={url}>
             <span className="block max-w-full">{content}</span>
           </LanDownloadContextMenu>
         }
@@ -148,7 +148,7 @@ export function MessageFileAttachment({
         {content}
       </button>
     ) : (
-      <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
+      <LanDownloadContextMenu enabled={remoteFiles} name={attachment.name} url={url}>
         <a
           aria-label={i18n.t("timeline.downloadAttachment", {
             name: attachment.name,

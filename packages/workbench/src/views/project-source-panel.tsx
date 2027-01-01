@@ -41,7 +41,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter } from "@tanstack/react-router";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { LazyMessageResponse } from "./lazy-message-response.js";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import { nativeFileWindow } from "../project-file-popup.js";
 import { openProjectPath } from "../open-project-path.js";
 
@@ -86,7 +86,7 @@ export function ProjectSourcePanel({
   const router = useRouter({ warn: false }) as { history: TextEditorNavigation } | undefined;
   const history = router?.history;
   const storage = getDevicePreferenceStorage();
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
   const [preferMarkdownPreview, setPreferMarkdownPreview] = useState(() =>
@@ -182,7 +182,7 @@ export function ProjectSourcePanel({
   const openSystemFile = useCallback(
     (path: string) => {
       void openProjectPath(client, {
-        isLanAccess,
+        remoteFiles,
         projectId,
         ...(rootPath === undefined ? {} : { rootPath }),
         request: {
@@ -192,7 +192,7 @@ export function ProjectSourcePanel({
         },
       }).catch(notifyActionError);
     },
-    [client, isLanAccess, projectId, rootPath, taskId],
+    [client, remoteFiles, projectId, rootPath, taskId],
   );
   const documentLinks = useMemo(
     () => ({
@@ -383,7 +383,7 @@ export function ProjectSourcePanel({
         ) : !editor.ready && firstSourcePage === undefined && sourceQuery.error !== null ? (
           <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
             <SourceHeader {...headerProps} />
-            {isLanAccess && !readError ? (
+            {remoteFiles && !readError ? (
               // 未知扩展名仍可尝试文本预览；实际不可预览时提供下载，不把格式限制当作错误。
               <div
                 className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 text-center text-body-small text-muted-foreground"

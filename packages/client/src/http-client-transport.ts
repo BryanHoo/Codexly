@@ -60,6 +60,8 @@ export {
   CodexlyResponseError,
 } from "./http-client-errors.js";
 
+type ClientAccessStatus = AccessStatusResponse & Readonly<{ remoteFiles?: true }>;
+
 const APP_UPDATE_REQUEST_TIMEOUT_MS = 150_000;
 
 export interface CodexlyClientOptions {
@@ -243,11 +245,11 @@ export class CodexlyTransport {
     return discardLegacyAppInfoFields(response);
   }
 
-  public async getAccessStatus(options: ReadOptions = {}): Promise<AccessStatusResponse> {
+  public async getAccessStatus(options: ReadOptions = {}): Promise<ClientAccessStatus> {
     return this.read("/v1/access", AccessStatusResponseSchema, options);
   }
 
-  public async pairAccess(code: string): Promise<AccessStatusResponse> {
+  public async pairAccess(code: string): Promise<ClientAccessStatus> {
     return this.request(
       "/v1/access/pair",
       AccessStatusResponseSchema,
@@ -261,7 +263,7 @@ export class CodexlyTransport {
     );
   }
 
-  public async logoutAccess(): Promise<AccessStatusResponse> {
+  public async logoutAccess(): Promise<ClientAccessStatus> {
     return this.request(
       "/v1/access/logout",
       AccessStatusResponseSchema,
@@ -470,6 +472,13 @@ export class CodexlyTransport {
     // 只有通过 Protocol Schema 的 unknown 响应才能进入 React Query 与页面状态。
     if (!Value.Check(schema, body)) {
       throw new CodexlyResponseError("Codexly response does not match the protocol schema");
+    }
+    // 配对状态与文件访问范围相互独立。只在通过 v1 响应校验后合入入口提供的传输信息。
+    if (
+      Object.is(schema, AccessStatusResponseSchema) &&
+      response.headers.get("x-codexly-file-access") === "remote"
+    ) {
+      return Object.assign({}, body, { remoteFiles: true });
     }
     return body;
   }

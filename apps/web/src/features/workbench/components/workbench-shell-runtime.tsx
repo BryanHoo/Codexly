@@ -12,7 +12,7 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { useTaskRename } from "@codexly/workbench/use-task-rename";
 import { actionErrorMessage } from "@codexly/workbench/action-notifications";
-import { useAccess } from "../../access/access-context.js";
+import { useRemoteFiles } from "@codexly/workbench/access-context";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import {
   useInspectorContextActivation,
@@ -69,7 +69,7 @@ export function useWorkbenchShellRuntime({
   paneActive = true,
 }: WorkbenchShellProps & SplitRuntimeOptions) {
   const { t, i18n } = useTranslation("workbench");
-  const access = useAccess();
+  const remoteFiles = useRemoteFiles();
   const { capabilities, client, error, isPending, projects, projectTaskStates, tasks } =
     useProjectData();
   const project = projects.find((item) => item.id === projectId);
@@ -186,7 +186,7 @@ export function useWorkbenchShellRuntime({
     onError: projectOpenErrorHandler(selectedRootPath, i18n.language, actionErrorMessage),
     open: (rootPath, request) =>
       openProjectPath(client, {
-        isLanAccess: access.status?.mode === "lan",
+        remoteFiles,
         projectId,
         ...(rootPath === undefined ? {} : { rootPath }),
         request,
@@ -327,7 +327,6 @@ export function useWorkbenchShellRuntime({
     ? (index?.byOrigin.get(selection.origin) ?? selection)
     : selection;
   return {
-    access,
     appInfoQuery,
     appUpdateMutation,
     appUpdateProgressQuery,

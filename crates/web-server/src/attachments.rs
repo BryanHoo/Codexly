@@ -535,8 +535,7 @@ pub async fn open(
     let path = exported_path(&exported).await?;
     // 本机也可打开旧桌面的历史文本和图片。只使用宿主按内容校验后生成的副本，
     // 不接受上传路径、旧队列原件或任意后缀，配对与反向代理入口沿用原有文件权限。
-    let local_history = state.config.access.is_none()
-        && state.config.allowed_hosts.is_empty()
+    let local_history = !state.config.remote_files()
         && params["attachment"].starts_with("history-")
         && matches!(
             (

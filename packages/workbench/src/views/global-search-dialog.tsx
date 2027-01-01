@@ -20,7 +20,7 @@ import { Checkbox } from "@codexly/ui/core/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@codexly/ui/core/dialog";
 import { Input } from "@codexly/ui/core/input";
 import { notifyActionError } from "../action-notifications.js";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import type { CodexlyClient } from "../project-query-contracts.js";
 import { useHistoryLocation } from "../history-location.js";
 import { prepareSearchFile } from "../open-search-file.js";
@@ -52,7 +52,7 @@ function GlobalSearchDialogContent({
   projects: readonly Project[];
 }>) {
   const { t } = useTranslation("workbench");
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
@@ -179,7 +179,7 @@ function GlobalSearchDialogContent({
           cache,
           row.file,
           controller.signal,
-          isLanAccess,
+          remoteFiles,
         );
         if (kind !== null) {
           onOpenFile(row.file, kind);

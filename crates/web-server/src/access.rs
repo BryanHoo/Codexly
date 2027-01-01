@@ -54,8 +54,28 @@ impl Sessions {
     }
 }
 
+impl Config {
+    /// 配对和反向代理都可能把文件交给另一台设备。权限只从入口配置推导，不采信浏览器传入的域名或标头。
+    pub(super) fn remote_files(&self) -> bool {
+        self.access.is_some() || !self.allowed_hosts.is_empty()
+    }
+}
+
 fn status(state: &Server, auth: bool) -> Response {
-    Json(json!({"authenticated":auth || state.config.access.is_none(),"version":1,"mode":if state.config.access.is_some(){"lan"}else{"local"}})).into_response()
+    let paired = state.config.access.is_some();
+    let mut response = Json(json!({
+        "authenticated": auth || !paired,
+        "version": 1,
+        "mode": if paired { "lan" } else { "local" }
+    }))
+    .into_response();
+    // 旧 SDK 严格校验 v1 JSON，响应头单独告知文件打开方式，代理入口不需要启用配对。
+    if state.config.remote_files() {
+        response
+            .headers_mut()
+            .insert("x-codexly-file-access", HeaderValue::from_static("remote"));
+    }
+    response
 }
 
 pub async fn info(State(state): State<App>, headers: HeaderMap) -> Response {

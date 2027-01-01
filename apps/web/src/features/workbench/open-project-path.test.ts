@@ -22,7 +22,7 @@ describe("文件打开与下载边界", () => {
     vi.stubGlobal("document", { createElement: () => link, body: { append } });
     const client = { openProject: vi.fn() };
     await openProjectPath(client, {
-      isLanAccess: true,
+      remoteFiles: true,
       projectId,
       request: { appId: "system-default", path },
       ...(rootPath === undefined ? {} : { rootPath }),
@@ -47,7 +47,7 @@ describe("文件打开与下载边界", () => {
     controller.abort();
     await expect(
       openProjectPath(client, {
-        isLanAccess: true,
+        remoteFiles: true,
         projectId: "project-1",
         request: { appId: "system-default", path: "demo.zip" },
         signal: controller.signal,

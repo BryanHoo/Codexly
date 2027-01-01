@@ -191,11 +191,7 @@ async fn checked_target(
 fn external_files(config: &Config) -> bool {
     // 反向代理域名不等同于本机使用，只有启用了配对的服务才可显式扩大远程访问。
     config.workspace_roots.is_empty()
-        && if config.access.is_some() {
-            config.allow_external_files
-        } else {
-            config.allowed_hosts.is_empty()
-        }
+        && (!config.remote_files() || (config.access.is_some() && config.allow_external_files))
 }
 
 async fn file_root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {

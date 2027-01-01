@@ -110,6 +110,25 @@ describe("CodexlyClient transport errors", () => {
     });
   });
 
+  it("keeps a proxy's file access separate from login mode", async () => {
+    const client = new CodexlyClient({
+      fetch: vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          jsonResponse(
+            { authenticated: true, mode: "local", version: 1 },
+            { headers: { "x-codexly-file-access": "remote" } },
+          ),
+        ),
+    });
+    await expect(client.getAccessStatus()).resolves.toEqual({
+      authenticated: true,
+      mode: "local",
+      version: 1,
+      remoteFiles: true,
+    });
+  });
+
   it("notifies unauthorized subscribers without swallowing the request error", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockResolvedValueOnce(

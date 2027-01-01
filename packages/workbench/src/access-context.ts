@@ -1,4 +1,4 @@
-import type { AccessStatusResponse } from "@codexly/protocol";
+import type { CodexlyAccessClient } from "./project-query-contracts.js";
 import { createContext, useContext } from "react";
 
 export type AccessError = "load" | null;
@@ -7,7 +7,7 @@ export type AccessState = Readonly<{
   error: AccessError;
   loading: boolean;
   pairing: boolean;
-  status?: AccessStatusResponse;
+  status?: Awaited<ReturnType<CodexlyAccessClient["getAccessStatus"]>>;
 }>;
 
 export type AccessContextValue = AccessState &
@@ -19,6 +19,7 @@ export type AccessContextValue = AccessState &
 
 export const AccessContext = createContext<AccessContextValue | undefined>(undefined);
 
-export function useIsLanAccess(): boolean {
-  return useContext(AccessContext)?.status?.mode === "lan";
+export function useRemoteFiles(): boolean {
+  const status = useContext(AccessContext)?.status;
+  return status?.remoteFiles === true || status?.mode === "lan";
 }

@@ -137,6 +137,9 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
       );
       try {
         const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+        const access = await fetch(origin + "/v1/access");
+        expect(await access.json()).toEqual({ authenticated: true, mode: "local", version: 1 });
+        expect(access.headers.get("x-codexly-file-access")).toBe(first ? null : "remote");
         const task = origin + "/v1/projects/p/tasks/" + taskId;
         const queue = task + "/queue";
         expect(await (await fetch(origin + "/v1/application-preferences")).json()).toMatchObject({

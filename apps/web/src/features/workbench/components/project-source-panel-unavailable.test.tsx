@@ -7,7 +7,7 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../i18n/i18n.js";
 import { ProjectSourcePanel } from "@codexly/workbench/views/project-source-panel";
 
-vi.mock("@codexly/workbench/access-context", () => ({ useIsLanAccess: () => true }));
+vi.mock("@codexly/workbench/access-context", () => ({ useRemoteFiles: () => true }));
 
 describe("局域网未知格式预览兜底", () => {
   it("无法读取为文本时展示友好下载入口", async () => {

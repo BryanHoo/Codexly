@@ -5,7 +5,7 @@ import { toast } from "@codexly/ui/core/notifications";
 import i18n from "i18next";
 
 type OpenProjectPathOptions = Readonly<{
-  isLanAccess: boolean;
+  remoteFiles: boolean;
   projectId: string;
   request: OpenProjectRequest;
   rootPath?: string;
@@ -14,10 +14,10 @@ type OpenProjectPathOptions = Readonly<{
 
 export async function openProjectPath(
   client: Pick<CodexlyClient, "openProject">,
-  { isLanAccess, projectId, request, rootPath, signal }: OpenProjectPathOptions,
+  { remoteFiles, projectId, request, rootPath, signal }: OpenProjectPathOptions,
 ): Promise<void> {
   signal?.throwIfAborted();
-  if (isLanAccess && request.appId === "system-default" && request.path !== undefined) {
+  if (remoteFiles && request.appId === "system-default" && request.path !== undefined) {
     const path = request.path;
     // 浏览器无法把服务端路径交给访问者的系统应用；只在用户确认下载时传输文件。
     toast.info(i18n.t("openMenu.remoteFileTitle", { ns: "workbench" }), {

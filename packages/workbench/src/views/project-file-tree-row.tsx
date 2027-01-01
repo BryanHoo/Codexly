@@ -1,5 +1,5 @@
 import { buildProjectFileDownloadUrl } from "@codexly/client";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import type { ProjectFileTreeRowProps } from "../workbench-project-file-tree-row-contracts.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import type { ProjectOpenAppId } from "@codexly/protocol";
@@ -36,7 +36,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
   projectRootId,
   projectRefreshing,
 }: ProjectFileTreeRowProps) {
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const data = item.getItemData();
   const name = getProjectFileTreeItemName(data);
@@ -58,7 +58,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
     onOpenProjectPath(appId);
   };
   const download =
-    isLanAccess && target?.type === "file"
+    remoteFiles && target?.type === "file"
       ? {
           name,
           url: buildProjectFileDownloadUrl("", projectId, target.relativePath, projectPath),

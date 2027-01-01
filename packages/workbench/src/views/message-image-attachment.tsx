@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@codexly/ui/core/button";
 import { ImagePreview } from "./image-preview.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@codexly/ui/core/dialog";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 type MessageImageAttachmentProps = Readonly<{
@@ -27,13 +27,13 @@ export function MessageImageAttachment({
   url,
 }: MessageImageAttachmentProps) {
   const { t } = useTranslation("conversation");
-  const isLanAccess = useIsLanAccess();
+  const remoteFiles = useRemoteFiles();
   const [isOpen, setIsOpen] = useState(false);
   const titleId = useId();
 
   return (
     <Dialog onOpenChange={setIsOpen} open={isOpen}>
-      <LanDownloadContextMenu enabled={isLanAccess} name={name} url={url}>
+      <LanDownloadContextMenu enabled={remoteFiles} name={name} url={url}>
         <DialogTrigger asChild>
           <Button
             aria-label={t("timeline.showImage", { name })}
@@ -72,7 +72,7 @@ export function MessageImageAttachment({
             <DialogTitle className="min-w-0 flex-1 truncate text-body-small" id={titleId}>
               {name}
             </DialogTitle>
-            {openOriginal && !isLanAccess && (
+            {openOriginal && !remoteFiles && (
               <Button
                 aria-label={t("timeline.openAttachment", { name })}
                 className={triggerChildren === undefined ? undefined : "me-10"}

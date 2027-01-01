@@ -1,5 +1,5 @@
 import { useWorkbenchClient } from "./project-context-state.js";
-import { useIsLanAccess } from "../access-context.js";
+import { useRemoteFiles } from "../access-context.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@codexly/protocol";
 import { Files, Paperclip, Wrench } from "lucide-react";
@@ -112,7 +112,7 @@ function InspectorSourceRow({
   onOpenAttachment: (attachmentId: string) => void;
   source: InspectorSource;
 }>) {
-  const remote = useIsLanAccess();
+  const remote = useRemoteFiles();
   if (source.kind === "attachment" && attachmentUrl !== undefined) {
     const content = <InspectorSourceContent source={source} />;
     const openKind = classifyMessageAttachment(source.attachment);

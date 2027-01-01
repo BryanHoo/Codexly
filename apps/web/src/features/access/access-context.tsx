@@ -17,7 +17,6 @@ import {
   type AccessContextValue,
 } from "@codexly/workbench/access-context";
 export {
-  useIsLanAccess,
   type AccessState,
   type AccessContextValue,
   type AccessError,
