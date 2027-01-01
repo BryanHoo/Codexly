@@ -6,19 +6,19 @@
 - `crates/service` 维护两端共用的存储、任务、文件、Git 和调度逻辑。
 - `packages/frontend-core` 维护与平台无关的视图模型、增量处理和状态推导。
 - `packages/ui` 维护两端共用 React 组件，复用 Frontend Core，通过 props 接收平台行为和文案。
-- `packages/client` 维护 Web HTTP/WebSocket 传输；桌面传输留在 `desktop/src/platform/tauri`，避免为复用界面绕行 Web 服务。
-- `crates/acp-host` 负责智能体接入，`crates/web-server` 和桌面应用各自负责传输、授权与装配。
+- `packages/client` 维护共享业务 SDK、客户端缓存、事件补发和重连。`packages/workbench` 复用整套工作台，平台能力在应用入口注入。
+- `crates/daemon-client` 提供启动、发现和本机传输。`crates/web-server` 承载独立后台和轻量 Web 入口。`crates/acp-host` 由后台启动，Tauri 只处理窗口权限和原生能力。
 
 ## 可复用示例
 
-`apps/web/src/shared/components/agent/code-block.tsx` 与 `desktop/src/shared/components/agent/code-block.tsx` 都包装 `@codexly/ui/agent/code-block`，各自注入翻译。跨端渲染优化应优先修改 `packages/ui/src/agent/code-block.tsx`。
+跨端渲染优化优先修改 [CodeBlock](../../../packages/ui/src/agent/code-block.tsx) 等共享组件。涉及业务请求与视图协作的改动放在[共享工作台](../workbench/shared/index.md)，不在桌面和浏览器分别复制控制器。
 
 会话中的 Agent 问答复用 [异步问答卡片](../../../packages/ui/src/core/async-questionnaire-card.tsx)。适配器应保留题目、选项和选项说明的结构，分别回传选项和自定义答案。平台注入翻译和提交逻辑。
 
 ## 检查项
 
 - [ ] 搜索共享包与两端调用者，确认现有导出和测试覆盖范围。
-- [ ] 将共用纯逻辑放入 Frontend Core、共用组件放入 UI，保留文件系统、IPC、网络等平台实现。
+- [ ] 将共用纯逻辑放入 Frontend Core、共用组件放入 UI，平台只适配连接和系统能力。
 - [ ] 共享包不得反向导入 `apps/web`、`desktop`、根 CLI 或具体交付实现。
 - [ ] 运行根 `pnpm lint:architecture`、`pnpm typecheck` 和相关测试；共享 UI 同时核对 Web 与桌面浏览器用例。
 

@@ -38,6 +38,11 @@
       "layers": ["shared"]
     },
     {
+      "name": "workbench",
+      "path": "packages/workbench",
+      "layers": ["shared"]
+    },
+    {
       "name": "client",
       "path": "packages/client",
       "layers": ["shared"]
@@ -72,9 +77,12 @@
     "pnpm check",
     "pnpm test:e2e",
     "pnpm test:performance:browser",
+    "cargo test --locked --manifest-path crates/Cargo.toml",
     "pnpm test:acp-host",
     "pnpm --dir desktop test:run",
     "pnpm --dir desktop test:browser",
+    "pnpm --dir desktop test:webview:build",
+    "pnpm --dir desktop test:webview",
     "pnpm --dir desktop check:web",
     "pnpm --dir desktop check:rust",
     "pnpm --dir desktop check"

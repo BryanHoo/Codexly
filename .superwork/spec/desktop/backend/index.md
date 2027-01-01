@@ -1,28 +1,21 @@
-# 桌面 Rust 后端
+# 桌面原生能力与后台连接
 
 ## 位置与职责
 
-`desktop/src-tauri/src/application` 定义应用命令和用例，`domain` 定义领域边界，`infrastructure` 承载引擎、存储和系统适配；`lib.rs`、`main.rs` 负责运行装配。`desktop/src-tauri/native` 包含平台原生辅助 crate。
+`desktop/src-tauri/src/application` 注册原生命令，`infrastructure` 承载窗口、终端、打包资源及系统适配。`lib.rs`、`main.rs` 负责装配。生产依赖只通过 `crates/daemon-client` 与独立后台连接，`crates/shared` 提供无业务状态的值类型、校验和文件工具。
 
 ## 契约与检查项
 
 - [ ] Tauri 命令、事件、前端 `platform/tauri` 与 `protocol` 的请求 / 响应保持一致；权限随能力配置维护，不让界面绕过路径或操作校验。
-- [ ] 同机应用数据位于 `~/.codexly`，遵循共享 Protocol 的目录 Schema、迁移和用量 SQL；参照 [本地目录与任务](../../../../docs/internals/local-catalog.md)。
-- [ ] 各 Agent 使用共享 TypeScript ACP 适配器的 stdio 宿主，配置、身份和能力由各连接维护。资源布局见 [ACP 宿主分发](../../../../docs/internals/agent-engines.md#桌面宿主分发)。
-- [ ] 共享宿主的实时事件经 Tauri Channel 发布时，按原生任务创建规则校验 `provider` 并保留合法引擎 ID，包括第三方 `acp-*`。缺省或无效值沿用 Codex 回退。回归入口为 `state_catalog.rs` 的原生事件身份测试。
+- [ ] 通过 `application/daemon.rs` 发现或启动后台。桌面不执行 SQLite 迁移、智能体分派或定时调度。业务数据由后台按[本地目录与任务](../../../../docs/internals/local-catalog.md)管理。
+- [ ] 窗口权限在 `application/daemon_transport.rs` 依据真实 label、方法、路径和资源来源校验。原生系统接口不允许从 Web 访问。文件窗口、桌宠不得获取主窗口的业务权限和订阅能力。
+- [ ] 订阅透明传递协议帧，使用 Channel 确认水位限制积压。慢窗口与取消操作只影响自己的连接。[跨端验证](../../../../desktop/tests/webview/daemon.spec.ts)必须使用隔离数据目录与真实私有 IPC。
 - [ ] 文件、进程、终端与生命周期操作保持有界，取消和退出释放资源；遵守 Cargo 的 `unsafe_code = "forbid"` 与平台条件编译。
-- [ ] Windows 超过 20,000 条暂存与未暂存变更时，Git 行数统计按两侧顺序读取，避免同一 index/blob 的并发磁盘争用；保留每个命令 30 秒超时，小清单与其他平台仍并行。用 `performance_baseline_large_git_status_pages` 的 10k/50k/100k 清单验证，不能通过放宽超时掩盖回归。
+
 - [ ] 执行 `pnpm --dir desktop check:rust`：格式检查、Clippy、全特性测试及 Release 性能基线；平台专属功能在 macOS / Windows / Ubuntu 对应环境验证。
 - [ ] 协议、ACL 和打包变化同时执行 `pnpm --dir desktop check:web` 中的 Tauri 约束检查；完整门槛 `pnpm --dir desktop check` 还包含版本与供应链检查。
 
 构建环境与本地打包命令以 [贡献指南（桌面端开发与构建）](../../../../CONTRIBUTING.md#桌面端开发与构建) 为准。
-
-## 运行中会话的快照边界
-
-- Codex 历史读取与实时事件并行时，必须在读取开始前观察目标任务的修订号，并在同一 Runtime 临界区校验修订号、运行时代次及捕获 checkpoint；发生冲突的旧正文不能带着最新事件序号返回，否则会吞掉文字完成和工具开始事件。
-- 每轮首个 `message.delta` 会通过 `assistant_reply_started` 触发 `ProjectProvider` 的标题元数据同步，读取并回写聊天快照。分屏保持挂载、直接发送新消息时同样会触发该读取；验证快照竞争不能只覆盖打开或切回会话。
-- 复用 Web 的有限重读原则：冲突最多重新读取一次，持续冲突返回 `TASK_SNAPSHOT_BUSY`，保留实时订阅；其他任务的输出不能导致目标任务重读。观察者只保存有界计数，不复制聊天正文，取消请求后释放观察者。
-- 回归入口为 `state_snapshot_tests.rs`（补齐正文、持续输出、其他任务及取消清理）、`state_skill_snapshot_tests.rs`（换代保护）及 `task-timeline-streaming.browser.test.tsx`（文字接命令、双分屏不导航发送及首字快照同步，Chromium / WebKit）。
 
 ## 系统通知资源
 
@@ -44,17 +37,12 @@
 - 宿主通过有界通道输出正文、工具更新和回合终态。通过 `pnpm test:acp-host` 验证编译产物的协议和背压行为。
 
 - macOS 仅 Modern 14.5 / Safari 17.5，禁止恢复 Legacy 构建、兼容渲染器或独立更新清单。
-- 共享 ACP Rust 宿主只能有一份，使用 Tauri externalBin 参与签名 / 公证；资源只携带共享宿主及许可，Agent 按本机发现和用户选择安装。旧版包含引擎的资源清单继续可读。安装后不能用签名前摘要判断签名后的程序损坏。
+- 分发独立后台和共享 Rust 宿主，各自只打包一份，使用 Tauri `externalBin` 参与签名与公证。安装后不能用签名前摘要判断签名后的程序损坏。布局见[宿主分发](../../../../docs/internals/agent-engines.md#桌面宿主分发)。
 - 桌面与 Web 从 `crates/acp-host` 构建目标平台的宿主。CI 在 macOS Apple Silicon / Intel、Windows 与 Ubuntu 运行编译产物的协议、队列和附件测试。
 - 生产加载必须使用声明 sidecar 布局的清单和应用同级宿主，缺失时明确失败，禁止回退资源目录中的未签名宿主。
-- 桌面调度器只加载 ACP 计划。旧版计划和运行记录不参与调度或迁移。
+
 
 ## 应用更新
 
 - 只有带发布工作流构建标记的桌面应用才会后台检查、下载和退出时自动安装。手动检查始终可用。自动下载模式默认在确认退出时安装，重启模式在用户点击「重启并安装」时安装。切换两种自动下载模式时保留已下载的包。也支持仅检查并提醒或手动检查。GitHub 清单与安装包使用现有发布渠道。手动触发的应用内安装依据打包形态判断，macOS 本地打包的 `.app` 也可以手动安装签名更新。调试构建、Windows 便携版和 Linux Deb 使用下载安装包入口。
-- 已下载的包经签名校验后保存在进程临时文件中。安装须等终端、ACP 和存储完成清理，取消退出或选择放弃未保存数据时跳过安装。Windows 安装器可结束应用进程，自动退出安装不重新打开应用。实现见 [应用更新运行时](../../../../desktop/src-tauri/src/application/app_update_runtime.rs)，偏好与重启入口见 [桌面浏览器测试](../../../../desktop/tests/browser/app-update-settings.browser.test.tsx)。
-
-## 定时任务日历
-
-- Web 和桌面以固定 UTC+8 解释计划日历，持久化的起点、结束边界和触发时刻使用绝对时间。
-- 两端共用 `tests/fixtures/acp-plan-discovery-times.json` 验证 ACP 计划读取和下次执行时刻。桌面调度测试补充月末和包含式结束边界。
+- 已下载的包经签名校验后保存在进程临时文件中。等待终端和偏好写入收尾，取消退出或放弃未保存数据时跳过安装。[安装前通知后台](../../../../desktop/src-tauri/src/application/app_update_runtime.rs)只能缩短一次空闲计时。若后台仍有连接或工作，Windows 安装器必须在替换被占用的文件前退出，禁止结束该后台的宿主。回归见[更新偏好](../../../../desktop/tests/browser/app-update-settings.browser.test.tsx)。

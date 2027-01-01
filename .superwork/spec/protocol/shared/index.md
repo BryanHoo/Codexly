@@ -7,7 +7,7 @@
 ## 契约与检查项
 
 - [ ] 保持内部依赖图最底层，不导入其他内部包，也不承载运行时编排或 Provider 专有逻辑。
-- [ ] 协议变化同时核对 Client、Server、两种 Provider 及桌面原生 / 前端映射，并更新契约测试和 `CHANGELOG.md`。
+- [ ] 协议变化同时核对 SDK、Daemon、宿主、工作台与传输边界，并更新契约测试。用户可见变动同步 `CHANGELOG.md`。
 - [ ] 修改 `local-catalog-schema.json`、`app-storage-migration.json` 时同步验证 Node / Rust 消费者和同机共享存储兼容性。
 - [ ] 执行 `pnpm exec vitest run packages/protocol/src`、`pnpm typecheck`、`pnpm lint:architecture`；按影响补充消费者测试。
 
@@ -20,7 +20,7 @@
 
 ## 侧栏任务按 Agent 分页
 
-- Web 项目和临时任务的分页及目录接口接受可选的 `engines` 参数，格式与全局搜索相同。桌面 `list_tasks` 接收对应的 `providers` 数组。两端在目录查询中先按 Agent 筛选，再生成分页游标。
+- 项目和临时任务的分页及目录接口接受可选的 `engines` 参数，格式与全局搜索相同。后台在目录查询中先按 Agent 筛选，再生成分页游标。
 - 每个任务分组从后端读取五条匹配记录。后端返回的游标决定是否可继续读取。页缓存按项目及 Agent 集合区分，切换筛选后从五条预览开始。
 - 项目工作台与侧栏共用默认分页。新任务与标题更新同步到已加载的匹配页，保留筛选范围和后端游标。定时任务实际启动后，刷新所属项目的侧栏目录。
 
@@ -31,7 +31,7 @@
 
 ## 复制 Agent 会话 ID
 
-- 侧栏任务菜单和任务看板在点击复制时，按项目和应用任务 ID 从本地目录读取当前的 ACP 原生会话 ID。Web 使用任务的 `GET …/session-id`，桌面使用 `task.session_id.read`。响应为 `{ sessionId: string | null }`。空绑定提示会话尚未建立，剪贴板保留原内容。读取只访问目录。
+- 侧栏任务菜单和任务看板在点击复制时，按项目和应用任务 ID 从本地目录读取当前的 ACP 原生会话 ID。各端使用任务的 `GET …/session-id`。响应为 `{ sessionId: string | null }`。空绑定提示会话尚未建立，剪贴板保留原内容。读取只访问目录。
 
 ## 应用版本与 ACP Agent 版本
 
@@ -41,7 +41,7 @@
 
 - Web 和桌面共用 `AcpAgentCatalogProgress`。手动更新从 `checking` 开始，宿主持安装锁比较目标版本和已安装版本，仅在发现更高版本时进入安装。更新操作返回保存后的目录快照，界面从其中读取已安装版本。
 - `downloading` 仅在知道真实字节总量时提供 `total`，界面据此计算百分比。npm 安装进度使用宿主返回的下载信息，未知总量时显示不定量进度。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-catalog.browser.test.tsx`。
-- 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。桌面沿用字符串错误帧，Web 沿用 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-agent-picker.browser.test.tsx`。
+- 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。SDK 统一解码后台的 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-agent-picker.browser.test.tsx`。
 
 ## 智能体原生用户交互
 
@@ -57,7 +57,7 @@
 - Web 与桌面回合通过可选 `stopReason` 保留 ACP 原始停止原因，事件和历史读取不得丢弃；旧历史和其他 Provider 可省略。
 - 聊天展示将 `end_turn`、`refusal` 标为已完成，将 `cancelled`、`max_tokens`、`max_turn_requests` 标为中断并保留已有正文。展示完成不等于自动化成功。
 - ACP 辅助生成必须同时满足 `status === "completed"` 和 `stopReason === "end_turn"`；拒绝、截断和缺失原因均拒绝交付结果，错误保留具体原因，仍释放临时会话。
-- 回归入口：`crates/acp-host/tests/stdio.rs`，以及 `desktop/src/protocol/acp-session.test.ts`。
+- 回归入口：`crates/acp-host/tests/stdio.rs`，以及 `packages/protocol/src/acp-session.test.ts`。
 
 ## Web 诊断契约
 
@@ -67,14 +67,14 @@
 ## 归档日期清理契约
 
 - `DeleteArchivedTasksRequestSchema` 支持可选 ISO 日期时间 `updatedBefore`；省略表示全部归档，提供时仅删除最后更新时间严格早于截止点的任务。界面选择日期时，两端按用户本地日历零点转换，不含截止日期当天；月份快捷选项按自然月并截断月底日期。
-- 删除范围覆盖全部归档分页，不受当前搜索影响；确认弹窗固定截止点，空白或无效自定义日期不得回退为全部删除。HTTP 在 AJV 移除额外字段前拒绝未知筛选，幂等指纹包含截止点。
-- 先收集目标再按最多 4 项并发删除。共享服务在执行前复查更新时间，防止收集后新更新的任务误删；桌面保持原生删除链路。两端复用 `packages/frontend-core/src/archived-task-deletion.ts` 与 `packages/ui/src/core/archived-task-delete-control.tsx`，搜索加载不能重置日期范围。
-- 验证入口：`tests/e2e/app-shell-archived-tasks.spec.ts` 及桌面 `archived-task-delete-all.test.ts`、`archived-tasks-dialog.browser.test.tsx`。
+- 删除范围覆盖全部归档分页，不受当前搜索影响；确认弹窗固定截止点，空白或无效自定义日期不得回退为全部删除。后台拒绝未知筛选，幂等指纹包含截止点。
+- 先收集目标再按最多 4 项并发删除。共享服务在执行前复查更新时间，防止收集后新更新的任务误删。两端复用 `packages/frontend-core/src/archived-task-deletion.ts` 与 `packages/ui/src/core/archived-task-delete-control.tsx`，搜索加载不能重置日期范围。
+- 验证入口：`tests/e2e/app-shell-archived-tasks.spec.ts` 及桌面 `archived-tasks-dialog.browser.test.tsx`。
 
 ## 项目树创建文件与文件夹
 
-- `CreateProjectFileRequest` 使用 `{ parentPath: string | null, name, type: "file" | "directory" }`；null 表示选定项目根。HTTP `POST /v1/projects/:projectId/files/create` 沿用根目录授权和幂等，桌面通过原生 `create_project_file` 命令并显式注册主窗口 ACL。两端响应为 `{ path, tree }`，tree 是父目录权威快照。
-- 新建操作使用可移植名称子集，拒绝分隔符、控制字符、Windows 保留名和末尾点/空格；父目录必须在真实项目根内，不能经符号链接逃出。使用 Node 独占 `wx`、Tokio `create_new` / `create_dir`，同名报 `PROJECT_FILE_CONFLICT` 并保留原内容，不能先检查存在再写入。
+- `CreateProjectFileRequest` 使用 `{ parentPath: string | null, name, type: "file" | "directory" }`；null 表示选定项目根。HTTP `POST /v1/projects/:projectId/files/create` 沿用根目录授权和幂等。桌面桥接仅允许主窗口执行。两端响应为 `{ path, tree }`，tree 是父目录权威快照。
+- 新建操作使用可移植名称子集，拒绝分隔符、控制字符、Windows 保留名和末尾点/空格；父目录必须在真实项目根内，不能经符号链接逃出。使用 Tokio `create_new` / `create_dir`，同名报 `PROJECT_FILE_CONFLICT` 并保留原内容，不能先检查存在再写入。
 - 创建弹窗与菜单共用 `packages/ui/src/core/project-file-creation.tsx` 和 `project-file-creation-menu.tsx`；校验、同步提交锁、错误保留名称及焦点行为一致。菜单进入弹窗时阻止菜单关闭抢回焦点；取消不写入，提交期间锁定关闭，关闭后回到对应目录。
 - 创建响应直接更新父目录缓存，等待 Headless Tree 子项刷新完成后再展开目录；不能在 loading 期间调用 expand，因为会被忽略。保留其他目录展开状态，不轮询或重载整树。
 - 回归入口：Rust `workspace::file_creation`，桌面 `project-file-creation.browser.test.tsx`，Web `tests/e2e/app-shell-file-creation.spec.ts`。覆盖独占创建、越界、中文名、根/子目录菜单、提交互斥、错误恢复，以及三浏览器与真实触屏。
@@ -103,14 +103,14 @@
 - 保留优先级、确定性与约束强度，不能将推测改成事实或将建议升级为强制要求。复杂提示词保护已有结构与示例；只使用提供的文本，保留对历史、附件及仓库的引用，不臆测未提供内容或声称已验证。不默认添加角色、分步推理或自检流程。
 - HTTP `POST /v1/projects/:projectId/prompt-optimization` 与原生命令 `optimize_prompt` 接收有界正文，返回 `{ text }`；原生通道不绕行 HTTP。临时会话同样支持。
 - 成功只替换当前未发生编辑的草稿正文并恢复焦点，保留附件；失败保留原文。请求互斥，空输入禁用；会话切换、卸载或编辑后丢弃迟到结果。
-- 配置沿用各端应用偏好持久化，与 Codex 原生配置独立。验证入口：`pnpm eval:prompts`，桌面双浏览器 `tests/browser/prompt-optimization.browser.test.tsx` 及 Rust `local_settings`。
+- 配置沿用各端应用偏好持久化，与 Codex 原生配置独立。验证入口：`pnpm eval:prompts`，桌面双浏览器 `desktop/tests/browser/prompt-optimization.browser.test.tsx` 及 Rust `local_settings`。
 
 ## 按文件丢弃 Git 变更
 
-- `DiscardProjectChangesRequest` 固定 `expectedSnapshot`、1–500 个唯一相对 `paths` 及可选 `repository`。Web `POST /v1/projects/:projectId/git/discard` 复用授权根、幂等及 Git 写锁；桌面 `discard_project_changes` 使用本地链路、主窗口 ACL，不启动模型。响应均为更新后的 Git 状态。
+- `DiscardProjectChangesRequest` 固定 `expectedSnapshot`、1–500 个唯一相对 `paths` 及可选 `repository`。各端通过 `POST /v1/projects/:projectId/git/discard` 复用授权根、幂等及 Git 写锁，桌面限主窗口访问。操作不启动模型，返回更新后的 Git 状态。
 - 丢弃恢复所选文件的暂存区及工作区，并删除所选新增文件；重命名包含源路径。已暂存删除在 index 中没有条目，必须显式从 HEAD 恢复。未选文件及其暂存内容保留。批量路径按字面量处理，NUL stdin 或有界批次传输；子模块交由外部工具，不清理忽略文件或嵌套仓库。
-- 两端共用 Git 工作区的确认流程，弹窗固定路径及快照；取消不写入，过期快照拒绝执行，成功保留提交信息，失败也刷新实际状态。桌面分页不自动扩大选择范围。
-- 回归入口：客户端 `http-client-git.test.ts`、原生 `git_discard.rs` 与 `desktop/tests/browser/git-discard.browser.test.tsx`（两端、Chromium / WebKit）。用户说明见 [Git 工作流](../../../../docs/user/git-workflow.md)。
+- 两端共用 Git 工作区的确认流程，弹窗固定路径及快照；取消不写入，过期快照拒绝执行，成功保留提交信息，失败也刷新实际状态。分页不自动扩大选择范围。
+- 回归入口：客户端 `http-client-git.test.ts`、服务 `git_discard.rs` 与 `desktop/tests/browser/git-discard.browser.test.tsx`（两端、Chromium / WebKit）。用户说明见 [Git 工作流](../../../../docs/user/git-workflow.md)。
 
 - 丢弃入口遵循文件上下文层级：单文件在文件行尾显示恢复图标（悬停/键盘聚焦显示，触屏常显），批量操作收进列表更多菜单，显示所选数量，无选择时禁用。单文件丢弃仅移除该文件的勾选，不清空其他选择，不触发 diff 导航；两类入口共用固定快照确认。
 

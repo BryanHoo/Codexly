@@ -1,21 +1,23 @@
-# Web 服务与交付适配
+# 独立后台与 Web 入口
 
 ## 位置与职责
 
-`crates/web-server/src` 装配 Axum HTTP / WebSocket 服务并校验访问权限。文件、Git、存储和宿主通信复用 `crates/service`。详见 [Rust 后端架构](../../../../docs/internals/rust-backend-architecture.md)。
+`crates/web-server/src/daemon.rs` 运行独立后台并装配统一的 Axum 路由。`gateway.rs` 保留端口和入口配置。`crates/daemon-client` 负责本机连接与选主，`crates/service` 提供文件、Git、存储、调度和宿主通信。详见 [Rust 后端架构](../../../../docs/internals/rust-backend-architecture.md)。
 
 ## 契约与检查项
 
-- [ ] 按任务绑定选择 ACP 智能体。浏览器通过服务端访问共享适配器。
+- [ ] 后台按任务绑定选择智能体，Codex 直连 App Server，其他智能体使用 ACP。所有客户端使用同一个后端执行路径。
 - [ ] 同步 I/O 放入阻塞线程池，业务数据统一位于 `~/.codexly`，遵循共享 Schema 与迁移契约。
 - [ ] HTTP / WebSocket 交付遵循 Protocol，保留认证、目录权限、幂等和取消清理；事件按增量发送，保持背压与有界保留，避免逐 token 触发历史或统计 I/O。
 - [ ] 文件读取与条件保存遵循 [文本编辑契约](../../../../docs/internals/text-file-editing.md)；Git 动作遵循 [Git 工作流](../../../../docs/user/git-workflow.md)，写锁、快照校验和幂等边界不能被路由拆分绕过。
 - [ ] Git 状态快照须覆盖 HEAD、分支、暂存对象与模式以及变更文件元数据。porcelain v2 的 NUL 记录须保留完整文件路径和对象信息，提交前重新读取并校验快照。Git 工作流回归覆盖相同状态码下替换索引对象、改变索引模式和移动 HEAD。
-- [ ] Web Git 提交接受状态列表中的完整文件选择，提交请求与状态读取共用文件数上限。Git 通过标准输入接收批量写入路径，并按字节分批读取暂存对象，最终创建一个提交。回归覆盖 800 个长路径以及未勾选的暂存文件。
+- [ ] Git 提交接受状态列表中的完整文件选择，提交请求与状态读取共用文件数上限。Git 通过标准输入接收批量写入路径，并按字节分批读取暂存对象，最终创建一个提交。回归覆盖 800 个长路径以及未勾选的暂存文件。
 - [ ] 本地任务目录和搜索分别遵循 [本地目录与任务](../../../../docs/internals/local-catalog.md)、[全局搜索](../../../../docs/internals/global-search.md)。
-- [ ] 运行 `cargo test --locked --manifest-path crates/Cargo.toml`，再运行 `pnpm build:node` 和 `pnpm exec vitest run src/rust-*.test.ts`。性能变化运行 `pnpm test:performance`。
+- [ ] 运行 `cargo test --locked --manifest-path crates/Cargo.toml`，再运行 `pnpm build` 和 `pnpm exec vitest run src/daemon.test.ts src/rust-*.test.ts`。跨端与性能验证分别见[迁移验收](../../../../docs/operations/migration-acceptance.md)和[性能基线](../../../../docs/operations/performance-baseline.md)。
 
 ## WebSocket 事件补发
+
+- 宿主响应和事件按同一输出顺序进入后台。[宿主接收](../../../../crates/web-server/src/host.rs)在交付快照前通过 `observe_snapshot` 推进对应检查点。客户端只在同代次、同任务内合并，超窗重新同步。每条连接的 `taskViews` 单独计算，断开时不得释放其他连接的历史引用。
 
 - 项目事件连接按 `connection.ready`、保留事件、实时事件的顺序发送。每条连接等待当前帧的写入回调再发送下一帧，事件保留窗口与单连接写缓冲分别计量。实时积压超过预算或写入超时的连接以 `1013` 退出，客户端从快照恢复。网络重连的退避在收到 `connection.ready` 所报告序号对应的事件后重置。
 - [真实回环测试](../../../../src/rust-web-server.test.ts)覆盖配对撤销、心跳、快照和事件。 [客户端测试](../../../../packages/client/src/event-client.test.ts)覆盖退避及快照恢复。
@@ -46,10 +48,8 @@
 - `/v1/temporary/acp/{engine}/preview` 复用项目 ACP 授权和预览处理，不把客户端传入的任意路径交给 Agent。
 - 预览超时使用可重试 `PROVIDER_ERROR`；Protocol 的 mutation 错误枚举包含服务端兜底 `INTERNAL_ERROR`，客户端不能把正常结构的 HTTP 500 二次误报为协议不匹配。
 
-## 启动与调度锁隔离
+## 后台生命周期与调度
 
-- Schema 初始化应与运行中的调度互斥分开，禁止通过删除锁文件或终止其他实例解决竞争。用 [多进程启动测试](../../../../crates/web-server/tests/storage_startup.rs)复测首次启动和重启。
-
-## ACP 定时任务手动运行
-
-- Web 的计划运行接口与桌面 ACP 计划命令共用数据库领取条件。手动运行校验计划及状态修订，按运行 ID 复用重试，保留下次触发时间，并由调度器恢复待执行记录。已存在未确认或正在领取的运行时，数据库拒绝新的领取。
+- 新版取得后台锁和旧宿主锁后才可迁移。检查[并发启动](../../../../crates/web-server/tests/storage_startup.rs)和[客户端恢复](../../../../src/daemon.test.ts)。禁止根据 PID 或端点文件时间强制接管。
+- 关闭窗口、浏览器和 Web 入口只能释放连接。后台独立完成已接受的写入。无连接、无待执行工作时默认空闲两分钟退出，确认退出前复核宿主、目录和连接代次。
+- 计划目录全端共享，规则按 UTC+8 展开。启动时事务合并旧分区。手动运行校验定义及状态修订，按运行 ID 复用重试并保留下次触发时间。已有未确认或正在领取的运行时拒绝新的领取。见[调度与幂等](../../../../docs/internals/scheduled-task-idempotency.md)。

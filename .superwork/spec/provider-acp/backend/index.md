@@ -1,11 +1,11 @@
-# 共享 ACP 适配器与桌面宿主
+# 共享智能体宿主
 
-Web 和桌面通过 [Rust 宿主](../../../../crates/acp-host/src/main.rs)接入共享 ACP 运行时。[CodeFree O 适配器](../../../../crates/codefree-o-acp/src/main.rs)使用 Rust ACP SDK 并[独立发包](../../../../packages/codefree-o-acp/README.md)。
+只有独立后台按需启动 [Rust 宿主](../../../../crates/acp-host/src/main.rs)。Codex 直连本机 App Server，其他智能体使用 ACP v1。[CodeFree O 适配器](../../../../crates/codefree-o-acp/src/main.rs)使用 Rust ACP SDK 并[独立发包](../../../../packages/codefree-o-acp/README.md)。
 
 ## 契约与检查项
 
-- [ ] Web 与桌面共用 ACP v1 会话、历史、队列和 Agent 配置逻辑。可选能力以握手结果为准，提交结果未知时保留原提交记录。参见 [ACP 存储与恢复约束](../../core/shared/index.md#acp-生产存储与恢复)。
-- [ ] 改动共享接口时核对 Web CLI 和桌面宿主。改动宿主请求或响应时同步核对 Rust 客户端的参数校验、请求身份和错误语义。
+- [ ] 各端共用会话、历史、队列和 Agent 配置逻辑。可选能力以握手结果为准，提交结果未知时保留原提交记录。参见 [ACP 存储与恢复约束](../../core/shared/index.md#acp-生产存储与恢复)。
+- [ ] 改动共享接口时核对后台调用方和 SDK。改动宿主请求或响应时同步核对 Rust 客户端的参数校验、请求身份和错误语义。
 - [ ] 首次托管安装和卸载后重装时，Codex 与 Antigravity 使用 Rust 宿主目录快照中锁定的版本，CodeFree O 使用适配器包版本。回归入口为 `crates/acp-host/tests/stdio.rs`。
 - [ ] 托管 npm 安装和更新提供当前下载包的实际字节进度。Web 与桌面在已知总大小时显示真实百分比，仅有已下载字节数时显示下载大小和滑动进度条。下载或安装阶段没有字节数据时显示明确标为估算的百分比，实际数据可用后立即切换。其他阶段显示状态文字。回归入口为 `crates/acp-host/src/agents/install.rs` 和 `acp-catalog.browser.test.tsx`。
 - [ ] CodeFree O 的安装和更新以当前 Codexly 内置适配器验证过的固定版本为准。安装新版 Codexly 后，只有已启用且安装版本较旧的 CodeFree O 才显示升级提醒。本机安装使用原生 CLI 升级并核验原入口的版本，托管安装原子发布新运行时。已打开的任务在下次发送时使用新版本恢复原会话。发送失败的原生提示通过 ACP 会话通知和回合错误转发。回归入口为 `crates/acp-host/src/agents.rs`、`crates/acp-host/tests/stdio.rs` 和 `crates/codefree-o-acp/tests/stdio.rs`。

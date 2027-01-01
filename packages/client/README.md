@@ -1,7 +1,9 @@
 # `@codexly/client`
 
-维护电脑 Web 与移动浏览器使用的轻量 HTTP/WebSocket 客户端和协议解码边界，负责 ACP 目录与智能体管理、ACP 定时计划、应用偏好、项目文件与文本编辑、Git、全局搜索、任务/回合控制以及 Agent Event 校验、Sequence Gap 检测、重连与取消清理。
+桌面、Web 和移动浏览器访问[同一个 Rust 后台](../../docs/internals/rust-backend-architecture.md)。通过本包公开的 `CodexlyClient` 调用业务接口，复用协议校验、错误映射、幂等键、请求取消、快照和事件恢复。浏览器使用 HTTP 与 WebSocket。Tauri 只注入[原生传输](../../desktop/src/platform/tauri/daemon-transport.ts)和资源地址。
 
-该客户端承载与具体智能体解耦的共享 ACP 协议；桌面应用直接通过 Tauri 原生传输与内置 `acp-host` 交互，不绕行 Web 服务。
+- `src/http-client*.ts` 提供任务、审批、计划、设置、文件、Git、搜索和诊断等操作。
+- `src/event-client.ts` 从项目检查点订阅，校验会话身份和序号，超出补发范围时通知调用者重新同步。
+- `src/runtime/` 维护客户端视图、任务缓存、订阅、增量提交和恢复。业务执行、权限判定和持久回执由后台负责。
 
-该包内部仅依赖 `@codexly/protocol`（搭配 `@sinclair/typebox` 与 `uuid`），不依赖后端或具体智能体实现。
+本包可依赖 `@codexly/protocol` 与 `@codexly/frontend-core`。应用和工作台通过公开入口使用 SDK，传输层不得依赖具体界面、Tauri 或服务实现。
