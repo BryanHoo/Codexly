@@ -11,14 +11,18 @@ use tokio::sync::Mutex;
 
 /// 旧版创建键仅用于定位升级前已落盘的任务和计划回执。
 pub fn legacy_id(project: &str, key: &str) -> String {
+    format!(
+        "acp-{}",
+        crate::encoding::encode_lower_hex(submission_digest(project, key))
+    )
+}
+
+pub(crate) fn submission_digest(project: &str, key: &str) -> [u8; 32] {
     let mut digest = Sha256::new();
     digest.update((project.len() as u64).to_be_bytes());
     digest.update(project.as_bytes());
     digest.update(key.as_bytes());
-    format!(
-        "acp-{}",
-        crate::encoding::encode_lower_hex(digest.finalize())
-    )
+    digest.finalize().into()
 }
 
 // 临时目录绑定至任务落库之前不能被另一端清理。普通项目任务不需要这把锁。

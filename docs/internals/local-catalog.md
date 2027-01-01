@@ -26,16 +26,17 @@ Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平�
 
 ## 核心表与权威归属
 
-| 数据                 | 权威位置                               | 规则                                                     |
-| -------------------- | -------------------------------------- | -------------------------------------------------------- |
-| 项目目录             | `managed_projects`                     | 独立 `project-<UUID>` 对应唯一规范化绝对路径（单文件夹） |
-| 任务管理元数据       | `managed_tasks`                        | 名称、项目归属、置顶、归档、更新时间和运行状态归应用管理 |
-| 任务首条消息预览     | `managed_task_previews`                | 首次非空输入行（最多 1024 Unicode 字符），只写一次       |
-| 执行绑定             | 任务的 `provider`、`session_id`        | 新任务独立生成 ID，首次执行才绑定原生线程或会话          |
-| 对话正文与执行上下文 | 对应智能体 + `~/.codexly/engines/acp/` | 通过 Codex App Server 或 ACP 按需加载、重放、恢复和分支  |
-| ACP 定时计划         | `acp_scheduled_plans`、`acp_plan_*`    | 计划定义、调度游标、运行记录、完成意图与独立二进制资源   |
-| 应用偏好             | `acp_application_preferences`          | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置    |
-| 迁移完成标记         | `managed_catalog_migration`            | 与全部旧数据导入记录在同一事务提交                       |
+| 数据                 | 权威位置                                               | 规则                                                             |
+| -------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| 项目目录             | `managed_projects`                                     | 独立 `project-<UUID>` 对应唯一规范化绝对路径（单文件夹）         |
+| 任务管理元数据       | `managed_tasks`                                        | 名称、项目归属、置顶、归档、更新时间和运行状态归应用管理         |
+| 任务首条消息预览     | `managed_task_previews`                                | 首次非空输入行（最多 1024 Unicode 字符），只写一次               |
+| 执行绑定             | 任务的 `provider`、`session_id`                        | 新任务独立生成 ID，首次执行才绑定原生线程或会话                  |
+| 对话正文与执行上下文 | 对应智能体 + `~/.codexly/engines/acp/`                 | 通过 Codex App Server 或 ACP 按需加载、重放、恢复和分支          |
+| 智能体投递           | `native_acp_submissions`、`native_acp_submission_keys` | 完整回执可按期回收，单独保留项目与提交键的定长摘要以拦截延迟重发 |
+| ACP 定时计划         | `acp_scheduled_plans`、`acp_plan_*`                    | 计划定义、调度游标、运行记录、完成意图与独立二进制资源           |
+| 应用偏好             | `acp_application_preferences`                          | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置            |
+| 迁移完成标记         | `managed_catalog_migration`                            | 与全部旧数据导入记录在同一事务提交                               |
 
 后台使用 `packages/protocol/src/sqlite-migrations.json` 的版本序列、`local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 和 5 秒 busy timeout。只有取得独占锁的后台执行迁移和业务读写，业务连接使用 `synchronous=FULL`。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
 

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CodexlyClient } from "@codexly/client";
 import { createHash } from "node:crypto";
-import { binary, createRustWebServer } from "../src/rust-web-server.js";
+import { binary, createRustWebServer, registerFixtureAgents } from "../src/rust-web-server.js";
 import { dirname, join } from "node:path";
 import { DatabaseSync as Database } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
@@ -305,12 +305,14 @@ it("v26 写入版本记录失败时回滚增列，重启后只升级一次并保
   }
 });
 
+async function connect(app: ReturnType<typeof createRustWebServer>) {
+  return new CodexlyClient({ baseUrl: await app.listen({ host: "127.0.0.1", port: 0 }) });
+}
+
 it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文仍被拒绝", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-web-receipt-"));
   roots.push(root);
   const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
-  const connect = async () =>
-    new CodexlyClient({ baseUrl: await app.listen({ host: "127.0.0.1", port: 0 }) });
   const project = "temporary";
   const input = {
     type: "prompt" as const,
@@ -328,13 +330,15 @@ it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文
     completedAt: null,
   };
   try {
-    const client = await connect();
+    const client = await connect(app);
     const sent = await client.startTask(project, { idempotencyKey: "sent" });
     const pending = await client.startTask(project, { idempotencyKey: "pending" });
     await app.close();
     // 旧版联合构建按原 JSON 字段顺序计算摘要。即使原上传已经消费也必须先核实回执。
     const db = new Database(join(root, "state-v2.sqlite3"));
     try {
+      db.exec("PRAGMA busy_timeout=5000");
+      db.exec("DROP TABLE native_acp_submission_keys");
       const digest = createHash("sha256").update(JSON.stringify(request)).digest("hex");
       const save = db.prepare(
         "INSERT INTO native_acp_submissions(project_id,submission_key,task_id,fingerprint,result_json,updated_at,reserved) VALUES(?,?,?,?,?,?,1)",
@@ -344,7 +348,7 @@ it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文
     } finally {
       db.close();
     }
-    const sdk = await connect();
+    const sdk = await connect(app);
     const options = { idempotencyKey: "sent" };
     const accepted = { taskId: sent.task.id, turn };
     expect(await sdk.submitTask(project, request, options)).toMatchObject(accepted);
@@ -353,7 +357,7 @@ it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文
     ).rejects.toMatchObject({ code: "SUBMISSION_OUTCOME_UNKNOWN" });
     await app.close();
     // 已核实的历史摘要应归一化。另一客户端重新排列外层和内层字段也可找回原结果。
-    const next = await connect();
+    const next = await connect(app);
     const reordered = {
       initialConfig: null,
       engine: request.engine,
@@ -369,6 +373,62 @@ it("0.74.1 的原序提交回执能跨构建重放，未决提交和改写正文
       next.submitTask(project, { ...request, input: { ...input, text: "其他正文" } }, options),
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await next.submitTask(project, reordered, options)).toMatchObject(accepted);
+  } finally {
+    await app.close();
+  }
+});
+
+it("过期和已删任务的回执清理后，断线重试不能重复投递或重建任务", async () => {
+  const root = await mkdtemp(join(tmpdir(), "codexly-expired-receipt-"));
+  roots.push(root);
+  registerFixtureAgents(root);
+  const app = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const project = "temporary";
+  const send = (client: CodexlyClient, idempotencyKey: string) =>
+    client.submitTask(
+      project,
+      {
+        type: "acp-prompt",
+        engine: "acp-fixture",
+        initialConfig: null,
+        input: { type: "prompt", text: "仅执行一次", attachments: [], skills: [] },
+      },
+      { idempotencyKey },
+    );
+  try {
+    const client = await connect(app);
+    const completed = async (client: CodexlyClient, key: string) => {
+      const { taskId } = await send(client, key);
+      await expect
+        .poll(async () => (await client.readTask(project, taskId)).snapshot.turns[0]?.status, {
+          timeout: 10000,
+        })
+        .toBe("completed");
+      return taskId;
+    };
+    const expired = await completed(client, "expired");
+    const removed = await completed(client, "removed");
+    await client.archiveTask(project, removed);
+    await client.deleteTask(project, removed);
+    await app.close();
+    const db = new Database(join(root, "state-v2.sqlite3"));
+    try {
+      db.exec("PRAGMA busy_timeout=5000");
+      db.prepare("UPDATE native_acp_submissions SET updated_at=1 WHERE task_id=?").run(expired);
+    } finally {
+      db.close();
+    }
+    const next = await connect(app);
+    // 新投递触发旧回执清理。在另外一次启动中验证，避免命中进程内应答。
+    await completed(next, "new");
+    await expect
+      .soft(send(next, "expired"))
+      .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
+    await expect
+      .soft(send(next, "removed"))
+      .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
+    expect((await next.readTask(project, expired)).snapshot.turns).toHaveLength(1);
+    expect(await next.readNavigableTask(project, removed)).toEqual({ task: null });
   } finally {
     await app.close();
   }

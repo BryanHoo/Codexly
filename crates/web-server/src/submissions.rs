@@ -180,7 +180,7 @@ pub async fn start(
     // 否则升级前已发送但未收到响应的请求会分配新任务，再次调用智能体。
     let store = &state.catalog;
     let legacy = store
-        .call("web.submission.legacy", json!({"projectId":id,"key":key}))
+        .call("acp.submission.previous", json!({"projectId":id,"key":key}))
         .await
         .map_err(|_| conflict())?;
     let mut previous_task = None;
