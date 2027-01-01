@@ -435,11 +435,11 @@ describe("task timeline process", () => {
     expect(markup.indexOf("你好")).toBeLessThan(markup.indexOf("正在运行"));
   });
 
-  it("shows completed reasoning summaries without exposing raw content", () => {
+  it("keeps the second reasoning heading in the collapsed details", () => {
     const markup = renderToStaticMarkup(<TaskSnapshotTimeline snapshot={snapshot} />);
 
     expect(markup).toContain('data-reasoning-summary=""');
-    expect(markup).toContain("Preparing final build and test verification");
+    expect(markup).not.toContain("Preparing final build and test verification");
     expect(markup).toContain("Preparing implementation");
   });
 

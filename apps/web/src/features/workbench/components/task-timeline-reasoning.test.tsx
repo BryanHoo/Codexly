@@ -77,7 +77,7 @@ describe("task timeline reasoning", () => {
     expect(reasoning).toContain("lucide-loader-circle");
   });
 
-  it("shows markdown summary as plain text in the title and excludes raw reasoning", () => {
+  it("keeps the Markdown heading separate from the summary body and raw reasoning", () => {
     const runningSnapshot: RuntimeTaskSnapshot = {
       ...snapshot,
       turns: [
@@ -99,8 +99,9 @@ describe("task timeline reasoning", () => {
 
     expect(markup).toContain('data-reasoning-summary=""');
     expect(markup).toMatch(
-      /<button[^>]*>[\s\S]*<span[^>]*data-slot="trace-title"[^>]*>Detaching from Redis init 查看 Redis 配置 和 init\.ts<\/span>[\s\S]*<\/button>/u,
+      /<button[^>]*>[\s\S]*<span[^>]*data-slot="trace-title"[^>]*>Detaching from Redis init<\/span>[\s\S]*<\/button>/u,
     );
+    expect(markup).not.toContain("查看 Redis 配置");
     expect(markup).not.toContain("**Detaching from Redis init**");
     expect(markup).not.toContain("https://example.com");
     expect(markup).not.toContain("原始推理不应显示");

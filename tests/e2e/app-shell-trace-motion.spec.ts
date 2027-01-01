@@ -30,8 +30,9 @@ for (const { reduced, width, theme } of [
       {
         id: "trace-reasoning",
         type: "reasoning",
-        content: "",
-        summary: "先检查工作区，再运行有针对性的测试。\n\n只读取必要文件，保持现有改动。",
+        content: "不公开的原始内容",
+        summary:
+          "## **检查工作区**\n\n先检查工作区，再运行有针对性的测试。\n\n只读取必要文件，保持现有改动。",
       },
     ];
     let sequence = 0;
@@ -164,7 +165,17 @@ for (const { reduced, width, theme } of [
           ),
       )
       .toBe(reduced ? 0 : 1);
-    await expect(thinking.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+    const summaryHeader = thinking.getByRole("button");
+    await expect(summaryHeader).toHaveAttribute("aria-expanded", "false");
+    await expect(summaryHeader.locator('[data-slot="trace-title"]')).toHaveText("检查工作区");
+    const summary = page.getByRole("dialog", { name: "检查工作区" });
+    const details = summary.getByRole("region", { name: "检查工作区" });
+    await summaryHeader.click();
+    await expect(details).toContainText("只读取必要文件，保持现有改动。");
+    await expect(details.getByRole("heading", { name: "检查工作区" })).toHaveCount(0);
+    await expect(summary).not.toContainText("不公开的原始内容");
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeHidden();
     await emitItem(
       {
         ...command,
