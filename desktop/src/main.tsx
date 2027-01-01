@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { I18nextProvider, i18n, synchronizeLanguagePreference } from "./i18n/i18n.js";
+import { I18nextProvider, i18n, initializeAppLanguage } from "@codexly/workbench/i18n";
 import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage, initializeAppStorage } from "./platform/tauri/app-storage.js";
 import {
@@ -64,7 +64,7 @@ async function startApplication(): Promise<void> {
     const { DesktopPetWindow } = await import(
       "./features/pets/components/desktop-pet-window.js"
     );
-    await synchronizeLanguagePreference();
+    await initializeAppLanguage();
     createRoot(applicationRoot, reactDiagnosticHandlers).render(
       <StrictMode>
         <I18nextProvider i18n={i18n}>
@@ -81,7 +81,7 @@ async function startApplication(): Promise<void> {
   ]);
   await initializeAppStorageSafely();
   initializeThemePreference();
-  await synchronizeLanguagePreference();
+  await initializeAppLanguage();
 
   // 应用装配集中在唯一入口，避免功能模块直接控制 React 根节点。
   createRoot(applicationRoot, reactDiagnosticHandlers).render(

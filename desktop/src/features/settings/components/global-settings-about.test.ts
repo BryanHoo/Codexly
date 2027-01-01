@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { GlobalSettingsAbout } from "./global-settings-about.js";
 
 const appInfo = {

@@ -13,8 +13,8 @@ import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/se
 import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
 import { GlobalSettingsPage as NativePage } from "../../src/features/settings/components/global-settings-page.js";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 export async function fixture(

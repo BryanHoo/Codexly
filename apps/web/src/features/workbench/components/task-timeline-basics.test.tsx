@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskItemKey, createTaskStore } from "@codexly/client/runtime/task-store";
 import {

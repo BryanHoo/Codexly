@@ -1,4 +1,4 @@
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 

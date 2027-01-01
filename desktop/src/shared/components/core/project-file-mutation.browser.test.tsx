@@ -7,7 +7,7 @@ import { userEvent } from "vitest/browser";
 import { ProjectFileRenameDialog } from "@codexly/workbench/views/project-file-mutation-dialog";
 
 it("重命名只选主名，禁止保留名称，并在失败后保留输入与错误", async () => {
-  const { i18n } = await import("../../../i18n/i18n");
+  const { i18n } = await import("@codexly/workbench/i18n");
   await i18n.changeLanguage("zh-CN");
   const host = document.createElement("div");
   document.body.append(host);
@@ -32,7 +32,7 @@ it("重命名只选主名，禁止保留名称，并在失败后保留输入与�
 
 it("删除失败保留错误，默认聚焦取消，提交期间禁止重复操作", async () => {
   const { ProjectFileDeleteDialog } = await import("@codexly/workbench/views/project-file-mutation-dialog");
-  const { i18n } = await import("../../../i18n/i18n");
+  const { i18n } = await import("@codexly/workbench/i18n");
   await i18n.changeLanguage("zh-CN");
   const host = document.createElement("div");
   document.body.append(host);

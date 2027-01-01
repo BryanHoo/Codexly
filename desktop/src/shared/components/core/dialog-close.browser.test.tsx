@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { TaskRenameDialog } from "@codexly/workbench/views/task-rename-dialog";
 import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 import { TaskDeleteDialog as WebTaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../styles/globals.css";
 
 afterEach(async () => {

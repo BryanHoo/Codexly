@@ -27,7 +27,7 @@ import type {
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
-import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
+import { getCurrentLanguage, useTranslation } from "@codexly/workbench/i18n";
 import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
 import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";

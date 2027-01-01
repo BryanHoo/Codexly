@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import {
   defaultScheduleDraft,
   type SchedulePreset,

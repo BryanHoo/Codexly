@@ -1,7 +1,7 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   SettingsField,

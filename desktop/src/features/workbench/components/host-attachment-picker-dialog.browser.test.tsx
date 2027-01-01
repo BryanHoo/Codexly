@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import type { HostFileListing } from "../../../protocol/index.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ComponentProps } from "react";

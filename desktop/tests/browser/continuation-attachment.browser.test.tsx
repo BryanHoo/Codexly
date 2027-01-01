@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import { nativeClient } from "../../src/features/projects/project-query-contracts.js";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";
 import { AccessContext } from "@codexly/workbench/access-context";
 import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";

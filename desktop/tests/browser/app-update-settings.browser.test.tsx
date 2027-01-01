@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { WorkbenchUpdatesProvider, useWorkbenchUpdates } from "@codexly/workbench/views/workbench-updates";
 import { appInfoQueryKey, appInfoQueryOptions } from "@codexly/workbench/app-update-query-options";
 import { GlobalSettingsAbout } from "../../src/features/settings/components/global-settings-about.js";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import type { AppInfoResponse } from "../../src/protocol/index.js";
 import { render } from "./render-component.js";
 

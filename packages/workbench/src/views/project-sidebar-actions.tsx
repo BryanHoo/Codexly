@@ -259,7 +259,9 @@ export function SidebarSettingsButton({
                 updateInfo.status === "ready" ? "about.restartToInstall" : "about.updateNow",
               ),
               updating: settingsT("about.updating"),
-              completed: settingsT("about.restartRequired"),
+              completed: settingsT(
+                "repositoryUrl" in updateInfo ? "about.restartRequested" : "about.restartRequired",
+              ),
               failed: settingsT("errors.update"),
               progress: settingsT("about.updateProgress"),
             }}

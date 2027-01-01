@@ -10,8 +10,8 @@ import {
 } from "@codexly/ui/core/acp-default-settings";
 import * as webFields from "@codexly/workbench/views/global-settings-fields";
 import * as desktopFields from "@codexly/workbench/views/global-settings-fields";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 const initial: AcpDefaults = {
   configOptions: [

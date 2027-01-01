@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskTimeline } from "@codexly/workbench/views/task-timeline";

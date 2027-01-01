@@ -4,7 +4,7 @@ import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 

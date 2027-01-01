@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 import { ProjectTodoList } from "@codexly/ui/core/project-todo-controls";
@@ -58,7 +58,7 @@ describe("project draft controls", () => {
     );
 
     await screen.getByRole("button", { name: "待办 2" }).click();
-    await expect.element(screen.getByText("Codexly的待办")).toBeVisible();
+    await expect.element(screen.getByText("Codexly 的待办")).toBeVisible();
     await expect.element(screen.getByText("修复登录状态恢复")).toBeVisible();
     await expect.element(screen.getByText("有未保存修改")).toBeVisible();
     expect(screen.getByRole("button", { name: "待办 2" }).element().querySelector("svg")).toBeNull();

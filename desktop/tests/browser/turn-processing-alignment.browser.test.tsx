@@ -7,7 +7,7 @@ import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { TurnProcessingTime } from "@codexly/workbench/views/task-timeline-status";
 import "../../src/shared/styles/globals.css";
-import { changeAppLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 
 afterEach(() => {
   vi.restoreAllMocks();

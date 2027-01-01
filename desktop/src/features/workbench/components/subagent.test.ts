@@ -1,7 +1,7 @@
 import type { AgentItem } from "@/protocol/index.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { getSubagentOperationTitle, parseSubagentOperation } from "@codexly/workbench/subagent";
 
 function tool(name: string): Extract<AgentItem, { type: "tool" }> {

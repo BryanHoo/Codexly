@@ -41,6 +41,8 @@ export const workbench = {
   },
   commit: gitCommit,
   diff: {
+    truncated: "Diff truncated; counts cover displayed content.",
+
     noTextChanges: "This operation made no text changes",
     inlineLimit: "Preview shortened. Open the file diff to see more.",
     previewUnavailable: "Text differences cannot be previewed for this file",
@@ -60,6 +62,9 @@ export const workbench = {
     showFileTree: "Switch to file tree",
   },
   composer: {
+    closeDraftEditing: "Close todo editing and keep unsaved changes",
+    editingDraft: "Editing todo",
+
     generating: "Generating",
     generationToolCalls_one: "{{count}} tool call",
     generationToolCalls_other: "{{count}} tool calls",
@@ -247,6 +252,8 @@ export const workbench = {
   },
   pending: pendingRequestEnglish,
   projectDialog: {
+    showSource: "View file contents",
+
     pdfOpen: "Open PDF",
     pdfUnavailable: "Inline PDF preview is unavailable. Open the file to view it.",
     closePdfPreview: "Close PDF preview",
@@ -349,6 +356,8 @@ export const workbench = {
   },
   archivedTasks: archivedTasksEnglish,
   sidebar: {
+    updateAvailableHint: "Update",
+
     copyTaskSessionId: "Copy Agent session ID",
     taskSessionIdUnavailable: "This task does not have an Agent session yet.",
     copyTaskSessionIdFailed: "Could not copy the Agent session ID. Try again.",

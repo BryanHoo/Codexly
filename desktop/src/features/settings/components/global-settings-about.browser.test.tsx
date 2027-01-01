@@ -6,7 +6,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { useState, type ReactNode } from "react";
 import { page } from "vitest/browser";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { GlobalSettingsAbout } from "./global-settings-about.js";
 import "../../../shared/styles/globals.css";
 

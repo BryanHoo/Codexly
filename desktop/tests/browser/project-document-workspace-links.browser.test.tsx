@@ -5,7 +5,7 @@ import { render } from "./render-component.js";
 import { userEvent } from "vitest/browser";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchDocumentWorkspace as Workspace } from "@codexly/workbench/views/workbench-document-workspace";
-import "../../src/i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 

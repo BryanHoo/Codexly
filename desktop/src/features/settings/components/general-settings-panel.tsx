@@ -5,11 +5,11 @@ import { productLogoPreference, productNamePreference } from "@codexly/workbench
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import type { AgentGlobalSettings, ProjectOpenApp } from "@/protocol/index.js";
-import "../../../i18n/settings-general.js";
+import "@codexly/workbench/settings-general";
 import { MonitorCog, Moon, Sun } from "lucide-react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import type { SupportedLanguage } from "../../../i18n/language-preference.js";
+import { useTranslation } from "@codexly/workbench/i18n";
+import type { SupportedLanguage } from "@codexly/workbench/language-preference";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   Tooltip,

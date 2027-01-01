@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import type { CodexlyArchivedTaskClient } from "../../projects/project-queries.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ArchivedTasksDialog } from "@codexly/workbench/views/archived-tasks-dialog";
 import "../../../shared/styles/globals.css";

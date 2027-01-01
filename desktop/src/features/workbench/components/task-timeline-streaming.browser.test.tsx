@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskEventTarget } from "@codexly/client/runtime/project-runtime-recovery";
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";

@@ -1,8 +1,8 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
 import { describe, expect, it } from "vitest";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import {

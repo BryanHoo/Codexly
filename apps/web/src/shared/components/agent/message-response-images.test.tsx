@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";

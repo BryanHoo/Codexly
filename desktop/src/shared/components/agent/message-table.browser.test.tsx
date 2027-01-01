@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import "@codexly/ui/agent/streaming-markdown.css";

@@ -3,7 +3,7 @@ import { exportDiagnostics } from "../../../platform/tauri/diagnostics.js";
 import { lazy, Suspense } from "react";
 
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import type { useWorkbenchShellController } from "@codexly/workbench/views/workbench-shell-controller";
 
 const LazyGlobalSettingsPage = lazy(() =>

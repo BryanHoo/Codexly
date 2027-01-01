@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { CommitChangesPanel } from "@codexly/workbench/views/commit-changes-panel";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../../shared/styles/globals.css";
 
 it("软键盘压缩视口后，提交区域仍位于面板内且可滚动到主操作", async () => {

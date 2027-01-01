@@ -5,7 +5,7 @@ import { beforeEach } from "vitest";
 beforeEach(async () => {
   // 测试模块先注册原生存储 mock，再动态读取 i18n，避免 setupFiles 提前缓存真实依赖。
   // Web 和桌面组件可能在模块加载时再次初始化同一实例，必须在用例开始前检查实际状态。
-  const { i18n } = await import("../../src/i18n/i18n.js");
+  const { i18n } = await import("@codexly/workbench/i18n");
   if (!i18n.isInitialized) {
     await new Promise<void>((resolve) => {
       const onInitialized = () => {

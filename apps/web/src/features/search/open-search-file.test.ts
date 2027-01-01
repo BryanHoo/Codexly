@@ -1,4 +1,4 @@
-import "../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@codexly/ui/core/notifications";

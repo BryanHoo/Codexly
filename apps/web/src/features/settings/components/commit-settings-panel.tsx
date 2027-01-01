@@ -1,6 +1,6 @@
 import type { AgentGlobalSettings } from "@codexly/protocol";
 import { GenerationPromptsSettings } from "@codexly/ui/core/generation-prompts-settings";
-import { getCurrentLanguage } from "../../../i18n/i18n.js";
+import { getCurrentLanguage } from "@codexly/workbench/i18n";
 
 export function CommitSettingsPanel<
   T extends Pick<

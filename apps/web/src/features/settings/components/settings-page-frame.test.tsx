@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 
 describe("SettingsPageFrame", () => {
   it("展示设置弹窗、搜索与分组导航，并保留局域网入口", async () => {

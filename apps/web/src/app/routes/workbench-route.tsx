@@ -3,7 +3,7 @@ import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { createRoute, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import type { WorkbenchShellProps } from "@codexly/workbench/workbench-shell-contracts";
 import { browserWallpapers } from "../../features/settings/browser-wallpapers.js";
 import { WorkbenchBackground } from "@codexly/workbench/views/workbench-background";

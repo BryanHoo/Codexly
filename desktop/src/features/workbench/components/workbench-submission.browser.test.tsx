@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { useStore } from "zustand";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-selectors.js";

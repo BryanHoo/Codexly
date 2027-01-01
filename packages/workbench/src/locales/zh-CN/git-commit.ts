@@ -3,6 +3,8 @@ import { gitActionsChinese } from "@codexly/frontend-core/project-git-actions";
 import { gitPushChinese } from "@codexly/frontend-core/project-git-push";
 
 export const gitCommit = {
+  loadedFiles: "已加载 {{loaded}}/{{total}} 项，仅勾选已加载文件",
+
   ...gitWorkspaceChinese,
   ...gitPushChinese,
   ...gitActionsChinese,

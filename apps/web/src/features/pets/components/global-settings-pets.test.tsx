@@ -2,7 +2,7 @@ import type { WorkbenchPetDescriptor } from "@codexly/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import {
   GlobalSettingsPetsView,
   resolveEnabledPetSettings,

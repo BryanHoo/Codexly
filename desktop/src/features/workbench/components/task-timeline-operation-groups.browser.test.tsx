@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createStore } from "zustand/vanilla";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import {
   createTaskItemStore,
   type TaskStore,

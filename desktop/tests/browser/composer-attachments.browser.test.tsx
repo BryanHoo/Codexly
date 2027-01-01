@@ -5,7 +5,7 @@ import { render } from "./render-component.js";
 
 import { ComposerAttachments } from "@codexly/workbench/views/workbench-composer-toolbar";
 import { PromptInput } from "@codexly/workbench/views/prompt-input";
-import { changeAppLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 it.each([360, 1024])("previews draft images and text in the %ipx composer", async (width) => {

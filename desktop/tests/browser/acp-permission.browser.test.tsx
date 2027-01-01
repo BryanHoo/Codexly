@@ -5,7 +5,7 @@ import { render } from "./render-component.js";
 import type { PendingRequest } from "@codexly/protocol";
 import { PendingRequestCard as WebCard } from "@codexly/workbench/views/pending-request";
 import { PendingRequestCard as DesktopCard } from "@codexly/workbench/views/pending-request";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 vi.mock("@codexly/workbench/action-notifications", () => ({

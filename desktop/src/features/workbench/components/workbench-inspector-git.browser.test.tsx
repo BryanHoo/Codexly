@@ -5,7 +5,7 @@ import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import type { ProjectGitStatus } from "@/protocol/index.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import "../../../shared/styles/globals.css";

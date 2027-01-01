@@ -3,7 +3,7 @@ import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
 import "../../../shared/styles/globals.css";

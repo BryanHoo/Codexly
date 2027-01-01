@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { readFileSync } from "node:fs";
 import type * as RouterModule from "@tanstack/react-router";
 import type { Project } from "@codexly/protocol";

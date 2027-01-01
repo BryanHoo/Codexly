@@ -5,8 +5,8 @@ import { render } from "./render-component.js";
 import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage } from "../../src/platform/tauri/app-storage.js";
-import { i18n as desktopI18n } from "../../src/i18n/i18n.js";
-import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";
+import { i18n as desktopI18n } from "@codexly/workbench/i18n";
+import { i18n as webI18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import "../../src/shared/styles/globals.css";
 for (const [name, storage] of [["desktop", appPreferenceStorage], ["web", getDevicePreferenceStorage()]] as const) {

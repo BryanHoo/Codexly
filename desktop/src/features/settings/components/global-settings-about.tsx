@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { appInfoQueryKey, calculateUpdatePercentage } from "@codexly/workbench/app-update-query-options";
@@ -144,7 +144,7 @@ export function GlobalSettingsAbout({
                   const result = await onExportDiagnostics();
                   if (result.status === "saved") {
                     notifyActionSuccess(
-                      t("about.diagnosticsExported", { fileName: result.fileName }),
+                      t("about.diagnosticsSaved", { fileName: result.fileName }),
                     );
                   }
                 } catch (exportError) {
@@ -338,7 +338,7 @@ export function GlobalSettingsAbout({
         </SettingsField>
       ) : null}
       <SettingsField wideControl label={t("about.source")}>
-        <span className="settings-badge">{t("about.sourceName")}</span>
+        <span className="settings-badge">{t("about.releaseSource")}</span>
       </SettingsField>
     </SettingsAbout>
   );

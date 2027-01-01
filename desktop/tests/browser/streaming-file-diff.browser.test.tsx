@@ -10,7 +10,7 @@ import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { FileDiffPanel as Panel } from "@codexly/workbench/views/file-diff-panel";
 import "../../src/shared/styles/globals.css";
 

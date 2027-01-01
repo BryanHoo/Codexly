@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WorkbenchComposer } from "@codexly/workbench/views/workbench-composer";
 import { ScheduledTasksContainer } from "@codexly/workbench/views/scheduled-tasks-container";
-import "../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 
 it("等待能力加载后统一展示计划列表，缺失旧 runtime 标记也不选择历史接口", () => {
   const render = (capabilities?: object) => {

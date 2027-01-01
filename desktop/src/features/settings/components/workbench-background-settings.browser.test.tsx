@@ -3,7 +3,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { I18nextProvider, i18n, useTranslation } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n, useTranslation } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";
 import type { CodexlyClient } from "@codexly/client";

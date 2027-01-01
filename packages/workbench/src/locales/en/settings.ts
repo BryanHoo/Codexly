@@ -25,6 +25,30 @@ export const settings = {
     app: "Application",
   },
   about: {
+    automaticUpdate: "Automatic updates",
+    externalInstallDescription:
+      "This build can check for updates. Use GitHub or your system package manager to install them.",
+    downloadRelease: "Download installer",
+    ready: "{{version}} is ready to install",
+    restartRequested: "Restart to install requested",
+    unchecked: "Updates have not been checked",
+    downloadFailed: "Background download failed",
+    backgroundDownloading: "Downloading in the background",
+    backgroundDownloadHint:
+      "You can keep using Codexly. Restart to update when the download finishes.",
+    downloadingVersion: "Downloading {{version}}",
+    lastCheck: "Last checked {{time}}",
+    automaticModes: {
+      restart: "Update on restart",
+      notify: "Check and notify",
+      off: "Check manually",
+    },
+    releaseSource: "GitHub",
+    codeagentVersion: "Codexly version",
+    diagnosticsSaved: "Diagnostics exported as {{fileName}}",
+    downloading: "Downloading {{percentage}}%",
+    updated: "Update complete",
+
     contact: "Contact",
     issueTitle: "Questions and feedback",
     issueAction: "New GitHub issue",
@@ -83,6 +107,8 @@ export const settings = {
     saved: "Saved",
   },
   appearance: {
+    defaultOpenAutomatic: "Select automatically",
+
     automatic: "Automatic",
     automaticMode: "Automatic mode",
     colorMode: "Color mode",
@@ -121,6 +147,8 @@ export const settings = {
     uploadRequired: "Image required",
   },
   errors: {
+    githubConnection: "Unable to connect to GitHub",
+
     appInfo: "Unable to load version information",
     load: "Unable to load global settings",
     logout: "Unable to log out of LAN access",
@@ -197,6 +225,11 @@ export const settings = {
     waiting: "Waiting for browser login",
   },
   pets: {
+    options: {
+      disabled: "Off",
+      enabled: "On",
+    },
+
     availability: {
       downloadable: "Download required",
       ready: "Ready",

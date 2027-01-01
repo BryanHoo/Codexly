@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentTaskSnapshot, AgentTurn } from "@/protocol/index.js";

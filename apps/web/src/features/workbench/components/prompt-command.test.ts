@@ -7,7 +7,7 @@ import {
   resolvePromptFileMention,
 } from "@codexly/workbench/prompt-command";
 
-import { getCurrentLanguage, i18n } from "../../../i18n/i18n.js";
+import { getCurrentLanguage, i18n } from "@codexly/workbench/i18n";
 const t = i18n.getFixedT(null, "workbench");
 const getPromptCommandItems = commandItems.bind(null, t, getCurrentLanguage());
 const getPromptCommandAvailability = availability.bind(null, t);

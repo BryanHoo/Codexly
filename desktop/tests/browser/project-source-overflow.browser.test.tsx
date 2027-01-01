@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { ProjectSourcePanel as Panel } from "@codexly/workbench/views/project-source-panel";
-import "../../src/i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 

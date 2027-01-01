@@ -5,9 +5,12 @@
   "type": "module",
   "sideEffects": [
     "./src/global-search-i18n.ts",
+    "./src/i18n.ts",
     "./src/scheduled-task-i18n.ts",
     "./src/settings-background.ts",
     "./src/settings-pets.ts",
+    "./src/settings-general.ts",
+    "./src/settings-personalization.ts",
     "./src/views/global-search.css",
     "./src/views/message-response.css",
     "./src/views/pet-settings.css",

@@ -6,7 +6,7 @@ import {
   nativeClient,
   projectGitStatusQueryOptions,
 } from "../../src/features/projects/project-queries.js";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { render } from "./render-component.js";
 import "../../src/shared/styles/globals.css";
 

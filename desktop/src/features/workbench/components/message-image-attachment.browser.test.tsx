@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
 import "../../../shared/styles/globals.css";
 

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { I18nextProvider, i18n } from "../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { GlobalSearchDialog } from "@codexly/workbench/views/global-search-dialog";

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ComponentProps } from "react";
-import { gitCommit as gitWorkspaceChinese } from "../../../i18n/locales/zh-CN/git-commit.js";
-import { gitCommit as gitWorkspaceEnglish } from "../../../i18n/locales/en/git-commit.js";
+import { gitCommit as gitWorkspaceChinese } from "@codexly/workbench/locales/zh-CN/git-commit";
+import { gitCommit as gitWorkspaceEnglish } from "@codexly/workbench/locales/en/git-commit";
 import { GitRemoteStatus } from "@codexly/ui/core/git-remote-status";
 import { GitRemoteDialog } from "@codexly/ui/core/git-remote-dialog";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";

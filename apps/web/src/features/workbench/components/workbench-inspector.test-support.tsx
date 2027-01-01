@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";

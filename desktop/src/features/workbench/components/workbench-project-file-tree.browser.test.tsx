@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import type { CodexlyFileTreeClient } from "../../projects/project-query-contracts.js";

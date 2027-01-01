@@ -19,7 +19,7 @@ describe("Workbench 加载边界", () => {
     const router = readWebSource("app/router.tsx");
 
     expect(workbenchRoute).toContain("export const workbenchLayoutRoute = createRoute");
-    expect(workbenchRoute).toContain("<WorkbenchBackground>");
+    expect(workbenchRoute).toContain("<WorkbenchBackground storage={browserWallpapers}>");
     expect(workbenchRoute).toContain("<WorkbenchRoute");
     expect(workbenchRoute).not.toContain("<Outlet />");
     expect(workbenchShell).not.toContain("WorkbenchBackground");

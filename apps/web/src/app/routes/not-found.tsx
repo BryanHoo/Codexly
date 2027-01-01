@@ -1,7 +1,7 @@
 import { NotFound as SharedNotFound } from "@codexly/ui/core/not-found";
 import { Link } from "@tanstack/react-router";
 
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 
 export function NotFound() {
   const { t } = useTranslation("common");

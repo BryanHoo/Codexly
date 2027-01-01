@@ -6,7 +6,7 @@ import type { AcpDefaults } from "@codexly/protocol";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
 import { createFallbackSettings } from "@codexly/workbench/global-settings-model";

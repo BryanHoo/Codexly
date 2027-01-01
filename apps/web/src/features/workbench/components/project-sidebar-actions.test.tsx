@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DropdownMenu } from "../../../shared/components/core/dropdown-menu.js";
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import {
   ProjectActionMenu,
   ProjectActions,

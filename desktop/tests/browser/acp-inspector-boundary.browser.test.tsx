@@ -8,7 +8,7 @@ import "../../src/shared/styles/globals.css";
 it("后台任务在右栏上下文随会话状态更新", async () => {
   const {createTaskStore}=await import("@codexly/client/runtime/task-store");
   const { createResponse } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
-  const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
+  const { changeAppLanguage } = await import("@codexly/workbench/i18n");
   await changeAppLanguage("zh-CN");
   const acpSession = {
     configOptions: [], availableCommands: [], foreground: "idle" as const,
@@ -58,7 +58,7 @@ it.each([["light", 260], ["dark", 360]] as const)(
   async (theme, width) => {
     const { createTaskStore } = await import("@codexly/client/runtime/task-store");
     const { createResponse, createPendingRequest, eventEnvelope, timestamp } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
-    const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
+    const { changeAppLanguage } = await import("@codexly/workbench/i18n");
     const { page } = await import("vitest/browser");
     await changeAppLanguage("zh-CN");
     const running = { id: "turn-running", items: [], status: "running" as const, error: null, startedAt: timestamp, completedAt: null };
@@ -130,7 +130,7 @@ it.each([["light", 260], ["dark", 360]] as const)(
 );
 
 it("受阻目标只有在会话允许时才能恢复或清除", async () => {
-  const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
+  const { changeAppLanguage } = await import("@codexly/workbench/i18n");
   await changeAppLanguage("zh-CN");
   const resume = vi.fn().mockResolvedValue(undefined);
   const goal = {

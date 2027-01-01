@@ -5,7 +5,7 @@ import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 
 import { EmptyTimeline as WebEmptyTimeline } from "@codexly/workbench/views/task-timeline-status";
 import "../../../shared/styles/globals.css";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { EmptyTimeline } from "@codexly/workbench/views/task-timeline-status";
 
 const projects = [

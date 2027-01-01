@@ -2,7 +2,9 @@ import "../../../shared/styles/globals.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { WallpaperStorageContext } from "@codexly/workbench/workbench-background-preference";
+import { nativeWallpapers } from "../../../platform/tauri/wallpapers.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
 import { createFallbackSettings } from "@codexly/workbench/global-settings-model";
@@ -29,18 +31,20 @@ describe("settings lazy loading", () => {
     });
     await using screen = await render(
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <GlobalSettingsPage
-            apps={[]}
-            error={null}
-            isPending={false}
-            models={[]}
-            onClose={vi.fn()}
-            onRetry={vi.fn()}
-            onSave={async () => undefined}
-            settings={createFallbackSettings([])}
-          />
-        </TooltipProvider>
+        <WallpaperStorageContext value={nativeWallpapers}>
+          <TooltipProvider>
+            <GlobalSettingsPage
+              apps={[]}
+              error={null}
+              isPending={false}
+              models={[]}
+              onClose={vi.fn()}
+              onRetry={vi.fn()}
+              onSave={async () => undefined}
+              settings={createFallbackSettings([])}
+            />
+          </TooltipProvider>
+        </WallpaperStorageContext>
       </QueryClientProvider>,
     );
     await expect.element(screen.getByRole("heading", { name: "常规", exact: true })).toBeVisible();

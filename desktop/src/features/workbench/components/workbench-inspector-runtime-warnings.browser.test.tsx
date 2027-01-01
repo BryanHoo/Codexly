@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { WorkbenchInspector } from "@codexly/workbench/views/workbench-inspector";

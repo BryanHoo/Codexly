@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { ImagePreview } from "@codexly/workbench/views/image-preview";
 import { TooltipProvider } from "./tooltip.js";
 import "../../styles/globals.css";

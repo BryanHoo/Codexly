@@ -9,7 +9,7 @@ import {
 } from "@codexly/workbench/views/project-open-menu";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { handleExternalLink } from "../../src/platform/tauri/external-url.js";
-import "../../src/i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { ContextMenu, ContextMenuTrigger } from "@codexly/ui/core/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@codexly/ui/core/dropdown-menu";
 import "../../src/shared/styles/globals.css";

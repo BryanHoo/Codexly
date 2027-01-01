@@ -1,4 +1,18 @@
 export const generalSettings = {
+  trayIcon: "Show status bar icon",
+  trayIconDescription: "Show the Codexly icon in the system status bar or tray.",
+  trayIconLoadError: "Unable to read status bar icon visibility.",
+  autostart: "Launch at login",
+  autostartDescription: "Automatically start Codexly when you log in to your computer.",
+  autostartLoadError: "Unable to read launch at login status.",
+  autostartSaveError: "Unable to change launch at login. Please try again.",
+  temporaryFolder: "Non-project task folder",
+  temporaryFolderDescription:
+    "New tasks store files and attachments in task ID subfolders. Existing tasks keep their original location.",
+  changeFolder: "Change",
+  temporaryFolderLoadError: "Unable to load storage location",
+  temporaryFolderSaveError: "Unable to save the location. Choose a writable folder and try again.",
+
   inspectorInitiallyOpen: "Open right sidebar by default",
   independentFileDiffs: "Show file diffs separately",
   independentFileDiffsDescription:

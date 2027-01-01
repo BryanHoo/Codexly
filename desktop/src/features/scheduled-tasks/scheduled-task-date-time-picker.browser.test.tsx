@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 
 import "../../shared/styles/globals.css";
 import "@codexly/ui/core/scheduled-tasks.css";
-import { I18nextProvider, i18n } from "../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { ScheduledTaskDateTimePicker } from "@codexly/workbench/views/scheduled-task-date-time-picker";
 import { ScheduledTaskScheduleFields } from "@codexly/workbench/views/scheduled-task-schedule-fields";
 import { defaultScheduleDraft } from "@codexly/workbench/scheduled-task-schedule";

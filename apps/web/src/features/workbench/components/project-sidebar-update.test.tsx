@@ -3,7 +3,7 @@ import type * as ButtonModule from "../../../shared/components/core/button.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { SidebarSettingsButton } from "@codexly/workbench/views/project-sidebar-actions";
 

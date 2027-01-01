@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { SidebarFooter } from "@codexly/ui/core/sidebar-footer";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as desktopLanguage } from "@codexly/workbench/i18n";
 import { beforeEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";

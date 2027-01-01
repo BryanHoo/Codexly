@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { page } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ProjectDirectoryPickerDialog } from "@codexly/workbench/views/project-directory-picker-dialog";
 import { ProjectCreateDialog } from "@codexly/workbench/views/project-create-dialog";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TimelineItemContent } from "@codexly/workbench/views/task-timeline-items";
 
 describe("reasoning summary tool", () => {

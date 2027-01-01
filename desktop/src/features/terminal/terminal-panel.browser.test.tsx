@@ -3,7 +3,7 @@ import { render } from "../../../tests/browser/render-component.js";
 import { StrictMode } from "react";
 import { page, userEvent } from "vitest/browser";
 import { SplitWorkspaceGrid, SplitWorkspaceProvider } from "@codexly/ui/core/split-workspace";
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import { TerminalWorkbench } from "./components/terminal-workbench.js";
 import { TerminalFooter } from "./components/terminal-context.js";

@@ -2,7 +2,7 @@ import { Switch } from "@codexly/ui/core/switch";
 import { SettingsMutationStatus } from "@codexly/ui/core/settings-mutation-status";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTrayIconVisible, setTrayIconVisible } from "@/platform/tauri/tray-client.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../../shared/components/core/button.js";
 import { SettingsField } from "@codexly/workbench/views/global-settings-fields";
 

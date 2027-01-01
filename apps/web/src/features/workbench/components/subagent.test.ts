@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { describe, expect, it } from "vitest";
 
 import type { RuntimeTaskSnapshot } from "@codexly/client/runtime/task-runtime";

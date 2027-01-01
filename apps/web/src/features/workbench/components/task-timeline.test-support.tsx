@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup as renderReactToStaticMarkup } from "react-dom/server";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";

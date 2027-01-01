@@ -7,7 +7,7 @@ import type { AppInfoResponse, AppUpdateProgress } from "@codexly/protocol";
 import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
 import { Button } from "../../../shared/components/core/button.js";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";

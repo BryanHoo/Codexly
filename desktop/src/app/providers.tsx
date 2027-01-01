@@ -16,10 +16,10 @@ import { recordInternalWarning } from "../features/notifications/internal-diagno
 import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
-import { I18nextProvider, i18n } from "../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
 import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
-import { useTranslation } from "../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { installInactiveSnapshotMemoryLimit } from "./snapshot-memory.js";
 import { installSystemNotificationLifecycle } from "../features/notifications/system-notification-lifecycle.js";
 

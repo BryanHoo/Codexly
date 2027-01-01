@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
 import PatchDiffViewer from "@codexly/workbench/views/patch-diff-viewer";
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 
 vi.mock("@pierre/diffs", async () => ({
   ...await vi.importActual<typeof import("@pierre/diffs")>("@pierre/diffs"),

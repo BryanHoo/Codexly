@@ -18,8 +18,8 @@ import {
 } from "@codexly/frontend-core/settings-navigation";
 import type { AgentGlobalSettings } from "@codexly/protocol";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { changeAppLanguage, getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
-import "../../../i18n/settings-personalization.js";
+import { changeAppLanguage, getCurrentLanguage, useTranslation } from "@codexly/workbench/i18n";
+import "@codexly/workbench/settings-personalization";
 import { Button } from "../../../shared/components/core/button.js";
 import { setThemePreference } from "@codexly/frontend-core/theme-preference";
 import { productNamePreference } from "@codexly/workbench/product-name-preference";

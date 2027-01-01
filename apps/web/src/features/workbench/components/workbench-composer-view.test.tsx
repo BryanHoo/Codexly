@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import {
   ComposerProjectPathButton,
   ComposerProjectRootControls,

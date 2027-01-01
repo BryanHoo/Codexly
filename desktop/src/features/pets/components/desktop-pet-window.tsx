@@ -25,7 +25,7 @@ import {
   showDesktopPet,
   startDesktopPetNativeDrag,
 } from "../../../platform/tauri/desktop-pet-client.js";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { dragAnimation, introDuration } from "@codexly/workbench/pet-animation-controller";
 import { desktopPetDragPosition, isDesktopPetDragPointerActive } from "../desktop-pet-animation.js";
 import { releaseDesktopPetPointerCapture } from "../desktop-pet-pointer.js";

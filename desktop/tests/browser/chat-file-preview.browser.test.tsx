@@ -7,7 +7,7 @@ import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import { ProjectDataContext as Project } from "@codexly/workbench/views/project-context-state";
 import { render } from "./render-component.js";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 describe("chat file preview", () => {

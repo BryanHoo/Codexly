@@ -1,4 +1,18 @@
 export const generalSettings = {
+  trayIcon: "显示状态栏图标",
+  trayIconDescription: "在系统状态栏或托盘中显示 Codexly 图标。",
+  trayIconLoadError: "无法读取状态栏图标显示设置。",
+  autostart: "开机启动",
+  autostartDescription: "登录系统后自动启动 Codexly。",
+  autostartLoadError: "无法读取开机启动状态。",
+  autostartSaveError: "无法更改开机启动设置，请重试。",
+  temporaryFolder: "无项目任务文件夹",
+  temporaryFolderDescription:
+    "新任务按任务 ID 建立子文件夹，存放工作文件和附件；已有任务保留原位置。",
+  changeFolder: "更改",
+  temporaryFolderLoadError: "无法读取存储位置",
+  temporaryFolderSaveError: "无法保存存储位置，请选择可写的文件夹后重试。",
+
   inspectorInitiallyOpen: "默认展开右栏",
   independentFileDiffs: "独立显示文件差异",
   independentFileDiffsDescription:

@@ -14,19 +14,15 @@ import {
 } from "./language-preference.js";
 import { defaultNamespace, namespaces, resources } from "./resources.js";
 
-function getBrowserStorage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 
-const browserStorage = getBrowserStorage();
-const initialLanguage = resolveInitialLanguage(
-  browserStorage,
-  typeof window === "undefined" || typeof navigator === "undefined" ? [] : navigator.languages,
-);
+function preferredLanguage() {
+  return resolveInitialLanguage(
+    getDevicePreferenceStorage(),
+    typeof window === "undefined" || typeof navigator === "undefined" ? [] : navigator.languages,
+  );
+}
+const initialLanguage = preferredLanguage();
 const ensureLanguage = createDeferredLanguageLoader(
   async () => (await import("./resources-en.js")).englishResources,
   (language, namespace, values) => {
@@ -61,7 +57,7 @@ if (typeof document !== "undefined") {
 }
 
 export async function changeAppLanguage(language: SupportedLanguage): Promise<void> {
-  saveLanguagePreference(language, browserStorage ?? { setItem: () => undefined });
+  saveLanguagePreference(language, getDevicePreferenceStorage());
   if (typeof document !== "undefined") {
     applyLanguagePreference(language, document.documentElement);
   }
@@ -69,13 +65,16 @@ export async function changeAppLanguage(language: SupportedLanguage): Promise<vo
 }
 
 export async function initializeAppLanguage(): Promise<void> {
-  // 首次挂载前等待所选语言，避免英语用户先看到中文；中文路径不产生资源下载。
+  // 首次挂载前等待资源就绪。原生窗口在此之前会从 Daemon 恢复设备偏好，不能让旧初始化覆盖它。
   await initialization;
+  const language = preferredLanguage();
+  if (typeof document !== "undefined") applyLanguagePreference(language, document.documentElement);
+  if (language !== i18next.resolvedLanguage) await i18next.changeLanguage(language);
 }
 
 export function getCurrentLanguage(): SupportedLanguage {
   return (
-    readLanguagePreference(browserStorage ?? { getItem: () => null }) ??
+    readLanguagePreference(getDevicePreferenceStorage()) ??
     (i18next.resolvedLanguage === "en" ? "en" : "zh-CN")
   );
 }

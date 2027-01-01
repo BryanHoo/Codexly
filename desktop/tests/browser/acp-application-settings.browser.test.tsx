@@ -8,8 +8,8 @@ import { WorkbenchSettingsPage as WebContainer } from "../../../apps/web/src/fea
 import { WorkbenchSettingsPage as NativeContainer } from "../../src/features/workbench/components/workbench-settings-page.js";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { Toaster } from "@codexly/ui/core/toaster";

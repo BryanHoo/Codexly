@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
 import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage } from "../../src/platform/tauri/app-storage.js";
-import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as desktopLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 

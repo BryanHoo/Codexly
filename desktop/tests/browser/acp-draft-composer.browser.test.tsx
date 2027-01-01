@@ -11,8 +11,8 @@ import { GoalSection as WebGoal } from "@codexly/workbench/views/workbench-inspe
 import { GoalSection as NativeGoal } from "@codexly/workbench/views/workbench-inspector-goal";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
-import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { i18n } from "../../src/i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
+import { i18n } from "@codexly/workbench/i18n";
 import type { WorkbenchComposerProps as WebProps } from "@codexly/workbench/workbench-composer-contracts";
 import type { WorkbenchComposerProps as NativeProps } from "@codexly/workbench/workbench-composer-contracts";
 import type { AcpConfigPreview } from "@codexly/protocol";

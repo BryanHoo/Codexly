@@ -2,7 +2,7 @@ import { CreateWorktreeDialog } from "@codexly/ui/core/create-worktree-dialog";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { workbench } from "../../../i18n/locales/zh-CN/workbench.js";
+import { workbench } from "@codexly/workbench/locales/zh-CN/workbench";
 
 const { actions, composer } = workbench;
 

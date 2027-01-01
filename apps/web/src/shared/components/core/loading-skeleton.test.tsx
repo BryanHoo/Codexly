@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { Skeleton } from "@codexly/ui/core/skeleton";
 import { ArchivedTaskListView } from "@codexly/workbench/views/archived-tasks-dialog";

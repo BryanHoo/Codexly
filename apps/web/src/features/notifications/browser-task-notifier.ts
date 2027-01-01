@@ -2,7 +2,7 @@ import type { AgentEvent } from "@codexly/protocol";
 import { isAsyncQuestionEvent } from "@codexly/frontend-core/async-question-event";
 import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { recordInternalWarning } from "./internal-diagnostics.js";
 import { NOTIFICATION_PREFERENCE_CHANGED } from "@codexly/frontend-core/notification-preference";
 

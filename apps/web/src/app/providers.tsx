@@ -26,9 +26,9 @@ import { EngineSetupGate } from "../features/provider-connection/components/engi
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import { productNamePreference } from "@codexly/workbench/product-name-preference";
-import { getCurrentLanguage, I18nextProvider, i18n } from "../i18n/i18n.js";
+import { getCurrentLanguage, I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
-import { useTranslation } from "../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { installInactiveSnapshotMemoryLimit } from "./snapshot-memory.js";
 import { router } from "./router.js";
 

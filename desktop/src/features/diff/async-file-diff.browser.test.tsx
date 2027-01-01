@@ -5,7 +5,7 @@ import { ProjectGitDiff } from "@codexly/workbench/views/git-commit-review";
 import type { CodexlyClient } from "@codexly/client";
 import type { ProjectGitStatus } from "@codexly/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import "../../shared/styles/globals.css";
 

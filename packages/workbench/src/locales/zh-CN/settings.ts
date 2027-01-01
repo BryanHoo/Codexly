@@ -5,7 +5,7 @@ export const settings = {
     prompts: "常用提示词 标题 井号命令 本地存储 新建 编辑 删除",
     git: "辅助生成 默认 Agent 默认模型 Git 提交信息 任务标题 提示词 生成规则",
     appearance:
-      "颜色模式 语言 通知 消息吸顶 消息目录锚点 编辑器 默认打开方式 跟进消息 背景 壁纸 Bing 自定义 模糊 遮罩",
+      "颜色模式 语言 通知 消息吸顶 消息目录锚点 编辑器 默认打开方式 跟进消息 背景 壁纸 Bing 自定义 模糊 遮罩 无项目 聊天 文件夹 存储位置",
     personalization: "Codex 说明 AGENTS.md 全局指令 记忆 MCP 网页搜索",
     pets: "启用 宠物 选择",
     provider: "API 密钥 Base URL 模型 官方 自定义",
@@ -25,6 +25,29 @@ export const settings = {
     app: "应用",
   },
   about: {
+    automaticUpdate: "自动更新",
+    externalInstallDescription:
+      "此安装包可检查更新，安装请使用 GitHub 下载的安装包或系统包管理器。",
+    downloadRelease: "下载安装包",
+    ready: "已下载 {{version}}，等待安装",
+    restartRequested: "已请求重启安装",
+    unchecked: "尚未检查更新",
+    downloadFailed: "后台下载失败",
+    backgroundDownloading: "正在后台下载",
+    backgroundDownloadHint: "你可以继续使用 Codexly，下载完成后再重启更新。",
+    downloadingVersion: "正在下载 {{version}}",
+    lastCheck: "上次检查 {{time}}",
+    automaticModes: {
+      restart: "后台下载，重启更新",
+      notify: "仅检查并提醒",
+      off: "手动检查",
+    },
+    releaseSource: "GitHub",
+    codeagentVersion: "Codexly 版本",
+    diagnosticsSaved: "诊断日志已导出为 {{fileName}}",
+    downloading: "正在下载 {{percentage}}%",
+    updated: "更新完成",
+
     contact: "联系我们",
     issueTitle: "问题和建议",
     issueAction: "在 GitHub 新建 Issue",
@@ -82,6 +105,8 @@ export const settings = {
     saved: "已保存",
   },
   appearance: {
+    defaultOpenAutomatic: "自动选择",
+
     automatic: "自动",
     automaticMode: "自动模式",
     colorMode: "颜色模式",
@@ -120,6 +145,8 @@ export const settings = {
     uploadRequired: "需要上传图片",
   },
   errors: {
+    githubConnection: "无法连接到GitHub",
+
     appInfo: "无法加载版本信息",
     load: "加载失败，请重试",
     logout: "无法退出局域网访问",
@@ -196,6 +223,11 @@ export const settings = {
     waiting: "等待浏览器登录",
   },
   pets: {
+    options: {
+      disabled: "关闭",
+      enabled: "开启",
+    },
+
     availability: {
       downloadable: "需要下载",
       ready: "已就绪",

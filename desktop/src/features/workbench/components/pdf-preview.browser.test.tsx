@@ -6,7 +6,7 @@ import { WorkbenchClientContext } from "@codexly/workbench/views/project-context
 import { configureProjectFileWindow } from "@codexly/workbench/project-file-popup";
 import { ProjectFilePopupPage } from "@codexly/workbench/views/project-file-popup-page";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { CodexlyClient } from "../../projects/project-query-contracts.js";
 import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";

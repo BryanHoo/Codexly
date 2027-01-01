@@ -13,8 +13,8 @@ import {
   SettingsField,
   SettingsSelect,
 } from "@codexly/workbench/views/global-settings-fields";
-import { changeAppLanguage } from "../../src/i18n/i18n.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
 import type { AcpConfigOption } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 for (const [platform, Frame, Field, Select] of [

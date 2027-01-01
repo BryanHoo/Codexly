@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import type { CommitProjectChangesResponse, ProjectGitStatus } from "@/protocol/index.js";
 import { nativeClient } from "../../projects/project-queries.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { CommitChangesController } from "@codexly/workbench/views/commit-changes-controller";
 import "../../../shared/styles/globals.css";

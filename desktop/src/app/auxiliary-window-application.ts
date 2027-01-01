@@ -1,4 +1,4 @@
-import { synchronizeLanguagePreference } from "../i18n/i18n.js";
+import { initializeAppLanguage } from "@codexly/workbench/i18n";
 
 export async function prepareAuxiliaryWindow(
   initializeStorage: () => Promise<void>,
@@ -10,6 +10,6 @@ export async function prepareAuxiliaryWindow(
   ]);
   await initializeStorage();
   initializeThemePreference();
-  await synchronizeLanguagePreference();
+  await initializeAppLanguage();
   return ProjectFileWindowApplication;
 }

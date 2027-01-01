@@ -15,8 +15,8 @@ import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {Toaster} from "@codexly/ui/core/toaster";
 import {SelectedEnginesContext} from "@codexly/ui/core/engine-selection";
 import "../../src/shared/styles/globals.css";
-import {changeAppLanguage as webLanguage} from "../../../apps/web/src/i18n/i18n.js";
-import {changeAppLanguage as nativeLanguage} from "../../src/i18n/i18n.js";
+import {changeAppLanguage as webLanguage} from "@codexly/workbench/i18n";
+import {changeAppLanguage as nativeLanguage} from "@codexly/workbench/i18n";
 vi.mock("../../../apps/web/src/features/access/access-context.js", async (original) => ({
   ...(await original()),
   useAccess: () => ({ status: { role: "owner" } }),

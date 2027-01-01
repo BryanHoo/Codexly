@@ -1,5 +1,5 @@
-import { changeAppLanguage } from "../../../i18n/i18n.js";
-import type { SupportedLanguage } from "../../../i18n/language-preference.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
+import type { SupportedLanguage } from "@codexly/workbench/language-preference";
 import { setNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import { setThemePreference, type ThemePreference } from "@codexly/frontend-core/theme-preference";
 

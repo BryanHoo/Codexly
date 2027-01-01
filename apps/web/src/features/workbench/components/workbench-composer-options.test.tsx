@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { changeAppLanguage, i18n } from "../../../i18n/i18n.js";
+import { changeAppLanguage, i18n } from "@codexly/workbench/i18n";
 import {
   applyApprovalMode,
   deriveComposerActions,

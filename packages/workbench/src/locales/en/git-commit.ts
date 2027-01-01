@@ -3,6 +3,8 @@ import { gitActionsEnglish } from "@codexly/frontend-core/project-git-actions";
 import { gitPushEnglish } from "@codexly/frontend-core/project-git-push";
 
 export const gitCommit = {
+  loadedFiles: "Loaded {{loaded}}/{{total}} changes. Selection covers loaded files.",
+
   ...gitWorkspaceEnglish,
   ...gitPushEnglish,
   ...gitActionsEnglish,

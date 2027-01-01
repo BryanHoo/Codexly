@@ -7,7 +7,7 @@ import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import type { WorkbenchPetTaskActivity as DesktopPetTask } from "@codexly/workbench/pet-activity";
 import "../../../shared/styles/desktop-pet.css";
 import { GlobalSettingsPetsView } from "@codexly/workbench/views/global-settings-pets";
@@ -59,7 +59,7 @@ describe("桌面宠物控件", () => {
     await expect.element(screen.getByRole("button", { name: "宠物", exact: true })).toBeVisible();
     await screen.getByRole("radio", { name: /Cat/ }).click();
     await expect.element(screen.getByRole("radio", { name: /Cat/ })).toBeChecked();
-    const toggle = screen.getByRole("switch", { name: "启用宠物" });
+    const toggle = screen.getByRole("switch", { name: "启用工作台宠物" });
     await expect.element(toggle).not.toBeChecked();
     (toggle.element() as HTMLElement).focus();
     await userEvent.keyboard(" ");
@@ -88,7 +88,7 @@ describe("桌面宠物控件", () => {
       error={new Error("offline")} isLoading={false} pets={[]} settings={{ enabled: true, selectedPetId: "codex" }}
       onEnabledChange={onEnabledChange} onPetSelect={() => undefined} onRefresh={() => undefined} />
     </I18nextProvider>);
-    await screen.getByRole("switch", { name: "启用宠物" }).click();
+    await screen.getByRole("switch", { name: "启用工作台宠物" }).click();
     expect(onEnabledChange).toHaveBeenCalledWith(false);
   });
 
@@ -127,8 +127,8 @@ describe("桌面宠物控件", () => {
     );
 
     await expect.element(screen.getByRole("heading", { name: "宠物", exact: true })).toBeVisible();
-    await expect.element(screen.getByRole("switch", { name: "启用宠物" })).toBeChecked();
-    await screen.getByRole("switch", { name: "启用宠物" }).click();
+    await expect.element(screen.getByRole("switch", { name: "启用工作台宠物" })).toBeChecked();
+    await screen.getByRole("switch", { name: "启用工作台宠物" }).click();
 
     expect(onEnabledChange).toHaveBeenCalledWith(false);
   });

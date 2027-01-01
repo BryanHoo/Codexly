@@ -7,8 +7,8 @@ import { codexlyClient } from "../../../apps/web/src/features/projects/project-q
 import { nativeClient } from "../../src/features/projects/project-queries.js";
 import { EngineSetupGate as WebGate } from "../../../apps/web/src/features/provider-connection/components/engine-setup-gate.js";
 import { EngineSetupGate as NativeGate } from "../../src/features/runtime/components/engine-setup-gate.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { toast } from "@codexly/ui/core/notifications";

@@ -9,8 +9,8 @@ import type { SettingsClient } from "../../../apps/web/src/features/settings/com
 import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
 import { GlobalSettingsPage as DesktopPage } from "../../src/features/settings/components/global-settings-page.js";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
+import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage as desktopLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 const initial: ApplicationPreferences = {

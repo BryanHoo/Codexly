@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { NativeCommandError } from "../../platform/tauri/native-invoke.js";
 import { actionErrorMessage } from "@codexly/workbench/action-notifications";
 

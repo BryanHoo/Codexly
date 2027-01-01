@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { CustomBackgroundGallery } from "@codexly/workbench/views/custom-background-gallery";
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import "@codexly/workbench/settings-background";
 
 describe("CustomBackgroundGallery", () => {

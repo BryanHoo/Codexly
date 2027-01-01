@@ -5,7 +5,7 @@ import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-cha
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import "../../../shared/styles/globals.css";
 
 for (const [platform, storage] of [["desktop", appPreferenceStorage], ["web", getDevicePreferenceStorage()]] as const) {

@@ -5,7 +5,7 @@ import {
   readLanguagePreference,
   resolveSupportedLanguage,
   saveLanguagePreference,
-} from "./language-preference.js";
+} from "@codexly/workbench/language-preference";
 
 describe("language preference", () => {
   it("matches supported BCP 47 languages and falls back to Simplified Chinese", () => {

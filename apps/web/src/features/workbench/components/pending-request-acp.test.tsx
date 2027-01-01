@@ -1,4 +1,4 @@
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import type { PendingRequest } from "@codexly/protocol";
 import { renderToReadableStream } from "react-dom/server";
 import { expect, it, vi } from "vitest";

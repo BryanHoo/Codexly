@@ -4,7 +4,7 @@ import type * as ReactQuery from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CodexlyClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import "../../../i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { ProjectSourcePanel } from "@codexly/workbench/views/project-source-panel";
 
 const state = vi.hoisted(() => ({

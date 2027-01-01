@@ -1,6 +1,6 @@
 import { Link, Outlet, createRootRoute } from "@tanstack/react-router";
 
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../shared/components/core/button.js";
 import { NotFound } from "./not-found.js";
 

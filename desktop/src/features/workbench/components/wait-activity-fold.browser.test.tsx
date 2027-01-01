@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createStore } from "zustand/vanilla";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { createTaskItemStore, type TaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
-import { i18n as webI18n } from "../../../../../apps/web/src/i18n/i18n.js";
+import { i18n as webI18n } from "@codexly/workbench/i18n";
 import { createTaskItemStore as createWebTaskItemStore, type TaskStore as WebTaskStore } from "@codexly/client/runtime/task-store";
 import { StoredAssistantTimelineItems as WebStoredAssistantTimelineItems } from "@codexly/workbench/views/task-timeline-store-operation-groups";
 import "../../../shared/styles/globals.css";

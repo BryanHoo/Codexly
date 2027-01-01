@@ -6,7 +6,7 @@ import { ProjectTodoProvider } from "../project-todo-context.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle, type WorkbenchComposerProps } from "./workbench-composer.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";

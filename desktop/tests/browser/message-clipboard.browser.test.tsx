@@ -6,7 +6,7 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { expect, test, vi } from "vitest";
 import { render } from "./render-component.js";
 import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 
 import { nativeClient } from "../../src/features/projects/project-query-contracts.js";
 import {

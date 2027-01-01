@@ -1,6 +1,6 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { TerminalSquare } from "lucide-react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../../shared/components/core/button.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/components/core/tooltip.js";
 import { terminalStore } from "../terminal-store.js";

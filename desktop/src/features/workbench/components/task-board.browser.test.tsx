@@ -7,7 +7,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
 import type { TaskBoardTask } from "@codexly/workbench/task-board-state";

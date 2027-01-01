@@ -1,6 +1,6 @@
 import type { AgentGlobalSettings } from "@/protocol/index.js";
 import { GenerationPromptsSettings } from "@codexly/ui/core/generation-prompts-settings";
-import { getCurrentLanguage } from "../../../i18n/i18n.js";
+import { getCurrentLanguage } from "@codexly/workbench/i18n";
 
 export function CommitSettingsPanel<T extends Pick<AgentGlobalSettings, "commitMessagePrompt" | "taskTitlePrompt" | "promptOptimizationPrompt">>({ settings, onChange, onFlush, showSwitches }: Readonly<{
   settings: T;

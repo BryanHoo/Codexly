@@ -1,4 +1,4 @@
-import { i18n } from "../../src/i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";

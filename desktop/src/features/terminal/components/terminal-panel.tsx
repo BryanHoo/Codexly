@@ -2,7 +2,7 @@ import { observeResize } from "@codexly/ui/core/observe-resize";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle, Plus, Square, TerminalSquare } from "lucide-react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../../shared/components/core/button.js";
 import {
   TooltipLabel,

@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { AppProviders } from "./app/providers.js";
 import { initializeThemePreference } from "@codexly/frontend-core/theme-preference";
-import { initializeAppLanguage } from "./i18n/i18n.js";
+import { initializeAppLanguage } from "@codexly/workbench/i18n";
 import "./shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";
 

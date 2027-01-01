@@ -1,7 +1,7 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ArrowRight, KeyRound, RotateCw } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
-import { useTranslation } from "../../i18n/i18n.js";
+import { useTranslation } from "@codexly/workbench/i18n";
 import { Button } from "../../shared/components/core/button.js";
 import { Input } from "../../shared/components/core/input.js";
 import type { AccessError } from "./access-context.js";

@@ -3,8 +3,8 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { toast } from "@codexly/ui/core/notifications";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { i18n } from "../../../i18n/i18n.js";
-import "../../../i18n/settings-general.js";
+import { i18n } from "@codexly/workbench/i18n";
+import "@codexly/workbench/settings-general";
 import { TraySettingsField } from "./tray-settings-field.js";
 
 const commands = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));

@@ -6,7 +6,7 @@ import { AsyncQuestions } from "@codexly/ui/core/async-questions";
 import { AsyncQuestionProvider } from "@codexly/ui/core/async-question-session";
 import type { AsyncQuestionGroup } from "@/protocol/index.js";
 import { useState } from "react";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
 import "@codexly/ui/core/workbench.css";

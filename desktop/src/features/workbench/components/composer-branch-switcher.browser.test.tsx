@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { ComposerBranchSwitcher } from "@codexly/workbench/views/composer-branch-switcher";
 import "../../../shared/styles/globals.css";
 

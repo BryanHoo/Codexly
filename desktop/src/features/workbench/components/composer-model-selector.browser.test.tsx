@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
-import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
+import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { ComposerModelSelector } from "@codexly/workbench/views/composer-model-selector";
 import "../../../shared/styles/globals.css";
 

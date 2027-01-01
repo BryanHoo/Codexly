@@ -17,7 +17,7 @@ import {
   notifyActionError,
   notifyActionSuccess,
 } from "@codexly/workbench/action-notifications";
-import { i18n } from "../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 
 async function executeMutation(
   mutationCache: MutationCache,

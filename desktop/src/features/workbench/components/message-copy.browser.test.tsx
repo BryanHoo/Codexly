@@ -1,4 +1,4 @@
-import { changeAppLanguage } from "../../../i18n/i18n.js";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import { copyText } from "../../../platform/tauri/clipboard.js";
 import { afterEach, expect, test, vi } from "vitest";

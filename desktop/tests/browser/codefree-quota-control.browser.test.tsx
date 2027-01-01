@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { WorkbenchComposerFooter } from "@codexly/workbench/views/workbench-composer-footer";
-import "../../src/i18n/i18n.js";
+import "@codexly/workbench/i18n";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { page, userEvent } from "vitest/browser";

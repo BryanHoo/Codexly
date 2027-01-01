@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ContextMenu } from "../../../shared/components/core/context-menu.js";
 import { GitHistoryPanel } from "@codexly/workbench/views/git-history-panel";
-import { i18n } from "../../../i18n/i18n.js";
+import { i18n } from "@codexly/workbench/i18n";
 import {
   copyGitCommitText,
   GitHistoryContent,
