@@ -9,7 +9,7 @@ import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import { i18n } from "../../../i18n/i18n.js";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
 import { TerminalContext } from "../../terminal/components/terminal-context.js";

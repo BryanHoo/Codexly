@@ -7,7 +7,7 @@ import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import { HistoryTaskTimeline } from "@codexly/workbench/views/history-task-timeline";
 import { createTaskItemKey } from "@codexly/client/runtime/task-store";
 import "../../shared/styles/globals.css";
-import "../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 const { readTask } = vi.hoisted(() => ({ readTask: vi.fn() }));
 vi.mock("@codexly/workbench/views/project-context-state", async (importOriginal) => ({
   ...await importOriginal(),

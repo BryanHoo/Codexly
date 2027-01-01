@@ -15,7 +15,7 @@ import {
   PromptInputTextarea,
 } from "@codexly/workbench/views/prompt-input";
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 function paste(editor: Element, text: string) {
   const clipboard = new DataTransfer();

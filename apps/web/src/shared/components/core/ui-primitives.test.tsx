@@ -36,7 +36,10 @@ import { Tooltip, TooltipProvider, TooltipTrigger } from "./tooltip.js";
 
 describe("项目核心组件", () => {
   it("直接使用项目品牌与中性交互 Token", () => {
-    const css = readFileSync(new URL("../../styles/globals.css", import.meta.url), "utf8");
+    const css = readFileSync(
+      new URL("../../../../../../packages/ui/src/core/application.css", import.meta.url),
+      "utf8",
+    );
 
     expect(css).toContain("--color-brand: var(--ui-color-accent);");
     expect(css).toContain("--color-control-hover: var(--ui-color-control-hover);");

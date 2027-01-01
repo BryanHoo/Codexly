@@ -10,7 +10,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import {i18n} from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 function group(id:string,title:string):AsyncQuestionGroup{
  return {id,turnId:"turn",createdAt:"now",status:"pending",questions:[{title,options:["当前文件","整个项目"]}]};

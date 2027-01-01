@@ -12,7 +12,7 @@ import { AppProviders } from "./app/providers.js";
 import { initializeThemePreference } from "@codexly/frontend-core/theme-preference";
 import { initializeAppLanguage } from "./i18n/i18n.js";
 import "./shared/styles/globals.css";
-import "./shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 // 在启动和 React 挂载之前监听全局错误，覆盖语言资源或初始化失败。
 installGlobalDiagnostics(window, recordFrontendDiagnostic);

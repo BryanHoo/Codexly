@@ -18,7 +18,7 @@ import type { WorkbenchComposerProps as NativeProps } from "@codexly/workbench/w
 import type { AcpConfigPreview } from "@codexly/protocol";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 
 it.each(["web", "native"] as const)(

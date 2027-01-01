@@ -2,7 +2,7 @@ import { createConversationDisplayPreferenceStore } from "@codexly/frontend-core
 import "../../../shared/styles/globals.css";
 import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";
 
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { useRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";

@@ -1,5 +1,5 @@
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { EmptyTimeline } from "@codexly/ui/agent/empty-timeline";
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@codexly/ui/agent/confirmation";

@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-const workbenchCss = readFileSync(new URL("./workbench.css", import.meta.url), "utf8");
-const desktopWorkbenchCss = readFileSync(
-  new URL("../../../../../desktop/src/shared/styles/workbench.css", import.meta.url),
+const workbenchCss = readFileSync(
+  new URL("../../../../../packages/ui/src/core/workbench.css", import.meta.url),
   "utf8",
 );
 const themeCss = readFileSync(
@@ -39,12 +38,10 @@ describe("工作台背景浮层", () => {
     expect(sidebarCss).toContain('.workbench-sidebar > nav a[data-status="active"]');
     expect(sidebarCss).toContain("background-color: var(--ui-color-sidebar-active);");
     expect(sidebarCss).toContain("font-weight: var(--ui-font-weight-medium);");
-    for (const css of [workbenchCss, desktopWorkbenchCss]) {
-      expect(css).toContain("--ui-color-sidebar: var(--ui-color-sidebar-wallpaper);");
-      expect(css).toMatch(
-        /@media \(max-width: 760px\)[\s\S]*body:has\(\.workbench-background\[data-has-image="true"\]\) \.workbench-sidebar\s*\{\s*--ui-color-sidebar:\s*var\(--ui-color-floating-surface\);/u,
-      );
-    }
+    expect(workbenchCss).toContain("--ui-color-sidebar: var(--ui-color-sidebar-wallpaper);");
+    expect(workbenchCss).toMatch(
+      /@media \(max-width: 760px\)[\s\S]*body:has\(\.workbench-background\[data-has-image="true"\]\) \.workbench-sidebar\s*\{\s*--ui-color-sidebar:\s*var\(--ui-color-floating-surface\);/u,
+    );
   });
 
   it("根据背景亮度同步切换完整前景色方案", () => {

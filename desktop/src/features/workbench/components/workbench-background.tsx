@@ -108,7 +108,7 @@ export function WorkbenchBackgroundFrame({
       {imageSource === null ? null : (
         <canvas
           aria-hidden="true"
-          className="workbench-background__image"
+          className="workbench-background__media"
           data-workbench-background-image="true"
           ref={canvasRef}
           style={{ opacity: imageLoaded ? 1 : 0 }}

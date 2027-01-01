@@ -16,7 +16,7 @@ import { ProjectTodoProvider } from "../project-todo-context.js";
 import {WorkbenchComposer, type WorkbenchComposerHandle} from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 
 

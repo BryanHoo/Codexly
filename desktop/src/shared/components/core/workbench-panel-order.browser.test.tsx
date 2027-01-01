@@ -2,11 +2,11 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { measureWorkbenchPanelOrder } from "./workbench-panel-order.fixture";
 
-it.each([false, true])("定时任务返回任务后保持中栏与右栏位置（desktop=%s）", async (desktop) => {
+it("定时任务返回任务后保持中栏与右栏位置", async () => {
   for (const width of [1440, 1000, 600]) {
     await page.viewport(width, 900);
     for (const sidebarOpen of [true, false]) {
-      const { before, restored } = measureWorkbenchPanelOrder(desktop, sidebarOpen);
+      const { before, restored } = measureWorkbenchPanelOrder(sidebarOpen);
       for (const layout of restored) {
         expect(layout.center).toEqual(before.center);
         expect(layout.inspector).toEqual(before.inspector);

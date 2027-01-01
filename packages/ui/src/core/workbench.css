@@ -1,4 +1,4 @@
-@import "@codexly/ui/core/split-workspace.css";
+@import "./split-workspace.css";
 
 .workbench-background {
   position: relative;
@@ -6,7 +6,7 @@
   background: var(--ui-color-window);
 }
 
-.workbench-background__canvas,
+.workbench-background__media,
 .workbench-background__overlay {
   position: absolute;
   z-index: -2;
@@ -16,7 +16,7 @@
   pointer-events: none;
 }
 
-.workbench-background__canvas {
+.workbench-background__media {
   transition: opacity var(--ui-motion-normal) var(--ui-ease-standard);
 }
 
@@ -328,6 +328,10 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
 }
 
 @media (hover: none), (pointer: coarse) {
+  .workbench-pet-bubble-item + .workbench-pet-bubble-item {
+    margin-top: 0.375rem;
+  }
+
   /* 触屏没有悬停状态，项目行的任务与菜单入口需要常显。 */
   .project-hover-action {
     opacity: 1;

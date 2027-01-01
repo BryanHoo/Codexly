@@ -5,7 +5,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { configureExternalUrlOpener } from "@codexly/frontend-core/external-url";
 import { openExternalUrl } from "../../../platform/tauri/external-url.js";
 import { configureDevicePreferences } from "@codexly/frontend-core/device-preferences";

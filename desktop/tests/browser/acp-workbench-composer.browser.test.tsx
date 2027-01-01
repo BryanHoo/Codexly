@@ -19,7 +19,7 @@ import { createResponse } from "../../../apps/web/src/features/conversation/runt
 import { selectTaskRuntimeMetadata } from "@codexly/frontend-core/task-view-selectors";
 import type { AcpConfigOption, AcpSessionState, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 
 async function renderComposer(

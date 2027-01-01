@@ -5,7 +5,7 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
 import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import {StrictMode} from "react";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";

@@ -1,6 +1,6 @@
 import { useCurrentNavigationAnchor } from "@codexly/ui/core/timeline-navigation-anchor";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";

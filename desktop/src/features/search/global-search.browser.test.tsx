@@ -10,7 +10,7 @@ import type { CodexlyClient } from "../projects/project-query-contracts.js";
 import { GlobalSearchDialog } from "@codexly/workbench/views/global-search-dialog";
 import { useHistoryLocation } from "@codexly/workbench/history-location";
 import "../../shared/styles/globals.css";
-import "../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 const { navigate } = vi.hoisted(() => ({
   navigate: vi.fn().mockResolvedValue(undefined),

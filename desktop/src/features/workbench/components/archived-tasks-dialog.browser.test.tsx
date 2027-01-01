@@ -6,7 +6,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ArchivedTasksDialog } from "@codexly/workbench/views/archived-tasks-dialog";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 test("confirms a fixed range and deletes only older archived tasks through the native client", async () => {
   await i18n.changeLanguage("zh-CN");

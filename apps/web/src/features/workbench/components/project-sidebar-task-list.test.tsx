@@ -236,7 +236,7 @@ describe("ProjectSidebarTaskList", () => {
   it("keeps project actions visible on touch devices", () => {
     const markup = renderProjectTaskList(new Set());
     const css = readFileSync(
-      new URL("../../../shared/styles/workbench.css", import.meta.url),
+      new URL("../../../../../../packages/ui/src/core/workbench.css", import.meta.url),
       "utf8",
     );
 

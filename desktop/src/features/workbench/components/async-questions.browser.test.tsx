@@ -9,7 +9,7 @@ import { useState } from "react";
 import { i18n } from "../../../i18n/i18n.js";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 const item = { id: "question-a", turnId:"turn", status:"pending",createdAt:"now",
   questions: [{ title: "选择范围", options: ["当前文件", "整个项目"] }] } satisfies AsyncQuestionGroup;

@@ -155,8 +155,8 @@ describe("Project folder actions", () => {
 describe("TaskStatusIndicator", () => {
   it("uses distinct status colors, shared soft badges, and compositor-only animations that respect reduced motion", () => {
     const css = [
-      new URL("../../../shared/styles/globals.css", import.meta.url),
-      new URL("../../../shared/styles/workbench.css", import.meta.url),
+      new URL("../../../../../../packages/ui/src/core/application.css", import.meta.url),
+      new URL("../../../../../../packages/ui/src/core/workbench.css", import.meta.url),
       new URL("../../../../../../packages/ui/src/core/theme-tokens.css", import.meta.url),
       new URL("../../../../../../packages/ui/src/core/sidebar.css", import.meta.url),
     ]

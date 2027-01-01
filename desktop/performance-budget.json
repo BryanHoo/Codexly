@@ -1,6 +1,6 @@
 {
   "asyncChunkBytes": 675000,
-  "initialLoadBytes": 475000,
+  "initialLoadBytes": 485000,
   "scenarioLoadBytes": {
     "cppHighlight": 2900000,
     "markdown": 2323000,

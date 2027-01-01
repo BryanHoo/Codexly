@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 import { i18n } from "../../../i18n/i18n.js";
 import type { HostFileListing } from "../../../protocol/index.js";

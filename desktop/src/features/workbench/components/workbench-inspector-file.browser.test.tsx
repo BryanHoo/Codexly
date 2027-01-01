@@ -7,7 +7,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import type { CodexlyClient } from "../../projects/project-queries.js";
 import { WorkbenchInspector, type WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";

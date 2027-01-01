@@ -75,6 +75,7 @@ describe("共享 UI 边界", () => {
     expect(sources).not.toMatch(/@tauri-apps|@codexly\/client|apps\/web|desktop\/src/u);
     for (const app of ["desktop", "apps/web"]) {
       const styles = readFileSync(join(root, app, "src/shared/styles/globals.css"), "utf8");
+      expect(styles).toContain('@import "@codexly/ui/core/application.css"');
       expect(styles).toContain("@source");
       expect(styles).toContain("packages/ui/src");
     }

@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { Questionnaire } from "@codexly/ui/core/questionnaire";
 import { QuestionnaireChoice } from "@codexly/ui/core/questionnaire-choice";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 const labels = { previous: "上一题", next: "下一题", progress: (current: number, total: number) => `第 ${current} / ${total} 题` };
 

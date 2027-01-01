@@ -14,7 +14,7 @@ import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { i18n as webI18n } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 
 

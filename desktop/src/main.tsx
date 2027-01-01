@@ -14,7 +14,7 @@ import { handleExternalLink } from "./platform/tauri/external-url.js";
 import { installPerformanceMonitoring } from "./shared/performance/performance-monitoring.js";
 import { PerformanceProfiler } from "./shared/performance/performance-profiler.js";
 import "./shared/styles/globals.css";
-import "./shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { prepareWebviewTestBridge } from "./webview-test-bootstrap.js";
 
 const rootElement = document.querySelector("#root");

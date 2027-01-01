@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-const globalsCss = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
+const globalsCss = readFileSync(
+  new URL("../../../../../packages/ui/src/core/application.css", import.meta.url),
+  "utf8",
+);
 
 describe("全局滚动条", () => {
   it("在 Firefox 与 Chromium 上使用 macOS 风格", () => {

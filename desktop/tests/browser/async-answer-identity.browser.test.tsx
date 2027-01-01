@@ -6,7 +6,7 @@ import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { TaskStoreTimeline } from "@codexly/workbench/views/task-timeline-store";
 import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
-import "../../src/shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 
 const timestamp = "2026-11-05T01:29:45.000Z";
 const text = "连接池容量设为 16 时，你要求的是哪种上限？\n整个服务实例连接所有 Redis 节点，合计最多 16 条";

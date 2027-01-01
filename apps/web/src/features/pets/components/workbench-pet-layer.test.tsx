@@ -109,7 +109,7 @@ describe("WorkbenchPetLayer", () => {
 
   it("气泡默认堆叠，悬停或聚焦宠物区域时展开", () => {
     const css = readFileSync(
-      new URL("../../../shared/styles/workbench.css", import.meta.url),
+      new URL("../../../../../../packages/ui/src/core/workbench.css", import.meta.url),
       "utf8",
     );
     const rule = /\.workbench-pet-bubbles\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.["body"] ?? "";

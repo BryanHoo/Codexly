@@ -4,8 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { SplitInspectorProvider, useSplitInspector, useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
 import sharedStyles from "@codexly/ui/core/split-workspace.css?raw";
-import webStyles from "../../../../../apps/web/src/shared/styles/workbench.css?raw";
-import desktopStyles from "../../styles/workbench.css?raw";
+import workbenchStyles from "@codexly/ui/core/workbench.css?raw";
 
 const ignore = () => undefined;
 const pane = { projectId: "panel-order", taskId: "task" };
@@ -41,10 +40,10 @@ function Shell({ utility, sidebarOpen }: { utility: boolean; sidebarOpen: boolea
 }
 
 // 使用真实 Portal 与两端生产样式复现挂载顺序；独立宿主不读取或修改用户任务。
-export function measureWorkbenchPanelOrder(desktop: boolean, sidebarOpen = true) {
+export function measureWorkbenchPanelOrder(sidebarOpen = true) {
   const host = document.createElement("div");
   const style = document.createElement("style");
-  style.textContent = sharedStyles + (desktop ? desktopStyles : webStyles).replace(/^@import .*;$/gmu, "") +
+  style.textContent = sharedStyles + workbenchStyles.replace(/^@import .*;$/gmu, "") +
     ".workbench-shell { --sidebar-open-width: 240px; --inspector-open-width: 320px; --ui-layout-inspector-width: 320px; --ui-layout-sidebar-width: 240px; transition: none; }";
   document.head.append(style);
   document.body.append(host);

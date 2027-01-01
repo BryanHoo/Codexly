@@ -29,6 +29,8 @@
       "types": "./src/core/*.tsx",
       "default": "./src/core/*.tsx"
     },
+    "./core/application.css": "./src/core/application.css",
+    "./core/workbench.css": "./src/core/workbench.css",
     "./core/split-workspace.css": "./src/core/split-workspace.css",
     "./core/toaster.css": "./src/core/toaster.css",
     "./core/workbench-status-bar.css": "./src/core/workbench-status-bar.css",

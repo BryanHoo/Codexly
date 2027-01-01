@@ -14,8 +14,4 @@
   .workbench-sidebar a:active {
     background: var(--ui-color-control-active);
   }
-
-  .workbench-pet-bubble-item + .workbench-pet-bubble-item {
-    margin-top: 0.375rem;
-  }
 }

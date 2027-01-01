@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "../../../shared/components/core/dialog.js";
 import "../../../shared/styles/globals.css";
-import "../../../shared/styles/workbench.css";
+import "@codexly/ui/core/workbench.css";
 import { ProjectSidebarHeader } from "@codexly/workbench/views/project-sidebar-header";
 import { WorkbenchShortcuts } from "@codexly/workbench/views/workbench-shortcuts";
 
