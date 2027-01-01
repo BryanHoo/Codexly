@@ -5,8 +5,8 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog.js";
 import { TaskRenameDialog } from "../../../features/workbench/components/task-rename-dialog.js";
-import { TaskDeleteDialog } from "../../../features/workbench/components/task-delete-dialog.js";
-import { TaskDeleteDialog as WebTaskDeleteDialog } from "../../../../../apps/web/src/features/workbench/components/task-delete-dialog.js";
+import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
+import { TaskDeleteDialog as WebTaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 import { i18n } from "../../../i18n/i18n.js";
 import "../../styles/globals.css";
 

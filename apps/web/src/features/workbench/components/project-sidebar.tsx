@@ -1,32 +1,20 @@
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
-import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 import { hasKeyboardBlockingDialog } from "@codexly/ui/core/keyboard-dialog-guard";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { TEMPORARY_TASK_SCOPE_ID, type Project } from "@codexly/protocol";
 import { Send } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
 import { useTranslation } from "../../../i18n/i18n.js";
-import { getPinnedTasks } from "../../projects/project-data.js";
+import { getPinnedTasks } from "@codexly/workbench/project-data";
 import {
   useProjectActions,
   useProjectActivity,
   useProjectData,
   usePinnedProjectTasks,
 } from "../../projects/project-context.js";
-import {
-  cacheRemovedProjectTask,
-  cachePinnedProjectTask,
-  cacheRenamedProjectTask,
-  taskArchiveMutationOptions,
-  taskPinMutationOptions,
-  taskRenameMutationOptions,
-} from "../../projects/project-queries.js";
-import { removeRetainedTaskRuntime } from "@codexly/client/runtime/use-task-runtime";
 import { useProjectReordering } from "../hooks/use-project-reordering.js";
-import { useTaskDeletion } from "../hooks/use-task-deletion.js";
+import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
 import { useCloseMobileSidebar } from "../hooks/use-close-mobile-sidebar.js";
 import {
   getProjectSidebarPreferenceStorage,
@@ -34,9 +22,9 @@ import {
   resolveInitialExpandedProjectIds,
   writeExpandedProjectIds,
 } from "../project-sidebar-preferences.js";
-import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
+import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
-import { TaskDeleteDialog } from "./task-delete-dialog.js";
+import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 import { SidebarSettingsButton } from "./project-sidebar-actions.js";
 import { groupTasksByProjectId } from "./project-sidebar-state.js";
 import { SidebarScheduledTasksLink } from "./sidebar-scheduled-tasks-link.js";
@@ -54,7 +42,9 @@ const ProjectSidebarDialogs = lazy(() =>
   })),
 );
 const ArchivedTasksDialog = lazy(() =>
-  import("./archived-tasks-dialog.js").then((module) => ({ default: module.ArchivedTasksDialog })),
+  import("@codexly/workbench/views/archived-tasks-dialog").then((module) => ({
+    default: module.ArchivedTasksDialog,
+  })),
 );
 const GlobalSearchDialog = lazy(() =>
   import("../../search/global-search-dialog.js").then((module) => ({
@@ -80,7 +70,6 @@ export function ProjectSidebar({
   const {
     addProject,
     fetchNextProjectTaskPage,
-    forgetTask,
     reorderProjects,
     removeProject,
     renameProject,
@@ -89,8 +78,6 @@ export function ProjectSidebar({
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
   const navigate = useNavigate();
-  const workspaceActions = useSplitWorkspaceActions();
-  const queryClient = useQueryClient();
   const sidebarRef = useRef<HTMLElement>(null);
   const closeOnMobile = useCloseMobileSidebar(sidebarRef, onClose);
   const [preferenceStorage] = useState(getProjectSidebarPreferenceStorage);
@@ -110,31 +97,18 @@ export function ProjectSidebar({
   const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [renamingTask, setRenamingTask] = useState<AgentTask | null>(null);
   const [renamingProject, setRenamingProject] = useState<Project | null>(null);
   const [removingProject, setRemovingProject] = useState<Project | null>(null);
   const [archivedProject, setArchivedProject] = useState<ArchivedTaskScope | null>(null);
   const [projectPickerMode, setProjectPickerMode] = useState<"existing" | "create" | Project>();
-  const pinMutation = useMutation(taskPinMutationOptions(client));
-  const renameMutation = useMutation(taskRenameMutationOptions(client));
-  const archiveMutation = useMutation(taskArchiveMutationOptions(client));
-  const taskActionLockRef = useRef(createAsyncActionLock());
-  const taskDeletion = useTaskDeletion({
-    actionLock: taskActionLockRef.current,
-    activeProjectId: projectId,
-    activeTaskId: taskId,
-  });
+  const taskActions = useSidebarTaskActions(projectId, taskId);
+  const { renamingTask, setRenamingTask } = taskActions;
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
   const agentFilter = useSidebarTaskEngines();
   const pinnedTaskQuery = usePinnedProjectTasks(agentFilter.enginesQuery);
   const tasksByProjectId = useMemo(() => groupTasksByProjectId(tasks), [tasks]);
   const pinnedTasks = useMemo(() => getPinnedTasks(pinnedTaskQuery.tasks), [pinnedTaskQuery.tasks]);
-  const taskActionPending =
-    pinMutation.isPending ||
-    renameMutation.isPending ||
-    archiveMutation.isPending ||
-    taskDeletion.isDeletePending;
   const {
     activeProjectId: reorderingProjectId,
     announcement: projectOrderAnnouncement,
@@ -262,63 +236,6 @@ export function ProjectSidebar({
     await openDraft(targetProjectId);
   };
 
-  const pinTask = (task: AgentTask) =>
-    taskActionLockRef.current.run(async () => {
-      try {
-        const response = await pinMutation.mutateAsync({
-          pinned: !task.pinned,
-          projectId: task.projectId,
-          taskId: task.id,
-        });
-        cachePinnedProjectTask(queryClient, response.task, response.pinnedTasks.data);
-      } catch {
-        // 根级 MutationCache 已展示失败 toast。
-      }
-    });
-
-  const renameTask = (task: AgentTask, title: string) =>
-    taskActionLockRef.current.run(async () => {
-      try {
-        const response = await renameMutation.mutateAsync({
-          projectId: task.projectId,
-          taskId: task.id,
-          title,
-        });
-        cacheRenamedProjectTask(queryClient, response.task, response.taskCatalog.data);
-        setRenamingTask(null);
-      } catch {
-        // 根级 MutationCache 已展示失败 toast。
-      }
-    });
-
-  const archiveTask = (task: AgentTask) =>
-    taskActionLockRef.current.run(async () => {
-      try {
-        const response = await archiveMutation.mutateAsync({
-          projectId: task.projectId,
-          taskId: task.id,
-        });
-        cacheRemovedProjectTask(queryClient, task.projectId, task.id, response.tasks);
-        queryClient.removeQueries({
-          exact: true,
-          queryKey: ["projects", task.projectId, "tasks", task.id],
-        });
-        forgetTask(task.projectId, task.id);
-        // 归档与删除共用窗口清理规则，不能让原 URL 重置仍在显示的聊天。
-        const handled = workspaceActions?.dismiss({ projectId: task.projectId, taskId: task.id });
-        if (!handled && task.projectId === projectId && task.id === taskId) {
-          await (task.projectId === TEMPORARY_TASK_SCOPE_ID
-            ? navigate({ to: "/temporary" })
-            : navigate({ params: { projectId: task.projectId }, to: "/p/$projectId" }));
-        }
-        removeRetainedTaskRuntime(task.projectId, task.id);
-        // 归档后的 Runtime 清理由 Provider 判定安全性，失败不回滚已成功的归档。
-        void client.unsubscribeTask(task.projectId, task.id).catch(() => undefined);
-      } catch {
-        // 根级 MutationCache 已展示失败 toast。
-      }
-    });
-
   const closeProjectDialog = (targetProjectId: string) => {
     setArchivedProject(null);
     setRenamingProject(null);
@@ -372,8 +289,8 @@ export function ProjectSidebar({
           )
         }
         onTaskNavigate={closeOnMobile}
-        archiveTask={archiveTask}
-        deleteTask={taskDeletion.requestTaskDeletion}
+        archiveTask={taskActions.archiveTask}
+        deleteTask={taskActions.requestTaskDeletion}
         expandedProjects={expandedProjects}
         expandedTaskProjects={expandedTaskProjects}
         fetchNextProjectTaskPage={fetchNextProjectTaskPage}
@@ -393,7 +310,7 @@ export function ProjectSidebar({
           setRenamingProject(project);
         }}
         orderedProjects={orderedProjects}
-        pinTask={pinTask}
+        pinTask={taskActions.pinTask}
         pinnedTasks={pinnedTasks}
         {...(projectId === undefined ? {} : { projectId })}
         projectOrderAnnouncement={projectOrderAnnouncement}
@@ -401,7 +318,7 @@ export function ProjectSidebar({
         reorderingProjectId={reorderingProjectId}
         setExpandedTaskProjects={setExpandedTaskProjects}
         setRenamingTask={setRenamingTask}
-        taskActionPending={taskActionPending}
+        taskActionPending={taskActions.taskActionPending}
         taskActivity={taskActivity}
         {...(taskId === undefined ? {} : { taskId })}
         taskSearch={taskSearch}
@@ -423,14 +340,14 @@ export function ProjectSidebar({
         )}
       </Suspense>
 
-      {taskDeletion.deletingTask === null ? null : (
+      {taskActions.deletingTask === null ? null : (
         <TaskDeleteDialog
-          isPending={taskDeletion.isDeletePending}
-          onClose={taskDeletion.closeTaskDeletion}
+          isPending={taskActions.isDeletePending}
+          onClose={taskActions.closeTaskDeletion}
           onDelete={() => {
-            void taskDeletion.confirmTaskDeletion();
+            void taskActions.confirmTaskDeletion();
           }}
-          task={taskDeletion.deletingTask}
+          task={taskActions.deletingTask}
         />
       )}
 
@@ -456,12 +373,12 @@ export function ProjectSidebar({
               void submitProjectRename(project, name);
             }}
             onRenameTask={(task, title) => {
-              void renameTask(task, title);
+              void taskActions.renameTask(task, title);
             }}
             removingProject={removingProject}
             renamingProject={renamingProject}
             renamingTask={renamingTask}
-            taskRenamePending={renameMutation.isPending}
+            taskRenamePending={taskActions.taskRenamePending}
           />
         </Suspense>
       ) : null}

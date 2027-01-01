@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { cacheCreatedProjectTask, listProjectTasksForTimeline, refreshStartedProjectTask, replaceProjectTaskInQueryCaches, removeArchivedProjectTaskAndRefill } from "./project-query-cache.js";
+import { cacheCreatedProjectTask, listProjectTasksForSearch, refreshStartedProjectTask, replaceProjectTaskInQueryCaches, removeArchivedProjectTaskAndRefill } from "@codexly/workbench/project-query-cache";
 
 const task = { id: "one", projectId: "a", title: "原任务", pinned: false, updatedAt: "2026-10-21T12:00:00Z" };
 const key = ["projects", "a", "tasks", "search-source"];
@@ -78,7 +78,7 @@ describe("桌面时间线缓存与既有任务操作同步", () => {
   it("时间线按筛选条件一次读取共享目录，并传递取消信号", async () => {
     const signal = new AbortController().signal;
     const listTaskCatalog = vi.fn().mockResolvedValue({ data: [task] });
-    expect(await listProjectTasksForTimeline("a", { listTaskCatalog }, signal, "codex")).toEqual([task]);
+    expect(await listProjectTasksForSearch("a", { listTaskCatalog }, signal, "codex")).toEqual([task]);
     expect(listTaskCatalog).toHaveBeenCalledExactlyOnceWith("a", { engines: "codex" }, { signal });
   });
 });

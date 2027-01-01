@@ -8,7 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
+import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 
 type TemporaryTasksHeadingProps = Readonly<{
   expanded: boolean;

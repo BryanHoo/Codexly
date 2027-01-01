@@ -724,6 +724,9 @@ importers:
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.101.4(react@19.2.8)
+      '@tanstack/react-router':
+        specifier: 'catalog:'
+        version: 1.170.18(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0

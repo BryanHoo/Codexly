@@ -42,13 +42,6 @@
       "d892ae229cdbd45f": 1
     }
   },
-  "apps/web/src/features/workbench/components/archived-tasks-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "0c333e9830b6d65a": 2,
-      "95832f4611c90aff": 1,
-      "b7fbde54533c0a86": 1
-    }
-  },
   "apps/web/src/features/workbench/components/git-history-list.tsx": {
     "no-atomic-style-overrides": {
       "08c6aae7c855bf56": 1
@@ -253,13 +246,6 @@
       "e82264e76904691f": 1,
       "e92937cf20955527": 1,
       "f280ba904c959d33": 1
-    }
-  },
-  "desktop/src/features/workbench/components/archived-tasks-dialog.tsx": {
-    "no-atomic-style-overrides": {
-      "0c333e9830b6d65a": 2,
-      "95832f4611c90aff": 1,
-      "b7fbde54533c0a86": 1
     }
   },
   "desktop/src/features/workbench/components/composer-model-selector.tsx": {

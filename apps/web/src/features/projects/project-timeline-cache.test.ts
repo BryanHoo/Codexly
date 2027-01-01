@@ -1,10 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import {
-  cachePinnedProjectTask,
+  replaceProjectTaskInQueryCaches,
   cacheRemovedProjectTask,
   updateTaskTitleInProjectListCaches,
-} from "./project-query-cache.js";
+} from "@codexly/workbench/project-query-cache";
 
 const task = {
   id: "one",
@@ -28,7 +28,11 @@ describe("Web 时间线目录同步", () => {
         }),
     });
     if (action === "pin")
-      cachePinnedProjectTask(client, { ...task, pinned: true }, [{ ...task, pinned: true }]);
+      replaceProjectTaskInQueryCaches(
+        client,
+        { ...task, pinned: true },
+        { pinned: [{ ...task, pinned: true }] },
+      );
     else cacheRemovedProjectTask(client, "a", "one", { data: [], nextCursor: null });
     resolveOld([task]);
     await Promise.allSettled([stale]);

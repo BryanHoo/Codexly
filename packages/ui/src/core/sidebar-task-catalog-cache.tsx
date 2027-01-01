@@ -40,7 +40,12 @@ export function patchSidebarTaskCatalog(
     queryKey: sidebarFilteredTaskQueryKey(projectId),
   });
   for (const [key, cached] of filteredPages) {
-    if (!cached) continue;
+    if (!cached) {
+      // 筛选首屏同样可能仍在途。只重启有观察者的读取，不能让旧响应复活移除的任务。
+      void client.cancelQueries({ exact: true, queryKey: key });
+      void client.invalidateQueries({ exact: true, queryKey: key });
+      continue;
+    }
     const engines = key[4];
     if (
       insertedTask !== undefined &&

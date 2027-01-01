@@ -1,40 +1,23 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import type { DeleteArchivedTasksRequest } from "@codexly/protocol";
 import { ArchivedTaskDeleteControl } from "@codexly/ui/core/archived-task-delete-control";
-import type { AgentTask, AgentTaskPage, Project } from "@/protocol/index.js";
+import type { AgentTask, AgentTaskPage, Project } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArchiveRestore,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArchiveRestore, ChevronLeft, ChevronRight, Search, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "../../../shared/components/core/dialog.js";
-import { Input } from "../../../shared/components/core/input.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@codexly/ui/core/dialog";
+import { Input } from "@codexly/ui/core/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import type { CodexlyArchivedTaskClient } from "../project-query-contracts.js";
 import {
-  cacheUnarchivedProjectTask,
   taskDeleteMutationOptions,
   taskUnarchiveMutationOptions,
-  type CodexlyArchivedTaskClient,
-} from "../../projects/project-queries.js";
-import { archivedProjectTasksQueryOptions } from "../../projects/project-task-query-options.js";
+} from "../project-query-options.js";
+import { archivedProjectTasksQueryOptions } from "../project-task-query-options.js";
 import { TaskDeleteConfirmationDialog } from "./task-delete-dialog.js";
 
 export type ArchivedTaskScope = Readonly<Pick<Project, "id" | "name">>;
@@ -103,7 +86,6 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.restoreTask", { task: task.title })}
-                className="text-muted-foreground hover:text-foreground"
                 disabled={mutationPending}
                 onClick={() => {
                   onRestore(task);
@@ -121,7 +103,7 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.deleteTask", { task: task.title })}
-                className="text-muted-foreground hover:text-danger"
+                className="group"
                 disabled={mutationPending}
                 onClick={() => {
                   onDelete(task);
@@ -130,7 +112,7 @@ export function ArchivedTaskListView({
                 type="button"
                 variant="ghost"
               >
-                <Trash2 aria-hidden="true" className="size-3.5" />
+                <Trash2 aria-hidden="true" className="size-3.5 group-hover:text-danger" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{t("archivedTasks.delete")}</TooltipContent>
@@ -143,7 +125,7 @@ export function ArchivedTaskListView({
   return (
     <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
       {content}
-      {/* 底栏保持单行；窄窗口空间不足时仅在底栏内横向滚动，避免分页换行或控件重叠。 */}
+      {/* 底栏保持单行；窄屏空间不足时仅在底栏内横向滚动，避免分页换行或控件重叠。 */}
       <div className="sidebar-dialog-band flex min-h-12 min-w-0 items-center justify-between gap-3 overflow-x-auto border-t border-separator px-4 py-2 sm:px-5">
         <ArchivedTaskDeleteControl
           disabled={mutationPending || isPending || error !== null}
@@ -164,10 +146,9 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.previous")}
-                className="size-11 sm:size-8"
                 disabled={mutationPending || isPending || error !== null || pageNumber === 1}
                 onClick={onPrevious}
-                size="icon-sm"
+                size="icon-touch"
                 type="button"
                 variant="ghost"
               >
@@ -183,12 +164,11 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.next")}
-                className="size-11 sm:size-8"
                 disabled={
                   mutationPending || isPending || error !== null || page?.nextCursor == null
                 }
                 onClick={onNext}
-                size="icon-sm"
+                size="icon-touch"
                 type="button"
                 variant="ghost"
               >
@@ -263,8 +243,10 @@ export function ArchivedTasksDialog({
   const restoreTask = (task: AgentTask) =>
     actionLockRef.current.run(async () => {
       try {
-        await unarchiveMutation.mutateAsync({ projectId: project.id, taskId: task.id });
-        cacheUnarchivedProjectTask(queryClient, project.id);
+        await unarchiveMutation.mutateAsync({
+          projectId: project.id,
+          taskId: task.id,
+        });
         resetArchivedPages();
       } catch {
         // 根级 MutationCache 已展示 Provider 原始错误。
@@ -274,7 +256,10 @@ export function ArchivedTasksDialog({
   const deleteTask = (task: AgentTask) =>
     actionLockRef.current.run(async () => {
       try {
-        await deleteMutation.mutateAsync({ projectId: project.id, taskId: task.id });
+        await deleteMutation.mutateAsync({
+          projectId: project.id,
+          taskId: task.id,
+        });
         setDeletingTask(null);
         resetArchivedPages();
       } catch {
@@ -316,7 +301,7 @@ export function ArchivedTasksDialog({
             <Search aria-hidden="true" className="size-3.5 shrink-0 text-subtle-foreground" />
             <Input
               aria-label={t("archivedTasks.search")}
-              className="h-full border-0 bg-transparent p-0 text-body-small focus-visible:shadow-none"
+              className="self-stretch text-body-small"
               onChange={(event) => {
                 setQuery(event.currentTarget.value);
               }}
@@ -327,11 +312,11 @@ export function ArchivedTasksDialog({
             {query.length > 0 ? (
               <Button
                 aria-label={t("actions.clear")}
-                className="size-6 shrink-0 text-subtle-foreground hover:text-foreground"
+                className="text-subtle-foreground"
                 onClick={() => {
                   setQuery("");
                 }}
-                size="icon-sm"
+                size="icon-toolbar"
                 type="button"
                 variant="ghost"
               >

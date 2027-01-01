@@ -20,7 +20,7 @@ import {
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
 import { getTaskActivity, type TaskActivityMap } from "@codexly/client/runtime/task-activity";
-import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "../../projects/project-data.js";
+import { getProjectTaskPreview, PROJECT_TASK_PREVIEW_LIMIT } from "@codexly/workbench/project-data";
 import { type ProjectTaskListState } from "../../projects/project-context.js";
 import type { useProjectReordering } from "../hooks/use-project-reordering.js";
 import {
@@ -31,10 +31,10 @@ import {
 import { ProjectActions, ProjectPickerButton } from "./project-sidebar-actions.js";
 import { ActiveTaskLink, TaskLink } from "./project-sidebar-task-row.js";
 import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
-import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
+import type { ArchivedTaskScope } from "@codexly/workbench/views/archived-tasks-dialog";
 
 // 时间线仅在用户选择后加载，项目分组首屏不承担额外面板代码。
-const ProjectSidebarTimeline = lazy(() => import("./project-sidebar-timeline.js").then(module => ({ default: module.ProjectSidebarTimeline })));
+const ProjectSidebarTimeline = lazy(() => import("@codexly/workbench/views/project-sidebar-timeline").then(module => ({ default: module.ProjectSidebarTimeline })));
 
 const EMPTY_PROJECT_TASKS: readonly AgentTask[] = [];
 

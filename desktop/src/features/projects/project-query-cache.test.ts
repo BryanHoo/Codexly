@@ -7,7 +7,7 @@ import {
   cacheCreatedProjectTask,
   refreshStartedProjectTask,
   upsertProjectInPage,
-} from "./project-query-cache.js";
+} from "@codexly/workbench/project-query-cache";
 
 it("shows a newly added project first and refreshes existing projects in place", () => {
   const first: Project = {

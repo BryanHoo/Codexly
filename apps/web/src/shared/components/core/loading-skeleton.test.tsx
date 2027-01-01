@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import "../../../i18n/i18n.js";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { Skeleton } from "@codexly/ui/core/skeleton";
-import { ArchivedTaskListView } from "../../../features/workbench/components/archived-tasks-dialog.js";
+import { ArchivedTaskListView } from "@codexly/workbench/views/archived-tasks-dialog";
 import { WorkbenchInspectorChanges } from "@codexly/workbench/views/workbench-inspector-changes";
 
 describe("共享加载骨架", () => {

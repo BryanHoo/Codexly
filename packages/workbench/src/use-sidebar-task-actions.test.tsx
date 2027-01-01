@@ -1,8 +1,7 @@
 import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useTaskDeletion } from "./use-task-deletion.js";
-import { createAsyncActionLock } from "@codexly/frontend-core/async-action-lock";
+import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actions";
 
 const task = vi.hoisted(() => ({ projectId: "project", id: "deleted", title: "待删除任务" }));
 const mocks = vi.hoisted(() => ({
@@ -26,31 +25,31 @@ vi.mock("@tanstack/react-query", () => ({
   useMutation: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
   useQueryClient: () => ({ removeQueries: mocks.removeQueries }),
 }));
-vi.mock("../../projects/project-context.js", () => ({
+vi.mock("@codexly/workbench/views/project-context-state", () => ({
   useProjectData: () => ({ client: { unsubscribeTask: mocks.unsubscribeTask } }),
   useProjectActions: () => ({ forgetTask: mocks.forgetTask }),
 }));
-vi.mock("../../projects/project-queries.js", () => ({
-  cacheRemovedProjectTask: vi.fn(),
+vi.mock("@codexly/workbench/project-query-options", () => ({
+  taskPinMutationOptions: vi.fn(),
+  taskArchiveMutationOptions: vi.fn(),
+  taskRenameMutationOptions: vi.fn(),
   taskDeleteMutationOptions: vi.fn(),
 }));
 vi.mock("@codexly/client/runtime/use-task-runtime", () => ({
   removeRetainedTaskRuntime: mocks.removeRuntime,
 }));
 
-async function confirm(activeTaskId: string) {
-  let deletion: ReturnType<typeof useTaskDeletion> | undefined;
+async function confirm(activeTaskId: string, action: "delete" | "archive" = "delete") {
+  let deletion: ReturnType<typeof useSidebarTaskActions> | undefined;
   function Probe() {
-    deletion = useTaskDeletion({
-      actionLock: createAsyncActionLock(),
-      activeProjectId: task.projectId,
-      activeTaskId,
-    });
+    deletion = useSidebarTaskActions(task.projectId, activeTaskId);
     return null;
   }
   renderToStaticMarkup(<Probe />);
   if (deletion === undefined) throw new Error("删除测试未挂载");
-  await deletion.confirmTaskDeletion();
+  if (action === "archive")
+    await deletion.archiveTask({ ...task, pinned: false, updatedAt: "2026-07-23T00:01:00Z" });
+  else await deletion.confirmTaskDeletion();
 }
 
 describe("删除任务时保留分屏工作区", () => {
@@ -70,6 +69,17 @@ describe("删除任务时保留分屏工作区", () => {
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.removeRuntime).toHaveBeenCalledWith(task.projectId, task.id);
+    expect(mocks.unsubscribeTask).toHaveBeenCalledWith(task.projectId, task.id);
+  });
+
+  it("归档成功只关闭目标分屏并释放订阅", async () => {
+    mocks.dismiss.mockReturnValue(true);
+    await confirm(task.id, "archive");
+    expect(mocks.dismiss).toHaveBeenCalledWith(
+      { projectId: task.projectId, taskId: task.id },
+      "close",
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.unsubscribeTask).toHaveBeenCalledWith(task.projectId, task.id);
   });
 

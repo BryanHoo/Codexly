@@ -16,7 +16,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  cacheRenamedProjectTask,
   updateNewTaskTitleFromSnapshotInInfiniteData,
   cacheCreatedProjectTask,
   type ProjectTaskInfiniteData,
@@ -94,8 +93,7 @@ export function useWorkbenchShellController(
         return;
       }
       try {
-        const response = await renameMutation.mutateAsync({ projectId, taskId, title: nextTitle });
-        cacheRenamedProjectTask(queryClient, response.task, response.taskCatalog.data);
+        await renameMutation.mutateAsync({ projectId, taskId, title: nextTitle });
         closeTaskRenameDialog();
       } catch {
         // 根级 MutationCache 已展示失败 toast，Dialog 保留原输入供重试。

@@ -3,9 +3,9 @@ import type { readSidebarTimelineCollapsedGroups } from "@codexly/frontend-core/
 import { SidebarTaskTimeline } from "@codexly/ui/core/sidebar-task-timeline";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
 import type { ReactNode } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { useProjectData } from "../../projects/project-context.js";
-import { listProjectTasksForSearch } from "../../projects/project-queries.js";
+import { useTranslation } from "react-i18next";
+import { useProjectData } from "./project-context-state.js";
+import { listProjectTasksForSearch } from "../project-query-cache.js";
 
 export function ProjectSidebarTimeline({
   renderTask,

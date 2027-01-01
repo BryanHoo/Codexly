@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import type { CodexlyArchivedTaskClient } from "../../projects/project-queries.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { ArchivedTasksDialog } from "./archived-tasks-dialog.js";
+import { ArchivedTasksDialog } from "@codexly/workbench/views/archived-tasks-dialog";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
 

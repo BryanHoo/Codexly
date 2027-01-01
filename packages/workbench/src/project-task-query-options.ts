@@ -9,7 +9,6 @@ import type { AgentTaskPage } from "@codexly/protocol";
 import {
   ARCHIVED_TASK_PAGE_SIZE,
   PROJECT_TASK_PAGE_SIZE,
-  codexlyClient,
   type CodexlyReadClient,
   type CodexlyArchivedTaskClient,
   type CodexlySnapshotClient,
@@ -20,7 +19,7 @@ export function archivedProjectTasksQueryOptions(
   projectId: string,
   cursor: string | undefined,
   searchTerm: string,
-  client: CodexlyArchivedTaskClient = codexlyClient,
+  client: CodexlyArchivedTaskClient,
 ) {
   return queryOptions(
     sharedArchivedTasks(projectId, cursor, searchTerm, (signal) =>
@@ -40,10 +39,7 @@ export function archivedProjectTasksQueryOptions(
 
 export { completedTasksInfiniteQueryOptions } from "@codexly/ui/core/completed-task-pages";
 
-export function projectTasksInfiniteQueryOptions(
-  projectId: string,
-  client: CodexlyReadClient = codexlyClient,
-) {
+export function projectTasksInfiniteQueryOptions(projectId: string, client: CodexlyReadClient) {
   return infiniteQueryOptions<
     AgentTaskPage,
     Error,
@@ -67,7 +63,7 @@ export function projectTasksInfiniteQueryOptions(
 export function taskSnapshotQueryOptions(
   projectId: string,
   taskId: string,
-  client: CodexlySnapshotClient = codexlyClient,
+  client: CodexlySnapshotClient,
 ) {
   return queryOptions(
     sharedTaskSnapshot(projectId, taskId, (signal) =>

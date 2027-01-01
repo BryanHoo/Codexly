@@ -2,8 +2,9 @@ import type { AgentTaskPage } from "@codexly/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { ArchivedTaskListView } from "./archived-tasks-dialog.js";
+import { ArchivedTaskListView } from "@codexly/workbench/views/archived-tasks-dialog";
 
 const page: AgentTaskPage = {
   data: [

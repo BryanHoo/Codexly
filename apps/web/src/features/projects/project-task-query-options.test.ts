@@ -1,13 +1,14 @@
+import { codexlyClient } from "./project-query-contracts.js";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   archivedProjectTasksQueryOptions,
   completedTasksInfiniteQueryOptions,
-} from "./project-task-query-options.js";
+} from "@codexly/workbench/project-task-query-options";
 
 describe("archivedProjectTasksQueryOptions", () => {
   it("always refetches archived tasks when the dialog mounts", () => {
-    const queryOptions = archivedProjectTasksQueryOptions("codexly", undefined, "");
+    const queryOptions = archivedProjectTasksQueryOptions("codexly", undefined, "", codexlyClient);
 
     expect(queryOptions.refetchOnMount).toBe("always");
   });

@@ -280,7 +280,7 @@ pub async fn manage(
         .await
         .map_err(|_| missing())?
         .ok_or_else(invalid)?;
-    // 旧 Web 客户端用写入后的列表更新侧栏，桌面 IPC 只需要变更的条目。
+    // 所有客户端直接采用后台排序的首屏或目录，避免写入后再请求一次列表。
     catalog::after_mutation(&state, id, op, &mut result).await?;
     Ok(Json(result).into_response())
 }

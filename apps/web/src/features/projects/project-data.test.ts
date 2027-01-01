@@ -5,7 +5,7 @@ import {
   getPinnedTasks,
   getProjectTaskPreview,
   PROJECT_TASK_PREVIEW_LIMIT,
-} from "./project-data.js";
+} from "@codexly/workbench/project-data";
 
 describe("project navigation data", () => {
   afterEach(() => {

@@ -1,3 +1,8 @@
+import {
+  cacheRemovedProjectTask,
+  cacheUnarchivedProjectTask,
+  replaceProjectTaskInQueryCaches,
+} from "@codexly/ui/core/project-task-cache";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import {
   engineModelsQuery,
@@ -23,11 +28,17 @@ type TaskRenameMutationInput = Readonly<{
 type TaskArchiveMutationInput = Readonly<{ projectId: string; taskId: string }>;
 type ProjectRenameMutationInput = Readonly<{ name: string; projectId: string }>;
 
+// 写回执和缓存更新绑定到同一个 mutation，侧栏、标题栏和归档弹窗即使卸载也能同步结果。
 export function taskPinMutationOptions(client: Pick<CodexlyClient, "pinTask">) {
   return mutationOptions({
     mutationFn: ({ pinned, projectId, taskId }: TaskPinMutationInput) =>
       client.pinTask(projectId, taskId, pinned),
     mutationKey: ["tasks", "pin"] as const,
+    onSuccess: (response, _input, _result, context) => {
+      replaceProjectTaskInQueryCaches(context.client, response.task, {
+        pinned: response.pinnedTasks.data,
+      });
+    },
   });
 }
 
@@ -36,6 +47,11 @@ export function taskRenameMutationOptions(client: Pick<CodexlyClient, "renameTas
     mutationFn: ({ projectId, taskId, title }: TaskRenameMutationInput) =>
       client.renameTask(projectId, taskId, title),
     mutationKey: ["tasks", "rename"] as const,
+    onSuccess: (response, _input, _result, context) => {
+      replaceProjectTaskInQueryCaches(context.client, response.task, {
+        catalog: response.taskCatalog.data,
+      });
+    },
   });
 }
 
@@ -44,6 +60,9 @@ export function taskArchiveMutationOptions(client: Pick<CodexlyClient, "archiveT
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.archiveTask(projectId, taskId),
     mutationKey: ["tasks", "archive"] as const,
+    onSuccess: (response, { projectId }, _result, context) => {
+      cacheRemovedProjectTask(context.client, projectId, response.taskId, response.tasks);
+    },
   });
 }
 
@@ -52,6 +71,9 @@ export function taskUnarchiveMutationOptions(client: Pick<CodexlyClient, "unarch
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.unarchiveTask(projectId, taskId),
     mutationKey: ["tasks", "unarchive"] as const,
+    onSuccess: (response, { projectId }, _result, context) => {
+      cacheUnarchivedProjectTask(context.client, projectId, response.tasks);
+    },
   });
 }
 
@@ -60,6 +82,9 @@ export function taskDeleteMutationOptions(client: Pick<CodexlyClient, "deleteTas
     mutationFn: ({ projectId, taskId }: TaskArchiveMutationInput) =>
       client.deleteTask(projectId, taskId),
     mutationKey: ["tasks", "delete"] as const,
+    onSuccess: (response, { projectId }, _result, context) => {
+      cacheRemovedProjectTask(context.client, projectId, response.taskId, response.tasks);
+    },
   });
 }
 

@@ -28,7 +28,7 @@ import {
 } from "../../../shared/components/core/dropdown-menu.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { copyText } from "../../../platform/tauri/clipboard.js";
-import { formatTaskAge } from "../../projects/project-data.js";
+import { formatTaskAge } from "@codexly/workbench/project-data";
 import type { TaskAttention } from "@codexly/client/runtime/task-activity";
 import { useTaskInteractionBlocked } from "../task-interaction-context.js";
 

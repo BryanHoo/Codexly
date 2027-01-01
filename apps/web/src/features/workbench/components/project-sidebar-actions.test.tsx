@@ -10,7 +10,7 @@ import {
 } from "./project-sidebar.js";
 import { ProjectRemoveDialog } from "./project-remove-dialog.js";
 import { ProjectRenameDialog } from "./project-rename-dialog.js";
-import { TaskDeleteDialog } from "./task-delete-dialog.js";
+import { TaskDeleteDialog } from "@codexly/workbench/views/task-delete-dialog";
 
 describe("TaskActionMenu", () => {
   it("offers permanent deletion directly after archive", () => {

@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
 import { codexlyClient } from "../../projects/project-query-contracts.js";
-import { formatTaskAge } from "../../projects/project-data.js";
+import { formatTaskAge } from "@codexly/workbench/project-data";
 import type { TaskAttention } from "@codexly/client/runtime/task-activity";
 
 type TaskLinkProps = Readonly<{

@@ -19,7 +19,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   cacheCreatedProjectTask,
-  replaceProjectTaskInQueryCaches,
   updateNewTaskTitleFromSnapshotInInfiniteData,
   type ProjectTaskInfiniteData,
   taskSnapshotQueryOptions,
@@ -94,9 +93,7 @@ export function useWorkbenchShellController(
         return;
       }
       try {
-        const response = await renameMutation.mutateAsync({ projectId, taskId, title: nextTitle });
-        // 服务端结果同时覆盖普通列表与已加载的搜索源，确保中栏和侧栏立即一致。
-        replaceProjectTaskInQueryCaches(queryClient, response.task);
+        await renameMutation.mutateAsync({ projectId, taskId, title: nextTitle });
         closeTaskRenameDialog();
       } catch {
         // 根级 MutationCache 已展示失败 toast，Dialog 保留原输入供重试。

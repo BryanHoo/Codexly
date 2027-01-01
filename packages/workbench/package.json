@@ -27,6 +27,7 @@
   },
   "peerDependencies": {
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "i18next": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",

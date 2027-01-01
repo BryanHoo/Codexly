@@ -4,7 +4,7 @@ import { lazy } from "react";
 export const ProjectSidebarDialogs = lazy(() =>
   import("./project-sidebar-dialogs.js").then((module) => ({ default: module.ProjectSidebarDialogs })),
 );
-export const ArchivedTasksDialog = lazy(() => import("./archived-tasks-dialog.js").then(module => ({ default: module.ArchivedTasksDialog })));
+export const ArchivedTasksDialog = lazy(() => import("@codexly/workbench/views/archived-tasks-dialog").then(module => ({ default: module.ArchivedTasksDialog })));
 export const KeyboardShortcutsDialog = lazy(() =>
   import("./keyboard-shortcuts-dialog.js").then((module) => ({ default: module.KeyboardShortcutsDialog })),
 );

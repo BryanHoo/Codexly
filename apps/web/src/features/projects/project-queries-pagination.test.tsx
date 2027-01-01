@@ -2,8 +2,9 @@ import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import {
   cacheRemovedProjectTask,
-  cachePinnedProjectTask,
-  cacheRenamedProjectTask,
+  taskPinMutationOptions,
+  taskRenameMutationOptions,
+  taskArchiveMutationOptions,
   cacheUnarchivedProjectTask,
   type CodexlyReadClient,
   listProjectTasksForSearch,
@@ -146,6 +147,60 @@ describe("project pagination queries", () => {
     ]);
   });
 
+  it("归档回执刷新首屏，归档前发出的旧请求不能复活已移除任务", async () => {
+    const queryClient = new QueryClient();
+    const key = ["projects", task.projectId, "tasks"];
+    const pinned = [...key, "pinned"];
+    const old = { pages: [{ data: [task], nextCursor: null }], pageParams: [undefined] };
+    queryClient.setQueryData(key, old);
+    queryClient.setQueryData(pinned, [task]);
+    const stale = Promise.withResolvers<undefined>();
+    const filtered = [...key, "sidebar-filtered", "codex"];
+    const reads = Promise.allSettled([
+      queryClient.fetchQuery({
+        queryKey: filtered,
+        queryFn: async () => {
+          await stale.promise;
+          return old;
+        },
+      }),
+      queryClient.fetchQuery({
+        queryKey: key,
+        queryFn: async () => {
+          await stale.promise;
+          return old;
+        },
+      }),
+      queryClient.fetchQuery({
+        queryKey: pinned,
+        queryFn: async () => {
+          await stale.promise;
+          return [task];
+        },
+      }),
+    ]);
+    const next = { ...task, id: "next" };
+    await queryClient
+      .getMutationCache()
+      .build(
+        queryClient,
+        taskArchiveMutationOptions({
+          archiveTask: () =>
+            Promise.resolve({
+              status: "archived",
+              taskId: task.id,
+              tasks: { data: [next], nextCursor: null },
+            }),
+        }),
+      )
+      .execute({ projectId: task.projectId, taskId: task.id });
+    stale.resolve(undefined);
+    await reads;
+    expect(flattenProjectTaskPages(queryClient.getQueryData(key))).toEqual([next]);
+    expect(queryClient.getQueryData(pinned)).toEqual([]);
+    expect(queryClient.getQueryData(filtered)).toBeUndefined();
+  });
+
   it("caches the server-sorted active page after unarchive", () => {
     const queryClient = new QueryClient();
     const restoredTask = { ...task, id: "restored-task", title: "恢复任务" };
@@ -166,27 +221,63 @@ describe("project pagination queries", () => {
     ).toBeUndefined();
   });
 
-  it("caches the server-sorted pinned catalog after pinning", () => {
+  it("caches the server-sorted pinned catalog after pinning", async () => {
     const queryClient = new QueryClient();
     const pinnedTask = { ...task, pinned: true };
     const olderPinnedTask = { ...task, id: "older-task", pinned: true };
     queryClient.setQueryData(["projects", "codexly", "tasks", "pinned"], [olderPinnedTask]);
 
-    cachePinnedProjectTask(queryClient, pinnedTask, [pinnedTask, olderPinnedTask]);
+    await queryClient
+      .getMutationCache()
+      .build(
+        queryClient,
+        taskPinMutationOptions({
+          pinTask: () =>
+            Promise.resolve({
+              task: pinnedTask,
+              pinnedTasks: { data: [pinnedTask, olderPinnedTask] },
+            }),
+        }),
+      )
+      .execute({ projectId: task.projectId, taskId: task.id, pinned: true });
 
+    // 时间线可以先于首屏加载。单条置顶回执不能变成截断了项目历史的首屏。
+    expect(queryClient.getQueryData(["projects", "codexly", "tasks"])).toBeUndefined();
     expect(queryClient.getQueryData(["projects", "codexly", "tasks", "pinned"])).toEqual([
       pinnedTask,
       olderPinnedTask,
     ]);
   });
 
-  it("caches the server task catalog after renaming", () => {
+  it("caches the server task catalog after renaming", async () => {
     const queryClient = new QueryClient();
     const renamedTask = { ...task, title: "服务端标题" };
     const catalogTask = { ...task, id: "catalog-task", title: "目录任务" };
     queryClient.setQueryData(["projects", "codexly", "tasks", "search-source"], [task]);
 
-    cacheRenamedProjectTask(queryClient, renamedTask, [catalogTask, renamedTask]);
+    const key = ["projects", task.projectId, "tasks"];
+    const old = { pages: [{ data: [task], nextCursor: null }], pageParams: [undefined] };
+    queryClient.setQueryData(key, old);
+    const stale = Promise.withResolvers<typeof old>();
+    const read = queryClient
+      .fetchQuery({ queryKey: key, queryFn: () => stale.promise })
+      .catch(() => undefined);
+    await queryClient
+      .getMutationCache()
+      .build(
+        queryClient,
+        taskRenameMutationOptions({
+          renameTask: () =>
+            Promise.resolve({
+              task: renamedTask,
+              taskCatalog: { data: [catalogTask, renamedTask] },
+            }),
+        }),
+      )
+      .execute({ projectId: task.projectId, taskId: task.id, title: renamedTask.title });
+    stale.resolve(old);
+    await read;
+    expect(flattenProjectTaskPages(queryClient.getQueryData(key))).toEqual([renamedTask]);
 
     expect(queryClient.getQueryData(["projects", "codexly", "tasks", "search-source"])).toEqual([
       catalogTask,

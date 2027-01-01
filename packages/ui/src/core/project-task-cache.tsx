@@ -32,16 +32,9 @@ export async function cacheCreatedProjectTask(queryClient: CatalogCacheClient, t
 }
 
 export function replaceProjectTaskInInfiniteData(
-  currentData: ProjectTaskInfiniteData | undefined,
+  currentData: ProjectTaskInfiniteData,
   task: AgentTask,
 ): ProjectTaskInfiniteData {
-  if (currentData === undefined) {
-    return {
-      pageParams: [undefined],
-      pages: [{ data: [task], nextCursor: null }],
-    };
-  }
-
   return {
     ...currentData,
     pages: currentData.pages.map((page) => ({
@@ -60,12 +53,18 @@ export function replaceProjectTaskInQueryCaches(
   const key = ["projects", task.projectId, "tasks"];
   const replace = (tasks: readonly AgentTask[]) =>
     tasks.map((current) => (current.id === task.id ? task : current));
+  // 写回执先于旧读取到达时，须同时取消任务首屏和目录请求；否则已确认的改名会被旧页覆盖。
+  void client.cancelQueries({ exact: true, queryKey: key });
   patchSidebarTaskCatalog(client, task.projectId, replace);
   if (lists?.catalog)
     client.setQueryData<readonly AgentTask[]>([...key, "search-source"], () => lists.catalog);
-  client.setQueryData<ProjectTaskInfiniteData>(key, (current) =>
-    replaceProjectTaskInInfiniteData(current, task),
+  client.setQueryData<ProjectTaskInfiniteData>(
+    key,
+    (current) => current && replaceProjectTaskInInfiniteData(current, task),
   );
+  // 从时间线直接操作时首屏可能还没加载。单条回执无法推断完整分页和游标。
+  if (client.getQueryData(key) === undefined)
+    void client.invalidateQueries({ exact: true, queryKey: key });
   const pinnedKey = [...key, PROJECT_PINNED_TASKS_KEY];
   void client.cancelQueries({ exact: true, queryKey: pinnedKey });
   client.setQueryData<readonly AgentTask[]>(pinnedKey, (current) => {
@@ -112,15 +111,20 @@ export function cacheRemovedProjectTask(
   page?: AgentTaskPage,
 ) {
   const key = ["projects", projectId, "tasks"];
+  const pinnedKey = [...key, PROJECT_PINNED_TASKS_KEY];
+  void client.cancelQueries({ exact: true, queryKey: key });
+  void client.cancelQueries({ exact: true, queryKey: pinnedKey });
   patchSidebarTaskCatalog(client, projectId, (tasks) => tasks.filter((task) => task.id !== taskId));
   client.setQueryData<ProjectTaskInfiniteData>(key, (current) =>
     page
       ? { pageParams: [undefined], pages: [page] }
       : removeProjectTaskFromInfiniteData(current, taskId),
   );
-  client.setQueryData<readonly AgentTask[]>([...key, PROJECT_PINNED_TASKS_KEY], (current) =>
+  client.setQueryData<readonly AgentTask[]>(pinnedKey, (current) =>
     current?.filter((task) => task.id !== taskId),
   );
+  if (client.getQueryData(pinnedKey) === undefined)
+    void client.invalidateQueries({ exact: true, queryKey: pinnedKey });
   void client.invalidateQueries({ queryKey: ["global-search"], refetchType: "none" });
   void client.invalidateQueries({ queryKey: [...key, "sidebar-filtered"] });
 }
@@ -147,12 +151,13 @@ export function cacheUnarchivedProjectTask(
   page?: AgentTaskPage,
 ) {
   const key = ["projects", projectId, "tasks"];
-  if (page)
+  if (page) {
+    void client.cancelQueries({ exact: true, queryKey: key });
     client.setQueryData<ProjectTaskInfiniteData>(key, () => ({
       pageParams: [undefined],
       pages: [page],
     }));
-  else void client.invalidateQueries({ exact: true, queryKey: key });
+  } else void client.invalidateQueries({ exact: true, queryKey: key });
   // 恢复不能假定任务排在第一页。清除离线目录，活动查询按服务端排序补齐。
   for (const suffix of [
     "search-source",
@@ -161,6 +166,7 @@ export function cacheUnarchivedProjectTask(
     "timeline-recent",
   ]) {
     const queryKey = [...key, suffix];
+    void client.cancelQueries({ exact: false, queryKey });
     client.removeQueries({ exact: false, queryKey, type: "inactive" });
     void client.invalidateQueries({ queryKey });
   }

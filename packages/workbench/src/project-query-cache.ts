@@ -1,4 +1,4 @@
-export * from "@codexly/workbench/project-task-title";
+export * from "./project-task-title.js";
 export {
   flattenProjectTaskPages,
   upsertProjectTaskInInfiniteData,
@@ -9,7 +9,7 @@ export { upsertProjectInPage, reorderProjectPage } from "@codexly/frontend-core/
 export * from "@codexly/ui/core/project-task-cache";
 
 export {
-  listProjectTasksForSearch as listProjectTasksForTimeline,
+  listProjectTasksForSearch,
   listPinnedProjectTasks,
   projectPinnedTasksQueryOptions,
 } from "@codexly/ui/core/sidebar-filtered-task-pages";
