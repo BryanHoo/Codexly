@@ -9,4 +9,6 @@ pnpm-lock.yaml
 /.worktree/
 # Superwork 在本地生成的协作记录采用自己的 JSON 序列化格式。
 .superwork/parallel/**/*.json
+# 保留随库引入的上游文档格式。
+crates/vendor/rrule/README.md
 desktop

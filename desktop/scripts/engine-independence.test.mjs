@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { isAbsolute, relative } from "node:path";
 import {readFileSync,readdirSync} from "node:fs";
 import {test} from "node:test";
 
@@ -28,5 +30,20 @@ void test("桌面生产依赖不包含智能体宿主、业务服务、SQLite �
     const production = read(path).split(/(?=^\[)/mu)
       .filter((section) => !section.startsWith("[dev-dependencies]")).join("");
     assert.doesNotMatch(production, /^(?:acp-host|codexly-(?:service|web-server)|rusqlite|rrule)\s*=/mu, path);
+  }
+});
+
+void test("独立后端的本机依赖都能在 crates 目录内解析", () => {
+  // 包括当前平台未参与编译的条件依赖，防止构建后台又需要检出桌面工程。
+  const metadata = JSON.parse(execFileSync(
+    "cargo", ["metadata", "--locked", "--format-version=1", "--no-deps"],
+    { cwd: new URL("../../crates/", import.meta.url), encoding: "utf8" },
+  ));
+  for (const pkg of metadata.packages) {
+    for (const dep of pkg.dependencies) {
+      if (!dep.path) continue;
+      const path = relative(metadata.workspace_root, dep.path);
+      assert.ok(!isAbsolute(path) && !path.startsWith(".."), pkg.name + " → " + path);
+    }
   }
 });

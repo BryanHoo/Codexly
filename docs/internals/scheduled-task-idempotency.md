@@ -5,7 +5,7 @@ Codexly 的定时任务由 **ACP 定时计划** 承载（Web 端 `/v1/acp/plans*
 ## 日历规则与时区约定
 
 - 重复规则基于标准 RRULE，双端统一按**东八区（UTC+8）**进行日历墙钟展开，`UNTIL` 保留绝对时间戳语义。
-- Web 与桌面端通过 `crates/service` 共用基于 `jiff` 的 `rrule` 实现（`desktop/src-tauri/vendor/rrule/`），统一执行最小重复间隔（60 秒）与最大次数约束。
+- Web 与桌面端通过 `crates/service` 共用基于 `jiff` 的 `rrule` 实现（`crates/vendor/rrule/`），统一执行最小重复间隔（60 秒）与最大次数约束。
 - 禁用草稿保存时写入空游标；普通编辑（如改名）保留现有游标，不会重新触发已完成的一次性计划；重新启用或修改规则时才重新计算下一次执行时间。
 
 ## 调度循环、立即运行与崩溃恢复

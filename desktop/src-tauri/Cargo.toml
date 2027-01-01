@@ -64,7 +64,7 @@ desktop-pet-platform = { path = "native/desktop-pet-platform", version = "=0.1.0
 [target.'cfg(target_os = "windows")'.dependencies]
 dunce = "1.0.5"
 tauri-winrt-notification = "=0.8.1"
-windows-process-platform = { path = "native/windows-process-platform", version = "=0.1.0" }
+windows-process-platform = { path = "../../crates/windows-process-platform", version = "=0.1.0", features = ["desktop"] }
 winreg = "0.56.0"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]

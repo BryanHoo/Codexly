@@ -22,7 +22,7 @@ nix = { version = "=0.32.0", features = ["signal"] }
 
 [target.'cfg(windows)'.dependencies]
 dunce = "1.0.5"
-windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", default-features = false }
+windows-process-platform = { path = "../windows-process-platform" }
 
 [lints.rust]
 unsafe_code = "forbid"

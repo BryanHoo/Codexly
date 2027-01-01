@@ -36,4 +36,4 @@ nix = { version = "=0.32.0", features = ["signal", "fs"] }
 
 [target.'cfg(windows)'.dependencies]
 dunce = "1.0.5"
-windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", version = "=0.1.0", default-features = false }
+windows-process-platform = { path = "../windows-process-platform", version = "=0.1.0" }

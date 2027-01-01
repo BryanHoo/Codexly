@@ -1,5 +1,7 @@
 [workspace]
 members = ["daemon-client", "shared", "service", "web-server", "acp-host", "codefree-o-acp"]
+# 只作为路径依赖引入，避免工作区构建解析上游示例和桌面专用的 WebView 依赖。
+exclude = ["vendor/rrule", "windows-process-platform"]
 resolver = "3"
 
 [profile.release]
