@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "sideEffects": ["./src/scheduled-task-i18n.ts"],
+  "sideEffects": [
+    "./src/scheduled-task-i18n.ts"
+  ],
   "exports": {
     "./views/*": {
       "types": "./src/views/*.tsx",
