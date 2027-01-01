@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
+    process::Command,
     task::JoinSet,
     time::timeout,
 };
@@ -28,10 +29,27 @@ struct Registration {
 }
 
 struct Gateway {
+    systemd_scope: bool,
     binary: PathBuf,
     bootstrap: Bootstrap,
     config: Config,
     current: Mutex<Option<Arc<Registration>>>,
+}
+
+fn daemon_command(binary: &std::path::Path, systemd_scope: bool) -> Command {
+    if !systemd_scope {
+        return Command::new(binary);
+    }
+    // 独立进程组仍属于 Web 登录服务的 cgroup。只在该服务唤起后台时创建用户作用域，
+    // 保留标准管道握手，让服务停止或重启只清理入口本身。路径中的 $ 必须按原文传递。
+    let mut command = Command::new("/usr/bin/systemd-run");
+    command.args(["--user", "--scope", "--quiet", "--collect"]);
+    // 旧版 systemd 没有展开开关。固定参数无需展开，只在路径有歧义时才要求显式关闭。
+    if binary.as_os_str().as_encoded_bytes().contains(&b'$') {
+        command.arg("--expand-environment=no");
+    }
+    command.arg("--").arg(binary);
+    command
 }
 
 impl Gateway {
@@ -40,7 +58,11 @@ impl Gateway {
         probe: bool,
         previous: Option<&Registration>,
     ) -> io::Result<Arc<Registration>> {
-        let (endpoint, mut stream) = ipc::ensure(&self.binary, &self.bootstrap).await?;
+        let (endpoint, mut stream) = ipc::ensure(
+            daemon_command(&self.binary, self.systemd_scope),
+            &self.bootstrap,
+        )
+        .await?;
         let resume = if let Some(previous) = previous
             && self.config.access.is_some()
         {
@@ -157,6 +179,8 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         idle_timeout_ms: config.idle_timeout_ms,
     };
     let gateway = Arc::new(Gateway {
+        systemd_scope: cfg!(target_os = "linux")
+            && cli.as_ref().is_some_and(|c| c.managed.is_some()),
         binary: std::env::current_exe()?,
         bootstrap,
         config,
@@ -227,4 +251,26 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         let _ = timeout(Duration::from_secs(9), registration.resume.changed()).await;
     }
     Ok(())
+}
+
+#[test]
+fn login_service_starts_an_independent_scope_without_expanding_the_executable_path() {
+    let path = std::path::Path::new("/home/$user/My Codexly/server");
+    let direct = daemon_command(path, false);
+    assert_eq!(direct.as_std().get_program(), path);
+    let managed = daemon_command(path, true);
+    let cmd = managed.as_std();
+    assert_eq!(cmd.get_program(), "/usr/bin/systemd-run");
+    let args: Vec<_> = cmd.get_args().collect();
+    assert!(args.iter().any(|arg| *arg == "--user"));
+    assert!(args.iter().any(|arg| *arg == "--scope"));
+    assert!(args.iter().any(|arg| *arg == "--expand-environment=no"));
+    assert_eq!(args.last().copied(), Some(path.as_os_str()));
+    let plain = daemon_command(std::path::Path::new("/opt/codexly"), true);
+    assert!(
+        !plain
+            .as_std()
+            .get_args()
+            .any(|arg| arg == "--expand-environment=no")
+    );
 }

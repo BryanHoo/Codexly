@@ -99,7 +99,7 @@ impl Client {
         {
             return attach(endpoint.connect().await?).await;
         }
-        let (endpoint, stream) = ensure(&self.binary, &self.bootstrap).await?;
+        let (endpoint, stream) = ensure(Command::new(&self.binary), &self.bootstrap).await?;
         let stream = attach(stream).await?;
         *slot = Some(endpoint);
         Ok(stream)

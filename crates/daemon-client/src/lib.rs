@@ -230,11 +230,12 @@ pub async fn write(
 
 /// 只在首次连接或已确认断开时进入启动临界区。启动锁覆盖探测、拉起和就绪握手，
 /// 正常请求持有同一代端点，不查磁盘。握手失败时禁止向陌生进程重放写操作。
-pub async fn ensure(binary: &Path, bootstrap: &Bootstrap) -> io::Result<(Endpoint, Stream)> {
+pub async fn ensure(mut command: Command, bootstrap: &Bootstrap) -> io::Result<(Endpoint, Stream)> {
     let root = bootstrap.application_directory.clone();
-    if !root.is_absolute() || !binary.is_absolute() {
+    if !root.is_absolute() || !Path::new(command.as_std().get_program()).is_absolute() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    command.arg("--daemon");
     timeout(Duration::from_secs(45), async {
         let startup = tokio::task::spawn_blocking(move || {
             fs::create_dir_all(&root)?;
@@ -257,7 +258,7 @@ pub async fn ensure(binary: &Path, bootstrap: &Bootstrap) -> io::Result<(Endpoin
             match claim(root) {
                 Ok(owner) => {
                     drop(owner);
-                    spawn(binary, bootstrap).await?;
+                    spawn(&mut command, bootstrap).await?;
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e),
@@ -288,15 +289,13 @@ pub async fn ensure(binary: &Path, bootstrap: &Bootstrap) -> io::Result<(Endpoin
     .await?
 }
 
-async fn spawn(binary: &Path, bootstrap: &Bootstrap) -> io::Result<()> {
-    let mut command = Command::new(binary);
+async fn spawn(command: &mut Command, bootstrap: &Bootstrap) -> io::Result<()> {
     // 与终端信号组、启动器的 stdin 和诊断管道分离。保留一个只用于就绪应答的短管道。
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(windows)]
     command.creation_flags(0x0800_0200);
     let mut child = command
-        .arg("--daemon")
         .env_remove("CODEXLY_LAN_PASSWORD")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
