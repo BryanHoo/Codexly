@@ -42,27 +42,6 @@
       "32bb756ef5656186": 1
     }
   },
-  "apps/web/src/features/workbench/components/workbench-inspector-git-changes.tsx": {
-    "no-atomic-style-overrides": {
-      "5eb7e30de0fd64b4": 2
-    }
-  },
-  "apps/web/src/features/workbench/components/workbench-inspector-sections.tsx": {
-    "no-atomic-style-overrides": {
-      "54e9fb09359965b9": 1
-    }
-  },
-  "apps/web/src/features/workbench/components/workbench-inspector-sources.tsx": {
-    "no-atomic-style-overrides": {
-      "00d7d3d30922ce8c": 1
-    }
-  },
-  "apps/web/src/features/workbench/components/workbench-inspector-tabs.tsx": {
-    "no-atomic-style-overrides": {
-      "5914dd68f5438573": 1,
-      "6d9789e9101f2164": 1
-    }
-  },
   "apps/web/src/features/workbench/components/workbench-shell-header.tsx": {
     "no-atomic-style-overrides": {
       "9fac06310e04fb07": 1
@@ -226,27 +205,6 @@
     "no-test-waits": {
       "1130b2f6630044cd": 2,
       "4fc56c94838fc658": 2
-    }
-  },
-  "desktop/src/features/workbench/components/workbench-inspector-git-changes.tsx": {
-    "no-atomic-style-overrides": {
-      "870a85b2c50cc823": 2
-    }
-  },
-  "desktop/src/features/workbench/components/workbench-inspector-sections.tsx": {
-    "no-atomic-style-overrides": {
-      "54e9fb09359965b9": 1
-    }
-  },
-  "desktop/src/features/workbench/components/workbench-inspector-sources.tsx": {
-    "no-atomic-style-overrides": {
-      "00d7d3d30922ce8c": 1
-    }
-  },
-  "desktop/src/features/workbench/components/workbench-inspector-tabs.tsx": {
-    "no-atomic-style-overrides": {
-      "5914dd68f5438573": 1,
-      "6d9789e9101f2164": 1
     }
   },
   "desktop/src/features/workbench/components/workbench-project-file-tree.browser.test.tsx": {

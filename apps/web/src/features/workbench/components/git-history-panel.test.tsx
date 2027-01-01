@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ContextMenu } from "../../../shared/components/core/context-menu.js";
-import { GitHistoryPanel } from "./git-history-panel.js";
+import { GitHistoryPanel } from "@codexly/workbench/views/git-history-panel";
 import { i18n } from "../../../i18n/i18n.js";
 import {
   copyGitCommitText,

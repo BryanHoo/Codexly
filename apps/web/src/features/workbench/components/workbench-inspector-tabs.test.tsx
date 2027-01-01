@@ -7,7 +7,7 @@ import {
   lightweightGitStatus,
   readInspectorTabLabels,
 } from "./workbench-inspector.test-support.js";
-import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
+import { WorkbenchInspectorTabs } from "@codexly/workbench/views/workbench-inspector-tabs";
 import { Tabs } from "radix-ui";
 import {
   closeInspectorDocument,

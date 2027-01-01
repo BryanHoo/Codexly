@@ -6,7 +6,7 @@ import { userEvent } from "vitest/browser";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import type { ProjectRuntimeManager } from "@codexly/client/runtime/project-runtime";
 import type { SubagentSelection } from "@codexly/workbench/subagent";
-import { SubagentSection } from "./workbench-inspector-sections.js";
+import { SubagentSection } from "@codexly/workbench/views/workbench-inspector-sections";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import { SubagentOutputDialog } from "@codexly/workbench/views/subagent-output-dialog";
 import "../../../shared/styles/globals.css";

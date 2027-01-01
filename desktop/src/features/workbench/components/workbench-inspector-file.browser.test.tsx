@@ -10,12 +10,12 @@ import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { CodexlyClient } from "../../projects/project-queries.js";
-import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
+import { WorkbenchInspector, type WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";
 import {
   documentTabId,
   type InspectorDocument,
 } from "@codexly/ui/core/workbench-inspector-documents";
-import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
+import { WorkbenchInspectorTabs } from "@codexly/workbench/views/workbench-inspector-tabs";
 
 vi.mock("@codexly/workbench/views/patch-diff-viewer", () => ({
   default: ({ change }: Readonly<{ change: AgentFileChange }>) => <pre>{change.diff}</pre>,

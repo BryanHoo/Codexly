@@ -6,7 +6,7 @@ import { useContext, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
 import { useSplitInspector } from "@codexly/ui/core/split-inspector";
-import { WorkbenchInspector } from "./workbench-inspector.js";
+import { WorkbenchInspector } from "@codexly/workbench/views/workbench-inspector";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 import { getAvailableWorkbenchInspectorTabs, getWorkbenchInspectorMountKey } from "@codexly/workbench/workbench-inspector-activation";
@@ -128,7 +128,7 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
                 ? Promise.resolve()
                 : refreshProjectGitStatus(projectId, selectedRootPath)
             }
-            onReviewFileChanges={openFileReview}
+            onReviewChanges={openFileReview}
             onCommitChanges={() => setInspectorTab("changes")}
             onTabChange={setInspectorTab}
             onOpenSubagent={openSubagent}

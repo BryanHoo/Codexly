@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
-import { WorkbenchInspector } from "./workbench-inspector.js";
+import { WorkbenchInspector } from "@codexly/workbench/views/workbench-inspector";
 
 test("context lists runtime warnings and expands their details", async () => {
   await i18n.changeLanguage("zh-CN");

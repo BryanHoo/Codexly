@@ -1,5 +1,5 @@
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
+import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import type { InspectorTask } from "@codexly/frontend-core/task-view-selectors";
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
 import { AcpBackgroundSection } from "@codexly/ui/core/acp-activity";
@@ -15,33 +15,31 @@ import type {
   ProjectGitCommit,
 } from "@codexly/protocol";
 import { RefreshCw } from "lucide-react";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useMemo, useContext } from "react";
 import { Tabs } from "radix-ui";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
-import type { SubagentContextEntry, SubagentSelection } from "@codexly/workbench/subagent";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import type { SubagentContextEntry, SubagentSelection } from "../subagent.js";
 import { SubagentSection } from "./workbench-inspector-sections.js";
 import { InspectorSources } from "./workbench-inspector-sources.js";
 import { PlanSection } from "./workbench-inspector-plan.js";
 import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
 import { GoalSection } from "./workbench-inspector-goal.js";
-import { StoreWarningNoticesSection } from "@codexly/workbench/views/workbench-inspector-warnings";
+import { StoreWarningNoticesSection } from "./workbench-inspector-warnings.js";
 import type { TaskStore } from "@codexly/client/runtime/task-store";
 import {
   WorkbenchInspectorHeader,
   type WorkbenchInspectorTab,
 } from "./workbench-inspector-tabs.js";
-import { codexlyClient, type CodexlyClient } from "../../projects/project-queries.js";
-import { WorkbenchProjectFileTree } from "@codexly/workbench/views/workbench-project-file-tree";
-import { WorkbenchInspectorDocument } from "@codexly/workbench/views/workbench-inspector-document";
+import type { CodexlyClient } from "@codexly/client";
+import { useWorkbenchClient, ProjectActionsContext } from "./project-context-state.js";
+import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
+import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
 import {
   documentTabId,
   type InspectorDocument,
@@ -49,7 +47,7 @@ import {
 import {
   deriveWorkbenchInspectorActivation,
   getAvailableWorkbenchInspectorTabs,
-} from "@codexly/workbench/workbench-inspector-activation";
+} from "../workbench-inspector-activation.js";
 
 const emptyExpandedFileTreePaths = new Set<string>();
 const emptyFileChangesByPath = new Map<string, AgentFileChange>();
@@ -60,7 +58,7 @@ const LazyGitHistoryPanel = lazy(async () => {
   return { default: module.GitHistoryPanel };
 });
 const LazyWorkbenchInspectorChanges = lazy(async () => {
-  const module = await import("@codexly/workbench/views/workbench-inspector-changes");
+  const module = await import("./workbench-inspector-changes.js");
   return { default: module.WorkbenchInspectorChanges };
 });
 type WorkbenchInspectorProps = Readonly<{
@@ -156,6 +154,8 @@ export function WorkbenchInspector({
   taskStore,
 }: WorkbenchInspectorProps) {
   useTranslation("conversation");
+  const client = useWorkbenchClient();
+  const actions = useContext(ProjectActionsContext);
   const staticTabs = getAvailableWorkbenchInspectorTabs(taskId, gitStatus, { contextOnly });
   const availableTabs = [...staticTabs, ...documents.map((document) => documentTabId(document.id))];
   const selectedDocument = documents.find((document) => documentTabId(document.id) === tab);
@@ -181,7 +181,7 @@ export function WorkbenchInspector({
   );
   const projectRootName = projectPath.split(/[\\/]/u).filter(Boolean).at(-1) ?? projectName;
   const contextContent = (
-    <div className="h-full space-y-4 overflow-y-auto p-3">
+    <div className="h-full space-y-4 overflow-y-auto p-3" key={JSON.stringify([projectId, taskId])}>
       {taskStore && projectId && taskId ? (
         <AcpTurnOutcome
           source={taskStore}
@@ -220,6 +220,9 @@ export function WorkbenchInspector({
         turns={task?.turns ?? []}
       />
       {task?.plan === null || task?.plan === undefined ? null : <PlanSection plan={task.plan} />}
+      <p className="hidden min-h-full place-items-center px-4 text-center text-body-small text-muted-foreground only:grid">
+        {i18n.t("inspector.emptyContext", { ns: "conversation" })}
+      </p>
     </div>
   );
   return (
@@ -250,7 +253,7 @@ export function WorkbenchInspector({
             {selectedDocument !== undefined ? (
               <WorkbenchInspectorDocument
                 taskId={taskId}
-                client={gitClient ?? codexlyClient}
+                client={gitClient ?? client}
                 document={selectedDocument}
                 onOpenProjectFile={onOpenProjectFile}
                 onClose={() => {
@@ -297,7 +300,7 @@ export function WorkbenchInspector({
                     </p>
                   ) : null}
                   {isGitProject && displayChanges.length > 0 ? (
-                    <div className="px-2.5 pb-1">
+                    <div className="shrink-0 px-2.5">
                       <InspectorGitChangesSection
                         changeCount={displayChanges.length}
                         changeStats={changeStats}
@@ -310,7 +313,7 @@ export function WorkbenchInspector({
                   ) : null}
                   <div className="min-h-0 flex-1 px-2.5 pb-2.5">
                     <WorkbenchProjectFileTree
-                      client={gitClient ?? codexlyClient}
+                      client={gitClient ?? client}
                       expandedPaths={expandedFileTreePaths}
                       fileChangesByPath={fileChangesByPath}
                       key={`${projectId ?? projectName}:${projectPath}`}
@@ -336,7 +339,7 @@ export function WorkbenchInspector({
                   client={gitClient}
                   detailsError={gitStatusDetailsError}
                   storage={getDevicePreferenceStorage()}
-                  warn={recordInternalWarning}
+                  warn={actions?.reportWarning ?? recordInternalWarning}
                   detailsStatus={gitStatusDetails}
                   gitStatus={gitStatus}
                   gitStatusError={gitStatusError}

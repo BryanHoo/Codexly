@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { WorkbenchInspector } from "./workbench-inspector.js";
+import { WorkbenchInspector } from "@codexly/workbench/views/workbench-inspector";
 import { getTimelineNotices } from "@codexly/workbench/views/task-timeline-notices";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { WarningNoticesSection } from "@codexly/workbench/views/workbench-inspector-warnings";
 
 describe("WorkbenchInspector temporary context", () => {
-  it("keeps the context tab and empty state without an active terminal", () => {
+  it("keeps the empty context without a redundant tab or an active terminal", () => {
     const markup = renderToStaticMarkup(
       createElement(
         TooltipProvider,
@@ -24,7 +24,7 @@ describe("WorkbenchInspector temporary context", () => {
       ),
     );
 
-    expect(markup).toContain('role="tab"');
+    expect(markup).not.toContain('role="tab"');
     expect(markup).toContain(i18n.t("inspector.emptyContext", { ns: "conversation" }));
     expect(markup).not.toContain("运行中的终端");
   });

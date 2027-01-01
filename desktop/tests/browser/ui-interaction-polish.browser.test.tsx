@@ -14,8 +14,7 @@ import { useRef } from "react";
 import "@codexly/ui/core/document-workspace.css";
 import { SettingsPageFrame as WebSettingsFrame } from "../../../apps/web/src/features/settings/components/settings-page-frame.js";
 import { SettingsPageFrame as DesktopSettingsFrame } from "../../src/features/settings/components/settings-page-frame.js";
-import { WorkbenchInspector as WebInspector } from "../../../apps/web/src/features/workbench/components/workbench-inspector.js";
-import { WorkbenchInspector as DesktopInspector } from "../../src/features/workbench/components/workbench-inspector.js";
+import { WorkbenchInspector as Inspector } from "@codexly/workbench/views/workbench-inspector";
 import { changeAppLanguage as changeWebLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as changeDesktopLanguage } from "../../src/i18n/i18n.js";
 import { expect, test, vi } from "vitest";
@@ -282,11 +281,11 @@ test.each([
 );
 
 test.each([
-  ["web", WebInspector, "light", 280],
-  ["desktop", DesktopInspector, "dark", 340],
+  ["light", 280],
+  ["dark", 340],
 ] as const)(
-  "%s 右栏上下文与标签栏在 %s 主题 %spx 下层次清晰且无横向溢出",
-  async (_platform, Inspector, theme, width) => {
+  "右栏上下文与标签栏在 %s 主题 %spx 下层次清晰且无横向溢出",
+  async (theme, width) => {
     await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
     const previous = document.documentElement.dataset["theme"];
     document.documentElement.dataset["theme"] = theme;

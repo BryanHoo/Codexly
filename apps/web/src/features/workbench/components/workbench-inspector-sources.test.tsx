@@ -1,5 +1,6 @@
+import { AccessContext } from "@codexly/workbench/access-context";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   WorkbenchInspector,
   renderInspectorMarkup,
@@ -132,14 +133,17 @@ describe("WorkbenchInspector sources", () => {
 
   it("positions source tooltips above their rows", () => {
     const sourceModule = readFileSync(
-      new URL("./workbench-inspector-sources.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/workbench-inspector-sources.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
     expect(sourceModule).toContain('<TooltipContent side="top">{source.tooltip}</TooltipContent>');
   });
 
   it("reuses timeline image preview and file download actions for attachment sources", () => {
-    const markup = renderInspectorMarkup(
+    const inspector = (
       <WorkbenchInspector
         projectId="project one"
         projectName="Codexly"
@@ -154,6 +158,13 @@ describe("WorkbenchInspector sources", () => {
               items: [
                 {
                   attachments: [
+                    {
+                      id: "office",
+                      kind: "file",
+                      mediaType: "application/octet-stream",
+                      name: "report.xlsx",
+                      size: 1234,
+                    },
                     {
                       id: "image/1",
                       kind: "image",
@@ -188,8 +199,28 @@ describe("WorkbenchInspector sources", () => {
           ],
         }}
         taskId="task/1"
-      />,
+      />
     );
+    const markup = renderInspectorMarkup(inspector);
+    expect(markup).toContain('aria-label="打开附件 report.xlsx"');
+    const remote = renderInspectorMarkup(
+      <AccessContext
+        value={{
+          error: null,
+          loading: false,
+          pairing: false,
+          status: { version: 1, authenticated: true, mode: "lan" },
+          retry: vi.fn(),
+          logout: vi.fn(),
+          pair: vi.fn(),
+        }}
+      >
+        {inspector}
+      </AccessContext>,
+    );
+    expect(remote).toContain('download="report.xlsx"');
+    expect(remote).toContain('href="/v1/projects/project%20one/tasks/task%2F1/attachments/office"');
+    expect(remote).not.toContain('data-attachment-open="system"');
 
     expect(markup).toContain('aria-label="查看图片 layout.png"');
     expect(markup).toContain('data-message-attachment="image"');

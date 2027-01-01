@@ -1,7 +1,7 @@
-import type { AgentPlan } from "@/protocol/index.js";
+import type { AgentPlan } from "@codexly/protocol";
 import { ListTodo } from "lucide-react";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import {
   Queue,
   QueueItem,

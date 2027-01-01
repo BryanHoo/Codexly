@@ -4,13 +4,9 @@ import type { AcpGoalAction, AgentGoal } from "@codexly/protocol";
 import { Clock3, Pause, Play, Target, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import i18n from "i18next";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { InspectorSection } from "./workbench-inspector-sections.js";
 
 function formatGoalDuration(seconds: number): string {

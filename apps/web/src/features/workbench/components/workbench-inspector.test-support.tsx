@@ -1,8 +1,9 @@
+import "../../../i18n/i18n.js";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { WorkbenchInspector as WorkbenchInspectorComponent } from "./workbench-inspector.js";
+import { WorkbenchInspector as WorkbenchInspectorComponent } from "@codexly/workbench/views/workbench-inspector";
 
 // 集中维护拆分测试共享的样本、mock 与生命周期钩子。
 export function WorkbenchInspector(

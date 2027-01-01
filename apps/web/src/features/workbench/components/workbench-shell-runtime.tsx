@@ -42,7 +42,7 @@ import { useWorkbenchFileActions } from "@codexly/ui/core/use-workbench-file-act
 import { openProjectFileInNewWindow } from "@codexly/workbench/project-file-popup";
 import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import type { SubagentSelection } from "@codexly/workbench/subagent";
-import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
+import type { WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import { getDefaultWorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";

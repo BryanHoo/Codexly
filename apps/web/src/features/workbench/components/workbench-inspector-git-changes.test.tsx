@@ -1,7 +1,8 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { InspectorGitChangesSection } from "./workbench-inspector-git-changes.js";
+import { InspectorGitChangesSection } from "@codexly/workbench/views/workbench-inspector-git-changes";
 import { deriveInspectorGitChangeState } from "@codexly/ui/core/inspector-git-status";
 
 const appChange = {

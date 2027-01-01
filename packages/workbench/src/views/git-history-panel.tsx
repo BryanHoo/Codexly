@@ -4,19 +4,20 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { GitBranch } from "lucide-react";
 import { useMemo } from "react";
 
-import { i18n, useTranslation } from "../../../i18n/i18n.js";
-import {
-  codexlyClient,
-  projectGitHistoryInfiniteQueryOptions,
-  type CodexlyGitCommitReviewClient,
-  type CodexlyGitHistoryClient,
-} from "../../projects/project-queries.js";
-import { GitHistoryContent } from "@codexly/workbench/views/git-history-list";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
+import { useWorkbenchClient } from "./project-context-state.js";
+import { projectGitHistoryInfiniteQueryOptions } from "../project-query-options.js";
+import type {
+  CodexlyGitCommitReviewClient,
+  CodexlyGitHistoryClient,
+} from "../project-query-contracts.js";
+import { GitHistoryContent } from "./git-history-list.js";
 
 type GitHistoryClient = CodexlyGitHistoryClient & CodexlyGitCommitReviewClient;
 
 export function GitHistoryPanel({
-  client = codexlyClient,
+  client,
   onOpenCommit = () => undefined,
   projectId,
   rootPath,
@@ -27,19 +28,27 @@ export function GitHistoryPanel({
   rootPath: string;
 }>) {
   useTranslation("conversation");
+  const workbenchClient = useWorkbenchClient();
+  const language = i18n.resolvedLanguage;
   // 历史仅属于当前项目根仓库，不维护子仓库标签或额外查询。
   const query = useInfiniteQuery(
-    projectGitHistoryInfiniteQueryOptions(projectId, rootPath, undefined, true, client),
+    projectGitHistoryInfiniteQueryOptions(
+      projectId,
+      rootPath,
+      undefined,
+      true,
+      client ?? workbenchClient,
+    ),
   );
   const branch = query.data?.pages[0]?.branch;
   const displayBranch = branch === undefined ? null : (branch ?? "detached HEAD");
   const dateFormatter = useMemo(
     () =>
-      new Intl.DateTimeFormat(i18n.resolvedLanguage === "en" ? "en" : "zh-CN", {
+      new Intl.DateTimeFormat(language === "en" ? "en" : "zh-CN", {
         dateStyle: "medium",
         timeStyle: "short",
       }),
-    [],
+    [language],
   );
 
   return (

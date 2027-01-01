@@ -3,21 +3,16 @@ import { workbenchInspectorTabIcons as tabIcons } from "@codexly/ui/core/workben
 import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import {
   documentTabId,
   type InspectorDocument,
 } from "@codexly/ui/core/workbench-inspector-documents";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  TooltipLabel,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { Button } from "@codexly/ui/core/button";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 
-import type { WorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
-export type { WorkbenchInspectorTab } from "@codexly/workbench/workbench-inspector-activation";
+import type { WorkbenchInspectorTab } from "../workbench-inspector-activation.js";
+export type { WorkbenchInspectorTab } from "../workbench-inspector-activation.js";
 
 export function WorkbenchInspectorTabs({
   activeTab,
@@ -90,7 +85,7 @@ export function WorkbenchInspectorTabs({
                   }
                 >
                   <Button
-                    className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
+                    className={`inspector-tab ${
                       activeTab === value ? "bg-control-hover text-foreground" : ""
                     }`}
                     onClick={() => {
@@ -102,7 +97,9 @@ export function WorkbenchInspectorTabs({
                     variant="ghost"
                   >
                     <Icon aria-hidden="true" />
-                    <span className="max-w-36 truncate">{label}</span>
+                    <span className={`max-w-36 truncate ${isClosableDocument ? "mr-4" : ""}`}>
+                      {label}
+                    </span>
                   </Button>
                 </TooltipLabel>
               </Tabs.Trigger>
@@ -111,11 +108,11 @@ export function WorkbenchInspectorTabs({
                   <TooltipTrigger asChild>
                     <Button
                       aria-label={i18n.t("inspector.closeFile", { ns: "conversation" })}
-                      className="inspector-tab-close absolute right-1 size-4 rounded-sm"
+                      className="inspector-tab-close absolute right-0.5"
                       onClick={() => {
                         onCloseDocument(document.id);
                       }}
-                      size="embedded"
+                      size="icon-xs"
                       type="button"
                       variant="ghost"
                     >

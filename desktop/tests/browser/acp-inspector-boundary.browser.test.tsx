@@ -2,17 +2,14 @@ import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { WorkbenchInspector as WebInspector } from "../../../apps/web/src/features/workbench/components/workbench-inspector.js";
-import { WorkbenchInspector as NativeInspector } from "../../src/features/workbench/components/workbench-inspector.js";
+import { WorkbenchInspector as Inspector } from "@codexly/workbench/views/workbench-inspector";
 import "../../src/shared/styles/globals.css";
 
-it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会话状态更新", async (platform) => {
+it("后台任务在右栏上下文随会话状态更新", async () => {
   const {createTaskStore}=await import("@codexly/client/runtime/task-store");
-  const { createResponse: webResponse } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
-  const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
-  const { i18n: nativeI18n } = await import("../../src/i18n/i18n.js");
+  const { createResponse } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
+  const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
   await changeAppLanguage("zh-CN");
-  await nativeI18n.changeLanguage("zh-CN");
   const acpSession = {
     configOptions: [], availableCommands: [], foreground: "idle" as const,
     background: [
@@ -22,15 +19,14 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
     ],
   };
   const store=createTaskStore({projectId:"project-1",taskId:"task-1"});
-  store.getState().hydrate(webResponse({acpSession}));
-  const Inspector = platform === "Web" ? WebInspector : NativeInspector;
+  store.getState().hydrate(createResponse({acpSession}));
   const cancel = vi.fn(async () => ({}));
   const cache = new QueryClient();
   await using screen = await render(
     <QueryClientProvider client={cache}><TooltipProvider>
       <Inspector contextOnly projectId="project-1" taskId="task-1"
         projectName="项目" projectPath="/workspace" projectRootId="root"
-        taskStore={store as never} onCancelAcpBackground={cancel} />
+        taskStore={store} onCancelAcpBackground={cancel} />
     </TooltipProvider></QueryClientProvider>,
   );
   await expect.element(screen.getByRole("region", { name: "后台任务" })).toBeVisible();
@@ -38,7 +34,7 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
   await expect.element(screen.getByText("监视文件", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("检查变更", { exact: true })).toBeVisible();
   const setAccess=(writeAccess:"external"|"writable")=>{
-    const response=webResponse({acpSession});
+    const response=createResponse({acpSession});
     store.getState().hydrate({...response,snapshot:{...response.snapshot,writeAccess}});
   };
   setAccess("external");
@@ -51,23 +47,20 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
   expect(stopButton.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
   await stopButton.click();
   expect(cancel).toHaveBeenCalledWith({ kind: "terminal", id: "tests" });
-  store.getState().hydrate(webResponse({acpSession:{...acpSession,background:[]}}));
+  store.getState().hydrate(createResponse({acpSession:{...acpSession,background:[]}}));
   await expect.element(screen.getByRole("region", { name: "后台任务" })).not.toBeInTheDocument();
   await screen.unmount();
   cache.clear();
 });
 
-it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
-  "%s：%s 主题的 %spx 右栏仅补充具体的回合停止原因",
-  async (platform, theme, width) => {
-    const { createTaskStore: createWebStore } = await import("@codexly/client/runtime/task-store");
-    const { createTaskStore: createNativeStore } = await import("@codexly/client/runtime/task-store");
+it.each([["light", 260], ["dark", 360]] as const)(
+  "%s 主题的 %spx 右栏仅补充具体的回合停止原因",
+  async (theme, width) => {
+    const { createTaskStore } = await import("@codexly/client/runtime/task-store");
     const { createResponse, createPendingRequest, eventEnvelope, timestamp } = await import("../../../apps/web/src/features/conversation/runtime/task-store.test-support.js");
-    const { changeAppLanguage } = await import("../../../apps/web/src/i18n/i18n.js");
-    const { i18n: nativeI18n } = await import("../../src/i18n/i18n.js");
+    const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
     const { page } = await import("vitest/browser");
     await changeAppLanguage("zh-CN");
-    await nativeI18n.changeLanguage("zh-CN");
     const running = { id: "turn-running", items: [], status: "running" as const, error: null, startedAt: timestamp, completedAt: null };
     const session = { configOptions: [], availableCommands: [], foreground: "requires_action" as const };
     const plan = { explanation: null, steps: [{ status: "in_progress" as const, text: "验证双端" }] };
@@ -78,16 +71,14 @@ it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
       plan,
       contextUsage: { usedTokens: 95_000, contextWindow: 100_000 },
     });
-    const Inspector = platform === "Web" ? WebInspector : NativeInspector;
-    const createStore = platform === "Web" ? createWebStore : createNativeStore;
-    const store = createStore({ projectId: "project-1", taskId: "task-1" });
+    const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
     store.getState().hydrate(response);
     const wrap = (taskId: string) => (
       <TooltipProvider>
         <div style={{ width }}>
           <Inspector contextOnly projectId="project-1" taskId={taskId}
             projectName="项目" projectPath="/workspace" projectRootId="root"
-            task={{ turns: [], plan }} taskStore={store as never} />
+            task={{ turns: [], plan }} taskStore={store} />
         </div>
       </TooltipProvider>
     );
@@ -113,7 +104,7 @@ it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
       expect(details.element().scrollWidth).toBeLessThanOrEqual(details.element().clientWidth);
       expect(details.element().querySelector("h3")?.className)
         .toBe(planRegion.element().querySelector("h3")?.className);
-      await page.screenshot({ path: `../../test-results/acp-turn-outcome-${platform}.png` });
+      await page.screenshot({ path: `../../test-results/acp-turn-outcome-${theme}.png` });
 
       const background = { ...running, id: "background", acpBackground: true as const, status: "completed" as const, stopReason: "end_turn", completedAt: timestamp };
       const settled = { ...running, status: "completed" as const, completedAt: timestamp };
@@ -137,3 +128,30 @@ it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
     }
   },
 );
+
+it("受阻目标只有在会话允许时才能恢复或清除", async () => {
+  const { changeAppLanguage } = await import("../../src/i18n/i18n.js");
+  await changeAppLanguage("zh-CN");
+  const resume = vi.fn().mockResolvedValue(undefined);
+  const goal = {
+    createdAt: "2026-09-04T00:00:00Z", updatedAt: "2026-09-04T00:02:00Z",
+    objective: "继续工作", status: "blocked" as const, timeUsedSeconds: 120,
+    tokenBudget: null, tokensUsed: 82,
+  };
+  const wrap = (goalActions: readonly ("resume" | "clear")[]) => (
+    <TooltipProvider>
+      <Inspector contextOnly projectName="项目" projectPath="/workspace" projectRootId="root"
+        task={{ turns: [], goal, goalActions }} onGoalStatusChange={resume} />
+    </TooltipProvider>
+  );
+  await using screen = await render(wrap(["resume"]));
+  const toggle = screen.getByRole("button", { name: "恢复目标" });
+  const clear = screen.getByRole("button", { name: "清除目标" });
+  await expect.element(clear).not.toBeInTheDocument();
+  await expect.element(toggle).toBeEnabled();
+  await toggle.click();
+  expect(resume).toHaveBeenCalledExactlyOnceWith("active");
+  await screen.rerender(wrap(["clear"]));
+  await expect.element(toggle).not.toBeInTheDocument();
+  await expect.element(clear).toBeEnabled();
+});

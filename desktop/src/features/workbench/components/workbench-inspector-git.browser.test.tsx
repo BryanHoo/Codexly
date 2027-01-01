@@ -9,7 +9,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import "../../../shared/styles/globals.css";
-import { WorkbenchInspector, type WorkbenchInspectorTab } from "./workbench-inspector.js";
+import { WorkbenchInspector, type WorkbenchInspectorTab } from "@codexly/workbench/views/workbench-inspector";
 import { documentTabId, type InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
 
 const status: ProjectGitStatus = {
@@ -50,6 +50,9 @@ it.for([
       path: null,
     });
     await i18n.changeLanguage("zh-CN");
+    vi.spyOn(nativeClient, "pushProjectCommits").mockResolvedValue({
+      branch: status.branch, pushStatus: "checked", pushError: null,
+    });
     const review = vi.fn();
     const queryClient = new QueryClient();
     function Harness() {
@@ -61,7 +64,7 @@ it.for([
           <TooltipProvider>
             <button onClick={() => setLoaded(true)}>加载详情</button>
             <div style={{ height: 640, width: 360, display: "flex" }}>
-              <WorkbenchInspector
+              <WorkbenchInspector gitClient={nativeClient}
                 projectName="Project"
                 projectId="project"
                 projectPath="/project"
@@ -77,7 +80,7 @@ it.for([
                 gitStatus={status}
                 gitStatusDetails={loaded ? details : undefined}
                 onCommitChanges={() => setTab("changes")}
-                onReviewFileChanges={(changes) => {
+                onReviewChanges={(changes) => {
                   review(changes);
                   setDocuments([{ id: "review:test", kind: "review", changes }]);
                   setTab(documentTabId("review:test"));
@@ -89,7 +92,7 @@ it.for([
       );
     }
     await using screen = await render(<Harness />);
-    const reviewButton = screen.getByRole("button", { name: "审核", exact: true });
+    const reviewButton = screen.getByRole("button", { name: /审核/u });
     await expect.element(screen.getByText("1 个文件", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("未提交变更", { exact: true })).not.toBeInTheDocument();
     await expect.element(reviewButton).toBeVisible();
@@ -107,7 +110,7 @@ it.for([
     const statsRect = summary.querySelector(".text-diff-added")!.getBoundingClientRect();
     const reviewRect = reviewButton.element().getBoundingClientRect();
     const commitRect = screen
-      .getByRole("button", { name: /提交.*变更/u })
+      .getByRole("button", { name: /^提交.*变更/u })
       .element()
       .getBoundingClientRect();
     expect(statsRect.left).toBeGreaterThanOrEqual(countRect.right);
@@ -123,14 +126,14 @@ it.for([
     await reviewButton.click();
     expect(review).toHaveBeenCalledExactlyOnceWith(details.unstaged);
     await expect
-      .element(screen.getByRole("tab", { name: "审核", exact: true }))
+      .element(screen.getByRole("tab", { name: /审核/u }))
       .toHaveAttribute("aria-selected", "true");
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    await page.getByRole("button", { name: "关闭文件审核", exact: true }).click();
+    await page.getByRole("button", { name: "关闭文件", exact: true }).click();
     await expect
-      .element(screen.getByRole("tab", { name: "审核", exact: true }))
+      .element(screen.getByRole("tab", { name: /审核/u }))
       .not.toBeInTheDocument();
-    await screen.getByRole("button", { name: /提交.*变更/u }).click();
+    await screen.getByRole("button", { name: /^提交.*变更/u }).click();
     await expect
       .element(screen.getByRole("tab", { name: "变更", exact: true }))
       .toHaveAttribute("aria-selected", "true");
@@ -158,7 +161,7 @@ it("仅有分页 numstat 元数据时，项目汇总与文件树直接显示增�
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <div style={{ height: 640, width: 360, display: "flex" }}>
-          <WorkbenchInspector
+          <WorkbenchInspector gitClient={nativeClient}
             projectName="Project"
             projectId="project"
             projectPath="/project"
@@ -185,7 +188,7 @@ it.for(["none", "children"] as const)("非 Git 项目隐藏提示、重试和 Gi
   await using screen = await render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WorkbenchInspector
+        <WorkbenchInspector gitClient={nativeClient}
           projectName="Plain"
           projectId="plain"
           projectRootId="root"

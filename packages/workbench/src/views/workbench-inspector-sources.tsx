@@ -1,20 +1,16 @@
-import { nativeClient } from "../../projects/project-query-contracts.js";
+import { useWorkbenchClient } from "./project-context-state.js";
+import { useIsLanAccess } from "../access-context.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
-import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@/protocol/index.js";
+import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@codexly/protocol";
 import { Files, Paperclip, Wrench } from "lucide-react";
 import { useMemo } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
+import i18n from "i18next";
 import { InspectorSection } from "./workbench-inspector-sections.js";
-import { MessageImageAttachment } from "@codexly/workbench/views/message-image-attachment";
-import { MessageSourceAttachment } from "@codexly/workbench/views/message-source-attachment";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  TooltipLabel,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { MessageImageAttachment } from "./message-image-attachment.js";
+import { MessageSourceAttachment } from "./message-source-attachment.js";
+import { Button } from "@codexly/ui/core/button";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { classifyMessageAttachment } from "@codexly/frontend-core/project-file-reference";
 import { WorkbenchInspectorIncrementalList } from "@codexly/ui/core/workbench-inspector-incremental-list";
 
@@ -116,9 +112,16 @@ function InspectorSourceRow({
   onOpenAttachment: (attachmentId: string) => void;
   source: InspectorSource;
 }>) {
+  const remote = useIsLanAccess();
   if (source.kind === "attachment" && attachmentUrl !== undefined) {
     const content = <InspectorSourceContent source={source} />;
     const openKind = classifyMessageAttachment(source.attachment);
+    // 远程会话只获取当前任务授权的资源，不允许触发宿主系统打开。
+    const open = remote
+      ? undefined
+      : () => {
+          onOpenAttachment(source.attachment.id);
+        };
     if (openKind === "image") {
       return (
         <MessageImageAttachment
@@ -134,13 +137,13 @@ function InspectorSourceRow({
         <PdfAttachment
           name={source.name}
           src={attachmentUrl}
+          {...(open && { onOpen: open })}
           className={interactiveSourceClassName}
           labels={{
             open: i18n.t("projectDialog.pdfOpen", { ns: "workbench" }),
             close: i18n.t("projectDialog.closePdfPreview", { ns: "workbench" }),
             unavailable: i18n.t("projectDialog.pdfUnavailable", { ns: "workbench" }),
           }}
-          onOpen={() => onOpenAttachment(source.attachment.id)}
         >
           {content}
         </PdfAttachment>
@@ -151,9 +154,15 @@ function InspectorSourceRow({
         <MessageSourceAttachment
           size={source.attachment.size}
           fallback={
-            <Button onClick={() => onOpenAttachment(source.attachment.id)}>
-              {i18n.t("timeline.openAttachment", { name: source.name, ns: "conversation" })}
-            </Button>
+            open ? (
+              <Button onClick={open}>
+                {i18n.t("timeline.openAttachment", { name: source.name, ns: "conversation" })}
+              </Button>
+            ) : (
+              <a href={attachmentUrl} download={source.name}>
+                {i18n.t("timeline.downloadAttachment", { name: source.name, ns: "conversation" })}
+              </a>
+            )
           }
           name={source.name}
           triggerChildren={content}
@@ -162,17 +171,31 @@ function InspectorSourceRow({
         />
       );
     }
+    if (!open)
+      return (
+        <a
+          href={attachmentUrl}
+          download={source.name}
+          className={interactiveSourceClassName}
+          aria-label={i18n.t("timeline.downloadAttachment", {
+            name: source.name,
+            ns: "conversation",
+          })}
+        >
+          {content}
+        </a>
+      );
     return (
       <Button
         aria-label={i18n.t("timeline.openAttachment", {
           name: source.name,
           ns: "conversation",
         })}
-        className={interactiveSourceClassName}
+        className="w-full gap-2.5"
+        size="touch"
+        contentAlign="start"
         data-attachment-open="system"
-        onClick={() => {
-          onOpenAttachment(source.attachment.id);
-        }}
+        onClick={open}
         type="button"
         variant="ghost"
       >
@@ -214,6 +237,7 @@ export function InspectorSources({
   taskId?: string;
   turns: readonly AgentTurn[];
 }>) {
+  const client = useWorkbenchClient();
   const sources = useMemo(() => collectInspectorSources(turns, skills), [skills, turns]);
   if (sources.length === 0) return null;
 
@@ -233,7 +257,7 @@ export function InspectorSources({
             <InspectorSourceRow
               {...(source.kind === "attachment" && projectId !== undefined && taskId !== undefined
                 ? {
-                    attachmentUrl: nativeClient.getTaskAttachmentUrl(
+                    attachmentUrl: client.getTaskAttachmentUrl(
                       projectId,
                       taskId,
                       source.attachment.id,

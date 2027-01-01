@@ -1,5 +1,5 @@
-import { i18n } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import i18n from "i18next";
+import { Button } from "@codexly/ui/core/button";
 
 export function InspectorGitChangesSection({
   changeCount,
@@ -42,7 +42,7 @@ export function InspectorGitChangesSection({
             count: changeCount,
             ns: "conversation",
           })}
-          className="h-6 border border-separator px-2 text-caption font-medium"
+          className="border border-separator bg-control text-caption font-medium"
           onClick={onReviewChanges}
           size="toolbar"
           type="button"
@@ -55,7 +55,7 @@ export function InspectorGitChangesSection({
             count: changeCount,
             ns: "conversation",
           })}
-          className="h-6 border border-separator px-2 text-caption font-medium"
+          className="border border-separator bg-control text-caption font-medium"
           id="workbench-commit-changes"
           onClick={onCommitChanges}
           size="toolbar"
