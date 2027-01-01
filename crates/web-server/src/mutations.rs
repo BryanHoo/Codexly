@@ -7,9 +7,10 @@ use axum::{
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
+    sync::Weak,
     time::{Duration, Instant},
 };
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, OwnedMutexGuard};
 
 // Git 服务按路径正文累计 32 MiB，为数组、转义和其余字段留出传输余量。
 pub const GIT_BODY_LIMIT: usize = 36 * 1024 * 1024;
@@ -45,9 +46,30 @@ const RETENTION: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
 pub struct Receipts {
+    submissions: HashMap<(String, String), Weak<Mutex<()>>>,
     entries: HashMap<Arc<Key>, Entry>,
     completed: VecDeque<(Instant, Arc<Key>, usize)>,
     bytes: usize,
+}
+
+// 不同入口的权限与工作区可能不同，不能共享 HTTP 响应。仅按 SQLite 账本的主键
+// 协调正在执行的投递，等先到者落盘后各自核验任务和指纹。进程退出时没有可等待的
+// 执行者，未知结果仍由账本拒绝重发。等待期间绝不持有全局回执锁。
+pub async fn lock_submission(state: &Server, project: &str, key: &str) -> OwnedMutexGuard<()> {
+    let lock = {
+        let mut receipts = state.receipts.lock().await;
+        receipts
+            .submissions
+            .retain(|_, lock| lock.strong_count() > 0);
+        let entry = receipts
+            .submissions
+            .entry((project.to_owned(), key.to_owned()))
+            .or_default();
+        let lock = entry.upgrade().unwrap_or_default();
+        *entry = Arc::downgrade(&lock);
+        lock
+    };
+    lock.lock_owned().await
 }
 
 impl Receipts {

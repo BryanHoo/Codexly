@@ -289,11 +289,7 @@ async fn save(
     }
     storage(&state, &path, updates).await?;
     if turn {
-        let key = headers
-            .get("idempotency-key")
-            .and_then(|v| v.to_str().ok())
-            .filter(|k| k.len() <= 128)
-            .ok_or_else(invalid)?;
+        let key = submissions::key(&headers)?;
         let value=submissions::start(&state,&path["id"],key,json!({"type":"acp-prompt","taskId":path["task"],"input":input["input"],"engine":agent}),None).await?;
         return Ok((StatusCode::CREATED, Json(value)).into_response());
     }

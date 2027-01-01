@@ -1874,16 +1874,23 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
         appendFileSync(log, params.idempotencyKey + "\\n");
         if (first) send({ error: "ACP_HOST_PROMPT_NOT_SUBMITTED" });
         else if (params.idempotencyKey === "unknown") send({ error: "SUBMISSION_OUTCOME_UNKNOWN" });
-        else send({ result: { status: "accepted", taskId: params.taskId, turnId: params.turnId } });
+        else setTimeout(() => send({ result: { status: "accepted", taskId: params.taskId, turnId: params.turnId } }), 250);
       } else send({ result: { id: "turn", status: "running" } });
     }`,
   );
-  const start = () => createRustWebServer({ staticRoot: directory }, directory, process.env, host);
+  const start = (allowExternalFiles = false) =>
+    createRustWebServer(
+      { staticRoot: directory, allowExternalFiles },
+      directory,
+      process.env,
+      host,
+    );
   let app = start();
+  const peer = start(true);
   try {
     let origin = await app.listen({ host: "127.0.0.1", port: 0 });
-    const post = (path: string, key: string, body: object) =>
-      fetch(origin + "/v1/temporary" + path, {
+    const post = (path: string, key: string, body: object, base = origin) =>
+      fetch(base + "/v1/temporary" + path, {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": key },
         body: JSON.stringify(body),
@@ -1891,16 +1898,27 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
     const input = { type: "prompt", text: "hello", attachments: [], skills: [] };
     const created = await post("/submissions", "start", { type: "acp-prompt", input });
     const { taskId } = (await created.json()) as { taskId: string };
-    const steer = (key: string, turn = "turn", text = "hello") =>
-      post("/tasks/" + taskId + "/turns/" + turn + "/steer", key, {
-        taskId,
-        input: { ...input, text },
-      });
+    const steer = (key: string, turn = "turn", text = "hello", base = origin) =>
+      post(
+        "/tasks/" + taskId + "/turns/" + turn + "/steer",
+        key,
+        {
+          taskId,
+          input: { ...input, text },
+        },
+        base,
+      );
     expect((await steer("safe")).status).toBe(502);
-    const accepted = await steer("safe");
-    expect(accepted.status).toBe(202);
+    const remote = await peer.listen({ host: "127.0.0.1", port: 0 });
     const receipt = { status: "accepted", taskId, turnId: "turn" };
-    expect(await accepted.json()).toEqual(receipt);
+    for (const result of await Promise.all([
+      steer("safe"),
+      steer("safe", "turn", "hello", remote),
+    ])) {
+      expect(result.status).toBe(202);
+      expect(await result.json()).toEqual(receipt);
+    }
+    await peer.disconnect();
     expect((await steer("unknown")).status).toBe(409);
     expect((await steer("unknown")).status).toBe(409);
     await app.close();
@@ -1914,7 +1932,7 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
     expect((await steer("safe", "other")).status).toBe(409);
     expect((await steer("unknown", "turn", "changed")).status).toBe(409);
   } finally {
-    await app.close();
+    await Promise.all([app.close(), peer.disconnect()]);
     await rm(directory, { recursive: true, force: true });
   }
 });

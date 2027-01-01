@@ -312,17 +312,14 @@ pub async fn turn(
     }
     let scope = scope(&state, id, task).await?;
     let steering = if steer {
-        let key = headers
-            .get("idempotency-key")
-            .and_then(|k| k.to_str().ok())
-            .filter(|k| !k.trim().is_empty() && k.len() <= 128)
-            .ok_or_else(invalid)?;
+        let key = submissions::key(&headers)?;
+        let delivery = mutations::lock_submission(&state, id, key).await;
         // 路径中的回合也是提交身份的一部分，避免同键误命中其他回合或普通发送。
         let identity = submissions::identity(id, task, key, &json!(["turn.steer", turn, input]));
         if let Some(result) = submissions::replay(&state, &identity).await? {
             return Ok((StatusCode::ACCEPTED, Json(result)).into_response());
         }
-        Some(identity)
+        Some((identity, delivery))
     } else {
         None
     };
@@ -331,7 +328,7 @@ pub async fn turn(
         .as_array()
         .and_then(|turns| turns.iter().find(|t| t["id"] == *turn))
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "TURN_NOT_FOUND", "Turn not found"))?;
-    if let Some(identity) = steering {
+    if let Some((identity, _delivery)) = steering {
         if current["status"] != "running" {
             return Err(error(
                 StatusCode::CONFLICT,

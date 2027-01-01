@@ -453,3 +453,66 @@ test("待办只传输变更，旧版仍能读取整页，重启后同键不能�
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("不同授权入口同时投递同一项目回合时各自核验权限并等待同一份持久回执", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "daemon-scopes-")));
+  const workspace = join(root, "project");
+  const denied = join(root, "other");
+  const script = join(root, "host.mjs");
+  await Promise.all([mkdir(workspace), mkdir(denied)]);
+  await writeFile(
+    script,
+    `
+    import {createInterface} from "node:readline";
+    import {appendFileSync} from "node:fs";
+    for await (const line of createInterface({input:process.stdin})) {
+      const {id,method}=JSON.parse(line);
+      if(method==="prompt.start") {
+        appendFileSync(new URL("./calls",import.meta.url),"x");
+        setTimeout(()=>console.log(JSON.stringify({id,result:{id:"turn",status:"running"}})),400);
+      } else console.log(JSON.stringify({id,result:false}));
+    }`,
+  );
+  const server = (workspaceRoots: string[]) =>
+    createRustWebServer(
+      { staticRoot: join(root, "web"), workspaceRoots, idleTimeoutMs: 500 },
+      root,
+      process.env,
+      script,
+    );
+  const servers = [server([]), server([workspace]), server([denied])] as const;
+  try {
+    const [local, peer, blocked] = await Promise.all([
+      servers[0].listen(listen),
+      servers[1].listen(listen),
+      servers[2].listen(listen),
+    ]);
+    const post = (url: string, body: unknown) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": "shared-key" },
+        body: JSON.stringify(body),
+      });
+    const { project } = (await (
+      await post(local + "/v1/projects", { roots: [{ path: workspace }] })
+    ).json()) as { project: { id: string } };
+    const path = "/v1/projects/" + project.id + "/submissions";
+    const prompt = {
+      type: "acp-prompt",
+      engine: "codex",
+      initialConfig: null,
+      input: { type: "prompt", text: "once", attachments: [], skills: [] },
+    };
+    const [a, b] = await Promise.all([post(local + path, prompt), post(peer + path, prompt)]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    const first = (await a.json()) as { taskId: string };
+    expect(await b.json()).toMatchObject({ taskId: first.taskId, turn: { id: "turn" } });
+    const rejected = await post(blocked + path, prompt);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({ code: "PROJECT_PATH_OUTSIDE_WORKSPACE" });
+    expect(await readFile(join(root, "calls"), "utf8")).toBe("x");
+  } finally {
+    await Promise.all(servers.map((app) => app.close()));
+    await rm(root, { recursive: true, force: true });
+  }
+});

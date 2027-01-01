@@ -163,6 +163,7 @@ pub async fn start(
     } else {
         None
     };
+    let _delivery = mutations::lock_submission(state, id, key).await;
     // 0.68.0 Web 在旧表中按项目和提交键保留完整请求与回执。必须先核对旧记录，
     // 否则升级前已发送但未收到响应的请求会分配新任务，再次调用智能体。
     let store = &state.catalog;
