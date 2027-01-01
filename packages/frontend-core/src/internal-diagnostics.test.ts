@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { recordInternalWarning } from "./internal-diagnostics.js";
+import { recordInternalWarning } from "./application-diagnostics.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -17,8 +17,9 @@ describe("recordInternalWarning", () => {
     expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
       diagnosticCode: "git_status_poll_failed",
       errorMessage: "fatal: transport closed",
-      projectId: "project-1",
     });
+    recordInternalWarning("event_connection_failed", "Bearer private", { rootPath: "/private" });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("private");
   });
 
   it("uses a stable fallback for non-error rejection values", () => {

@@ -69,7 +69,6 @@ export function useWorkbenchShellRuntime({
   const project = projects.find((item) => item.id === projectId);
   const {
     markTaskRunning,
-    reportWarning,
     projectRuntime,
     gitStatusCoordinator,
     refreshProjectGitStatus,
@@ -147,7 +146,6 @@ export function useWorkbenchShellRuntime({
     coordinator: gitStatusCoordinator,
     inspectorOpen: inspectorOpen && !workspaceOnly && paneActive,
     inspectorTab,
-    warn: reportWarning,
   });
   // 未启用的引擎不发起模型、认证和默认配置请求，避免隐藏功能唤醒 Codex。
   const codexEnabled = useSelectedEngines()?.includes("codex") ?? true;

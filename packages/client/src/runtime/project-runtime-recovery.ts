@@ -4,7 +4,7 @@ import type { AgentEventConnectionState } from "../event-client.js";
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import type { RuntimeDiagnostics } from "./project-runtime-history.js";
 import { getApplicationDetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { AgentEventBuffer } from "./task-runtime.js";
 import type { TaskStore } from "./task-store.js";
 

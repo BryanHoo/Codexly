@@ -23,7 +23,7 @@ import { useEffect, useState } from "react";
 
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import type { CodexlyClient } from "@codexly/client";
-import type { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import type { FileNavigationViewStorage } from "../file-navigation-view-preference.js";
 
 import { notifyActionError, notifyActionSuccess } from "../action-notifications.js";
@@ -39,7 +39,6 @@ export { cacheCommittedGitStatus };
 
 export type CommitChangesControllerProps = Readonly<{
   storage?: FileNavigationViewStorage | undefined;
-  warn?: typeof recordInternalWarning | undefined;
   client: Pick<
     CodexlyClient,
     | "getProjectGitStatus"
@@ -61,7 +60,6 @@ export function CommitChangesController({
   client,
   detailsError = null,
   storage,
-  warn,
   gitStatus,
   onOpenFileDiff,
   onOpenHistory,
@@ -183,8 +181,9 @@ export function CommitChangesController({
 
   const statusError = detailsError ?? remoteQuery.error;
   useEffect(() => {
-    if (statusError !== null) warn?.("git_status_details_query_failed", statusError, { projectId });
-  }, [projectId, statusError, warn]);
+    if (statusError !== null)
+      recordInternalWarning("git_status_details_query_failed", statusError, { projectId });
+  }, [projectId, statusError]);
   return (
     <CommitChangesPanel
       storage={storage}

@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { CodexlyClient } from "@codexly/client";
 import { useCallback, useEffect, useMemo } from "react";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { isGitUnavailableError, projectGitStatusQueryOptions } from "./project-git-queries.js";
 import { notifyActionError, notifyActionSuccess } from "./action-notifications.js";
 
@@ -18,7 +18,6 @@ export class ProjectGitStatusCoordinator extends SharedCoordinator {
     queryClient: QueryClient,
     client: Pick<CodexlyClient, "getProjectGitStatus">,
     options?: ProjectGitStatusCoordinatorOptions,
-    warn = recordInternalWarning,
   ) {
     super(
       {
@@ -37,7 +36,7 @@ export class ProjectGitStatusCoordinator extends SharedCoordinator {
           }),
         isUnavailable: isGitUnavailableError,
         warn: (error, projectId, rootPath) => {
-          warn("git_status_poll_failed", error, { projectId, rootPath });
+          recordInternalWarning("git_status_poll_failed", error, { projectId, rootPath });
         },
       },
       options,
@@ -48,11 +47,10 @@ export class ProjectGitStatusCoordinator extends SharedCoordinator {
 export function useProjectGitActions(
   queryClient: QueryClient,
   client: Pick<CodexlyClient, "getProjectGitStatus">,
-  warn = recordInternalWarning,
 ) {
   const gitStatusCoordinator = useMemo(
-    () => new ProjectGitStatusCoordinator(queryClient, client, undefined, warn),
-    [client, queryClient, warn],
+    () => new ProjectGitStatusCoordinator(queryClient, client),
+    [client, queryClient],
   );
   // 每个应用实例只监听一次焦点，分屏仅登记各自正在使用的工作树。
   useEffect(() => gitStatusCoordinator.subscribeWindowFocus(), [gitStatusCoordinator]);
@@ -62,11 +60,11 @@ export function useProjectGitActions(
         await gitStatusCoordinator.refreshProject(projectId, rootPath);
         notifyActionSuccess({ result: "gitRefreshed" });
       } catch (error) {
-        warn("git_status_refresh_failed", error, { projectId });
+        recordInternalWarning("git_status_refresh_failed", error, { projectId });
         notifyActionError(error);
       }
     },
-    [gitStatusCoordinator, warn],
+    [gitStatusCoordinator],
   );
   return { gitStatusCoordinator, refreshProjectGitStatus };
 }

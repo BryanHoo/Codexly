@@ -1,37 +1,17 @@
 import type { CodexlyClient } from "@codexly/client";
 import type { AppInfoResponse } from "@codexly/protocol";
-import type { FrontendErrorDiagnostic } from "@codexly/frontend-core/application-diagnostics";
+import {
+  diagnosticDetails,
+  type FrontendDiagnostic,
+} from "@codexly/frontend-core/application-diagnostics";
 
-type BrowserDiagnostic = Readonly<{
-  time: string;
-  event: string;
-  level: "error";
-  errorMessage: string;
-  stack: string | null;
-}>;
-
-function sanitizeText(value: string, limit: number): string {
-  const bounded = value.slice(0, 8_192);
-  if (
-    /authorization|bearer\s|api[_-]?key|access[_-]?token|password|secret|cookie|sk-[\w-]+/iu.test(
-      bounded,
-    )
-  )
-    return "[redacted sensitive text]";
-  // 仅保留脚本文件名与行列定位，删除来源地址、查询参数和宿主路径。
-  return bounded
-    .replace(/(?:https?:\/\/|file:\/\/\/|[A-Z]:\\|\/)[^\s)]+/giu, (path) => {
-      const clean = path.split(/[?#]/u)[0] ?? "";
-      return /(?:^|[/\\])([\w.-]+\.[cm]?[jt]sx?(?::\d+){0,2})$/u.exec(clean)?.[1] ?? "[path]";
-    })
-    .slice(0, limit);
-}
+type BrowserDiagnostic = ReturnType<typeof diagnosticDetails> & { time: string };
 
 export class BrowserDiagnosticBuffer {
   private readonly entries: BrowserDiagnostic[] = [];
   private droppedEntries = 0;
 
-  public record(input: FrontendErrorDiagnostic): void {
+  public record(input: FrontendDiagnostic): void {
     // 不保留应用 context、输入内容或页面 URL；每条与总条数均受限，刷新后清空。
     if (this.entries.length === 100) {
       this.entries.shift();
@@ -39,10 +19,7 @@ export class BrowserDiagnosticBuffer {
     }
     this.entries.push({
       time: new Date().toISOString(),
-      event: /^[a-z_.-]{1,64}$/u.test(input.event) ? input.event : "invalid_frontend_event",
-      level: "error",
-      errorMessage: sanitizeText(input.errorMessage ?? "Unknown application error", 512),
-      stack: input.stack === null ? null : sanitizeText(input.stack, 2_048),
+      ...diagnosticDetails(input),
     });
   }
 
@@ -55,7 +32,7 @@ export class BrowserDiagnosticBuffer {
 }
 
 const browserDiagnostics = new BrowserDiagnosticBuffer();
-export const recordFrontendDiagnostic = (input: FrontendErrorDiagnostic): void => {
+export const recordFrontendDiagnostic = (input: FrontendDiagnostic): void => {
   browserDiagnostics.record(input);
 };
 

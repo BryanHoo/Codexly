@@ -1,5 +1,4 @@
 import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import type { InspectorTask } from "@codexly/frontend-core/task-view-selectors";
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
 import { AcpBackgroundSection } from "@codexly/ui/core/acp-activity";
@@ -15,7 +14,7 @@ import type {
   ProjectGitCommit,
 } from "@codexly/protocol";
 import { RefreshCw } from "lucide-react";
-import { lazy, Suspense, useMemo, useContext } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { Tabs } from "radix-ui";
 
 import i18n from "i18next";
@@ -37,7 +36,7 @@ import {
   type WorkbenchInspectorTab,
 } from "./workbench-inspector-tabs.js";
 import type { CodexlyClient } from "@codexly/client";
-import { useWorkbenchClient, ProjectActionsContext } from "./project-context-state.js";
+import { useWorkbenchClient } from "./project-context-state.js";
 import { WorkbenchProjectFileTree } from "./workbench-project-file-tree.js";
 import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
 import {
@@ -155,7 +154,6 @@ export function WorkbenchInspector({
 }: WorkbenchInspectorProps) {
   useTranslation("conversation");
   const client = useWorkbenchClient();
-  const actions = useContext(ProjectActionsContext);
   const staticTabs = getAvailableWorkbenchInspectorTabs(taskId, gitStatus, { contextOnly });
   const availableTabs = [...staticTabs, ...documents.map((document) => documentTabId(document.id))];
   const selectedDocument = documents.find((document) => documentTabId(document.id) === tab);
@@ -339,7 +337,6 @@ export function WorkbenchInspector({
                   client={gitClient}
                   detailsError={gitStatusDetailsError}
                   storage={getDevicePreferenceStorage()}
-                  warn={actions?.reportWarning ?? recordInternalWarning}
                   detailsStatus={gitStatusDetails}
                   gitStatus={gitStatus}
                   gitStatusError={gitStatusError}

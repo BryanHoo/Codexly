@@ -19,13 +19,10 @@ import { ProjectProvider } from "./project-provider.js";
 import { ProjectTodoProvider } from "./project-todo-provider.js";
 
 // 每个应用入口建立一个查询缓存。提示词同步与任务订阅必须使用同一个已配置的 SDK。
-export function createAppQueryClient(
-  client: CodexlyClient,
-  recordFailure?: (error: Error) => void,
-) {
+export function createAppQueryClient(client: CodexlyClient) {
   configureSavedPrompts((input) => client.syncSavedPrompts(input));
   const queryClient = new QueryClient({
-    mutationCache: createActionMutationCache(recordFailure),
+    mutationCache: createActionMutationCache(),
     defaultOptions: {
       queries: {
         gcTime: 2 * 60_000,

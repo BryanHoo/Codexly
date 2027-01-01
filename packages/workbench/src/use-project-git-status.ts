@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import { useQuery } from "@tanstack/react-query";
 import type { CodexlyClient } from "@codexly/client";
-import type { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { notifyActionError } from "./action-notifications.js";
 import type { ProjectGitStatusCoordinator } from "./project-git-status-coordinator.js";
 import {
@@ -74,7 +74,6 @@ export function useProjectGitStatus({
   coordinator,
   inspectorOpen,
   inspectorTab,
-  warn,
 }: Readonly<{
   client: Pick<CodexlyClient, "getProjectGitStatus">;
   projectId: string;
@@ -85,7 +84,6 @@ export function useProjectGitStatus({
   coordinator: ProjectGitStatusCoordinator;
   inspectorOpen: boolean;
   inspectorTab: WorkbenchInspectorTab;
-  warn: typeof recordInternalWarning;
 }>) {
   const enabled = !temporary && selectedRootPath !== undefined;
   const rootPath = selectedRootPath ?? "";
@@ -102,9 +100,9 @@ export function useProjectGitStatus({
   });
   useEffect(() => {
     if (gitStatusQuery.error === null) return;
-    warn("git_status_query_failed", gitStatusQuery.error, { projectId });
+    recordInternalWarning("git_status_query_failed", gitStatusQuery.error, { projectId });
     if (isGitUnavailableError(gitStatusQuery.error)) notifyActionError(gitStatusQuery.error);
-  }, [gitStatusQuery.error, projectId, warn]);
+  }, [gitStatusQuery.error, projectId]);
   const active = deriveWorkbenchInspectorActivation({
     contextOnly: temporary,
     gitStatus: gitStatusQuery.data,

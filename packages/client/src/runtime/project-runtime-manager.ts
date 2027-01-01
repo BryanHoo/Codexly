@@ -5,7 +5,7 @@ import {
 } from "@codexly/frontend-core/task-notification-read";
 import type { AgentTask, AgentTaskSnapshotResponse, EventCheckpoint } from "@codexly/protocol";
 import type { TaskNotifier, RuntimeDiagnostics } from "./project-runtime-history.js";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import type { CodexlyRuntimeClient } from "./project-runtime-history.js";
 import {
   clearTaskAttention,

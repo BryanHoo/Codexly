@@ -17,8 +17,8 @@ it("bounds browser records and strips credentials, application context and URL q
       context: { prompt: "private" },
     });
   buffer.record({
-    event: "window_error",
-    level: "error",
+    event: "event_connection_failed",
+    level: "warn",
     errorMessage: "Bearer secret-key",
     stack: null,
     context: {},
@@ -28,6 +28,7 @@ it("bounds browser records and strips credentials, application context and URL q
   expect(snapshot.droppedEntries).toBe(51);
   expect(JSON.stringify(snapshot)).not.toContain("private");
   expect(JSON.stringify(snapshot)).not.toContain("secret-key");
+  expect(snapshot.logs.at(-1)?.level).toBe("warn");
   expect(snapshot.logs.at(-1)?.errorMessage).toContain("redacted");
 });
 

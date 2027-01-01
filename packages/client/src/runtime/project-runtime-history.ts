@@ -2,7 +2,7 @@ import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { ProjectEventHistory as SharedProjectEventHistory } from "@codexly/frontend-core";
 import { estimateRetainedBytes } from "@codexly/frontend-core/byte-lru";
 import type { CodexlyClient } from "../http-client.js";
-import type { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import type { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 
 export type CodexlyRuntimeClient = Pick<CodexlyClient, "readTask" | "subscribeEvents">;
 export type TaskNotifier = Readonly<{

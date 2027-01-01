@@ -113,8 +113,6 @@ describe("project runtime events", () => {
     expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
       diagnosticCode: "task_notification_failed",
       errorMessage: "notification constructor failed",
-      projectId: "project-1",
-      taskId: "task-1",
     });
     expect(getTaskActivity(manager.getTaskActivity(), "project-1", "task-1").attention).toBe(
       "completed",
@@ -136,7 +134,6 @@ describe("project runtime events", () => {
     expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
       diagnosticCode: "event_connection_failed",
       errorMessage: "socket failed",
-      projectId: "project-1",
     });
     detach();
     manager.dispose();

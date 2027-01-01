@@ -5,6 +5,7 @@ import {
   mutationResult,
   type ActionResult,
 } from "@codexly/frontend-core/action-feedback";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { ACP_PROJECT_CAPACITY } from "@codexly/protocol";
 import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion-error";
 import { MutationCache } from "@tanstack/react-query";
@@ -65,10 +66,10 @@ export function notifyActionSuccess(message: string | { result: ActionResult }):
   );
 }
 
-export function createActionMutationCache(recordFailure?: (error: Error) => void): MutationCache {
+export function createActionMutationCache(): MutationCache {
   return new MutationCache({
     onError(error, _variables, _context, mutation) {
-      recordFailure?.(error);
+      recordInternalWarning("action_mutation_failed", error);
       const options = readNotificationOptions(mutation);
       if (options !== false && options?.error !== false) notifyActionError(error);
     },

@@ -11,16 +11,13 @@ import { configureClipboardWriter } from "@codexly/frontend-core/clipboard";
 import { copyText } from "../platform/tauri/clipboard.js";
 import { nativeClient } from "../features/projects/project-query-contracts.js";
 import { type ReactNode, useEffect } from "react";
-import { recordInternalWarning } from "../features/notifications/internal-diagnostics.js";
 import { installSystemNotificationLifecycle } from "../features/notifications/system-notification-lifecycle.js";
 import {
   applicationPerformanceMetrics,
   PERFORMANCE_MONITORING_ENABLED,
 } from "../shared/performance/performance-metrics.js";
 
-const queryClient = createAppQueryClient(nativeClient, (error) => {
-  recordInternalWarning("action_mutation_failed", error);
-});
+const queryClient = createAppQueryClient(nativeClient);
 // 只有主窗口拥有系统剪贴板写权限，同时负责提示词同步，辅助窗口不加载这些能力。
 configureClipboardWriter(copyText);
 configureExternalUrlOpener(openExternalUrl);
@@ -39,7 +36,6 @@ export function AppProviders({ children }: Readonly<{ children: ReactNode }>) {
     <ApplicationProviders queryClient={queryClient}>
       <WorkbenchSession
         client={nativeClient}
-        onWarning={recordInternalWarning}
         {...(PERFORMANCE_MONITORING_ENABLED ? { onVisibleDelta: recordVisibleDelta } : {})}
       >
         {children}

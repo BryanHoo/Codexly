@@ -1,4 +1,3 @@
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import type { CodexlyClient } from "@codexly/client";
 import { TEMPORARY_TASK_SCOPE_ID, type Project, type ProjectPage } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -297,7 +296,6 @@ export function ProjectProvider({
       tasks,
     ],
   );
-  const reportWarning = runtimeOptions.onWarning ?? recordInternalWarning;
   const actionsValue = useMemo<ProjectActionsContextValue>(
     () => ({
       addProject,
@@ -310,7 +308,6 @@ export function ProjectProvider({
       removeProject,
       renameProject,
       reorderProjects,
-      reportWarning,
       requestNotificationPermission,
       retry,
       setExpandedProjectTaskIds,
@@ -327,7 +324,6 @@ export function ProjectProvider({
       removeProject,
       renameProject,
       reorderProjects,
-      reportWarning,
       requestNotificationPermission,
       retry,
       setExpandedProjectTaskIds,

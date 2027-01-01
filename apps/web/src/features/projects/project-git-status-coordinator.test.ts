@@ -479,8 +479,6 @@ describe("ProjectGitStatusCoordinator", () => {
     expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
       diagnosticCode: "git_status_poll_failed",
       errorMessage: "Git unavailable",
-      projectId: "project-1",
-      rootPath,
     });
 
     await vi.advanceTimersByTimeAsync(1_000);

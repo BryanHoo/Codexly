@@ -1,4 +1,3 @@
-import type { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import type { ProjectGitStatusCoordinator } from "../project-git-status-coordinator.js";
 import { useCompletedTaskPages } from "@codexly/ui/core/completed-task-pages";
 import {
@@ -64,7 +63,6 @@ export type ProjectDataContextValue = Readonly<{
 }>;
 
 export type ProjectActionsContextValue = Readonly<{
-  reportWarning: typeof recordInternalWarning;
   addProject: (
     rootPaths: readonly string[],
     relinkProjectId?: string,

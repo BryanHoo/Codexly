@@ -7,8 +7,9 @@ import { appPreferenceStorage, initializeAppStorage } from "./platform/tauri/app
 import {
   createReactDiagnosticHandlers,
   installGlobalDiagnostics,
-  recordApplicationStartFailure,
-} from "./platform/tauri/application-diagnostics.js";
+  recordApplicationError,
+  recordInternalWarning,
+} from "@codexly/frontend-core/application-diagnostics";
 import { recordFrontendDiagnostic } from "./platform/tauri/diagnostics.js";
 import { handleExternalLink } from "./platform/tauri/external-url.js";
 import { installPerformanceMonitoring } from "./shared/performance/performance-monitoring.js";
@@ -29,22 +30,16 @@ const appSurface =
 document.documentElement.dataset.appSurface = appSurface;
 configureDevicePreferences(appPreferenceStorage);
 installPerformanceMonitoring();
-installGlobalDiagnostics();
+installGlobalDiagnostics(window, recordFrontendDiagnostic);
 if (appSurface !== "desktop-pet") window.addEventListener("click", handleExternalLink);
-const reactDiagnosticHandlers = createReactDiagnosticHandlers();
+const reactDiagnosticHandlers = createReactDiagnosticHandlers(recordFrontendDiagnostic);
 
 async function initializeAppStorageSafely(): Promise<void> {
   try {
     // 存储故障不应阻断任何窗口启动，本次运行继续使用默认偏好。
     await initializeAppStorage();
   } catch (error) {
-    recordFrontendDiagnostic({
-      context: {},
-      errorMessage: error instanceof Error ? error.message : "App storage initialization failed",
-      event: "app_storage_initialization_failed",
-      level: "warn",
-      stack: error instanceof Error ? (error.stack ?? null) : null,
-    });
+    recordInternalWarning("app_storage_initialization_failed", error);
   }
 }
 
@@ -95,4 +90,6 @@ async function startApplication(): Promise<void> {
   );
 }
 
-void startApplication().catch(recordApplicationStartFailure);
+void startApplication().catch((error: unknown) => {
+  recordApplicationError(recordFrontendDiagnostic, "application_start_failed", error);
+});

@@ -3,7 +3,7 @@ import { isAsyncQuestionEvent } from "@codexly/frontend-core/async-question-even
 import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 
 import { i18n } from "@codexly/workbench/i18n";
-import { recordInternalWarning } from "./internal-diagnostics.js";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import { NOTIFICATION_PREFERENCE_CHANGED } from "@codexly/frontend-core/notification-preference";
 
 const MAX_FAILED_TURN_KEYS = 256;

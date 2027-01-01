@@ -13,7 +13,6 @@ export function WorkbenchInspectorChanges({
   client,
   detailsError,
   storage,
-  warn,
   detailsStatus,
   gitStatus,
   gitStatusError,
@@ -21,7 +20,7 @@ export function WorkbenchInspectorChanges({
   onOpenHistory,
   projectId,
   rootPath,
-}: Pick<CommitChangesControllerProps, "storage" | "warn"> &
+}: Pick<CommitChangesControllerProps, "storage"> &
   Readonly<{
     client: CommitChangesControllerProps["client"] | undefined;
     detailsError: Error | null;
@@ -40,7 +39,6 @@ export function WorkbenchInspectorChanges({
         client={client}
         detailsError={detailsError}
         storage={storage}
-        warn={warn}
         gitStatus={detailsStatus?.snapshot === gitStatus.snapshot ? detailsStatus : gitStatus}
         onOpenFileDiff={onOpenFileDiff}
         onOpenHistory={onOpenHistory}

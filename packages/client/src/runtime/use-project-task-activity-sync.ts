@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { installTaskActivitySync } from "@codexly/frontend-core/task-activity-sync";
 import type { ProjectRuntimeManager } from "./project-runtime.js";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
+import { recordInternalWarning } from "@codexly/frontend-core/application-diagnostics";
 import type { CodexlyClient } from "../http-client.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { installWorkbenchQuerySync } from "./workbench-query-sync.js";

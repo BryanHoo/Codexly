@@ -20,14 +20,13 @@ import {
   PROJECT_PINNED_TASKS_KEY,
   TASK_BOARD_COMPLETED_TASKS_QUERY_KEY,
 } from "@codexly/frontend-core";
-import { recordInternalWarning } from "@codexly/frontend-core/internal-diagnostics";
 import { updateTaskTitleInProjectListCaches } from "./project-task-title.js";
 import { useProjectGitActions } from "./project-git-status-coordinator.js";
 import { createCachedProjectGitRuntimeHandlers } from "./project-git-runtime-handlers.js";
 
 export type ProjectRuntimeOptions = Pick<
   ProjectRuntimeManagerOptions,
-  "onVisibleDelta" | "onWarning" | "taskNotifier"
+  "onVisibleDelta" | "taskNotifier"
 >;
 
 export type ProjectRuntimeClient = Pick<
@@ -58,18 +57,16 @@ function useDisposeOnUnmount(resource: { dispose(): void }) {
 export function useProjectRuntime(
   client: ProjectRuntimeClient,
   selectedRootIdsRef: RefObject<ReadonlyMap<string, string>>,
-  { taskNotifier, onWarning = recordInternalWarning, onVisibleDelta }: ProjectRuntimeOptions,
+  { taskNotifier, onVisibleDelta }: ProjectRuntimeOptions,
 ) {
   const queryClient = useQueryClient();
   const { gitStatusCoordinator, refreshProjectGitStatus } = useProjectGitActions(
     queryClient,
     client,
-    onWarning,
   );
   const projectRuntime = useMemo(() => {
     const taskMetadataSyncs = new Map<string, Promise<void>>();
     return createProjectRuntimeManager(client, {
-      onWarning,
       ...(onVisibleDelta === undefined ? {} : { onVisibleDelta }),
       ...(taskNotifier === undefined ? {} : { taskNotifier }),
       ...createCachedProjectGitRuntimeHandlers(
@@ -149,15 +146,7 @@ export function useProjectRuntime(
         void sync.then(clearCompletedSync, clearCompletedSync);
       },
     });
-  }, [
-    client,
-    gitStatusCoordinator,
-    queryClient,
-    taskNotifier,
-    onVisibleDelta,
-    onWarning,
-    selectedRootIdsRef,
-  ]);
+  }, [client, gitStatusCoordinator, queryClient, taskNotifier, onVisibleDelta, selectedRootIdsRef]);
 
   useProjectTaskActivitySync(client, projectRuntime);
   useDisposeOnUnmount(gitStatusCoordinator);
