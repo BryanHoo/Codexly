@@ -15,6 +15,8 @@ const items: AgentItem[] = [
     phase: "final_answer",
     text: "Partial output",
   },
+  { id: "compact-1", type: "compaction", status: "completed" },
+  { id: "compact-2", type: "compaction", status: "completed" },
   { id: "changes", type: "file_change", status: "completed", changes: [] },
 ];
 
@@ -25,13 +27,15 @@ describe("interrupted turn collapse", () => {
       expect(resolveCompletedTurnProcessItemIds(items, status, false)).toEqual([]);
       expect(resolveCompletedTurnProcessItemIds(items, status, true)).toEqual([
         "partial",
+        "compact-1",
+        "compact-2",
         "changes",
       ]);
       const interrupted = { ...completedTurn, status, items };
       const currentSnapshot = { ...snapshot, turns: [interrupted] };
-      expect(renderToStaticMarkup(<TaskSnapshotTimeline snapshot={currentSnapshot} />)).toContain(
-        "Partial output",
-      );
+      const current = renderToStaticMarkup(<TaskSnapshotTimeline snapshot={currentSnapshot} />);
+      expect(current).toContain("Partial output");
+      expect(current.match(/上下文压缩完成/g)).toHaveLength(2);
       const historical = renderToStaticMarkup(
         <TaskSnapshotTimeline
           snapshot={{
@@ -49,6 +53,7 @@ describe("interrupted turn collapse", () => {
         />,
       );
       expect(historical).not.toContain("Partial output");
+      expect(historical).not.toContain("上下文压缩完成");
       expect(historical).toContain("Initial request");
       expect(historical).toContain('aria-label="展开执行过程"');
 
@@ -71,6 +76,7 @@ describe("interrupted turn collapse", () => {
         />,
       );
       expect(pending).not.toContain("Partial output");
+      expect(pending).not.toContain("上下文压缩完成");
       expect(pending).toContain('aria-label="展开执行过程"');
     },
   );
