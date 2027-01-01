@@ -1,9 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
-import type { WorkbenchPetSettings } from "@codexly/protocol";
-import type { NativeUpdater } from "./app-update-query-options.js";
+import type { AutomaticUpdate, WorkbenchPetSettings } from "@codexly/protocol";
+import type { ApplicationInfo, NativeUpdater } from "./app-update-query-options.js";
 import type { ProjectSidebarProps } from "./project-sidebar-props.js";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
-import type { useWorkbenchShellController } from "./views/workbench-shell-controller.js";
+import type { CodexlyClient } from "@codexly/client";
+import type { DiagnosticsExport } from "./views/global-settings-about.js";
+
 export interface MainProps {
   children: ReactNode;
   enabled: boolean;
@@ -16,14 +18,13 @@ export interface MainProps {
 
 // 只在工作台入口绑定宿主能力。所有任务和草稿（包括分屏、计划）共用控制器和组件树。
 export interface WorkbenchHost {
-  Settings: ComponentType<{
-    context: ReturnType<typeof useWorkbenchShellController>;
-    projectToolsEnabled: boolean;
-  }>;
+  exportDiagnostics: (client: CodexlyClient, info?: ApplicationInfo) => Promise<DiagnosticsExport>;
   Pet: ComponentType<{ settings: WorkbenchPetSettings | undefined }>;
   Composer: ComponentType<WorkbenchComposerProps>;
   native?: {
     Main: ComponentType<MainProps>;
+    SystemSettings: ComponentType;
+    setAutomaticUpdate: (mode: AutomaticUpdate) => Promise<void>;
     updater: NativeUpdater;
     saveConversation: NonNullable<ProjectSidebarProps["saveConversationExport"]>;
   };

@@ -7,13 +7,10 @@ import {
   ACP_ENGINE_SETUP_KEY,
 } from "@codexly/frontend-core/acp-engine-setup";
 import { ENGINE_SETUP_KEY } from "@codexly/frontend-core/engine-setup";
-import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
-import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
-import { GlobalSettingsPage as DesktopPage } from "../../src/features/settings/components/global-settings-page.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
-import { changeAppLanguage as desktopLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 for (const [platform, client] of [
@@ -21,7 +18,7 @@ for (const [platform, client] of [
   ["desktop", nativeClient],
 ] as const) {
   it(`${platform} 旧客户端兼容：额外引擎显式启用仅做 ACP 握手，失败保留原选择`, async () => {
-    await Promise.all([webLanguage("zh-CN"), desktopLanguage("zh-CN")]);
+    await changeAppLanguage("zh-CN");
     const marker = '{"engines":["acp-antigravity-acp"],"complete":true}';
     const data = new Map([[ENGINE_SETUP_KEY, marker]]);
     const storage = createAcpEngineSetupStorage({
@@ -43,7 +40,6 @@ for (const [platform, client] of [
             resolve = done;
           }),
       );
-    const settingsInspect = vi.fn((engine: Parameters<typeof client.getAcpAgent>[0]) => inspect(engine));
     const oldProfile = vi.spyOn(client, "getEngineProfile");
     const defaults = vi.spyOn(client, "getAcpDefaults").mockResolvedValue({
       configOptions: [],
@@ -64,25 +60,11 @@ for (const [platform, client] of [
     };
     // 此用例专门保留无目录接口的旧客户端兼容契约；新目录流程在 acp-catalog 中验证。
     const descriptor = Object.getOwnPropertyDescriptor(client, "getAcpAgentCatalog");
-    if (platform === "desktop")
-      Object.defineProperty(client, "getAcpAgentCatalog", { value: undefined, configurable: true });
+    Object.defineProperty(client, "getAcpAgentCatalog", { value: undefined, configurable: true });
     await using screen = await render(
       <QueryClientProvider client={query}>
         <EngineSelectionProvider engines={["acp-antigravity-acp"]} storage={storage}>
-          {platform === "web" ? (
-            <WebPage
-              {...props}
-              client={
-                {
-                  getAcpAgent: settingsInspect,
-                  authenticateAcpAgent: async () => ({}),
-                  getAcpDefaults: defaults,
-                } as unknown as SettingsClient
-              }
-            />
-          ) : (
-            <DesktopPage {...props} />
-          )}
+          <GlobalSettingsPage {...props} client={client} onExportDiagnostics={vi.fn()} />
         </EngineSelectionProvider>
       </QueryClientProvider>,
     );
@@ -111,7 +93,6 @@ for (const [platform, client] of [
         .toBeVisible();
       expect(inspect).toHaveBeenCalledTimes(2);
       expect(inspect.mock.calls.every((call) => call[0] === "codex")).toBe(true);
-      expect(settingsInspect).toHaveBeenCalledTimes(platform === "web" ? 2 : 0);
       expect(oldProfile).not.toHaveBeenCalled();
       expect(defaults).not.toHaveBeenCalled();
       expect(data.get(ENGINE_SETUP_KEY)).toBe(marker);
@@ -126,10 +107,8 @@ for (const [platform, client] of [
       inspect.mockRestore();
       oldProfile.mockRestore();
       defaults.mockRestore();
-      if (platform === "desktop") {
-        if (descriptor) Object.defineProperty(client, "getAcpAgentCatalog", descriptor);
-        else Reflect.deleteProperty(client, "getAcpAgentCatalog");
-      }
+      if (descriptor) Object.defineProperty(client, "getAcpAgentCatalog", descriptor);
+      else Reflect.deleteProperty(client, "getAcpAgentCatalog");
     }
   });
 }

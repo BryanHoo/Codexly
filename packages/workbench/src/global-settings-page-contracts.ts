@@ -1,27 +1,34 @@
+import type { ReactNode } from "react";
+import type { ApplicationInfo } from "./app-update-query-options.js";
+import type { DiagnosticsExport } from "./views/global-settings-about.js";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpAuthClient } from "@codexly/ui/core/acp-auth-settings";
 import type {
   AccessMode,
   AgentGlobalSettings,
   AgentModel,
-  AppInfoResponse,
+  AppUpdateInstallProgress,
+  AutomaticUpdate,
   AppUpdateProgress,
   ProjectOpenApp,
 } from "@codexly/protocol";
 
-import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
+import type { SettingsSectionId } from "./views/global-settings-fields.js";
 
 export type GlobalSettingsPageProps<
   T extends AgentGlobalSettings | ApplicationPreferences = AgentGlobalSettings,
 > = Readonly<{
   agentRuntime?: "pending" | "legacy" | "acp";
   accessMode?: AccessMode;
-  appInfo?: AppInfoResponse;
+  client: SettingsClient;
+  appInfo?: ApplicationInfo;
+  systemSettings?: ReactNode;
+  onAutomaticUpdate?: (mode: AutomaticUpdate) => Promise<void>;
+  onExportDiagnostics: () => Promise<DiagnosticsExport>;
   appInfoError?: Error | null;
   appUpdateProgress?: AppUpdateProgress;
   apps: readonly ProjectOpenApp[];
   error: Error | null;
-  fastModeAvailable?: boolean;
   initialSection?: SettingsSectionId;
   isAppInfoPending?: boolean;
   isAppUpdatePending?: boolean;
@@ -32,18 +39,14 @@ export type GlobalSettingsPageProps<
   onRetry: () => unknown;
   onRetryAppInfo?: () => unknown;
   onSave: (settings: T, baseline?: T, idempotencyKey?: string) => Promise<void>;
-  onUpdate?: (version: string) => Promise<void>;
+  onUpdate?: (
+    version: string,
+    onProgress: (progress: AppUpdateInstallProgress) => void,
+  ) => Promise<void>;
   settings?: T;
 }>;
 import type { CodexlyClient } from "@codexly/client";
-export type SettingsClient = Pick<
-  CodexlyClient,
-  | "getDiagnostics"
-  | "getAcpDefaults"
-  | "setAcpDefaultConfig"
-  | "saveDiagnostics"
-  | "diagnosticsDownloadUrl"
-> &
+export type SettingsClient = Pick<CodexlyClient, "getAcpDefaults" | "setAcpDefaultConfig"> &
   Partial<
     AcpAuthClient &
       Pick<

@@ -15,17 +15,6 @@
       "a42aab73c4cfab37": 1
     }
   },
-  "apps/web/src/features/settings/components/general-settings-panel.tsx": {
-    "no-atomic-style-overrides": {
-      "bda29152bc9d2554": 1,
-      "e707fbf0fe8b0175": 1
-    }
-  },
-  "apps/web/src/features/settings/components/global-settings-access.tsx": {
-    "no-atomic-style-overrides": {
-      "452885fcf2dc0b86": 1
-    }
-  },
   "apps/web/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
     "no-atomic-style-overrides": {
       "b02d0bc725606ca3": 2
@@ -81,20 +70,9 @@
       "887270d0cbc560af": 1
     }
   },
-  "desktop/src/features/settings/components/general-settings-panel.tsx": {
-    "no-atomic-style-overrides": {
-      "bda29152bc9d2554": 1,
-      "e707fbf0fe8b0175": 1
-    }
-  },
   "desktop/src/features/settings/components/global-settings-page.browser.test.tsx": {
     "require-disposable-render": {
       "887270d0cbc560af": 1
-    }
-  },
-  "desktop/src/features/settings/components/global-settings-page.tsx": {
-    "no-atomic-style-overrides": {
-      "6c563c5a69a2ab44": 1
     }
   },
   "desktop/src/features/settings/components/temporary-workspace-settings-field.browser.test.tsx": {

@@ -153,7 +153,7 @@ for (const platform of ["web", "desktop"] as const) {
       await url.fill("https://custom.example/v1");
       await f.screen.getByLabelText("API Key", { exact: true }).fill("custom-form-key");
       await f.screen.getByRole("button", { name: "保存连接" }).click();
-      await expect.element(f.screen.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+      await expect.element(f.screen.getByRole("region", {name: "连接配置"}).getByRole("button", { name: "重试", exact: true })).toBeVisible();
       await expect.element(url).toHaveValue("https://custom.example/v1");
       await expect.element(f.screen.getByText("未登录", { exact: true })).toBeVisible();
     } finally {

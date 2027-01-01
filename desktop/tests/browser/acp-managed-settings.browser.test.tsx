@@ -2,13 +2,11 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
-import { GlobalSettingsPage as NativePage } from "../../src/features/settings/components/global-settings-page.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
-import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
+import type { SettingsClient } from "@codexly/workbench/global-settings-page-contracts";
 import "../../src/shared/styles/globals.css";
 
 const state = vi.hoisted(() => ({
@@ -16,16 +14,12 @@ const state = vi.hoisted(() => ({
 }));
 beforeEach(async () => {
   await page.viewport(390, 844);
-  await webLanguage("zh-CN");
-  await nativeLanguage("zh-CN");
+  await changeAppLanguage("zh-CN");
   state.calls.mockClear();
 });
 afterEach(() => vi.restoreAllMocks());
 
-for (const [platform, Page] of [
-  ["Web", WebPage],
-  ["Native", NativePage],
-] as const) {
+for (const [platform, clientKind] of [["精简客户端","partial"],["完整客户端","full"]] as const) {
   it(`${platform}：ACP 个性化不读取旧指令或记忆，未知运行时保持加载`, async () => {
     // 原生设置使用真实目录端口，只有目录中已安装的 Agent 会渲染会话配置。
     vi.spyOn(nativeClient, "getAcpAgentCatalog").mockResolvedValue({
@@ -65,8 +59,9 @@ for (const [platform, Page] of [
     await using screen = await render(
       <QueryClientProvider client={cache}>
         <TooltipProvider>
-          <Page
-            client={client}
+          <GlobalSettingsPage
+            onExportDiagnostics={vi.fn()}
+            client={clientKind==="full"?nativeClient:client}
             agentRuntime="acp"
             initialSection="personalization"
             apps={[]}
@@ -87,8 +82,9 @@ for (const [platform, Page] of [
     await screen.rerender(
       <QueryClientProvider client={cache}>
         <TooltipProvider>
-          <Page
-            client={client}
+          <GlobalSettingsPage
+            onExportDiagnostics={vi.fn()}
+            client={clientKind==="full"?nativeClient:client}
             agentRuntime="pending"
             initialSection="personalization"
             apps={[]}

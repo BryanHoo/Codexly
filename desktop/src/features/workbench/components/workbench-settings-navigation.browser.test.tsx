@@ -38,7 +38,7 @@ vi.mock("../../terminal/terminal-layout.js", () => ({
 vi.mock("../../terminal/components/terminal-panel.js", () => ({
   TerminalPanel: () => <div>Terminal output</div>,
 }));
-vi.mock("./workbench-settings-page.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-settings-page", () => ({
   WorkbenchSettingsPage: ({ context }: { context: Context }) =>
     context.globalSettingsSection === null ? null : (
       <SettingsDialog

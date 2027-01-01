@@ -1,13 +1,9 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 
-import { useTranslation } from "@codexly/workbench/i18n";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  SettingsField,
-  SettingsPanel,
-  type SettingsSectionId,
-} from "@codexly/workbench/views/global-settings-fields";
+import { useTranslation } from "../i18n.js";
+import { Button } from "@codexly/ui/core/button";
+import { SettingsField, SettingsPanel, type SettingsSectionId } from "./global-settings-fields.js";
 
 export function GlobalSettingsAccess({
   activeSection,
@@ -25,7 +21,7 @@ export function GlobalSettingsAccess({
         <div className="flex min-w-0 flex-col items-start gap-2 py-1">
           <p className="text-body-small text-muted-foreground">{t("access.sessionDescription")}</p>
           <Button
-            className="inline-flex h-8 items-center gap-2 rounded-control bg-control px-3 text-body-small font-medium text-danger hover:bg-control-hover focus-visible:shadow-focus disabled:opacity-50"
+            className="gap-2 bg-control font-medium text-danger"
             disabled={isLoggingOut || onLogout === undefined}
             onClick={() => {
               if (onLogout === undefined) return;

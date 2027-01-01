@@ -1,3 +1,4 @@
+import { WorkbenchSettingsPage } from "./workbench-settings-page.js";
 import { WorkbenchUpdatesProvider } from "./workbench-updates.js";
 import {
   ROUTE_SPLIT_DRAFT_ID,
@@ -114,7 +115,7 @@ function WorkbenchShellContent({
           />
         </AcpComposerSettingsContext>
         <host.Pet settings={context.globalSettings?.pet} />
-        <host.Settings context={context} projectToolsEnabled={!temporary} />
+        <WorkbenchSettingsPage host={host} context={context} projectToolsEnabled={!temporary} />
       </SplitInspectorProvider>
     </WorkbenchUpdatesProvider>
   );

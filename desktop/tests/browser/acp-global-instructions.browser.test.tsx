@@ -5,12 +5,9 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { Toaster } from "@codexly/ui/core/toaster";
 import type { ApplicationPreferences, SaveAgentInstructions } from "@codexly/protocol/application-preferences";
-import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
-import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
-import { GlobalSettingsPage as DesktopPage } from "../../src/features/settings/components/global-settings-page.js";
-import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
-import { changeAppLanguage as desktopLanguage } from "@codexly/workbench/i18n";
+import type { SettingsClient } from "@codexly/workbench/global-settings-page-contracts";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 const initial: ApplicationPreferences = {
@@ -33,17 +30,11 @@ function useApplicationPreferences() {
   }).data.settings;
 }
 
-for (const [platform, SettingsPage, width] of [
-  ["Web", WebPage, 390],
-  ["桌面", DesktopPage, 960],
-] as const) {
+for (const [platform, width] of [["窄屏",390],["宽屏",960]] as const) {
   it(`${platform} 在智能体分组打开全局指令并保存与清除`, async () => {
     await page.viewport(width, 844);
-    await Promise.all([webLanguage("zh-CN"), desktopLanguage("zh-CN")]);
+    await changeAppLanguage("zh-CN");
     const getAcpAgentCatalog = vi.fn(async () => ({ agents: [] }));
-    const catalog = vi
-      .spyOn(nativeClient, "getAcpAgentCatalog")
-      .mockImplementation(getAcpAgentCatalog);
     const targets = {
       version: "a".repeat(64),
       files: [{ agents: ["Codex"], path: "/fixture/codex/AGENTS.md", exists: true }],
@@ -53,8 +44,6 @@ for (const [platform, SettingsPage, width] of [
     const saveAgentInstructions = vi.fn(async ({ content }: SaveAgentInstructions) => ({
       ...initial, globalInstructions: content,
     }));
-    const nativeTargets = vi.spyOn(nativeClient, "getAgentInstructionsTargets").mockImplementation(getAgentInstructionsTargets);
-    const nativeSave = vi.spyOn(nativeClient, "saveAgentInstructions").mockImplementation(saveAgentInstructions);
     const client = {
       getAgentInstructionsTargets,
       saveAgentInstructions,
@@ -69,7 +58,7 @@ for (const [platform, SettingsPage, width] of [
         <TooltipProvider>
           <Toaster />
           <div style={{ height: "100dvh" }}>
-            <SettingsPage
+            <GlobalSettingsPage onExportDiagnostics={vi.fn()}
               client={client}
               agentRuntime="acp"
               initialSection="acp"
@@ -165,9 +154,6 @@ for (const [platform, SettingsPage, width] of [
       await expect.element(editor).toHaveValue("");
     } finally {
       await screen.unmount();
-      catalog.mockRestore();
-      nativeTargets.mockRestore();
-      nativeSave.mockRestore();
     }
   });
 }

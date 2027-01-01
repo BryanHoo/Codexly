@@ -75,7 +75,10 @@ describe("Workbench 加载边界", () => {
       join(process.cwd(), "packages/workbench/src/views/workbench-shell-layout.tsx"),
       "utf8",
     );
-    const dialogs = readWebSource("features/workbench/components/workbench-settings-page.tsx");
+    const dialogs = readFileSync(
+      join(process.cwd(), "packages/workbench/src/views/workbench-settings-page.tsx"),
+      "utf8",
+    );
     const commitPanel = readFileSync(
       join(process.cwd(), "packages/workbench/src/views/commit-changes-panel.tsx"),
       "utf8",
@@ -84,7 +87,7 @@ describe("Workbench 加载边界", () => {
     expect(layout.replace("const WorkbenchShellDialogs = lazy(", "")).not.toContain("lazy(");
     expect(commitPanel).not.toContain("lazy(");
     expect(dialogs).toContain("const LazyGlobalSettingsPage = lazy");
-    expect(dialogs).toContain("loadGlobalSettingsPage()");
+    expect(dialogs).toContain('import("./global-settings-page.js")');
 
     expect(
       readFileSync(

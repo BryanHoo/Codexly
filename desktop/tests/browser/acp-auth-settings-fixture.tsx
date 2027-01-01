@@ -9,12 +9,10 @@ import type {
   AcpProviderConfig,
   AcpSettingsSnapshot,
 } from "@codexly/protocol";
-import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
-import type { SettingsClient } from "../../../apps/web/src/features/settings/components/global-settings-page-contracts.js";
-import { GlobalSettingsPage as NativePage } from "../../src/features/settings/components/global-settings-page.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
+import type { SettingsClient } from "@codexly/workbench/global-settings-page-contracts";
 import { nativeClient } from "../../src/features/projects/project-queries.js";
-import { changeAppLanguage as webLanguage } from "@codexly/workbench/i18n";
-import { changeAppLanguage as nativeLanguage } from "@codexly/workbench/i18n";
+import { changeAppLanguage } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
 
 export async function fixture(
@@ -23,7 +21,7 @@ export async function fixture(
   source: "native" | "application" | "disconnected" = "native",
   snapshotRefresh?: ReturnType<typeof vi.fn<() => Promise<AcpSettingsSnapshot | null>>>,
 ) {
-  await Promise.all([webLanguage(language), nativeLanguage(language)]);
+  await changeAppLanguage(language);
   let connection: AcpAgentProfile["connection"] =
     source === "disconnected"
       ? undefined
@@ -209,11 +207,11 @@ export async function fixture(
   const screen = await render(
     <QueryClientProvider client={query}>
       <Toaster />
-      {platform === "web" ? (
-        <WebPage {...props} client={fullClient as unknown as SettingsClient} />
-      ) : (
-        <NativePage {...props} />
-      )}
+      <GlobalSettingsPage
+        {...props}
+        onExportDiagnostics={async () => ({ status: "cancelled" })}
+        client={platform === "web" ? (fullClient as unknown as SettingsClient) : nativeClient}
+      />
     </QueryClientProvider>,
   );
   return {

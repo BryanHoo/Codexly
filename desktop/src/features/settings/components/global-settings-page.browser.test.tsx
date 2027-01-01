@@ -8,7 +8,8 @@ import { render } from "vitest-browser-react";
 
 import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { GlobalSettingsPage } from "./global-settings-page.js";
+import SystemSettings from "./system-settings.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
 import { createFallbackSettings } from "@codexly/workbench/global-settings-model";
 import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import { nativeClient } from "../../projects/project-queries.js";
@@ -229,7 +230,10 @@ async function renderSettings(
             <Toaster />
             <ProductBrand />
             <GlobalSettingsPage
-              apps={[]}
+              client={nativeClient}
+              onExportDiagnostics={vi.fn()}
+              systemSettings={<SystemSettings/>}
+              apps={[{ id: "finder", kind: "file-manager", name: "Finder" }]}
               error={null}
               initialSection={initialSection}
               isPending={false}

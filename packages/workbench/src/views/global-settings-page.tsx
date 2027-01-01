@@ -1,13 +1,12 @@
 import { SettingsActions } from "@codexly/ui/core/settings-group";
 import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-instructions-editor";
 import type { AgentEngine } from "@codexly/protocol";
-import { SettingsField, SettingsSelect } from "@codexly/workbench/views/global-settings-fields";
+import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
-import { useGlobalSettingsDraft } from "@codexly/workbench/use-global-settings-draft";
+import { useGlobalSettingsDraft } from "../use-global-settings-draft.js";
 import { AcpGenerationSettings } from "@codexly/ui/core/acp-generation-settings";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
-import { exportDiagnostics } from "../../../diagnostics.js";
-import { ProjectDataContext } from "@codexly/workbench/views/project-context-state";
+import { ProjectDataContext } from "./project-context-state.js";
 import { DefaultGenerationSettings } from "@codexly/ui/core/default-generation-settings";
 import { useSettingsAutosave } from "@codexly/ui/core/use-settings-autosave";
 import { SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
@@ -17,19 +16,19 @@ import {
 } from "@codexly/frontend-core/settings-navigation";
 import type { AgentGlobalSettings } from "@codexly/protocol";
 import { lazy, Suspense, useCallback, useContext, useRef, useState } from "react";
-import { changeAppLanguage, getCurrentLanguage, useTranslation } from "@codexly/workbench/i18n";
-import "@codexly/workbench/settings-personalization";
-import { Button } from "../../../shared/components/core/button.js";
+import { changeAppLanguage, getCurrentLanguage, useTranslation } from "../i18n.js";
+import "../settings-personalization.js";
+import { Button } from "@codexly/ui/core/button";
 import { setThemePreference } from "@codexly/frontend-core/theme-preference";
-import { productNamePreference } from "@codexly/workbench/product-name-preference";
+import { productNamePreference } from "../product-name-preference.js";
 import {
   getNotificationPreference,
   setNotificationPreference,
 } from "@codexly/frontend-core/notification-preference";
-import { readInitialTheme } from "@codexly/workbench/global-settings-model";
-import type { GlobalSettingsPageProps, SettingsClient } from "./global-settings-page-contracts.js";
-import { SettingsPageFrame } from "@codexly/workbench/views/settings-page-frame";
-import type { SettingsSectionId } from "@codexly/workbench/views/global-settings-fields";
+import { readInitialTheme } from "../global-settings-model.js";
+import type { GlobalSettingsPageProps } from "../global-settings-page-contracts.js";
+import { SettingsPageFrame } from "./settings-page-frame.js";
+import type { SettingsSectionId } from "./global-settings-fields.js";
 import { GeneralSettingsPanel } from "./general-settings-panel.js";
 import { GlobalSettingsAccess } from "./global-settings-access.js";
 
@@ -38,16 +37,18 @@ const SavedPromptsSettings = lazy(() =>
     default: module.SavedPromptsSettings,
   })),
 );
-const CommitSettingsPanel = lazy(() =>
-  import("./commit-settings-panel.js").then((module) => ({ default: module.CommitSettingsPanel })),
+const GenerationPromptsSettings = lazy(() =>
+  import("@codexly/ui/core/generation-prompts-settings").then((module) => ({
+    default: module.GenerationPromptsSettings,
+  })),
 );
 const GlobalSettingsPets = lazy(() =>
-  import("@codexly/workbench/views/global-settings-pets").then((module) => ({
+  import("./global-settings-pets.js").then((module) => ({
     default: module.GlobalSettingsPets,
   })),
 );
 const GlobalSettingsAbout = lazy(() =>
-  import("@codexly/workbench/views/global-settings-about").then((module) => ({
+  import("./global-settings-about.js").then((module) => ({
     default: module.GlobalSettingsAbout,
   })),
 );
@@ -74,7 +75,7 @@ export function GlobalSettingsPage<
   apps,
   onRetry,
   ...props
-}: GlobalSettingsPageProps<T> & Readonly<{ client: SettingsClient }>) {
+}: GlobalSettingsPageProps<T>) {
   const { t } = useTranslation("settings");
   const projectData = useContext(ProjectDataContext);
   const getGenerationModels = useCallback(
@@ -219,7 +220,8 @@ export function GlobalSettingsPage<
         ) : activeSection === "about" ? (
           <GlobalSettingsAbout
             activeSection="about"
-            onExportDiagnostics={() => exportDiagnostics(client, props.appInfo)}
+            onExportDiagnostics={props.onExportDiagnostics}
+            {...(props.onAutomaticUpdate ? { onAutomaticUpdate: props.onAutomaticUpdate } : {})}
             {...(props.appInfo === undefined ? {} : { appInfo: props.appInfo })}
             error={props.appInfoError ?? null}
             isPending={props.isAppInfoPending ?? false}
@@ -264,11 +266,12 @@ export function GlobalSettingsPage<
                     }}
                   />
                 ) : null}
-                <CommitSettingsPanel
+                <GenerationPromptsSettings
+                  language={language}
                   showSwitches={agentRuntime === "acp"}
                   settings={draft}
-                  onChange={(change, debounce) => {
-                    update((current) => ({ ...current, ...change(current) }), debounce);
+                  onChange={(patch, debounce) => {
+                    update((current) => ({ ...current, ...patch }), debounce);
                   }}
                   onFlush={() => {
                     // 失焦只提前提交正在防抖的草稿，失败后由重试按钮复用原请求。
@@ -290,7 +293,7 @@ export function GlobalSettingsPage<
           )
         ) : activeSection === "appearance" ? (
           <GeneralSettingsPanel
-            activeSection="appearance"
+            systemSettings={props.systemSettings}
             apps={apps}
             settings={draft}
             theme={theme}

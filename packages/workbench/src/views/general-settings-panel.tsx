@@ -1,33 +1,23 @@
+import type { ReactNode } from "react";
 import { Switch } from "@codexly/ui/core/switch";
 import { ProductLogoInput } from "@codexly/ui/core/product-logo-input";
 import { ProductNameInput } from "@codexly/ui/core/product-name-input";
-import { productLogoPreference, productNamePreference } from "@codexly/workbench/product-name-preference";
+import { productLogoPreference, productNamePreference } from "../product-name-preference.js";
+import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
-import type { AgentGlobalSettings, ProjectOpenApp } from "@/protocol/index.js";
-import "@codexly/workbench/settings-general";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
+import type { ProjectOpenApp } from "@codexly/protocol";
+import "../settings-general.js";
 import { MonitorCog, Moon, Sun } from "lucide-react";
 
-import { useTranslation } from "@codexly/workbench/i18n";
-import type { SupportedLanguage } from "@codexly/workbench/language-preference";
-import { Button } from "../../../shared/components/core/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+import { useTranslation } from "../i18n.js";
+import type { SupportedLanguage } from "../language-preference.js";
+import { Button } from "@codexly/ui/core/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import type { ThemePreference } from "@codexly/frontend-core/theme-preference";
-import {
-  SettingsField,
-  SettingsGroup,
-  SettingsSelect,
-  type SettingsSectionId,
-} from "@codexly/workbench/views/global-settings-fields";
+import { SettingsField, SettingsGroup, SettingsSelect } from "./global-settings-fields.js";
 
-import { BackgroundSettingsField } from "@codexly/workbench/views/background-settings-field";
-import { TemporaryWorkspaceSettingsField } from "./temporary-workspace-settings-field.js";
-import { AutostartSettingsField } from "./autostart-settings-field.js";
-import { TraySettingsField } from "./tray-settings-field.js";
+import { BackgroundSettingsField } from "./background-settings-field.js";
 
 const themeOptions = [
   { value: "system", icon: MonitorCog, label: "automatic", aria: "automaticMode" },
@@ -36,7 +26,7 @@ const themeOptions = [
 ] as const;
 
 export function GeneralSettingsPanel({
-  activeSection,
+  systemSettings,
   apps,
   settings,
   language,
@@ -49,21 +39,20 @@ export function GeneralSettingsPanel({
   onNotificationsChange,
   onThemeChange,
 }: Readonly<{
-  activeSection: SettingsSectionId;
+  systemSettings?: ReactNode;
   apps: readonly ProjectOpenApp[];
-  settings: Pick<AgentGlobalSettings, "followUpBehavior" | "defaultOpenAppId">;
+  settings: Pick<ApplicationPreferences, "followUpBehavior" | "defaultOpenAppId">;
   language: SupportedLanguage;
   notificationsEnabled: boolean;
   theme: ThemePreference;
-  onFollowUpChange: (behavior: AgentGlobalSettings["followUpBehavior"]) => void;
-  onDefaultOpenAppChange: (appId: AgentGlobalSettings["defaultOpenAppId"]) => void;
+  onFollowUpChange: (behavior: ApplicationPreferences["followUpBehavior"]) => void;
+  onDefaultOpenAppChange: (appId: ApplicationPreferences["defaultOpenAppId"]) => void;
   onLanguageChange: (language: SupportedLanguage) => void;
   onProductNameChange: (name: string) => void;
   onNotificationsChange: (enabled: boolean) => void;
   onThemeChange: (theme: ThemePreference) => void;
 }>) {
   const { t } = useTranslation("settings");
-  if (activeSection !== "appearance") return null;
   return (
     <section id="settings-panel-appearance">
       <h1 className="mb-6 text-xl font-semibold">{t("sections.appearance")}</h1>
@@ -90,40 +79,43 @@ export function GeneralSettingsPanel({
               }}
             />
           </SettingsField>
-          <AutostartSettingsField />
-          <TraySettingsField />
-          <TemporaryWorkspaceSettingsField />
-          <SettingsField label={t("fields.defaultOpenWith")}>
-            <SettingsSelect
-              aria-label={t("fields.defaultOpenWith")}
-              value={settings.defaultOpenAppId ?? ""}
-              onChange={(event) =>
-                onDefaultOpenAppChange(
-                  (event.currentTarget.value || null) as AgentGlobalSettings["defaultOpenAppId"],
-                )
-              }
-            >
-              <option value="">{t("appearance.defaultOpenAutomatic")}</option>
-              {settings.defaultOpenAppId &&
-              !apps.some((app) => app.id === settings.defaultOpenAppId) ? (
-                <option disabled value={settings.defaultOpenAppId}>
-                  {settings.defaultOpenAppId}
-                </option>
-              ) : null}
-              {apps
-                .filter((app) => app.kind !== "system-default")
-                .map((app) => (
-                  <option key={app.id} value={app.id}>
-                    {app.name}
+          {systemSettings}
+          {settings.defaultOpenAppId || apps.some((app) => app.kind !== "system-default") ? (
+            <SettingsField label={t("fields.defaultOpenWith")}>
+              <SettingsSelect
+                aria-label={t("fields.defaultOpenWith")}
+                value={settings.defaultOpenAppId ?? ""}
+                onChange={(event) => {
+                  onDefaultOpenAppChange(
+                    (event.currentTarget.value ||
+                      null) as ApplicationPreferences["defaultOpenAppId"],
+                  );
+                }}
+              >
+                <option value="">{t("integration.automatic")}</option>
+                {settings.defaultOpenAppId &&
+                !apps.some((app) => app.id === settings.defaultOpenAppId) ? (
+                  <option disabled value={settings.defaultOpenAppId}>
+                    {settings.defaultOpenAppId}
                   </option>
-                ))}
-            </SettingsSelect>
-          </SettingsField>
+                ) : null}
+                {apps
+                  .filter((app) => app.kind !== "system-default")
+                  .map((app) => (
+                    <option key={app.id} value={app.id}>
+                      {app.name}
+                    </option>
+                  ))}
+              </SettingsSelect>
+            </SettingsField>
+          ) : null}
           <SettingsField label={t("appearance.language")}>
             <SettingsSelect
               aria-label={t("appearance.language")}
               value={language}
-              onChange={(event) => onLanguageChange(event.currentTarget.value as SupportedLanguage)}
+              onChange={(event) => {
+                onLanguageChange(event.currentTarget.value as SupportedLanguage);
+              }}
             >
               <option value="zh-CN">{t("languages.zhCN")}</option>
               <option value="en">{t("languages.en")}</option>
@@ -141,10 +133,13 @@ export function GeneralSettingsPanel({
                     <Button
                       aria-label={t(`appearance.${aria}`)}
                       aria-pressed={theme === value}
-                      className="settings-segmented-item h-7 min-w-0 px-2 text-muted-foreground"
+                      className="settings-segmented-item min-w-0"
+                      size="sm"
                       variant="ghost"
                       type="button"
-                      onClick={() => onThemeChange(value)}
+                      onClick={() => {
+                        onThemeChange(value);
+                      }}
                     >
                       <Icon aria-hidden="true" />
                     </Button>
@@ -207,10 +202,13 @@ export function GeneralSettingsPanel({
                 <Button
                   key={value}
                   aria-pressed={settings.followUpBehavior === value}
-                  className="settings-segmented-item h-7 px-3 text-body-small text-muted-foreground"
+                  className="settings-segmented-item min-w-0 text-body-small"
+                  size="sm"
                   variant="ghost"
                   type="button"
-                  onClick={() => onFollowUpChange(value)}
+                  onClick={() => {
+                    onFollowUpChange(value);
+                  }}
                 >
                   {t(`followUp.${value}`)}
                 </Button>

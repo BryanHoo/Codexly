@@ -50,7 +50,7 @@ vi.mock(
     useWorkbenchShellController: (context: unknown) => context,
   }),
 );
-vi.mock("../../../apps/web/src/features/workbench/components/workbench-settings-page.js", () => ({
+vi.mock("@codexly/workbench/views/workbench-settings-page", () => ({
   WorkbenchSettingsPage: ({ context }: { context: Context }) =>
     context.globalSettingsSection === null ? null : (
       <SettingsDialog

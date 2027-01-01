@@ -138,7 +138,7 @@ for (const platform of ["web", "desktop"] as const) {
       await f.screen.getByRole("textbox", { name: "API 地址" }).fill("https://new.example/v1");
       await f.screen.getByLabelText("API Key", { exact: true }).fill("new-key");
       await f.screen.getByRole("button", { name: "保存连接" }).click();
-      const retry = f.screen.getByRole("button", { name: "重试", exact: true });
+      const retry = f.screen.getByRole("region", {name: "连接配置"}).getByRole("button", { name: "重试", exact: true });
       await expect.element(retry).toBeVisible();
       expect(readCachedAcpPreview(f.query, "codex")).toBeUndefined();
       await retry.click();
@@ -226,7 +226,7 @@ for (const platform of ["web", "desktop"] as const) {
       f.client.configureAcpProvider.mockRejectedValueOnce(new Error("gateway unavailable"));
       await f.screen.getByRole("button", { name: "保存连接" }).click();
       await expect
-        .element(f.screen.getByRole("button", { name: "重试", exact: true }))
+        .element(f.screen.getByRole("region", {name: "连接配置"}).getByRole("button", { name: "重试", exact: true }))
         .toBeEnabled();
       await expect.element(url).toHaveValue("https://new.example/v1");
       refresh.mockImplementationOnce(async () => ({

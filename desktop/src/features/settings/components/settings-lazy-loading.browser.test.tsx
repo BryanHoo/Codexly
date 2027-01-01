@@ -6,7 +6,9 @@ import { WallpaperStorageContext } from "@codexly/workbench/workbench-background
 import { nativeWallpapers } from "../../../platform/tauri/wallpapers.js";
 import { i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { GlobalSettingsPage } from "./global-settings-page.js";
+import { nativeClient } from "../../projects/project-queries.js";
+import SystemSettings from "./system-settings.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
 import { createFallbackSettings } from "@codexly/workbench/global-settings-model";
 
 const { backgroundRead } = vi.hoisted(() => ({ backgroundRead: vi.fn() }));
@@ -34,7 +36,10 @@ describe("settings lazy loading", () => {
         <WallpaperStorageContext value={nativeWallpapers}>
           <TooltipProvider>
             <GlobalSettingsPage
-              apps={[]}
+              client={nativeClient}
+              onExportDiagnostics={vi.fn()}
+              systemSettings={<SystemSettings/>}
+              apps={[{ id: "finder", kind: "file-manager", name: "Finder" }]}
               error={null}
               isPending={false}
               models={[]}

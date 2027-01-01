@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { GlobalSettingsPage } from "./global-settings-page.js";
+import { GlobalSettingsPage } from "@codexly/workbench/views/global-settings-page";
 import {
   AcpDefaultSettings,
   acpDefaultSettingsLabels,
@@ -87,6 +87,7 @@ describe("GlobalSettingsPage", () => {
     async (initialSection) => {
       const markup = await renderSettingsDialog(
         <GlobalSettingsPage
+          onExportDiagnostics={vi.fn()}
           client={new CodexlyClient()}
           initialSection={initialSection}
           apps={[]}
@@ -127,6 +128,7 @@ describe("GlobalSettingsPage", () => {
       const client = new CodexlyClient();
       const markup = await renderSettingsDialog(
         <GlobalSettingsPage
+          onExportDiagnostics={vi.fn()}
           client={client}
           agentRuntime={agentRuntime}
           initialSection="git"
@@ -187,6 +189,7 @@ describe("GlobalSettingsPage", () => {
   it("renders all global defaults with accessible 项目 Agent 组件 selects", async () => {
     const markup = await renderSettingsDialog(
       <GlobalSettingsPage
+        onExportDiagnostics={vi.fn()}
         client={new CodexlyClient()}
         apps={[
           { id: "visual-studio-code", kind: "editor", name: "Visual Studio Code" },
@@ -194,7 +197,6 @@ describe("GlobalSettingsPage", () => {
           { id: "finder", kind: "file-manager", name: "Finder" },
         ]}
         error={null}
-        fastModeAvailable
         isPending={false}
         models={models}
         onClose={vi.fn()}
@@ -236,6 +238,7 @@ describe("GlobalSettingsPage", () => {
   it("offers explicit logout only for LAN access", async () => {
     const markup = await renderSettingsDialog(
       <GlobalSettingsPage
+        onExportDiagnostics={vi.fn()}
         client={new CodexlyClient()}
         accessMode="lan"
         initialSection="access"
@@ -273,6 +276,7 @@ describe("GlobalSettingsPage", () => {
   it("hides the default open application setting without host capabilities", async () => {
     const markup = await renderSettingsDialog(
       <GlobalSettingsPage
+        onExportDiagnostics={vi.fn()}
         client={new CodexlyClient()}
         apps={[]}
         error={null}
@@ -334,6 +338,7 @@ describe("GlobalSettingsPage", () => {
   it("keeps About available when global settings fail to load", async () => {
     const markup = await renderSettingsDialog(
       <GlobalSettingsPage
+        onExportDiagnostics={vi.fn()}
         client={new CodexlyClient()}
         appInfo={{
           appVersion: "1.3.0",
@@ -435,6 +440,7 @@ describe("GlobalSettingsPage", () => {
     try {
       const markup = await renderSettingsDialog(
         <GlobalSettingsPage
+          onExportDiagnostics={vi.fn()}
           client={new CodexlyClient()}
           apps={[]}
           error={null}
