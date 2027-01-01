@@ -42,7 +42,7 @@
 | 宿主和子进程         | 启动 → 复用连接 → 断开或退出 → 清理或重建。核对连接代次和仍存活的子进程                  | 服务 `acp_process/lifetime.rs`，宿主 `agents/connection/{pool,generation,children}.rs`                            |
 | 模型配置预览         | 按引擎缓存预览、刷新或取消。检查配置切换后使用的快照和模型作用域                         | 共享界面 `core/acp-preview-cache`、宿主 `agents/preview.rs`                                                       |
 | 草稿和会话配置       | 草稿选定引擎 → 绑定任务 → 刷新配置。视图身份、数据版本及配置版本约束迟到的读取           | 核心层 `acp-draft-binding`、`acp-session-binding`、`acp-session-state`                                            |
-| 输入与附件           | 草稿 → 上传中 → 可复用或失败。并发保存和发送共享上传，失败停止分发剩余文件               | 核心层 `composer-submission`、服务 `workspace/attachment_chunks.rs`                                               |
+| 输入与附件           | 草稿 → 上传中 → 可复用或失败。并发保存和发送共享上传，失败停止分发剩余文件               | 核心层 `composer-submission`、服务 `workspace/attachments.rs`                                                     |
 | 工具、命令和子智能体 | 开始 → 输出增量或等待交互 → 结束。父回合、子任务及后台命令可分别变化                     | 适配器 `interaction.rs`、`output.rs`、`subagent.rs`，核心层 `subagents`、`background-terminal-query`              |
 | 目标和执行计划       | 目标有活动、暂停、阻塞、用量或预算受限、完成。计划步骤有独立进度                         | `packages/protocol/src/{agent-goal,agent-runtime}.ts`、宿主 `agents/goal.rs`                                      |
 | 历史与任务分支       | 加载、对齐实时身份、续接、分叉或回退分别处理历史边界                                     | 宿主 `task/history/{replay,continuation,fork}.rs`、核心层 `task-snapshot`                                         |

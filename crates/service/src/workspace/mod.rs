@@ -56,11 +56,11 @@ mod git_tests;
 #[cfg(test)]
 mod git_workflow_tests;
 
+pub(crate) use attachments::attachment_directory;
 pub use attachments::{
     AttachmentBudget, AttachmentResponse, InlineTextBudget, MAX_ATTACHMENT_REFS,
-    MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES, import_attachment,
-    import_web_attachment, max_content_bytes, media_type, store_attachment, store_chunk,
-    store_web_attachment, validate_attachment,
+    MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES, import_attachment, max_content_bytes,
+    media_type, store_attachment, store_upload, validate_attachment,
 };
 pub use file_search::{ProjectFileSearch, search_session};
 pub use files::{

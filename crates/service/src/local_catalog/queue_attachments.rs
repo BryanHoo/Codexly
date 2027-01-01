@@ -5,18 +5,8 @@ use std::{collections::HashSet, fs, io};
 use uuid::Uuid;
 
 fn directory(root: &Path, task: &str) -> io::Result<PathBuf> {
-    let mut path = root.to_owned();
     let hash = crate::encoding::encode_lower_hex(Sha256::digest(task.as_bytes()));
-    for segment in ["engines", "acp", "queue-attachments", &hash] {
-        path.push(segment);
-        match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_dir() => (),
-            Ok(_) => return Err(io::ErrorKind::InvalidInput.into()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(path)
+    crate::filesystem::owned_directory(root, &["engines", "acp", "queue-attachments", &hash])
 }
 
 fn cleanup(dir: &Path, records: &[Value]) -> io::Result<()> {

@@ -16,10 +16,6 @@ const MAX_FILE_BYTES: usize = 512 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-#[path = "attachment_chunks.rs"]
-mod chunks;
-pub use chunks::store_chunk;
-
 #[derive(Debug, Serialize)]
 pub struct AttachmentResponse {
     pub attachment: Attachment,
@@ -43,7 +39,7 @@ pub async fn store_attachment(
     bytes: &[u8],
 ) -> Result<AttachmentResponse, WorkspaceError> {
     store_in(
-        &attachment_directory(app_data, project_id),
+        &attachment_directory(app_data, project_id).await?,
         project_id,
         kind,
         name,
@@ -59,7 +55,6 @@ async fn store_in(
     name: &str,
     bytes: &[u8],
 ) -> Result<AttachmentResponse, WorkspaceError> {
-    validate_project_id(project_id)?;
     validate_name(name)?;
     let kind = validate_content(kind, name, bytes)?;
     tokio::fs::create_dir_all(directory).await?;
@@ -80,39 +75,23 @@ async fn store_in(
     })
 }
 
+// 每次导入独占目录，登记成功后才转交给回收器，失败和取消不影响已保存的附件。
 pub async fn import_attachment(
     app_data: &Path,
     project_id: &str,
     kind: &str,
     source: &str,
-) -> Result<AttachmentResponse, WorkspaceError> {
-    import_into(
-        &attachment_directory(app_data, project_id),
-        project_id,
-        kind,
-        source,
-    )
-    .await
-}
-
-// 桌面仓储按内容复用文件。Web 每次尝试独占目录，只有登记成功才转交给回收器。
-pub async fn import_web_attachment(
-    app_data: &Path,
-    project_id: &str,
-    kind: &str,
-    source: &str,
 ) -> Result<(AttachmentResponse, tempfile::TempDir), WorkspaceError> {
-    let dir = web_upload_directory(app_data, project_id).await?;
+    let dir = upload_directory(app_data, project_id).await?;
     let item = import_into(dir.path(), project_id, kind, source).await?;
     Ok((item, dir))
 }
 
-async fn web_upload_directory(
+async fn upload_directory(
     app_data: &Path,
     project_id: &str,
 ) -> Result<tempfile::TempDir, WorkspaceError> {
-    validate_project_id(project_id)?;
-    let root = attachment_directory(app_data, project_id);
+    let root = attachment_directory(app_data, project_id).await?;
     tokio::fs::create_dir_all(&root).await?;
     Ok(tempfile::Builder::new()
         .prefix("web-upload-")
@@ -120,7 +99,7 @@ async fn web_upload_directory(
 }
 
 /// 网络上传直接写入登记用的独占目录，避免先落到系统临时盘，再整份读回、复制。
-pub async fn store_web_attachment<B: AsRef<[u8]>, E>(
+pub async fn store_upload<B: AsRef<[u8]>, E>(
     app_data: &Path,
     project_id: &str,
     kind: &str,
@@ -129,7 +108,7 @@ pub async fn store_web_attachment<B: AsRef<[u8]>, E>(
 ) -> Result<(AttachmentResponse, tempfile::TempDir), WorkspaceError> {
     validate_name(name)?;
     let maximum_bytes = max_content_bytes(kind)?;
-    let dir = web_upload_directory(app_data, project_id).await?;
+    let dir = upload_directory(app_data, project_id).await?;
     let path = dir.path().join("body");
     let file = tokio::fs::File::create_new(&path).await?;
     let mut output = tokio::io::BufWriter::with_capacity(64 * 1024, file);
@@ -181,7 +160,6 @@ async fn import_into(
     let source = tokio::fs::canonicalize(source).await?;
     let metadata = tokio::fs::metadata(&source).await?;
     if metadata.is_dir() && matches!(kind, "directory" | "auto") {
-        validate_project_id(project_id)?;
         let name = name_from_path(&source).unwrap_or("Folder");
         validate_name(name)?;
         source.to_str().ok_or(WorkspaceError::InvalidPath)?;
@@ -234,7 +212,6 @@ async fn import_into(
         let bytes = tokio::fs::read(&source).await?;
         return store_in(directory, project_id, kind, name, &bytes).await;
     }
-    validate_project_id(project_id)?;
     validate_name(name)?;
     let header = read_header(&source).await?;
     let verified_kind = match kind {
@@ -242,8 +219,6 @@ async fn import_into(
         "image" if is_supported_image(name, &header) => "image",
         _ => return Err(WorkspaceError::InvalidPath),
     };
-    tokio::fs::create_dir_all(directory).await?;
-
     // 单遍完成流式哈希和临时文件写入，WebView 与 Rust 堆都不保留完整副本。
     let destination = persist_streamed_file(&source, directory, project_id, name, size).await?;
     Ok(AttachmentResponse {
@@ -262,8 +237,7 @@ pub async fn validate_attachment(
     project_id: &str,
     attachment_id: &str,
 ) -> Result<PathBuf, WorkspaceError> {
-    validate_project_id(project_id)?;
-    let directory = attachment_directory(app_data, project_id);
+    let directory = attachment_directory(app_data, project_id).await?;
     let directory = tokio::fs::canonicalize(directory).await?;
     let path = tokio::fs::canonicalize(attachment_id).await?;
     if !path.starts_with(directory) || !tokio::fs::metadata(&path).await?.is_file() {
@@ -272,11 +246,10 @@ pub async fn validate_attachment(
     Ok(path)
 }
 
-fn attachment_directory(app_data: &Path, project_id: &str) -> PathBuf {
-    app_data.join("attachments").join(project_id)
-}
-
-fn validate_project_id(project_id: &str) -> Result<(), WorkspaceError> {
+pub(crate) async fn attachment_directory(
+    app_data: &Path,
+    project_id: &str,
+) -> Result<PathBuf, WorkspaceError> {
     if project_id.is_empty()
         || !project_id
             .bytes()
@@ -284,7 +257,13 @@ fn validate_project_id(project_id: &str) -> Result<(), WorkspaceError> {
     {
         return Err(WorkspaceError::InvalidPath);
     }
-    Ok(())
+    let root = app_data.to_owned();
+    let project = project_id.to_owned();
+    Ok(tokio::task::spawn_blocking(move || {
+        crate::filesystem::owned_directory(&root, &["attachments", &project])
+    })
+    .await
+    .map_err(std::io::Error::other)??)
 }
 
 fn validate_name(name: &str) -> Result<(), WorkspaceError> {
@@ -562,10 +541,19 @@ mod tests {
 
         let source = root.join("document.pdf");
         fs::write(&source, b"%PDF-\xff\xfe").unwrap();
-        let imported = import_attachment(&root, "project-a", "file", source.to_str().unwrap())
+        let (imported, dir) =
+            import_attachment(&root, "project-a", "file", source.to_str().unwrap())
+                .await
+                .expect("host import should use the same content address");
+        let path = validate_attachment(&root, "project-a", &imported.attachment.id)
             .await
-            .expect("host import should use the same content address");
-        assert_eq!(imported.attachment.id, binary.attachment.id);
+            .unwrap();
+        assert_eq!(
+            path.file_name(),
+            Path::new(&binary.attachment.id).file_name()
+        );
+        assert_eq!(fs::read(path).unwrap(), fs::read(source).unwrap());
+        drop(dir);
 
         fs::remove_dir_all(root).unwrap();
     }

@@ -3,11 +3,11 @@ use std::{fs, time::SystemTime};
 use super::{MAX_FILE_BYTES, import_attachment, store_attachment, validate_attachment};
 
 #[tokio::test]
-async fn streamed_web_uploads_preserve_split_headers_and_release_failed_files() {
+async fn streamed_uploads_preserve_split_headers_and_release_failed_files() {
     use futures_util::stream;
     let root = tempfile::tempdir().unwrap();
     let send = |kind, name, chunks: Vec<Result<&'static [u8], ()>>| {
-        super::store_web_attachment(root.path(), "p", kind, name, stream::iter(chunks))
+        super::store_upload(root.path(), "p", kind, name, stream::iter(chunks))
     };
     let png = b"\x89PNG\r\n\x1a\ncontent";
     let (response, dir) = send("image", "a.png", vec![Ok(&png[..3]), Ok(&png[3..])])
@@ -97,4 +97,35 @@ async fn attachment_cache_should_validate_project_scope_and_image_content() {
             .is_err()
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn replaced_attachment_directory_cannot_authorize_another_project() {
+    let root = tempfile::tempdir().unwrap();
+    let original = store_attachment(root.path(), "a", "text", "a.txt", b"keep")
+        .await
+        .unwrap();
+    let attachments = root.path().join("attachments");
+    std::os::unix::fs::symlink(attachments.join("a"), attachments.join("b")).unwrap();
+    let file = original.attachment.id;
+    assert!(validate_attachment(root.path(), "b", &file).await.is_err());
+    assert!(
+        store_attachment(root.path(), "b", "text", "b.txt", b"test")
+            .await
+            .is_err()
+    );
+    assert!(
+        super::store_upload(
+            root.path(),
+            "b",
+            "text",
+            "b.txt",
+            futures_util::stream::iter([Ok::<_, ()>(b"test")])
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(fs::read(file).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(attachments.join("a")).unwrap().count(), 1);
 }

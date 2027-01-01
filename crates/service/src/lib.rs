@@ -51,7 +51,6 @@ pub mod filesystem;
 mod pet_assets;
 pub mod pets;
 pub mod project_directory_create;
-pub mod queued_media;
 pub mod scheduled_task;
 pub mod scheduled_tasks;
 #[cfg(test)]

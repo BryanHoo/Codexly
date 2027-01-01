@@ -70,7 +70,7 @@ pub async fn upload(
         })
         .ok_or_else(invalid)?
         .to_owned();
-    let upload = workspace::store_web_attachment(
+    let upload = workspace::store_upload(
         &state.config.application_directory,
         project,
         kind,
@@ -128,7 +128,7 @@ pub async fn import_host(
     workspace::check_user_target(&source, &state.config.application_directory, true)
         .await
         .map_err(upload_error)?;
-    let upload = workspace::import_web_attachment(
+    let upload = workspace::import_attachment(
         &state.config.application_directory,
         project,
         kind,

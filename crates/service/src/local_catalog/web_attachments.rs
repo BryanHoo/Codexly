@@ -58,16 +58,11 @@ fn remove_upload(root: &Path, project: &str, folder: &str) -> io::Result<()> {
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let mut path = root.to_owned();
-    for part in ["attachments", project, folder] {
-        path.push(part);
-        match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_dir() => (),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            _ => return Err(io::ErrorKind::InvalidInput.into()),
-        }
+    let path = crate::filesystem::owned_directory(root, &["attachments", project, folder])?;
+    match fs::remove_dir_all(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
     }
-    fs::remove_dir_all(path)
 }
 
 // 已迁移的 v2 也可能保存了旧版上传目录。旧库仍登记该目录时只回收新版引用，
@@ -251,7 +246,7 @@ mod tests {
         let catalog = LocalCatalog::at(root.path()).unwrap();
         let mut paths = vec![];
         for key in ["todo", "expired", "consumed", "todo"] {
-            let (item, dir) = crate::workspace::import_web_attachment(
+            let (item, dir) = crate::workspace::import_attachment(
                 root.path(),
                 "p",
                 "text",

@@ -7,6 +7,32 @@ use crate::sidebar::{
     FilesystemRoot, HostFileEntry, HostFileListing, ProjectDirectoryEntry, ProjectDirectoryListing,
 };
 
+/// 根目录允许用户自行配置。其下各级由后端命名，读写和回收都不能沿链接进入其他项目。
+/// 调用方传入已校验的单段目录名，尚未创建的目录交由写入方按需创建。
+pub(crate) fn owned_directory(root: &Path, segments: &[&str]) -> io::Result<PathBuf> {
+    let mut path = root.to_owned();
+    for segment in segments {
+        path.push(segment);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        if !metadata.is_dir() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            // 目录联接也属于重解析点，不能只排除符号链接。
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+        }
+    }
+    Ok(path)
+}
+
 pub async fn list_project_directories(
     default_path: &Path,
     requested_path: Option<&str>,

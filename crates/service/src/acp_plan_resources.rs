@@ -4,15 +4,21 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::Path,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
+// 沿用已有任务目录名，旧队列和在途计划升级后仍能恢复。
+fn task_scope(task: &str) -> String {
+    format!(
+        "queued-{}",
+        crate::encoding::encode_lower_hex(Sha256::digest(task.as_bytes()))
+    )
+}
+
 pub async fn discard_task(directory: &Path, task: &str) -> Result<(), AppError> {
-    let parent = directory
-        .join("attachments")
-        .join(crate::queued_media::scope(task));
+    let parent = workspace::attachment_directory(directory, &task_scope(task)).await?;
     let mut entries = match tokio::fs::read_dir(parent).await {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -28,7 +34,7 @@ pub async fn discard_task(directory: &Path, task: &str) -> Result<(), AppError> 
         let is_owned = name
             .to_str()
             .and_then(|s| s.strip_prefix("acp-plan-"))
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok());
+            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id));
         if is_owned
             && entry
                 .file_type()
@@ -49,27 +55,13 @@ async fn remove_cache(path: &Path) -> Result<(), AppError> {
     }
 }
 
-pub struct RestoredPlanPrompt {
-    pub input: Value,
-    directory: Option<PathBuf>,
-}
-impl RestoredPlanPrompt {
-    /// 只移除本轮随机子目录，不触及同一任务已有的队列或历史附件。
-    pub async fn discard(self) -> Result<(), AppError> {
-        if let Some(path) = self.directory {
-            remove_cache(&path).await?;
-        }
-        Ok(())
-    }
-}
-
 pub async fn restore(
     directory: &Path,
     catalog: &LocalCatalog,
     plan: &Value,
     task: &str,
     cancel: &CancellationToken,
-) -> Result<RestoredPlanPrompt, AppError> {
+) -> Result<Value, AppError> {
     check_cancelled(cancel)?;
     if !matches!(plan["source"].as_str(), Some("desktop" | "web")) {
         return Err(AppError::ScheduledTaskInvalid);
@@ -103,15 +95,10 @@ pub async fn restore(
         return Err(AppError::ScheduledTaskInvalid);
     }
     if refs.is_empty() {
-        return Ok(RestoredPlanPrompt {
-            input: prompt.clone(),
-            directory: None,
-        });
+        return Ok(prompt.clone());
     }
     // 使用现有任务附件授权目录，并为本轮单独建子目录，不能直接暴露永久资源令牌。
-    let parent = directory
-        .join("attachments")
-        .join(crate::queued_media::scope(task));
+    let parent = workspace::attachment_directory(directory, &task_scope(task)).await?;
     tokio::fs::create_dir_all(&parent)
         .await
         .map_err(|_| AppError::FilesystemRequestFailed)?;
@@ -151,16 +138,11 @@ pub async fn restore(
         check_cancelled(cancel)?;
         let mut input = prompt.clone();
         input["attachments"] = json!(attachments);
-        Ok(RestoredPlanPrompt {
-            input,
-            directory: Some(output.clone()),
-        })
+        Ok(input)
     }
     .await;
     if result.is_err() {
-        tokio::fs::remove_dir_all(output)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        remove_cache(&output).await?;
     }
     result
 }
@@ -281,4 +263,27 @@ fn check_cancelled(cancel: &CancellationToken) -> Result<(), AppError> {
     } else {
         Ok(())
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn replaced_attachment_directory_cannot_discard_another_tasks_plan() {
+    let root = tempfile::tempdir().unwrap();
+    let attachments = root.path().join("attachments");
+    let first = attachments.join(task_scope("a"));
+    let id = uuid::Uuid::new_v4();
+    let plan = first.join(format!("acp-plan-{id}"));
+    let unowned = first.join(format!("acp-plan-{}", id.simple()));
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::create_dir(&unowned).unwrap();
+    std::fs::write(first.join("queue.txt"), "keep").unwrap();
+    std::os::unix::fs::symlink(&first, attachments.join(task_scope("b"))).unwrap();
+
+    assert!(discard_task(root.path(), "b").await.is_err());
+    assert!(plan.exists());
+    discard_task(root.path(), "missing").await.unwrap();
+    discard_task(root.path(), "a").await.unwrap();
+    assert!(!plan.exists());
+    assert!(unowned.exists());
+    assert!(first.join("queue.txt").exists());
 }
