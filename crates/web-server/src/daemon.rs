@@ -10,7 +10,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::watch,
     task::JoinSet,
-    time::timeout,
+    time::{Instant, timeout},
 };
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
@@ -18,18 +18,24 @@ use uuid::Uuid;
 
 // 同一把锁保护连接数和代次。即便查询数据库期间有新连接进来又离开，也必须重新计时。
 type Active = watch::Sender<Option<(usize, u64)>>;
-pub struct Activity(Active);
+pub struct Activity {
+    active: Active,
+    update: Mutex<Option<Instant>>,
+}
 pub struct Lease(Active);
 
 impl Default for Activity {
     fn default() -> Self {
-        Self(watch::channel(Some((0, 0))).0)
+        Self {
+            active: watch::channel(Some((0, 0))).0,
+            update: Mutex::default(),
+        }
     }
 }
 
 impl Activity {
     pub fn enter(&self) -> Option<Lease> {
-        self.0
+        self.active
             .send_if_modified(|count| {
                 if let Some((n, generation)) = count {
                     *n += 1;
@@ -39,13 +45,13 @@ impl Activity {
                     false
                 }
             })
-            .then(|| Lease(self.0.clone()))
+            .then(|| Lease(self.active.clone()))
     }
 
     // 最后的订阅断开后，终态和宿主目录写入仍可到达。只在无人时更新代次，
     // 让空闲计时从收尾开始，并使正在复核待处理工作的查询失效。
     pub fn progress(&self) {
-        self.0.send_if_modified(|state| {
+        self.active.send_if_modified(|state| {
             let Some((0, generation)) = state else {
                 return false;
             };
@@ -54,8 +60,12 @@ impl Activity {
         });
     }
 
+    pub async fn prepare_update(&self) {
+        *self.update.lock().await = Some(Instant::now());
+    }
+
     async fn idle(&self, backend: &Backend, duration: Duration) {
-        let mut changes = self.0.subscribe();
+        let mut changes = self.active.subscribe();
         loop {
             let Ok(snapshot) = changes
                 .wait_for(|state| matches!(state, Some((0, _))))
@@ -64,7 +74,15 @@ impl Activity {
             else {
                 return;
             };
-            if timeout(duration, changes.changed()).await.is_ok() {
+            // 安装程序即将替换二进制。最后一个客户端断开后只跳过本次计时，
+            // 仍需完整核对在途工作和代次。若其他客户端继续使用，安装意图很快失效。
+            let upgrading = self
+                .update
+                .lock()
+                .await
+                .take()
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(30));
+            if !upgrading && timeout(duration, changes.changed()).await.is_ok() {
                 continue;
             }
             // 后台只在无人时复核轻量 SQL。读库失败、刚接入或查询期间发生过写入均放弃退出。
@@ -73,7 +91,7 @@ impl Activity {
             {
                 continue;
             }
-            if self.0.send_if_modified(|count| {
+            if self.active.send_if_modified(|count| {
                 if *count != snapshot {
                     return false;
                 }
@@ -206,7 +224,7 @@ async fn connection(
                     tokio::select! {
                         signal = stream.read_u8() => signal,
                         _ = stop.cancelled() => {
-                            if app.config.access.is_some() && shared.activity.0.borrow().is_none() {
+                            if app.config.access.is_some() && shared.activity.active.borrow().is_none() {
                                 let snapshot = app.sessions.lock().await.snapshot();
                                 ipc::write(&mut stream, &snapshot).await?;
                             }
@@ -377,7 +395,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
     drop(listener);
     stop.cancel();
     // 空闲时已停止接受连接，无在途业务。让原入口收完配对状态再释放所有权。
-    if shared.activity.0.borrow().is_none() {
+    if shared.activity.active.borrow().is_none() {
         let _ = timeout(Duration::from_secs(1), async {
             while !gateways.lock().await.is_empty() {
                 if connections.join_next().await.is_none() {

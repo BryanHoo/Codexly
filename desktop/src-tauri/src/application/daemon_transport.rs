@@ -426,6 +426,7 @@ mod tests {
         let file = "project-file-4";
         let pet = DESKTOP_PET_LABEL;
         for label in ["main", file, pet, "unknown"] {
+            assert!(!allowed(label, "POST", "/v1/system/prepare-update", false));
             for resource in [
                 "/v1/system/preferences",
                 "/v1/%73ystem/events",
@@ -456,8 +457,6 @@ mod tests {
             );
             assert!(!allowed(label, "GET", "/v1/projects/p/tasks", true));
             assert!(!allowed(label, "POST", "/v1/projects/p/files/pdf", true));
-        }
-        for label in ["main", file, pet, "unknown"] {
             for (method, path) in [
                 ("GET", "/v1/system/backgrounds"),
                 ("POST", "/v1/system/backgrounds"),

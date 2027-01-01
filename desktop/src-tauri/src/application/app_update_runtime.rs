@@ -386,6 +386,15 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
         return false;
     };
     drop(state);
+    // 仅在用户确定安装且本地偏好已保存后通知后台。旧后台不可用时仍允许安装器自行检查占用。
+    let daemon = app.state::<super::daemon::Daemon>();
+    let prepare = daemon.json::<()>("POST", "/v1/system/prepare-update", ());
+    if !matches!(
+        tokio::time::timeout(Duration::from_secs(3), prepare).await,
+        Ok(Ok(()))
+    ) {
+        diagnostics::record_error("app_update_prepare_failed", AppError::DaemonUnavailable);
+    }
     #[cfg(windows)]
     diagnostics::mark_clean_shutdown(app);
     let result = tauri::async_runtime::spawn_blocking(

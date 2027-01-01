@@ -22,7 +22,12 @@ Var CodexlyRuntimeCleanupFailed
 ; could not be stopped. Never leave a passive update in a file-retry dialog.
 !macro CodexlyCheckRuntimeWritable relativePath
   ${If} $8 = 0
-    StrCpy $7 20
+    ; 后台需结束调度循环并等待宿主清理。超过等待上限仍拒绝更新，不能终止正在执行的任务。
+    !if "${relativePath}" == "codexly-daemon.exe"
+      StrCpy $7 80
+    !else
+      StrCpy $7 20
+    !endif
     ${DoWhile} $7 > 0
       ${If} ${FileExists} "$INSTDIR\${relativePath}"
         System::Call 'kernel32::CreateFileW(w "$INSTDIR\${relativePath}", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p .r4'
@@ -55,13 +60,13 @@ Function ${prefix}CodexlyStopInstalledRuntimes
   Push $7
   Push $8
   Push $9
-  System::Call 'kernel32::GetTickCount() i .r9'
   StrCpy $8 0
   ; 新版后台仍在使用本次安装时，先终止升级，不能把它的宿主当成旧版残留进程杀掉。
   !insertmacro CodexlyCheckRuntimeWritable "codexly-daemon.exe"
   ${If} $8 <> 0
     Goto cleanup_done
   ${EndIf}
+  System::Call 'kernel32::GetTickCount() i .r9'
   System::Alloc 16384
   Pop $0
   ${If} $0 = 0

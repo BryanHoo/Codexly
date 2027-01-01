@@ -17,6 +17,7 @@ use std::{collections::BTreeMap, time::Duration};
 pub fn routes(state: App) -> Router {
     Router::new()
         .route("/v1/system/events", get(events))
+        .route("/v1/system/prepare-update", post(prepare_update))
         .route("/v1/system/terminal-root", post(terminal_root))
         .route(
             "/v1/system/temporary-workspace",
@@ -31,6 +32,11 @@ pub fn routes(state: App) -> Router {
         // 仅主窗口上传原生壁纸或首次导入。整个批次、单张图片和偏好各有独立上限。
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(state)
+}
+
+async fn prepare_update(State(s): State<App>) -> Json<()> {
+    s.activity.prepare_update().await;
+    Json(())
 }
 
 fn failure(_: impl std::fmt::Display) -> Response {

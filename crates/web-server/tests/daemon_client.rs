@@ -13,7 +13,7 @@ use tokio::{
 
 const SERVER: &str = env!("CARGO_BIN_EXE_codexly-web-server");
 
-fn desktop(root: &Path) -> Client {
+fn desktop(root: &Path, idle_ms: u64) -> Client {
     Client::new(
         SERVER.into(),
         Bootstrap {
@@ -23,7 +23,7 @@ fn desktop(root: &Path) -> Client {
             acp_host_script: None,
             managed_path: None,
             migrate_instructions: false,
-            idle_timeout_ms: Some(300),
+            idle_timeout_ms: Some(idle_ms),
         },
     )
 }
@@ -61,7 +61,7 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
     timeout(Duration::from_secs(20), async {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let local = desktop(root);
+        let local = desktop(root, 300);
         // 两个入口同时冷启动，Web 必须配对。桌面订阅不能把本机权限传给 TCP。
         let (events, (mut gateway, url)) =
             tokio::join!(local.subscribe("/v1/workbench/events"), web(root));
@@ -97,6 +97,14 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
             .await
             .unwrap();
         assert_eq!(private.status(), 404);
+        let prepare = http
+            .post(format!("{url}/system/prepare-update"))
+            .header("cookie", cookie)
+            .header("origin", url.trim_end_matches("/v1"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(prepare.status(), 404);
         let prompt = r#"{"engine":"codex"}"#;
         let create = || {
             Request::post("/v1/temporary/tasks")
@@ -143,9 +151,49 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
 }
 
 #[tokio::test]
+async fn prepare_update_waits_for_the_last_client_then_releases_the_installation() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = desktop(temp.path(), 15_000);
+    let mut other = local.subscribe("/v1/workbench/events").await.unwrap();
+    assert!(matches!(other.receive().await.unwrap(), Frame::Text(_)));
+    let endpoint = temp.path().join("data/.daemon-endpoint");
+    let owner = std::fs::read(&endpoint).unwrap();
+    let prepare = || {
+        Request::post("/v1/system/prepare-update")
+            .body(vec![])
+            .unwrap()
+    };
+    assert_eq!(local.request(prepare()).await.unwrap().status(), 200);
+    sleep(Duration::from_millis(150)).await;
+    assert_eq!(std::fs::read(&endpoint).unwrap(), owner);
+
+    // 模拟安装确认之后、最后一个订阅断开之前又提交了任务。后台必须复查实际工作。
+    let store =
+        codexly_service::local_catalog::LocalCatalog::at(&temp.path().join("data")).unwrap();
+    store.call("task.put", json!({"id":"task","provider":"codex","projectId":null,"title":"",
+        "cwd":temp.path(),"sessionId":null,"updatedAt":1,"pinned":false,"archived":false,"status":"active"}))
+        .await.unwrap();
+    drop(other);
+    sleep(Duration::from_millis(250)).await;
+    store
+        .call("task.patch", json!({"id":"task","status":"idle"}))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&endpoint).unwrap(), owner);
+    assert_eq!(local.request(prepare()).await.unwrap().status(), 200);
+    timeout(Duration::from_secs(5), async {
+        while endpoint.exists() {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn only_native_channels_can_migrate_os_preferences_and_subscribe_to_tray() {
     let temp = tempfile::tempdir().unwrap();
-    let local = desktop(temp.path());
+    let local = desktop(temp.path(), 300);
     let read = || Request::get("/v1/system/preferences").body(vec![]).unwrap();
     let response = local.request(read()).await.unwrap();
     assert_eq!(response.status(), 200);

@@ -97,7 +97,11 @@ pub async fn install(State(state): State<App>, body: Input) -> Result<Json<Value
     if input != json!({"version":version}) {
         return Err(invalid());
     }
-    install_once(&state.updates, version, invoke(&state, version)).await
+    let result = install_once(&state.updates, version, invoke(&state, version)).await?;
+    if result["status"] == "restart-required" {
+        state.activity.prepare_update().await;
+    }
+    Ok(result)
 }
 
 // mutations::run 已将写入交给独立任务，浏览器断开后仍会持锁并保存回执。
