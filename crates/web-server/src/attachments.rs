@@ -533,7 +533,19 @@ pub async fn open(
     }
     let exported = export(&state, &params, false, None).await?;
     let path = exported_path(&exported).await?;
-    if exported["attachment"]["kind"] != "file" {
+    // 本机也可打开旧桌面的历史文本和图片。只使用宿主按内容校验后生成的副本，
+    // 不接受上传路径、旧队列原件或任意后缀，配对与反向代理入口沿用原有文件权限。
+    let local_history = state.config.access.is_none()
+        && state.config.allowed_hosts.is_empty()
+        && params["attachment"].starts_with("history-")
+        && matches!(
+            (
+                exported["attachment"]["kind"].as_str(),
+                path.extension().and_then(|value| value.to_str())
+            ),
+            (Some("text"), Some("txt")) | (Some("image"), Some("png" | "jpg" | "gif" | "webp"))
+        );
+    if exported["attachment"]["kind"] != "file" && !local_history {
         return Err(invalid());
     }
     workspace::open_path("system-default", &path)

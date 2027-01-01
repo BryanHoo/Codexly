@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import preferences from "../packages/protocol/src/application-preferences-sql.json" with { type: "json" };
 import { legacyDatabase } from "./sqlite-fixture.js";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { expect, test } from "vitest";
 import { createRustWebServer } from "./rust-web-server.js";
 
@@ -34,6 +34,38 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
     await writeFile(
       join(references, digest(attachment.id)),
       JSON.stringify({ attachment, blobKey, schemaVersion: 1 }),
+    );
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const pictureKey = createHash("sha256").update(png).digest("hex");
+    const picture = {
+      kind: "image",
+      mediaType: "image/png",
+      name: "截图.command",
+      size: png.length,
+    };
+    const pictureId =
+      "history-" +
+      digest(
+        JSON.stringify([
+          taskId,
+          picture.kind,
+          picture.mediaType,
+          picture.name,
+          picture.size,
+          pictureKey,
+        ]),
+      );
+    await writeFile(join(blobs, pictureKey), png);
+    await writeFile(
+      join(references, digest(pictureId)),
+      JSON.stringify({
+        attachment: { ...picture, id: pictureId },
+        blobKey: pictureKey,
+        schemaVersion: 1,
+      }),
     );
     const prompt = (text: string) => ({
       type: "prompt",
@@ -84,11 +116,24 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
     } finally {
       db.close();
     }
+    const record = join(root, "opened");
+    if (process.platform !== "win32") {
+      // 替换最后一步系统打开，保留真实的授权、历史引用校验、导出和 HTTP 幂等路径。
+      await writeFile(
+        join(root, process.platform === "darwin" ? "open" : "xdg-open"),
+        '#!/bin/sh\nprintf "%s\\n" "$1" >> "$RECORD"\n',
+        { mode: 0o755 },
+      );
+    }
     for (const first of [true, false]) {
       const server = createRustWebServer(
-        { staticRoot: join(root, "web"), workspaceRoots: [root] },
+        {
+          staticRoot: join(root, "web"),
+          workspaceRoots: [root],
+          ...(!first && { allowedHosts: ["proxy.example.com"] }),
+        },
         root,
-        process.env,
+        { ...process.env, PATH: root + delimiter + (process.env["PATH"] ?? ""), RECORD: record },
       );
       try {
         const origin = await server.listen({ host: "127.0.0.1", port: 0 });
@@ -124,6 +169,33 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
         expect((await fetch(url, { headers: { range: "bytes=12-" } })).status).toBe(416);
         expect(file.status).toBe(200);
         expect(await file.text()).toBe("旧版正文");
+        if (process.platform !== "win32") {
+          for (const id of [attachment.id, pictureId]) {
+            const open = () =>
+              fetch(task + "/attachments/" + id + "/open", {
+                method: "POST",
+                headers: { "content-type": "application/json", "idempotency-key": "open-original" },
+                body: "{}",
+              });
+            if (first) {
+              for (const response of await Promise.all([open(), open()])) {
+                expect(response.status, await response.clone().text()).toBe(200);
+                expect(await response.json()).toEqual({ attachmentId: id, status: "opened" });
+              }
+            } else {
+              expect((await open()).status).toBe(400);
+            }
+          }
+          // 同键并发打开只交付一次；媒体扩展名由宿主确定，不采用记录中的原始文件名。
+          const opened = (await readFile(record, "utf8")).trim().split("\n");
+          expect(opened).toHaveLength(2);
+          expect(opened[0]).toMatch(/[/\\][0-9a-f]{64}\.txt$/u);
+          expect(opened[1]).toMatch(/[/\\][0-9a-f]{64}\.png$/u);
+          expect(await Promise.all(opened.map((path) => readFile(path)))).toEqual([
+            Buffer.from(content),
+            png,
+          ]);
+        }
         if (first) {
           // 迁自 54221af6^ persistent-task-queue.test.ts，保存后项不能跳过正在编辑的队首。
           const edited = await fetch(queue + "/queued", {
