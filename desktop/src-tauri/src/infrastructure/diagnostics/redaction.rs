@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use sha2::{Digest as _, Sha256};
 
-use crate::encoding::encode_lower_hex;
+use crate::encoding::diagnostic_reference;
 
 use super::DiagnosticSession;
 
@@ -82,7 +81,7 @@ fn sanitize_context_value(key: &str, value: Value, session: &DiagnosticSession) 
     if normalized.ends_with("id") || normalized.ends_with("_id") {
         return value
             .as_str()
-            .map(|value| Value::String(hash_identifier(key, value, session)));
+            .map(|value| Value::String(pseudonymize_identifier(key, value, session)));
     }
     match value {
         Value::String(value) => Some(Value::String(sanitize_text(&value, 512))),
@@ -99,21 +98,12 @@ fn valid_rpc_method(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'_' | b'-'))
 }
 
-fn hash_identifier(key: &str, value: &str, session: &DiagnosticSession) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(session.salt);
-    hasher.update(key.as_bytes());
-    hasher.update(value.as_bytes());
-    let digest = hasher.finalize();
-    encode_lower_hex(&digest[..12])
-}
-
 pub(super) fn pseudonymize_identifier(
     key: &str,
     value: &str,
     session: &DiagnosticSession,
 ) -> String {
-    hash_identifier(key, value, session)
+    diagnostic_reference(&session.salt, key, value)
 }
 
 fn valid_context_key(key: &str) -> bool {

@@ -380,10 +380,7 @@ fn router(state: App) -> Router {
             post(diagnostics::archive).layer(DefaultBodyLimit::max(36 * 1024 * 1024)),
         )
         .route("/v1/diagnostics/downloads/{id}", get(diagnostics::download))
-        .route(
-            "/v1/metrics/events",
-            get(|State(state): State<App>| async move { Json(state.streams.metrics().await) }),
-        )
+        .route("/v1/metrics/events", get(visibility::metrics))
         .route("/v1/app-info", get(updates::info))
         .route("/v1/app-update/progress", get(updates::progress))
         .route("/v1/models", get(host::models))

@@ -102,7 +102,7 @@ async fn observe(state: &Backend, msg: &mut Value) -> bool {
             state.activity.progress();
         }
         if event["type"] == "provider.error" && event["payload"]["willRetry"] != true {
-            state.diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
+            state.diagnostics.record(None, json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
         }
         if (event["type"] == "turn.completed"
             || codexly_service::task_activity::async_questions::is_question(&event))

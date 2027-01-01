@@ -154,7 +154,7 @@ PUT    /v1/engines/{engine}/connection                     compat::change
 GET    /v1/health                                          main::health
 POST   /v1/history/compress                                compat::compress
 GET    /v1/host-files                                      catalog::directories
-GET    /v1/metrics/events                                  main::metrics
+GET    /v1/metrics/events                                  visibility::metrics
 GET    /v1/models                                          host::models
 GET    /v1/pets                                            pets::list
 GET    /v1/pets/assets/{asset}                             pets::asset

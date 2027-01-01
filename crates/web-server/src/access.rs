@@ -262,7 +262,7 @@ pub async fn guard(State(state): State<App>, mut req: Request, next: Next) -> Re
             || start.elapsed() >= Duration::from_secs(1)
             || !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS))
     {
-        state.diagnostics.record(json!({"time":jiff::Timestamp::now().as_millisecond(),"method":method.as_str(),"route":route.as_ref().map(|r|r.as_str()),"statusCode":response.status().as_u16(),"durationMs":start.elapsed().as_millis()})).await;
+        state.diagnostics.record(Some(state.policy), json!({"time":jiff::Timestamp::now().as_millisecond(),"method":method.as_str(),"route":route.as_ref().map(|r|r.as_str()),"statusCode":response.status().as_u16(),"durationMs":start.elapsed().as_millis()})).await;
     }
     let cache = if assets && response.status().is_success() {
         "public, max-age=31536000, immutable"

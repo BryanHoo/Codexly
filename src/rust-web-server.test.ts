@@ -1919,6 +1919,74 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
   }
 });
 
+test("共享后台只向当前工作区提供可见项目的事件指标和诊断", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-metrics-")));
+  const allowed = join(directory, "allowed");
+  const hidden = join(directory, "hidden");
+  await Promise.all([mkdir(allowed), mkdir(hidden)]);
+  const db = legacyDatabase(join(directory, "state-v2.sqlite3"));
+  const own = seedProject(db, "可见", allowed);
+  const privateProject = seedProject(db, "不可见", hidden);
+  const host = join(directory, "host.mjs");
+  await writeFile(
+    host,
+    `
+    import {createInterface} from "node:readline";
+    for await (const line of createInterface({input:process.stdin})) {
+      const {id}=JSON.parse(line);
+      const event={type:"provider.error",taskId:"task-private",turnId:"turn-private",provider:"codex",payload:{code:"UNAVAILABLE",willRetry:false}};
+      for (const projectId of ["temporary","${own.id}","${privateProject.id}"]) console.log(JSON.stringify({projectId,event}));
+      console.log(JSON.stringify({id,result:{engine:"codex"}}));
+    }
+  `,
+  );
+  const start = (workspaceRoots: string[]) =>
+    createRustWebServer(
+      { staticRoot: join(directory, "web"), workspaceRoots },
+      directory,
+      process.env,
+      host,
+    );
+  const owner = start([]),
+    limited = start([allowed]);
+  let socket: WebSocket | undefined;
+  try {
+    const full = await owner.listen({ host: "127.0.0.1", port: 0 });
+    const restricted = await limited.listen({ host: "127.0.0.1", port: 0 });
+    socket = new WebSocket(
+      restricted.replace("http:", "ws:") + "/v1/projects/" + own.id + "/events?afterSequence=0",
+      { origin: restricted },
+    );
+    await once(socket, "message", { signal: AbortSignal.timeout(3000) });
+    expect((await fetch(full + "/v1/acp/agents/codex")).ok).toBe(true);
+    const metrics = async (origin: string) =>
+      (await fetch(origin + "/v1/metrics/events")).json() as Promise<{
+        projects: { projectId: string }[];
+      }>;
+    expect((await metrics(full)).projects.map((item) => item.projectId).sort()).toEqual(
+      [own.id, privateProject.id, "temporary"].sort(),
+    );
+    expect(await metrics(restricted)).toMatchObject({
+      projects: [{ projectId: own.id, activeClients: 1, providerEventsReceived: 1 }],
+    });
+    const snapshot = await (await fetch(full + "/v1/diagnostics")).text();
+    expect(snapshot).toContain("agent_provider_error");
+    expect(snapshot).toContain("projectRef");
+    expect(snapshot).not.toContain(privateProject.id);
+    expect(snapshot).not.toContain("task-private");
+    expect(snapshot).not.toContain("turn-private");
+    const scoped = await (await fetch(restricted + "/v1/diagnostics")).text();
+    expect(scoped).not.toContain("agent_provider_error");
+    expect(scoped).toContain("/v1/projects/{id}/events");
+    expect(snapshot).not.toContain("/v1/projects/{id}/events");
+  } finally {
+    socket?.terminate();
+    await Promise.all([owner.close(), limited.close()]);
+    db.close();
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
 test("多端复用同一事件序列，先启动的客户端退出不重启宿主", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
   const host = join(directory, "host.mjs");

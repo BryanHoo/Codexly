@@ -27,13 +27,14 @@ impl AsRef<[u8]> for Content {
 
 #[derive(Default)]
 struct Logs {
-    entries: VecDeque<(bool, String)>,
+    entries: VecDeque<(Option<[u8; 32]>, String)>,
     dropped: u64,
     size: usize,
 }
 
 pub struct Diagnostics {
     started: Instant,
+    salt: uuid::Uuid,
     slots: Arc<Semaphore>,
     files: Mutex<HashMap<String, Archive>>,
     logs: Mutex<Logs>,
@@ -42,6 +43,7 @@ impl Default for Diagnostics {
     fn default() -> Self {
         Self {
             started: Instant::now(),
+            salt: uuid::Uuid::new_v4(),
             slots: Arc::new(Semaphore::new(2)),
             files: Mutex::default(),
             logs: Mutex::default(),
@@ -49,8 +51,26 @@ impl Default for Diagnostics {
     }
 }
 impl Diagnostics {
-    pub async fn record(&self, entry: Value) {
-        let scoped = entry.get("projectId").is_some();
+    pub async fn record(&self, policy: Option<[u8; 32]>, mut entry: Value) {
+        // 入口日志只保存路由模板。宿主故障属于后台全局状态，写入前将标识转为进程内引用。
+        if policy.is_none()
+            && let Some(fields) = entry.as_object_mut()
+        {
+            for (key, field) in [
+                ("projectId", "projectRef"),
+                ("taskId", "taskRef"),
+                ("turnId", "turnRef"),
+            ] {
+                if let Some(Value::String(value)) = fields.remove(key) {
+                    let reference = codexly_service::encoding::diagnostic_reference(
+                        self.salt.as_bytes(),
+                        key,
+                        &value,
+                    );
+                    fields.insert(field.to_owned(), Value::String(reference));
+                }
+            }
+        }
         let line = entry.to_string();
         let mut logs = self.logs.lock().await;
         if line.len() > 16384 {
@@ -58,7 +78,7 @@ impl Diagnostics {
             return;
         }
         logs.size += line.len();
-        logs.entries.push_back((scoped, line));
+        logs.entries.push_back((policy, line));
         while logs.entries.len() > 2000 || logs.size > 2 * 1024 * 1024 {
             if let Some((_, old)) = logs.entries.pop_front() {
                 logs.size -= old.len();
@@ -85,12 +105,13 @@ pub fn platform() -> (&'static str, &'static str) {
 pub async fn snapshot(State(state): State<App>) -> Json<Value> {
     let (platform, arch) = platform();
     let logs = state.diagnostics.logs.lock().await;
-    // 入口诊断只含路由模板。全局宿主错误包含项目和任务身份，仅可返回给不限制目录的连接。
+    // 不同访问策略的请求记录互不可见。全局故障即使已去标识也只向不限目录的连接提供。
     let entries: Vec<_> = logs
         .entries
         .iter()
-        .filter_map(|(scoped, line)| {
-            (!scoped || state.config.workspace_roots.is_empty()).then_some(line)
+        .filter_map(|(policy, line)| match policy {
+            Some(scope) => (*scope == state.policy).then_some(line),
+            None => state.config.workspace_roots.is_empty().then_some(line),
         })
         .collect();
     Json(

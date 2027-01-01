@@ -11,6 +11,16 @@ pub fn encode_lower_hex(bytes: impl AsRef<[u8]>) -> String {
     encoded
 }
 
+/// 诊断包只需在一次运行中关联同一资源。按字段和进程盐隔离标识，不能写入原始项目或任务 ID。
+pub fn diagnostic_reference(salt: &[u8], key: &str, value: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(salt);
+    hash.update(key.as_bytes());
+    hash.update(value.as_bytes());
+    encode_lower_hex(&hash.finalize()[..12])
+}
+
 #[cfg(test)]
 mod tests {
     use super::encode_lower_hex;

@@ -217,6 +217,29 @@ pub async fn change(state: &Server, event: &mut Value) -> bool {
     true
 }
 
+pub async fn metrics(State(state): State<App>) -> Result<Json<Value>, Response> {
+    let mut page = state.streams.metrics().await;
+    if !state.config.workspace_roots.is_empty()
+        && let Some(rows) = page["projects"].as_array_mut()
+        && !rows.is_empty()
+    {
+        // 先释放事件流锁，再复用目录授权。临时任务跨多个根汇总，无法安全拆分到受限入口。
+        let visible: HashSet<_> = projects(&state)
+            .await
+            .map_err(catalog::failure)?
+            .data
+            .into_iter()
+            .map(|project| project.id)
+            .collect();
+        rows.retain(|row| {
+            row["projectId"]
+                .as_str()
+                .is_some_and(|id| id != "temporary" && visible.contains(id))
+        });
+    }
+    Ok(Json(page))
+}
+
 pub async fn activities(State(state): State<App>) -> Json<Value> {
     let mut page = state.streams.activities().await;
     if !state.config.workspace_roots.is_empty()
