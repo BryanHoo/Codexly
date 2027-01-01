@@ -1,15 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
-import { ProjectSourcePanel as DesktopPanel } from "../../src/features/workbench/components/project-source-panel.js";
-import { ProjectSourcePanel as WebPanel } from "../../../apps/web/src/features/workbench/components/project-source-panel.js";
+import { ProjectSourcePanel as Panel } from "@codexly/workbench/views/project-source-panel";
+import "../../src/i18n/i18n.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 
-describe.each([
-  ["桌面", DesktopPanel],
-  ["Web", WebPanel],
-] as const)("%s 文件查看长行", (_, Panel) => {
+describe("文件查看长行", () => {
   it.each([
     [360, false],
     [1000, false],

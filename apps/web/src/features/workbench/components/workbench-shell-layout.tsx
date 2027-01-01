@@ -1,7 +1,7 @@
 import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
-import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
+import { WorkbenchDocumentWorkspace } from "@codexly/workbench/views/workbench-document-workspace";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 

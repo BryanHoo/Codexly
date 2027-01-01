@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { userEvent } from "vitest/browser";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
-import { WorkbenchDocumentWorkspace as DesktopWorkspace } from "../../src/features/workbench/components/workbench-document-workspace.js";
-import { WorkbenchDocumentWorkspace as WebWorkspace } from "../../../apps/web/src/features/workbench/components/workbench-document-workspace.js";
+import { WorkbenchDocumentWorkspace as Workspace } from "@codexly/workbench/views/workbench-document-workspace";
+import "../../src/i18n/i18n.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 
@@ -20,15 +20,16 @@ const skillPath = `${root}/.agents/skills/lowcode-production-form/SKILL.md`;
 const skill =
   "# 生产级低代码表单配置\n\n[平台契约](references/platform-contract.md)\n\n[WebMCP 工作流](references/webmcp.md)\n\n[物料表](references/materials.xlsx)";
 
-describe.each([
-  ["桌面", DesktopWorkspace],
-  ["Web", WebWorkspace],
-] as const)("%s 中间文档标签页链接", (_, Workspace) => {
+describe.each([true,false])("中间文档标签页链接，已保存的 Markdown 预览偏好 %s", (saved) => {
   it("从 SKILL.md 打开参考文档并可继续跳转，非预览格式交给宿主", async () => {
-    localStorage.setItem(
-      "codexly:workbench:markdown-preview:v1",
-      JSON.stringify({ preview: true, version: 1 }),
-    );
+    const key = "codeagent:workbench:markdown-preview:v1";
+    localStorage.removeItem(key);
+    if (saved) {
+      localStorage.setItem(
+        "codexly:workbench:markdown-preview:v1",
+        JSON.stringify({ preview: true, version: 1 }),
+      );
+    }
     const setOpen = vi.fn();
     const openProject = vi.fn().mockResolvedValue({});
     const client = {
@@ -79,8 +80,7 @@ describe.each([
         </TooltipProvider>
       </QueryClientProvider>,
     );
-    // 桌面偏好来自原生存储，直接操作真实预览按钮，不依赖浏览器 localStorage 模拟原生偏好。
-    if (_ === "桌面") {
+    if (!saved) {
       await userEvent.click(screen.getByRole("button", { name: /预览 Markdown|Preview Markdown/ }));
     }
     await expect
@@ -122,5 +122,6 @@ describe.each([
     await screen.unmount();
     cache.clear();
     localStorage.removeItem("codexly:workbench:markdown-preview:v1");
+    localStorage.removeItem(key);
   });
 });

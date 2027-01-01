@@ -2,18 +2,22 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
+import { WorkbenchClientContext } from "@codexly/workbench/views/project-context-state";
+import { configureProjectFileWindow } from "@codexly/workbench/project-file-popup";
+import { ProjectFilePopupPage } from "@codexly/workbench/views/project-file-popup-page";
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { CodexlyClient } from "../../projects/project-query-contracts.js";
 import { MessageFileAttachment } from "@codexly/workbench/views/message-file-attachment";
-import { ProjectSourcePanel } from "./project-source-panel.js";
+import { ProjectSourcePanel } from "@codexly/workbench/views/project-source-panel";
 import "../../../shared/styles/globals.css";
 
 const labels = { open: "打开 PDF", unavailable: "当前环境不支持内嵌 PDF" };
 const src = "data:application/pdf;base64,JVBERi0xLjcKJSVFT0Y=";
 
 afterEach(() => {
+  configureProjectFileWindow(undefined);
   Reflect.deleteProperty(navigator, "pdfViewerEnabled");
 });
 
@@ -83,4 +87,34 @@ it("不支持内嵌 PDF 时保留明确提示和打开动作", async () => {
   expect(document.querySelector("iframe")).toBeNull();
   await screen.getByRole("button", { name: labels.open }).click();
   expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it("独立文件窗口通过受限连接打开 PDF，保留任务授权并释放关闭监听", async () => {
+  Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: false });
+  await i18n.changeLanguage("zh-CN");
+  const openProject = vi.fn().mockResolvedValue(undefined);
+  const close = vi.fn();
+  const cleanup = vi.fn();
+  configureProjectFileWindow({ open: vi.fn(), close, registerCloseGuard: async () => cleanup });
+  const client = { getProjectPdfFileUrl: () => src, openProject } as unknown as CodexlyClient;
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkbenchClientContext value={client}>
+        <TooltipProvider>
+          <ProjectFilePopupPage
+            projectId="project"
+            search={{ lineNumber: null, path: "报告.pdf", rootPath: "/root", taskId: "task", previewKind: "pdf" }}
+          />
+        </TooltipProvider>
+      </WorkbenchClientContext>
+    </QueryClientProvider>,
+  );
+  await screen.getByRole("button", { name: labels.open, exact: true }).click();
+  expect(openProject).toHaveBeenCalledExactlyOnceWith("project", "/root", {
+    appId: "system-default", path: "报告.pdf", taskId: "task",
+  }, {});
+  await screen.getByRole("button", { name: i18n.t("projectDialog.closePdfPreview", {ns:"workbench"}) }).click();
+  expect(close).toHaveBeenCalledOnce();
+  await screen.unmount();
+  expect(cleanup).toHaveBeenCalledOnce();
 });

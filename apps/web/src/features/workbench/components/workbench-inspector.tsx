@@ -41,7 +41,7 @@ import {
 } from "./workbench-inspector-tabs.js";
 import { codexlyClient, type CodexlyClient } from "../../projects/project-queries.js";
 import { WorkbenchProjectFileTree } from "@codexly/workbench/views/workbench-project-file-tree";
-import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
+import { WorkbenchInspectorDocument } from "@codexly/workbench/views/workbench-inspector-document";
 import {
   documentTabId,
   type InspectorDocument,

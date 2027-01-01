@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState, type ComponentType } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import { FileDiffPanel } from "./file-diff-panel.js";
 import type { InspectorDocument } from "@codexly/ui/core/workbench-inspector-documents";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import type { FileNavigationViewStorage } from "../file-navigation-view-preference.js";
 import type { ProjectSourcePanelProps } from "./project-source-panel.js";
 import type { GitCommitReviewClient } from "../project-git-file-diff.js";
@@ -12,6 +13,10 @@ type InspectorClient = ProjectSourcePanelProps["client"] &
   GitCommitReviewClient &
   Pick<CodexlyClient, "getProjectGitStatus">;
 
+const SourcePanel = lazy(async () => {
+  const module = await import("./project-source-panel.js");
+  return { default: module.ProjectSourcePanel };
+});
 const LazyFileReviewWorkspace = lazy(async () => {
   const module = await import("./file-review-dialog.js");
   return { default: module.FileReviewWorkspace };
@@ -92,13 +97,8 @@ export function WorkbenchInspectorDocument({
   projectId,
   taskId,
   rootPath: selectedRootPath,
-  SourcePanel,
-  storage,
-}: WorkbenchInspectorDocumentProps &
-  Readonly<{
-    SourcePanel: ComponentType<ProjectSourcePanelProps>;
-    storage: FileNavigationViewStorage;
-  }>) {
+}: WorkbenchInspectorDocumentProps) {
+  const storage = getDevicePreferenceStorage();
   const rootPath = document.rootPath ?? selectedRootPath;
   if (document.kind === "diff") {
     const { change } = document;

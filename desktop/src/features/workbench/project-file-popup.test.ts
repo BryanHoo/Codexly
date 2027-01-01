@@ -1,5 +1,5 @@
-import { openProjectFileWindow } from "../../platform/tauri/project-file-popup.js";
-import { configureProjectFileOpener } from "@codexly/workbench/project-file-popup";
+import { projectFileWindow } from "../../platform/tauri/project-file-popup.js";
+import { configureProjectFileWindow } from "@codexly/workbench/project-file-popup";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({
@@ -12,11 +12,11 @@ import { openProjectFileInNewWindow } from "@codexly/workbench/project-file-popu
 
 describe("project file popup", () => {
   afterEach(() => {
-    configureProjectFileOpener(undefined);
+    configureProjectFileWindow(undefined);
     vi.unstubAllGlobals();
   });
   beforeEach(() => {
-    configureProjectFileOpener(openProjectFileWindow);
+    configureProjectFileWindow(projectFileWindow);
     invoke.mockReset();
     invoke.mockResolvedValue(undefined);
     vi.stubGlobal("window", {

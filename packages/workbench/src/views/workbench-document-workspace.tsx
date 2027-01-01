@@ -1,12 +1,18 @@
-import { openDocumentLink } from "@codexly/ui/core/workbench-inspector-documents";
+import {
+  type useWorkbenchDocuments,
+  openDocumentLink,
+} from "@codexly/ui/core/workbench-inspector-documents";
+import type { TextEditorNavigation } from "@codexly/frontend-core/text-editor-navigation";
 import { useRouter } from "@tanstack/react-router";
 import { useDocumentWorkspaceNavigation } from "@codexly/ui/core/document-workspace-navigation";
 import { describeWorkbenchDocument } from "@codexly/frontend-core/document-presentation";
 import { DocumentWorkspace } from "@codexly/ui/core/document-workspace";
 import type { ReactNode } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
-import { WorkbenchInspectorDocument } from "./workbench-inspector-document.js";
-import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+import { useTranslation } from "react-i18next";
+import {
+  type WorkbenchInspectorDocumentProps,
+  WorkbenchInspectorDocument,
+} from "./workbench-inspector-document.js";
 
 export function WorkbenchDocumentWorkspace({
   children,
@@ -21,13 +27,14 @@ export function WorkbenchDocumentWorkspace({
   enabled,
 }: Readonly<{
   children: ReactNode;
-  context: ReturnType<typeof useWorkbenchShellController>;
+  context: ReturnType<typeof useWorkbenchDocuments> &
+    Pick<WorkbenchInspectorDocumentProps, "client">;
   projectId: string;
   enabled: boolean;
 }>) {
   const { t, i18n } = useTranslation("workbench");
-  const router = useRouter({ warn: false });
-  useDocumentWorkspaceNavigation(documentWorkspace, router.history, projectId);
+  const router = useRouter({ warn: false }) as { history: TextEditorNavigation } | undefined;
+  useDocumentWorkspaceNavigation(documentWorkspace, router?.history, projectId);
   return (
     <DocumentWorkspace
       workspace={documentWorkspace}

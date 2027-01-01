@@ -1,7 +1,8 @@
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
 import { useEffect, useState } from "react";
 
-import { useProjectData } from "@codexly/workbench/views/project-context-state";
+import { nativeFileWindow } from "../project-file-popup.js";
+import { useWorkbenchClient } from "./project-context-state.js";
 import type { ProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup";
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
@@ -9,7 +10,7 @@ export function ProjectFilePopupPage({
   projectId,
   search: initialSearch,
 }: Readonly<{ projectId: string; search: ProjectFilePopupSearch }>) {
-  const { client } = useProjectData();
+  const client = useWorkbenchClient();
   const [search, setSearch] = useState(initialSearch);
   // 命名窗口会被再次打开；路由传入新文件时同步目标，避免继续显示上次内部跳转的文件。
   useEffect(() => {
@@ -25,9 +26,12 @@ export function ProjectFilePopupPage({
     <main className="h-full min-h-0 bg-raised">
       <ProjectSourcePanel
         client={client}
-        onClose={() => {
-          window.close();
-        }}
+        onClose={
+          nativeFileWindow?.close ??
+          (() => {
+            window.close();
+          })
+        }
         onOpenProjectFile={(path) => {
           const previewKind = classifyProjectFileReference(path);
           if (previewKind !== "system")

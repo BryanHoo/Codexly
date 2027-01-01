@@ -25,18 +25,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { buildProjectFileDownloadUrl, type CodexlyClient } from "@codexly/client";
 import type { ProjectSourceFile } from "@codexly/protocol";
 import { Code2, Eye } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type UIEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from "react";
 
 import {
-  type MarkdownPreviewStorage,
   readMarkdownPreviewPreference,
   writeMarkdownPreviewPreference,
 } from "../markdown-preview-preference.js";
@@ -47,6 +38,11 @@ import { Button } from "@codexly/ui/core/button";
 import { ImagePreview } from "./image-preview.js";
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useTranslation } from "react-i18next";
+import { useRouter } from "@tanstack/react-router";
+import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { LazyMessageResponse } from "./lazy-message-response.js";
+import { useIsLanAccess } from "../access-context.js";
+import { nativeFileWindow } from "../project-file-popup.js";
 import { openProjectPath } from "../open-project-path.js";
 
 export type ProjectSourcePanelProps = Readonly<{
@@ -76,23 +72,8 @@ import {
   shouldLoadNextSourcePage,
 } from "@codexly/frontend-core/project-source-pages";
 
-type SourceEnvironment = Readonly<{
-  history: TextEditorNavigation | undefined;
-  isLanAccess: boolean;
-  registerCloseGuard?: Parameters<typeof useInlineTextFile>[0]["registerCloseGuard"];
-  nativeOpenPdf?: () => void;
-  storage: MarkdownPreviewStorage;
-  renderMarkdown: (content: string) => ReactNode;
-}>;
-
 export function ProjectSourcePanel({
   client,
-  history,
-  isLanAccess,
-  renderMarkdown,
-  nativeOpenPdf,
-  storage,
-  registerCloseGuard,
   onClose,
   onOpenProjectFile,
   onOpenDiff,
@@ -101,7 +82,11 @@ export function ProjectSourcePanel({
   reference,
   rootPath,
   taskId,
-}: ProjectSourcePanelProps & SourceEnvironment) {
+}: ProjectSourcePanelProps) {
+  const router = useRouter({ warn: false }) as { history: TextEditorNavigation } | undefined;
+  const history = router?.history;
+  const storage = getDevicePreferenceStorage();
+  const isLanAccess = useIsLanAccess();
   const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
   const [preferMarkdownPreview, setPreferMarkdownPreview] = useState(() =>
@@ -119,7 +104,7 @@ export function ProjectSourcePanel({
     labels: editorLabels,
     fileKey: documentResourceId("source", reference.path, projectId, rootPath, taskId),
     scope: client,
-    ...(registerCloseGuard ? { registerCloseGuard } : {}),
+    ...(nativeFileWindow && { registerCloseGuard: nativeFileWindow.registerCloseGuard }),
     lineNumber: reference.lineNumber,
     read: (signal) =>
       client.readProjectTextFile(projectId, rootPath, reference.path, { signal, taskId }),
@@ -194,22 +179,28 @@ export function ProjectSourcePanel({
   const readError = projectFileReadError(sourceQuery.error, editorLabels);
   const fileName = getFileName(sourcePath);
   const runAfterConfirm = editor.runAfterConfirm;
+  const openSystemFile = useCallback(
+    (path: string) => {
+      void openProjectPath(client, {
+        isLanAccess,
+        projectId,
+        ...(rootPath === undefined ? {} : { rootPath }),
+        request: {
+          appId: "system-default",
+          path,
+          ...(taskId === undefined ? {} : { taskId }),
+        },
+      }).catch(notifyActionError);
+    },
+    [client, isLanAccess, projectId, rootPath, taskId],
+  );
   const documentLinks = useMemo(
     () => ({
       sourcePath: hostFilePath(rootPath, sourcePath) ?? sourcePath,
       openFile: (target: { path: string; lineNumber: number | null }) => {
         // 统一复用文件类型分类与宿主打开接口；仅点击后执行，无预读或后台请求。
         if (classifyProjectFileReference(target.path) === "system") {
-          void openProjectPath(client, {
-            isLanAccess,
-            projectId,
-            ...(rootPath === undefined ? {} : { rootPath }),
-            request: {
-              appId: "system-default",
-              path: target.path,
-              ...(taskId === undefined ? {} : { taskId }),
-            },
-          }).catch(notifyActionError);
+          openSystemFile(target.path);
         } else if (onOpenProjectFile) {
           runAfterConfirm(() => {
             onOpenProjectFile(target.path);
@@ -217,16 +208,7 @@ export function ProjectSourcePanel({
         }
       },
     }),
-    [
-      sourcePath,
-      rootPath,
-      taskId,
-      client,
-      projectId,
-      onOpenProjectFile,
-      runAfterConfirm,
-      isLanAccess,
-    ],
+    [sourcePath, rootPath, openSystemFile, onOpenProjectFile, runAfterConfirm],
   );
 
   const sourceLanguage = getCodeLanguage(sourcePath);
@@ -352,7 +334,12 @@ export function ProjectSourcePanel({
           <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">
             <SourceHeader {...headerProps} />
             <PdfPreview
-              {...(nativeOpenPdf ? { onOpen: nativeOpenPdf } : {})}
+              // 私有资源地址只能在 WebView 内解析，外部打开由后台重新校验任务权限。
+              {...(nativeFileWindow && {
+                onOpen: () => {
+                  openSystemFile(reference.path);
+                },
+              })}
               name={fileName}
               src={client.getProjectPdfFileUrl(projectId, rootPath, reference.path, taskId)}
               labels={{
@@ -434,7 +421,9 @@ export function ProjectSourcePanel({
             <SourceHeader {...headerProps} actions={markdownToggle} />
             <div className="file-markdown min-h-0 overflow-auto px-5 py-4 sm:px-8 sm:py-6">
               <ProjectDocumentLinksContext.Provider value={documentLinks}>
-                {renderMarkdown(sourceContent)}
+                <LazyMessageResponse className="mx-auto max-w-4xl">
+                  {sourceContent}
+                </LazyMessageResponse>
               </ProjectDocumentLinksContext.Provider>
             </div>
           </div>

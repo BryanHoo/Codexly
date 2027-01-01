@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CodexlyClient } from "../../projects/project-queries.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import "../../../i18n/i18n.js";
-import { ProjectSourcePanel } from "./project-source-panel.js";
+import { ProjectSourcePanel } from "@codexly/workbench/views/project-source-panel";
 
 const state = vi.hoisted(() => ({
   preview: false,

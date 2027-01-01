@@ -1,7 +1,9 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { registerTextEditorCloseGuard } from "./text-editor-close-guard.js";
 import { invoke } from "./native-invoke.js";
 import { recordFrontendDiagnostic } from "./diagnostics.js";
 
-export function openProjectFileWindow(parsedUrl: URL) {
+function openProjectFileWindow(parsedUrl: URL) {
   parsedUrl.searchParams.set("window", "project-file");
   const route = `${parsedUrl.pathname.replace(/^\/+/u, "")}${parsedUrl.search}`;
   // Tauri WebView 不处理浏览器 popup，统一由受限原生命令创建独立窗口。
@@ -15,3 +17,9 @@ export function openProjectFileWindow(parsedUrl: URL) {
     });
   });
 }
+
+export const projectFileWindow = {
+  open: openProjectFileWindow,
+  close: () => { void getCurrentWindow().close(); },
+  registerCloseGuard: registerTextEditorCloseGuard,
+};

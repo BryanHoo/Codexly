@@ -2,7 +2,7 @@ import { TaskBoardView } from "@codexly/workbench/views/task-board-view";
 import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
-import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
+import { WorkbenchDocumentWorkspace } from "@codexly/workbench/views/workbench-document-workspace";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import type { ReactNode } from "react";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";

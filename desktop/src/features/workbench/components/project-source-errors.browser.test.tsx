@@ -2,17 +2,12 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProjectSourcePanel as WebPanel } from "../../../../../apps/web/src/features/workbench/components/project-source-panel.js";
-import { i18n as webI18n } from "../../../../../apps/web/src/i18n/i18n.js";
 import { render } from "../../../../tests/browser/render-component.js";
-import { i18n as desktopI18n } from "../../../i18n/i18n.js";
+import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { ProjectSourcePanel as DesktopPanel } from "./project-source-panel.js";
+import { ProjectSourcePanel as Panel } from "@codexly/workbench/views/project-source-panel";
 
-describe.each([
-  ["桌面", DesktopPanel, desktopI18n],
-  ["Web", WebPanel, webI18n],
-] as const)("%s 文件预览失败", (platform, Panel, i18n) => {
+describe("文件预览失败", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
   });
@@ -42,16 +37,18 @@ describe.each([
     );
   };
 
-  it("访问受限时显示实际原因，并允许复制聊天中的文件路径", async () => {
+  it.each([
+    ["PROJECT_PATH_OUTSIDE_WORKSPACE", "当前连接无权访问"],
+    ["PROJECT_FILE_PERMISSION_DENIED", "系统拒绝"],
+  ])("访问受限 %s 时显示实际原因，并允许复制聊天中的文件路径", async (code,reason) => {
     const file = "/Downloads/项目报告 100%.md";
-    const code = platform === "Web" ? "PROJECT_PATH_OUTSIDE_WORKSPACE" : "PROJECT_FILE_PERMISSION_DENIED";
     const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     try {
       await using screen = await render(
         preview(Object.assign(new Error("Request is invalid"), { code }), file),
       );
       await expect.element(screen.getByRole("alert")).toHaveTextContent(
-        platform === "Web" ? "当前连接无权访问" : "系统拒绝",
+        reason,
       );
       await expect.element(screen.getByRole("button", { name: "重试", exact: true })).not.toBeInTheDocument();
       await screen.getByRole("button", { name: "复制路径" }).click();

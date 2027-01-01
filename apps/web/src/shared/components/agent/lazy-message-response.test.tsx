@@ -40,13 +40,16 @@ describe("LazyMessageResponse", () => {
       "utf8",
     );
     const sourcePanelSource = readFileSync(
-      new URL("../../../features/workbench/components/project-source-panel.tsx", import.meta.url),
+      new URL(
+        "../../../../../../packages/workbench/src/views/project-source-panel.tsx",
+        import.meta.url,
+      ),
       "utf8",
     );
 
     expect(messageSource).not.toContain('from "streamdown"');
     expect(timelineSource).toContain('from "./lazy-message-response.js"');
-    expect(sourcePanelSource).toContain('from "@codexly/workbench/views/lazy-message-response"');
+    expect(sourcePanelSource).toContain('from "./lazy-message-response.js"');
     expect(sourcePanelSource).not.toContain("<Dialog");
   });
 });

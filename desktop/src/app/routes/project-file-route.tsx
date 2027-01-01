@@ -12,7 +12,7 @@ export const projectFileRoute = createRoute({
 });
 
 function loadProjectFilePopupPage() {
-  return import("../../features/workbench/components/project-file-popup-page.js");
+  return import("@codexly/workbench/views/project-file-popup-page");
 }
 
 const DeferredProjectFilePopupPage = lazy(() =>
