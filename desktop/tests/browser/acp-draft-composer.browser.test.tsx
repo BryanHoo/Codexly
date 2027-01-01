@@ -9,8 +9,7 @@ import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workb
 import { WorkbenchComposer as NativeComposer } from "../../src/features/workbench/components/workbench-composer.js";
 import { GoalSection as WebGoal } from "@codexly/workbench/views/workbench-inspector-goal";
 import { GoalSection as NativeGoal } from "@codexly/workbench/views/workbench-inspector-goal";
-import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { i18n } from "@codexly/workbench/i18n";
 import type { WorkbenchComposerProps as WebProps } from "@codexly/workbench/workbench-composer-contracts";
@@ -174,15 +173,13 @@ it.each(["web", "native"] as const)(
       <QueryClientProvider client={query}>
         <TooltipProvider>
           <SelectedEnginesContext value={["codex"]}>
-            {platform === "web" ? (
-              <ProjectTodoProvider>
-                  <WebComposer {...(props as unknown as WebProps)} />
-              </ProjectTodoProvider>
-            ) : (
-              <ProjectDraftProvider>
-                  <NativeComposer {...(props as unknown as NativeProps)} />
-              </ProjectDraftProvider>
-            )}
+            <ProjectTodoProvider>
+              {platform === "web" ? (
+                <WebComposer {...(props as unknown as WebProps)} />
+              ) : (
+                <NativeComposer {...(props as unknown as NativeProps)} />
+              )}
+            </ProjectTodoProvider>
           </SelectedEnginesContext>
         </TooltipProvider>
       </QueryClientProvider>,

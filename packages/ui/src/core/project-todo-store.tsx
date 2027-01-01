@@ -90,12 +90,10 @@ export function createProjectTodoStore({
   queryClient,
   prepareProject,
   editorStorage,
-  editorPrefix,
   onError,
 }: {
   onError?: (error: unknown) => void;
   editorStorage?: DraftStorage;
-  editorPrefix?: string;
   client: ProjectTodoClient;
   queryClient: QueryClient;
   prepareProject?: (id: string) => Promise<void>;
@@ -111,7 +109,7 @@ export function createProjectTodoStore({
   let revision = 0;
   let workingRevision = 0;
   let unsubscribe: (() => void) | undefined;
-  const composerDrafts = createComposerDraftStore(editorStorage, editorPrefix, onError, client);
+  const composerDrafts = createComposerDraftStore(editorStorage, onError, client);
   const notify = () => {
     revision++;
     for (const listener of listeners) listener();

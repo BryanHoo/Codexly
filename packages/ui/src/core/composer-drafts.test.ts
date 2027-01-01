@@ -31,27 +31,20 @@ describe("ComposerDraftStore", () => {
       attachments: [{ attachment, source: "host", previewUrl: "https://example.invalid/old" }],
     };
     const storage = {
-      getItem: (key: string) => (key.startsWith("codeagent:") ? JSON.stringify(raw) : null),
+      getItem: (key: string) => (key.startsWith("codexly:") ? JSON.stringify(raw) : null),
       setItem: vi.fn(),
       removeItem: vi.fn(),
     };
     const client = {
       getProjectAttachmentUrl: (projectId: string, id: string) => `/${projectId}/${id}`,
     };
-    const store = createComposerDraftStore(
-      storage,
-      "codeagent:composer-draft:v1:",
-      undefined,
-      client,
-    );
+    const store = createComposerDraftStore(storage, undefined, client);
     expect(store.read(scope).attachments[0]).toMatchObject({ previewUrl: "/p/image", attachment });
     expect(store.read(scope).content).toEqual(raw.content);
     attachment.size = -1;
-    expect(
-      createComposerDraftStore(storage, "codeagent:composer-draft:v1:", undefined, client).read(
-        scope,
-      ).attachments,
-    ).toEqual([]);
+    expect(createComposerDraftStore(storage, undefined, client).read(scope).attachments).toEqual(
+      [],
+    );
   });
   it("keeps the current edit even when preference writes fail", () => {
     const onError = vi.fn();
@@ -63,7 +56,6 @@ describe("ComposerDraftStore", () => {
         },
         removeItem: vi.fn(),
       },
-      undefined,
       onError,
     );
     const scope = createComposerDraftScope("p", "t");

@@ -12,7 +12,7 @@ import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { selectTaskRuntimeMetadata } from "../../conversation/runtime/task-view-selectors.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 import type { CodexlyClient } from "../../projects/project-queries.js";
-import { ProjectTodoProvider } from "../project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import {WorkbenchComposer, type WorkbenchComposerHandle} from "./workbench-composer.js";
 import { ActiveTaskWorkbench } from "@codexly/workbench/views/workbench-shell-active-task";
 import "../../../shared/styles/globals.css";

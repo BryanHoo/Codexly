@@ -23,7 +23,7 @@ import { codexlyClient } from "../features/projects/project-queries.js";
 import { createBrowserTaskNotifier } from "../features/notifications/browser-task-notifier.js";
 import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/provider-connection/components/engine-setup-gate.js";
-import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { getNotificationPreference } from "@codexly/frontend-core/notification-preference";
 import { productNamePreference } from "@codexly/workbench/product-name-preference";
 import { getCurrentLanguage, I18nextProvider, i18n } from "@codexly/workbench/i18n";

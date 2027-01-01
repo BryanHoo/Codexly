@@ -10,8 +10,7 @@ import { render } from "./render-component.js";
 import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workbench-composer";
 import { WorkbenchComposer as DesktopComposer, type WorkbenchComposerProps as DesktopProps } from "../../src/features/workbench/components/workbench-composer.js";
 import { TaskLink } from "@codexly/workbench/views/project-sidebar-task-row";
-import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { i18n } from "@codexly/workbench/i18n";
 import "../../src/shared/styles/globals.css";
@@ -91,7 +90,7 @@ it.each([
               onArchive={vi.fn()} onDelete={vi.fn()} onRename={vi.fn()} onPin={vi.fn()} />
           ))}
           {platform === "desktop" ? (
-            <ProjectDraftProvider><DesktopComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "acp-fixture", taskId } as unknown as DesktopProps)} /></ProjectDraftProvider>
+            <ProjectTodoProvider><DesktopComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "acp-fixture", taskId } as unknown as DesktopProps)} /></ProjectTodoProvider>
           ) : (
             <ProjectTodoProvider><WebComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "acp-fixture", taskId } as unknown as WebProps)} /></ProjectTodoProvider>
           )}

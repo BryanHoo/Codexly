@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import {buildProjectAttachmentUrl} from "@codexly/client";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { codexlyClient } from "../../../apps/web/src/features/projects/project-queries.js";
-import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import "@codexly/ui/core/workbench.css";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import {StrictMode} from "react";
@@ -23,9 +22,9 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (origin
 }));
 
 function ComposerProviders({ children }: { children: ReactNode }) {
-  return <TooltipProvider><SelectedEnginesContext value={["acp-antigravity-acp"]}><ProjectTodoProvider><ProjectDraftProvider>
+  return <TooltipProvider><SelectedEnginesContext value={["acp-antigravity-acp"]}><ProjectTodoProvider>
     {children}
-  </ProjectDraftProvider></ProjectTodoProvider></SelectedEnginesContext></TooltipProvider>;
+  </ProjectTodoProvider></SelectedEnginesContext></TooltipProvider>;
 }
 
 function fixture(){

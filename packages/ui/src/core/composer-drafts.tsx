@@ -53,10 +53,10 @@ function releasePreviews(draft: ComposerDraft | undefined, retained?: ComposerDr
 // 仍使用既有偏好键，切换后台或升级应用时不会丢掉用户尚未发送的内容。
 export function createComposerDraftStore(
   storage?: DraftStorage,
-  prefix = "codexly:composer-draft:v1:",
   onError?: (e: unknown) => void,
   client?: PreviewClient,
 ) {
+  const prefix = "codexly:composer-draft:v1:";
   const entries = new Map<string, CachedDraft | undefined>();
   const load = (scope: string): CachedDraft | undefined => {
     if (entries.has(scope)) return entries.get(scope);

@@ -5,7 +5,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -20,14 +19,14 @@ import {
 export type ProjectTodoItem = Readonly<{ projectId: string; record: ProjectTodoRecord }>;
 const ProjectTodoContext = createContext<ProjectTodoStore | undefined>(undefined);
 
-export function createProjectTodoProvider(
-  settings: () => Omit<Parameters<typeof createProjectTodoStore>[0], "queryClient">,
+export function createProjectTodoProvider<Client>(
+  useClient: () => Client,
+  settings: (client: Client) => Omit<Parameters<typeof createProjectTodoStore>[0], "queryClient">,
 ) {
   return function ProjectTodoProvider({ children }: Readonly<{ children: ReactNode }>) {
     const queryClient = useQueryClient();
-    const storeRef = useRef<ProjectTodoStore>(null);
-    storeRef.current ??= createProjectTodoStore({ ...settings(), queryClient });
-    const store = storeRef.current;
+    const client = useClient();
+    const [store] = useState(() => createProjectTodoStore({ ...settings(client), queryClient }));
     useEffect(
       () => () => {
         store.composerDrafts.dispose();

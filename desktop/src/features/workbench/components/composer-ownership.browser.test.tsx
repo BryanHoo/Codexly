@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { ProjectTodoProvider } from "../project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { WorkbenchComposer, type WorkbenchComposerHandle, type WorkbenchComposerProps } from "./workbench-composer.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";

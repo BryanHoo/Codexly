@@ -15,7 +15,7 @@ import { ProjectProvider } from "../features/projects/project-context.js";
 import { recordInternalWarning } from "../features/notifications/internal-diagnostics.js";
 import { createActionMutationCache } from "@codexly/workbench/action-notifications";
 import { EngineSetupGate } from "../features/runtime/components/engine-setup-gate.js";
-import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { I18nextProvider, i18n } from "@codexly/workbench/i18n";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
 import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";

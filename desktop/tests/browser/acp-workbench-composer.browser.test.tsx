@@ -12,7 +12,7 @@ import type {
   WorkbenchComposerProps,
   WorkbenchComposerHandle,
 } from "@codexly/workbench/workbench-composer-contracts";
-import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { changeAppLanguage } from "@codexly/workbench/i18n";
 import { createTaskStore } from "@codexly/client/runtime/task-store";
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";

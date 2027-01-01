@@ -8,8 +8,7 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposer as WebComposer } from "@codexly/workbench/views/workbench-composer";
 import { WorkbenchComposer as DesktopComposer } from "../../src/features/workbench/components/workbench-composer.js";
 import type { WorkbenchComposerHandle, WorkbenchComposerProps } from "@codexly/workbench/workbench-composer-contracts";
-import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
-import { ProjectTodoProvider as ProjectDraftProvider } from "../../src/features/workbench/project-todo-context.js";
+import { ProjectTodoProvider } from "@codexly/workbench/views/project-todo-provider";
 import { TaskSnapshotTimeline } from "@codexly/workbench/views/task-timeline";
 import { i18n as webI18n } from "@codexly/workbench/i18n";
 import { i18n } from "@codexly/workbench/i18n";
@@ -59,8 +58,7 @@ for (const platform of ["web", "desktop"] as const) {
       {platform === "web" ? <WebComposer {...props} /> : <DesktopComposer {...props} />}
     </MessageEditProvider>;
     await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
-      {platform === "web" ? <ProjectTodoProvider>{content}</ProjectTodoProvider>
-        : <ProjectDraftProvider>{content}</ProjectDraftProvider>}
+      <ProjectTodoProvider>{content}</ProjectTodoProvider>
     </TooltipProvider></QueryClientProvider>);
     const edit = screen.getByRole("button", { name: "编辑为新消息", exact: true });
     await expect.element(edit).toBeVisible();

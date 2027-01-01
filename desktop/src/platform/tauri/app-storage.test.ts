@@ -1,3 +1,4 @@
+import { createComposerDraftScope,createComposerDraftStore } from "@codexly/ui/core/composer-drafts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -19,6 +20,19 @@ describe("native app storage", () => {
     await initializeAppStorage({ invoke, readLegacyBackgrounds });
     expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("dark");
     expect(readLegacyBackgrounds).not.toHaveBeenCalled();
+  });
+
+  it("共享草稿按旧桌面作用域恢复输入并在原键清理", async () => {
+    const scope = createComposerDraftScope("project-a", "task-b");
+    const key = "codeagent:composer-draft:v1:" + scope;
+    const content = [{type: "text", text:"待发送草稿"}];
+    const invoke = vi.fn(async () => ({ [key]: JSON.stringify({ content,attachments:[] }) }));
+    await initializeAppStorage({invoke});
+    const drafts = createComposerDraftStore(appPreferenceStorage);
+    expect(drafts.read(scope).content).toEqual(content);
+    expect(drafts.read(createComposerDraftScope("project-a", "task-c")).content).toEqual([]);
+    drafts.clear(scope);
+    expect(invoke).toHaveBeenLastCalledWith("update_app_preferences", {updates:{[key]:null}});
   });
 
   it("共享偏好读取、更新和清除沿用旧桌面键，原值不丢失", async () => {
