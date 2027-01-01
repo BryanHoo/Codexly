@@ -3,7 +3,7 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
 import { visibleSearchResults } from "@codexly/frontend-core/search-preview";
-import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import { getTaskRoute, requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import "./global-search.css";
 import { useSearchOccurrences } from "./use-search-occurrences.js";
 import { useSearchVisibility } from "./use-search-visibility.js";
@@ -154,12 +154,7 @@ function GlobalSearchDialogContent({
       onClose();
       return;
     }
-    await (task.projectId === "temporary"
-      ? navigate({ to: "/temporary/t/$taskId", params: { taskId: task.id } })
-      : navigate({
-          to: "/p/$projectId/t/$taskId",
-          params: { projectId: task.projectId, taskId: task.id },
-        }));
+    await navigate(getTaskRoute(task.projectId, task.id));
     onClose();
   };
   const openFile = async (file: SearchFile, signal: AbortSignal) => {

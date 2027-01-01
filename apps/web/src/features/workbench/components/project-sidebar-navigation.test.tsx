@@ -1,3 +1,4 @@
+import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { SidebarTaskPagination } from "@codexly/ui/core/sidebar-task-pagination";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,7 +12,6 @@ import {
   ProjectPickerButton,
   ProductBrand,
   SidebarSettingsButton,
-  getTaskRoute,
 } from "./project-sidebar.js";
 import { TemporaryTasksHeading } from "@codexly/workbench/views/temporary-tasks-heading";
 

@@ -1,3 +1,4 @@
+import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { focusWorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { selectTaskTitleSnapshot } from "./workbench-task-title-snapshot.js";
 import { useCurrentView } from "@codexly/ui/core/use-current-view";
@@ -154,14 +155,7 @@ export function useWorkbenchShellController(
       setPendingTaskSelection(undefined);
       // 分屏中的继续执行与 Fork 只更新所属窗口，不能触发整页导航清空其他聊天。
       if (navigateSplitTask(startedTask.projectId, startedTask.id)) return;
-      void navigate({
-        ...(temporary
-          ? { params: { taskId: startedTask.id }, to: "/temporary/t/$taskId" as const }
-          : {
-              params: { projectId, taskId: startedTask.id },
-              to: "/p/$projectId/t/$taskId" as const,
-            }),
-      });
+      void navigate(getTaskRoute(startedTask.projectId, startedTask.id));
     },
     [
       cacheProjectTask,
@@ -170,10 +164,8 @@ export function useWorkbenchShellController(
       isCurrentView,
       markTaskRunning,
       navigate,
-      projectId,
       queryClient,
       setPendingTaskSelection,
-      temporary,
       navigateSplitTask,
     ],
   );

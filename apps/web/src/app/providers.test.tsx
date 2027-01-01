@@ -11,7 +11,8 @@ import { router } from "./router.js";
 const { requestSplitTaskNavigation } = vi.hoisted(() => ({
   requestSplitTaskNavigation: vi.fn(() => false),
 }));
-vi.mock("@codexly/frontend-core/split-task-navigation", () => ({
+vi.mock("@codexly/frontend-core/split-task-navigation", async (original) => ({
+  ...(await original<typeof import("@codexly/frontend-core/split-task-navigation")>()),
   requestSplitTaskNavigation,
 }));
 

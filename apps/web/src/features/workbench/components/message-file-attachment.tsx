@@ -1,3 +1,4 @@
+import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
@@ -130,9 +131,7 @@ export function MessageFileAttachment({
     <div className="flex flex-col items-start gap-1">
       {card}
       <Link
-        {...(projectId === "temporary"
-          ? { to: "/temporary/t/$taskId" as const, params: { taskId: sourceId } }
-          : { to: "/p/$projectId/t/$taskId" as const, params: { projectId, taskId: sourceId } })}
+        {...getTaskRoute(projectId, sourceId)}
         className="text-caption text-muted-foreground underline-offset-2 hover:underline"
       >
         {i18n.language === "zh-CN" ? "打开来源任务" : "Open source task"}

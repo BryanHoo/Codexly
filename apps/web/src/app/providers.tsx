@@ -5,8 +5,10 @@ import {
   isCatalogListQuery,
 } from "@codexly/frontend-core/catalog-focus-refresh";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
-import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import {
+  getTaskRoute,
+  requestSplitTaskNavigation,
+} from "@codexly/frontend-core/split-task-navigation";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { Toaster } from "@codexly/ui/core/toaster";
 import { ProductStartup, useProductName } from "@codexly/ui/core/product-brand";
@@ -62,9 +64,7 @@ export function navigateToTaskFromNotification(projectId: string, taskId: string
   // 分屏优先更新聚焦窗口，避免路由变化重置整个工作区。
   if (requestSplitTaskNavigation({ projectId, taskId })) return;
   // 交给 Router 完成应用内导航，避免整页刷新丢失瞬时弹窗状态。
-  void (projectId === TEMPORARY_TASK_SCOPE_ID
-    ? router.navigate({ params: { taskId }, to: "/temporary/t/$taskId" })
-    : router.navigate({ params: { projectId, taskId }, to: "/p/$projectId/t/$taskId" }));
+  void router.navigate(getTaskRoute(projectId, taskId));
 }
 
 const taskNotifier = createBrowserTaskNotifier({

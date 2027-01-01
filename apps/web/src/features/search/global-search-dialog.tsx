@@ -3,7 +3,10 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
 import { visibleSearchResults } from "@codexly/frontend-core/search-preview";
-import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import {
+  getTaskRoute,
+  requestSplitTaskNavigation,
+} from "@codexly/frontend-core/split-task-navigation";
 import "./global-search.css";
 
 import type { AgentTask, Project, SearchOccurrence } from "@codexly/protocol";
@@ -158,12 +161,7 @@ function GlobalSearchDialogContent({
       onClose();
       return;
     }
-    await (task.projectId === "temporary"
-      ? navigate({ params: { taskId: task.id }, to: "/temporary/t/$taskId" })
-      : navigate({
-          params: { projectId: task.projectId, taskId: task.id },
-          to: "/p/$projectId/t/$taskId",
-        }));
+    await navigate(getTaskRoute(task.projectId, task.id));
     onClose();
   };
   const activate = async (row: SearchResult) => {

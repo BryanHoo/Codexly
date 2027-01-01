@@ -1,4 +1,7 @@
-import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import {
+  getTaskRoute,
+  requestSplitTaskNavigation,
+} from "@codexly/frontend-core/split-task-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { displayError } from "@codexly/frontend-core/action-feedback";
 import { toast } from "./notifications.js";
@@ -62,11 +65,7 @@ interface Props {
   preview: ComponentProps<AcpPlanScheduleField>["preview"];
   renderPrompt: (props: AcpPlanPromptProps) => ReactNode;
   runUnavailable: string;
-  navigate: (
-    route:
-      | { params: { taskId: string }; to: "/temporary/t/$taskId" }
-      | { params: { projectId: string; taskId: string }; to: "/p/$projectId/t/$taskId" },
-  ) => Promise<void>;
+  navigate: (route: ReturnType<typeof getTaskRoute>) => Promise<void>;
 }
 export function AcpPlanWorkspace({
   client,
@@ -87,11 +86,7 @@ export function AcpPlanWorkspace({
     if (task === null) throw new Error(runUnavailable);
     queryClient.setQueryData(["projects", runProjectId, "tasks", taskId], task);
     if (requestSplitTaskNavigation({ projectId: runProjectId, taskId })) return;
-    await navigate(
-      runProjectId === TEMPORARY_TASK_SCOPE_ID
-        ? { params: { taskId }, to: "/temporary/t/$taskId" }
-        : { params: { projectId: runProjectId, taskId }, to: "/p/$projectId/t/$taskId" },
-    );
+    await navigate(getTaskRoute(runProjectId, taskId));
   };
   const l = language?.startsWith("en") ? planLabels.en : planLabels["zh-CN"];
   const [page, setPage] = useState<AcpPlanPage>({ data: [], nextCursor: null });

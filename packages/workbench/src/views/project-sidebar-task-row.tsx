@@ -1,3 +1,4 @@
+import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { useTaskInteractionBlocked } from "./task-interaction.js";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 import { copyTaskSessionId, type TaskSessionClient } from "../copy-task-session-id.js";
@@ -11,7 +12,7 @@ import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { PanelsTopLeft } from "lucide-react";
 import { SidebarTaskLabel } from "@codexly/ui/core/sidebar-task-label";
 import { resolveSidebarTaskStatus, SidebarStatusBadge } from "@codexly/ui/core/sidebar-task-status";
-import { taskEngine, TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
+import { taskEngine, type AgentTask } from "@codexly/protocol";
 import { Archive, Copy, Ellipsis, Pencil, Pin, Trash2 } from "lucide-react";
 import { createLink } from "@tanstack/react-router";
 const TaskRouteLink = createLink(SidebarTaskAnchor);
@@ -43,12 +44,6 @@ type TaskLinkProps = Readonly<{
   projectName?: string;
   task: AgentTask;
 }>;
-
-export function getTaskRoute(projectId: string, taskId: string) {
-  return projectId === TEMPORARY_TASK_SCOPE_ID
-    ? { params: { taskId }, to: "/temporary/t/$taskId" as const }
-    : { params: { projectId, taskId }, to: "/p/$projectId/t/$taskId" as const };
-}
 
 export function ActiveTaskLink({
   task,

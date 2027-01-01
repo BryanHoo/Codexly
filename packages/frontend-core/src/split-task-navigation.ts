@@ -1,4 +1,12 @@
+import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { splitPaneKey, type SplitPaneIdentity } from "./split-workspace.js";
+
+// 临时会话没有项目目录，所有入口只能跳到对应的临时会话路由。
+export function getTaskRoute(projectId: string, taskId: string) {
+  return projectId === TEMPORARY_TASK_SCOPE_ID
+    ? { params: { taskId }, to: "/temporary/t/$taskId" as const }
+    : { params: { projectId, taskId }, to: "/p/$projectId/t/$taskId" as const };
+}
 
 const SPLIT_TASK_NAVIGATION_EVENT = "codexly:split-task-navigation";
 const TASK_CHAT_NAVIGATION_EVENT = "codexly:task-chat-navigation";

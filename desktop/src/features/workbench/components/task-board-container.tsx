@@ -1,4 +1,4 @@
-import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import { getTaskRoute, requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import { useOpenSplitDraft } from "@codexly/ui/core/split-workspace";
 import { TEMPORARY_TASK_SCOPE_ID } from "@/protocol/index.js";
 import { useNavigate } from "@tanstack/react-router";
@@ -73,10 +73,7 @@ export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }
       }}
       onOpenTask={(task) => {
         if (requestSplitTaskNavigation({ projectId: task.projectId, taskId: task.id })) return;
-        void navigate({
-          params: { projectId: task.projectId, taskId: task.id },
-          to: "/p/$projectId/t/$taskId",
-        });
+        void navigate(getTaskRoute(task.projectId, task.id));
       }}
       onProjectFilterChange={setSelectedProjectId}
       onRetryCompleted={() => {
