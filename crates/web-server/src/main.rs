@@ -57,11 +57,9 @@ use tower_http::{
     services::ServeDir,
 };
 
-#[derive(serde::Serialize, Deserialize)]
+#[derive(Clone, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
-    #[serde(skip)]
-    cli: Option<cli::Cli>,
     #[serde(default)]
     idle_timeout_ms: Option<u64>,
     host: std::net::Ipv4Addr,
@@ -470,11 +468,10 @@ async fn run() -> entry::Result<()> {
         println!("{}", LocalCatalog::at(&root)?.diagnose()?);
         return Ok(());
     }
-    start(read_config()?).await
+    start(read_config()?, None).await
 }
 
-async fn start(mut config: Config) -> entry::Result<()> {
-    let mut cli = config.cli.take();
+async fn start(config: Config, mut cli: Option<cli::Cli>) -> entry::Result<()> {
     if let Some(cli) = &mut cli {
         cli.begin().await?;
     }

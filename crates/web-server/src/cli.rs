@@ -18,7 +18,6 @@ use tokio_util::sync::CancellationToken;
 pub struct Cli {
     pub color: bool,
     pub open_browser: bool,
-    pub lan_urls: Vec<String>,
     pub session_ttl: Option<String>,
     pub show_code: bool,
     pub managed: Option<Managed>,
@@ -180,9 +179,11 @@ impl Cli {
         &mut self,
         config: &Config,
         port: u16,
+        local_port: u16,
         stop: CancellationToken,
     ) -> io::Result<()> {
         if let Some(managed) = &mut self.managed {
+            managed.state["localPort"] = json!(local_port);
             managed.publish_phase(Some(port), stop).await?;
             self.journal = managed.root.join("service.log");
         } else {
@@ -194,12 +195,12 @@ impl Cli {
             eprintln!("[警告] 无法写入 Web 诊断日志，运行期间仍可导出诊断。");
         }
         if self.managed.is_none() {
-            self.announce(config, port);
+            self.announce(config, port, local_port).await;
         }
         Ok(())
     }
 
-    fn announce(&self, config: &Config, port: u16) {
+    async fn announce(&self, config: &Config, port: u16, local_port: u16) {
         let label = |name: &str, color: u8| {
             if self.color {
                 format!("\x1b[{color}m[{name}]\x1b[0m")
@@ -216,6 +217,8 @@ impl Cli {
             );
         }
         println!("{} Codexly 已启动", label("成功", 32));
+        let url = format!("http://127.0.0.1:{local_port}");
+        println!("{info} 访问地址: {url}");
         if let Some(access) = &config.access {
             eprintln!("{warning} 局域网模式使用未加密的 HTTP，请仅在可信网络中使用。");
             if config.allow_external_files {
@@ -223,14 +226,13 @@ impl Cli {
                     "{warning} 已允许所有配对设备读取、下载和修改本机账户可访问的项目外文件。"
                 );
             }
-            if self.lan_urls.is_empty() {
+            let urls = entry::lan_urls(port).await;
+            if urls.is_empty() {
                 eprintln!("{warning} 未找到可用的局域网 IPv4 地址，服务仍在运行。");
             } else {
                 println!("{info} 局域网访问地址:");
-                for url in &self.lan_urls {
-                    if let Some((host, _)) = url.rsplit_once(':') {
-                        println!("  {host}:{port}");
-                    }
+                for address in urls {
+                    println!("  {address}");
                 }
             }
             if self.show_code {
@@ -248,16 +250,13 @@ impl Cli {
             } else {
                 println!("{info} 重启 Codexly 后，所有局域网会话将失效；固定访问密码保持有效。");
             }
-        } else {
-            let url = format!("http://127.0.0.1:{port}");
-            println!("{info} 访问地址: {url}");
-            if self.open_browser {
-                tokio::spawn(async move {
-                    if !codexly_service::browser::open_browser(&url).await {
-                        eprintln!("{warning} 无法自动打开浏览器，请手动访问上述地址。");
-                    }
-                });
-            }
+        }
+        if self.open_browser {
+            tokio::spawn(async move {
+                if !codexly_service::browser::open_browser(&url).await {
+                    eprintln!("{warning} 无法自动打开浏览器，请手动访问上述地址。");
+                }
+            });
         }
     }
 

@@ -290,7 +290,6 @@ pub async fn run() -> entry::Result<()> {
 fn internal_config(bootstrap: &Bootstrap) -> Config {
     let root = &bootstrap.application_directory;
     Config {
-        cli: None,
         host: std::net::Ipv4Addr::LOCALHOST,
         port: 0,
         application_directory: root.clone(),

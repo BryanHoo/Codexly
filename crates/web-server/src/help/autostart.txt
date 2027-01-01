@@ -14,7 +14,7 @@ Commands:
 
 Enable options:
   --now                      Apply the configuration and start immediately.
-  --lan                      Listen on all interfaces (default: loopback only).
+  --lan                      Add a paired LAN port alongside the local-only URL.
   --port <port>              Initial TCP port (default: 3210); skip occupied ports.
   --allow-external-files     Persist LAN access to files outside projects (conflicts with --workspace).
   --lan-password <password>  Save a custom strong LAN password (requires --lan).

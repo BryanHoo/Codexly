@@ -40,6 +40,7 @@ interface State {
   token: string;
   phase: string;
   port: number;
+  localPort: number;
   pid: number;
 }
 async function control(state: State, token: string) {
@@ -126,9 +127,19 @@ it.for([false, true])(
       expect(
         await (await fetch(`http://127.0.0.1:${String(state.port)}/v1/access`)).json(),
       ).toMatchObject({ mode: "lan", authenticated: false });
+      expect(state.localPort).toBeGreaterThan(0);
+      expect(state.localPort).not.toBe(state.port);
+      const local = `http://127.0.0.1:${String(state.localPort)}`;
+      expect(await (await fetch(local + "/v1/access")).json()).toMatchObject({
+        mode: "local",
+        authenticated: true,
+      });
+      expect((await fetch(local + "/v1/projects")).status).toBe(200);
+      expect((await fetch(`http://127.0.0.1:${String(state.port)}/v1/projects`)).status).toBe(401);
       const result = await control(state, state.token);
       expect(result).not.toContain(state.token);
       expect(await exit).toEqual([0, null]);
+      await expect(fetch(local + "/v1/health")).rejects.toThrow();
       expect((await read()).phase).toBe("stopped");
       const log = invoke(["autostart", "logs"], env).stdout;
       expect(log).toContain("web_app_stopped");

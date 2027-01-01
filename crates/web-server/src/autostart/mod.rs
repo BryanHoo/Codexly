@@ -376,8 +376,9 @@ pub async fn run(mut rt: Runtime, args: &[String]) -> Result<()> {
             }
         }
         if let Some(port) = live["port"].as_u64() {
+            let local = live["localPort"].as_u64().unwrap_or(port);
             println!(
-                "PID: {}，启动时间: {}\nhttp://127.0.0.1:{port}",
+                "PID: {}，启动时间: {}\nhttp://127.0.0.1:{local}",
                 live["pid"], live["startedAt"]
             );
             if live["lan"] == true {

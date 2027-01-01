@@ -208,21 +208,16 @@ impl Runtime {
             .into_iter()
             .map(PathBuf::from)
             .collect();
+        let cli = cli::Cli {
+            color: io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none(),
+            open_browser: !lan && opts.no_open != Some(true),
+            session_ttl: opts.session_ttl,
+            show_code: parsed.generated,
+            managed,
+            ..Default::default()
+        };
         let config = Config {
             idle_timeout_ms: None,
-            cli: Some(cli::Cli {
-                color: io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none(),
-                open_browser: !lan && opts.no_open != Some(true),
-                lan_urls: if lan && managed.is_none() {
-                    lan_urls(port).await
-                } else {
-                    vec![]
-                },
-                session_ttl: opts.session_ttl,
-                show_code: parsed.generated,
-                managed,
-                ..Default::default()
-            }),
             application_directory: self.home.join(".codexly"),
             legacy_directories: self.legacy(),
             static_root: self.dist.join("web"),
@@ -246,7 +241,7 @@ impl Runtime {
             workspace_roots,
             allowed_hosts: opts.allowed_hosts.unwrap_or_default(),
         };
-        start(config).await
+        start(config, Some(cli)).await
     }
 
     async fn update(&self, args: &[String]) -> Result<Option<i32>> {

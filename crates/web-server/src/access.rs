@@ -13,7 +13,7 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::sync::watch;
 
-#[derive(serde::Serialize, Deserialize)]
+#[derive(Clone, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
     pub(super) pairing_code: String,

@@ -10,7 +10,7 @@ Start options:
   --no-open                  Do not open the browser.
   --port <port>              Start from the specified TCP port. Defaults to 3210.
                              Automatically increases the port when it is occupied.
-  --lan                      Listen on all network interfaces for trusted LAN access.
+  --lan                      Require pairing on the LAN port; also show a local-only URL.
                              This disables automatic browser opening.
   --allow-external-files     Let paired LAN clients read and edit files outside projects.
                              Requires --lan and conflicts with --workspace.

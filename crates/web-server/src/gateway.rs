@@ -149,57 +149,133 @@ impl Registration {
     }
 }
 
-pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<()> {
-    if !config.host.is_loopback() && config.access.is_none() {
-        return Err("LAN requires authentication".into());
-    }
-    let mut port = config.port;
-    let listener = loop {
-        match TcpListener::bind((config.host, port)).await {
-            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
-                if cli.is_none() {
-                    println!("EADDRINUSE");
-                    return Ok(());
-                }
-                port = port
-                    .checked_add(1)
-                    .ok_or("AddrInUse: 端口 65535 已被占用")?;
+// 每个监听入口有自己的授权、注册和连接集。撤销 LAN 时只回收它的连接，
+// 包括已升级的 WebSocket，不改变本机正在使用的地址和会话。
+struct Listener {
+    socket: TcpListener,
+    gateway: Arc<Gateway>,
+    clients: JoinSet<io::Result<()>>,
+}
+
+async fn bind(host: std::net::Ipv4Addr, mut port: u16, fallback: bool) -> io::Result<TcpListener> {
+    loop {
+        match TcpListener::bind((host, port)).await {
+            Err(e) if fallback && e.kind() == io::ErrorKind::AddrInUse => {
+                port = port.checked_add(1).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::AddrInUse, "AddrInUse: 端口 65535 已被占用")
+                })?;
             }
-            result => break result?,
+            result => return result,
         }
-    };
-    let port = listener.local_addr()?.port();
-    let bootstrap = Bootstrap {
-        application_directory: config.application_directory.clone(),
-        legacy_directories: config.legacy_directories.clone(),
-        acp_host: config.acp_host.clone(),
-        acp_host_script: config.acp_host_script.clone(),
-        managed_path: config.managed_path.clone(),
-        migrate_instructions: cli.is_some(),
-        idle_timeout_ms: config.idle_timeout_ms,
-    };
-    let gateway = Arc::new(Gateway {
-        systemd_scope: cfg!(target_os = "linux")
-            && cli.as_ref().is_some_and(|c| c.managed.is_some()),
-        binary: std::env::current_exe()?,
-        bootstrap,
-        config,
-        current: Mutex::default(),
-    });
-    let registration = gateway
-        .register(cli.is_some(), None)
-        .await
-        .inspect_err(|e| {
+    }
+}
+
+impl Listener {
+    async fn new(
+        socket: TcpListener,
+        mut config: Config,
+        cli: Option<&cli::Cli>,
+        probe: bool,
+    ) -> io::Result<Self> {
+        config.port = socket.local_addr()?.port();
+        let bootstrap = Bootstrap {
+            application_directory: config.application_directory.clone(),
+            legacy_directories: config.legacy_directories.clone(),
+            acp_host: config.acp_host.clone(),
+            acp_host_script: config.acp_host_script.clone(),
+            managed_path: config.managed_path.clone(),
+            migrate_instructions: cli.is_some(),
+            idle_timeout_ms: config.idle_timeout_ms,
+        };
+        let gateway = Arc::new(Gateway {
+            systemd_scope: cfg!(target_os = "linux") && cli.is_some_and(|c| c.managed.is_some()),
+            binary: std::env::current_exe()?,
+            bootstrap,
+            config,
+            current: Mutex::default(),
+        });
+        let registration = gateway.register(probe, None).await.inspect_err(|e| {
             if let Some(cli) = cli {
                 cli.storage_failed(&gateway.config.application_directory, e);
             }
         })?;
-    *gateway.current.lock().await = Some(registration);
+        *gateway.current.lock().await = Some(registration);
+        Ok(Self {
+            socket,
+            gateway,
+            clients: JoinSet::new(),
+        })
+    }
+
+    async fn run(&mut self) -> io::Result<()> {
+        loop {
+            tokio::select! {
+                Some(_) = self.clients.join_next() => {}
+                accepted = self.socket.accept(), if self.clients.len() < 1024 => {
+                    let (tcp, peer) = accepted?;
+                    let gateway = self.gateway.clone();
+                    self.clients.spawn(async move { gateway.forward(tcp, peer).await });
+                }
+            }
+        }
+    }
+
+    async fn stop(&mut self, teardown: bool) {
+        self.clients.shutdown().await;
+        if teardown
+            && let Some(mut registration) = self
+                .gateway
+                .current
+                .lock()
+                .await
+                .take()
+                .and_then(Arc::into_inner)
+            && registration.lease.write_u8(1).await.is_ok()
+        {
+            let _ = timeout(Duration::from_secs(9), registration.resume.changed()).await;
+        }
+    }
+}
+
+pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<()> {
+    if !config.host.is_loopback() && config.access.is_none() {
+        return Err("LAN requires authentication".into());
+    }
+    let socket = match bind(config.host, config.port, cli.is_some()).await {
+        Err(e) if cli.is_none() && e.kind() == io::ErrorKind::AddrInUse => {
+            println!("EADDRINUSE");
+            return Ok(());
+        }
+        result => result?,
+    };
+    let port = socket.local_addr()?.port();
+    // --lan 和托管登录项保留指定端口作为配对入口。另建本机地址，严禁把代理域名
+    // 带到免配对入口。嵌入协议仍严格使用调用方请求的单个监听与授权。
+    let (local_socket, local_config, network) = if cli.is_some() && config.access.is_some() {
+        let host = std::net::Ipv4Addr::LOCALHOST;
+        let local = bind(host, port.checked_add(1).unwrap_or(0), true).await?;
+        let local_config = Config {
+            host,
+            access: None,
+            allowed_hosts: vec![],
+            allow_external_files: false,
+            ..config.clone()
+        };
+        (local, local_config, Some((socket, config.clone())))
+    } else {
+        (socket, config.clone(), None)
+    };
+    let local_port = local_socket.local_addr()?.port();
+    let mut local = Listener::new(local_socket, local_config, cli.as_ref(), cli.is_some()).await?;
+    let mut lan = match network {
+        Some((socket, config)) => Some(Listener::new(socket, config, cli.as_ref(), false).await?),
+        None => None,
+    };
     let stop = cli.as_ref().map(|cli| cli.stop.clone()).unwrap_or_default();
     let (teardown, closing) = tokio::sync::oneshot::channel();
     let signal = if let Some(cli) = cli {
         let signal = cli::signal()?;
-        cli.ready(&gateway.config, port, stop.clone()).await?;
+        cli.ready(&config, port, local_port, stop.clone()).await?;
         Some(signal)
     } else {
         let closed = stop.clone();
@@ -221,35 +297,24 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         }
     };
     tokio::pin!(signal);
-    let mut clients = JoinSet::new();
-    let reason = loop {
-        tokio::select! {
-            _ = stop.cancelled() => break None,
-            reason = &mut signal => break Some(reason),
-            Some(_) = clients.join_next() => {}
-            accepted = listener.accept(), if clients.len() < 1024 => {
-                let (tcp, peer) = accepted?;
-                let gateway = gateway.clone();
-                clients.spawn(async move { gateway.forward(tcp, peer).await });
+    let reason = tokio::select! {
+        _ = stop.cancelled() => None,
+        reason = &mut signal => Some(reason),
+        result = local.run() => return Ok(result?),
+        result = async {
+            match &mut lan {
+                Some(listener) => listener.run().await,
+                None => std::future::pending().await,
             }
-        }
+        } => return Ok(result?),
     };
     if let Some(cli) = cli {
         cli.stopping(reason);
     }
-    clients.shutdown().await;
-    if cli.is_none()
-        && closing.await.is_ok()
-        && let Some(mut registration) = gateway
-            .current
-            .lock()
-            .await
-            .take()
-            .and_then(Arc::into_inner)
-        && registration.lease.write_u8(1).await.is_ok()
-    {
-        let _ = timeout(Duration::from_secs(9), registration.resume.changed()).await;
+    if let Some(mut lan) = lan {
+        lan.stop(false).await;
     }
+    local.stop(cli.is_none() && closing.await.is_ok()).await;
     Ok(())
 }
 

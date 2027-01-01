@@ -5,7 +5,8 @@ Start the ACP-powered Web server and open the browser.
 Options:
   --no-open                  Do not open the browser.
   --port <port>              Start from this TCP port (default: 3210); skip occupied ports.
-  --lan                      Listen on all interfaces; do not open the browser.
+  --lan                      Require pairing on the LAN port; also show a local-only URL.
+                             Do not open the browser.
   --allow-external-files     Let paired LAN clients read and edit files outside projects.
                              Requires --lan and conflicts with --workspace.
   --lan-password <password>  Set a 16-128 character LAN password (requires --lan).
