@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   globalSetup: "./tools/prepare-e2e.mjs",
   testDir: "./tests/performance",
+  // 同目录的 *.performance.test.ts 由 Vitest 运行，不能在浏览器测试收集时加载。
+  testMatch: "**/*.spec.ts",
   fullyParallel: false,
   forbidOnly: true,
   outputDir: ".artifacts/playwright-performance",
