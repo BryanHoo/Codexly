@@ -3,7 +3,7 @@ import { createRouter } from "@tanstack/react-router";
 import { indexRoute } from "./routes/index-route.js";
 import { projectRoute } from "./routes/project-route.js";
 import { projectFileRoute } from "./routes/project-file-route.js";
-import { projectDraftRoute } from "./routes/project-draft-route.js";
+import { projectTodoRoute } from "./routes/project-todo-route.js";
 import { rootRoute } from "./routes/root-route.js";
 import {
   projectTaskBoardRoute,
@@ -23,7 +23,7 @@ const routeTree = rootRoute.addChildren([
   projectFileRoute,
   workbenchLayoutRoute.addChildren([
     projectRoute,
-    projectDraftRoute,
+    projectTodoRoute,
     projectTaskBoardRoute,
     projectScheduledTasksRoute,
     taskRoute,

@@ -26,9 +26,9 @@ import { useWorkbenchShellRuntime, type WorkbenchShellProps } from "./workbench-
 
 function WorkbenchShellContent({
   board = false,
-  draftId,
+  todoId,
   projectId,
-  scheduledTasks = false,
+  scheduled = false,
   taskId,
   temporary = false,
 }: WorkbenchShellProps) {
@@ -39,7 +39,7 @@ function WorkbenchShellContent({
   const shell = useWorkbenchShellRuntime({ ...taskScope, temporary, workspaceOnly });
   const context = useWorkbenchShellController(shell, { ...taskScope, temporary });
   const needsAgentSetup = useWorkbenchNeedsAgentSetup(
-    context.capabilities?.runtime === "acp" && !board && !scheduledTasks,
+    context.capabilities?.runtime === "acp" && !board && !scheduled,
   );
   const setSidebarOpen = context.setSidebarOpen;
   const setGlobalSettingsSection = context.setGlobalSettingsSection;
@@ -56,7 +56,7 @@ function WorkbenchShellContent({
       <AcpComposerSettingsContext value={openAcpSettings}>
         <WorkbenchShellLayout
           board={board}
-          scheduledTasks={scheduledTasks}
+          scheduled={scheduled}
           context={needsAgentSetup ? { ...context, inspectorOpen: false } : context}
           {...(needsAgentSetup
             ? {
@@ -88,16 +88,16 @@ function WorkbenchShellContent({
                     {(pane) => (
                       <WorkbenchTaskPane
                         {...pane}
-                        {...(draftId === undefined || pane.draftId !== ROUTE_SPLIT_DRAFT_ID
+                        {...(todoId === undefined || pane.draftId !== ROUTE_SPLIT_DRAFT_ID
                           ? {}
-                          : { initialDraftId: draftId })}
+                          : { todoId })}
                       />
                     )}
                   </SplitWorkspaceGrid>
                 ),
               }
             : {})}
-          {...(draftId === undefined ? {} : { draftId })}
+          {...(todoId === undefined ? {} : { todoId })}
           {...taskScope}
           temporary={temporary}
         />
@@ -112,7 +112,7 @@ function WorkbenchShellContent({
 export function WorkbenchShell(props: WorkbenchShellProps) {
   const current =
     props.taskId === undefined
-      ? props.board || props.scheduledTasks
+      ? props.board || props.scheduled
         ? undefined
         : { projectId: props.projectId, draftId: ROUTE_SPLIT_DRAFT_ID }
       : { projectId: props.projectId, taskId: props.taskId };
@@ -130,8 +130,8 @@ const WorkbenchTaskPane = memo(function WorkbenchTaskPane({
   projectId,
   taskId,
   draftId,
-  initialDraftId,
-}: SplitPaneIdentity & { initialDraftId?: string }) {
+  todoId,
+}: SplitPaneIdentity & { todoId?: string }) {
   const pane = useContext(SplitPaneContext);
   if (pane === null) throw new Error("Missing split pane provider");
   const temporary = projectId === TEMPORARY_TASK_SCOPE_ID;
@@ -148,10 +148,10 @@ const WorkbenchTaskPane = memo(function WorkbenchTaskPane({
       {...(draftId === undefined || draftId === ROUTE_SPLIT_DRAFT_ID
         ? {}
         : { composerDraftId: draftId })}
-      {...(initialDraftId === undefined ? {} : { draftId: initialDraftId })}
+      {...(todoId === undefined ? {} : { todoId })}
       {...scope}
       board={false}
-      scheduledTasks={false}
+      scheduled={false}
       embedded
     />
   );

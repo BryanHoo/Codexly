@@ -4,7 +4,7 @@ import {
   recordRunningTaskActivity,
   reduceTaskActivityEvent,
 } from "@codexly/client/runtime/task-activity";
-import { groupTaskBoardTasks } from "./task-board-state.js";
+import { groupTaskBoardTasks } from "@codexly/workbench/task-board-state";
 
 describe("groupTaskBoardTasks", () => {
   it("聚合全部项目并支持按项目过滤", () => {

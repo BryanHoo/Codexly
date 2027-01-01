@@ -9,6 +9,7 @@ export type TaskBoardTask = Readonly<{
   projectId: string;
   startedAt?: string;
   title: string;
+  updatedAt?: string;
 }>;
 
 export function groupTaskBoardTasks(activity: TaskActivityMap, projectId: string | null) {

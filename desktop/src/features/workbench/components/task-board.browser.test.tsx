@@ -10,8 +10,8 @@ import "../../../shared/styles/workbench.css";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectTodoRecord } from "@codexly/ui/core/project-todo-store";
-import type { TaskBoardTask } from "../task-board-state.js";
-import { TaskBoard } from "./task-board.js";
+import type { TaskBoardTask } from "@codexly/workbench/task-board-state";
+import { TaskBoard } from "@codexly/workbench/views/task-board";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { copyText } from "../../../platform/tauri/clipboard.js";
 
@@ -85,7 +85,7 @@ function TaskBoardHarness({
   completedError = false,
   onCreateTask,
   onLoadMoreCompleted,
-  onOpenDraft,
+  onOpenTodo,
   onRetryCompleted = vi.fn(),
   onOpenTask,
   unviewedCompletedTaskKeys = new Set(),
@@ -93,7 +93,7 @@ function TaskBoardHarness({
   completedError?: boolean;
   onCreateTask: (projectId: string | null) => void;
   onLoadMoreCompleted: () => Promise<void>;
-  onOpenDraft: (draft: { projectId: string; record: ProjectTodoRecord }) => void;
+  onOpenTodo: (draft: { projectId: string; record: ProjectTodoRecord }) => void;
   onRetryCompleted?: () => void;
   onOpenTask: (task: TaskBoardTask) => void;
   unviewedCompletedTaskKeys?: ReadonlySet<string>;
@@ -104,7 +104,7 @@ function TaskBoardHarness({
       <TaskBoard client={nativeClient}
         completed={completedTasks}
         completedError={completedError}
-        drafts={[{ projectId: "project-a", record: draft }]}
+        todos={[{ projectId: "project-a", record: draft }]}
         hasNextCompletedPage
         isCompletedPending={false}
         isLoadingMoreCompleted={false}
@@ -113,7 +113,7 @@ function TaskBoardHarness({
         }
         onCreateTask={onCreateTask}
         onLoadMoreCompleted={onLoadMoreCompleted}
-        onOpenDraft={onOpenDraft}
+        onOpenTodo={onOpenTodo}
         onOpenTask={onOpenTask}
         onProjectFilterChange={setSelectedProjectId}
         onRetryCompleted={onRetryCompleted}
@@ -131,7 +131,7 @@ describe("TaskBoard", () => {
     await i18n.changeLanguage("zh-CN");
     const onCreateTask = vi.fn();
     const onLoadMoreCompleted = vi.fn(async () => undefined);
-    const onOpenDraft = vi.fn();
+    const onOpenTodo = vi.fn();
     const onOpenTask = vi.fn();
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
@@ -139,7 +139,7 @@ describe("TaskBoard", () => {
           <TaskBoardHarness
           onCreateTask={onCreateTask}
           onLoadMoreCompleted={onLoadMoreCompleted}
-          onOpenDraft={onOpenDraft}
+          onOpenTodo={onOpenTodo}
           onOpenTask={onOpenTask}
           />
         </div>
@@ -169,7 +169,7 @@ describe("TaskBoard", () => {
     await screen.getByRole("button", { name: "打开任务：校验聚合查询" }).click();
     await screen.getByRole("button", { name: "新建任务" }).click();
 
-    expect(onOpenDraft).not.toHaveBeenCalled();
+    expect(onOpenTodo).not.toHaveBeenCalled();
     expect(onOpenTask).toHaveBeenCalledWith(otherProjectApprovalTask);
     expect(onCreateTask).toHaveBeenCalledWith("project-b");
     await vi.waitFor(() => expect(onLoadMoreCompleted).toHaveBeenCalledOnce());
@@ -185,7 +185,7 @@ describe("TaskBoard", () => {
             completedError
             onCreateTask={vi.fn()}
             onLoadMoreCompleted={vi.fn(async () => undefined)}
-            onOpenDraft={vi.fn()}
+            onOpenTodo={vi.fn()}
             onOpenTask={vi.fn()}
             onRetryCompleted={onRetryCompleted}
           />
@@ -213,7 +213,7 @@ describe("TaskBoard", () => {
           <TaskBoardHarness
             onCreateTask={vi.fn()}
             onLoadMoreCompleted={vi.fn(async () => undefined)}
-            onOpenDraft={vi.fn()}
+            onOpenTodo={vi.fn()}
             onOpenTask={onOpenTask}
           />
         </div>
@@ -253,7 +253,7 @@ describe("TaskBoard", () => {
           <TaskBoardHarness
             onCreateTask={vi.fn()}
             onLoadMoreCompleted={vi.fn(async () => undefined)}
-            onOpenDraft={vi.fn()}
+            onOpenTodo={vi.fn()}
             onOpenTask={vi.fn()}
             unviewedCompletedTaskKeys={new Set(["project-b\u0000completed-0"])}
           />
@@ -287,7 +287,7 @@ describe("TaskBoard", () => {
           <TaskBoardHarness
             onCreateTask={vi.fn()}
             onLoadMoreCompleted={vi.fn(async () => undefined)}
-            onOpenDraft={vi.fn()}
+            onOpenTodo={vi.fn()}
             onOpenTask={vi.fn()}
           />
         </div>

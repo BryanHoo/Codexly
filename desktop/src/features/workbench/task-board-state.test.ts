@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { recordNativeTaskActivity } from "@codexly/client/runtime/task-activity";
-import { groupTaskBoardTasks } from "./task-board-state.js";
+import { groupTaskBoardTasks } from "@codexly/workbench/task-board-state";
 
 describe("groupTaskBoardTasks", () => {
   it("默认聚合全部项目，并支持按项目过滤", () => {

@@ -193,12 +193,15 @@
   font-size: var(--ui-font-size-caption);
   color: var(--ui-color-text-subtle);
   background: transparent;
+}
+
+button.task-board-card-id {
   cursor: copy;
   pointer-events: auto;
 }
 
-.task-board-card-id:hover,
-.task-board-card-id:focus-visible {
+button.task-board-card-id:hover,
+button.task-board-card-id:focus-visible {
   color: var(--ui-color-text);
   outline: none;
   box-shadow: var(--ui-shadow-focus);

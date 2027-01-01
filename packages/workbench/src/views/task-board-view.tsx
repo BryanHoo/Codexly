@@ -1,6 +1,6 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { lazy, Suspense } from "react";
-import { useTranslation } from "../../../i18n/i18n.js";
+import { useTranslation } from "react-i18next";
 
 const TaskBoardContainer = lazy(() =>
   import("./task-board-container.js").then((module) => ({ default: module.TaskBoardContainer })),

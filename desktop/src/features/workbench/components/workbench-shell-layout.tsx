@@ -1,3 +1,4 @@
+import { TaskBoardView } from "@codexly/workbench/views/task-board-view";
 import { WorkbenchTaskScope } from "@codexly/workbench/views/task-interaction";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
@@ -22,10 +23,6 @@ import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
 
-// 看板与对话互斥，进入看板时再加载分组和列渲染逻辑。
-const TaskBoardContainer = lazy(() =>
-  import("./task-board-container.js").then(({ TaskBoardContainer }) => ({ default: TaskBoardContainer })),
-);
 const WorkbenchShellDialogs = lazy(() =>
   import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({ default: WorkbenchShellDialogs })),
 );
@@ -36,9 +33,9 @@ export function WorkbenchShellLayout({
   workspaceContent,
   composerDraftId,
   context,
-  draftId,
+  todoId,
   projectId,
-  scheduledTasks,
+  scheduled,
   taskId,
   temporary,
 }: Readonly<{
@@ -47,9 +44,9 @@ export function WorkbenchShellLayout({
   embedded?: boolean;
   workspaceContent?: ReactNode;
   composerDraftId?: string;
-  draftId?: string;
+  todoId?: string;
   projectId: string;
-  scheduledTasks: boolean;
+  scheduled: boolean;
   taskId?: string;
   temporary: boolean;
 }>) {
@@ -58,7 +55,7 @@ export function WorkbenchShellLayout({
     prompt: PendingPrompt | undefined;
     scope: string;
   }>();
-  const newChatScope = `${projectId}:${draftId ?? "new"}:${String(temporary)}`;
+  const newChatScope = `${projectId}:${todoId ?? "new"}:${String(temporary)}`;
   const newChatPrompt = newChatPromptState?.scope === newChatScope
     ? newChatPromptState.prompt
     : undefined;
@@ -130,8 +127,8 @@ export function WorkbenchShellLayout({
       (taskId === undefined && globalSettingsQuery.error !== null),
   });
   const { activePane, openSidebarDocument } = useSplitInspectorBridge(workbenchShellRef, openInspectorDocument);
-  const utilityView = board || scheduledTasks;
-  const viewTitle = scheduledTasks
+  const utilityView = board || scheduled;
+  const viewTitle = scheduled
     ? t("scheduledTasks.title")
     : board
       ? t("taskBoard.title")
@@ -217,7 +214,7 @@ export function WorkbenchShellLayout({
             viewTitle={viewTitle}
           />
           <WorkbenchDocumentWorkspace context={context} projectId={projectId} enabled={!utilityView}>
-          {scheduledTasks ? (
+          {scheduled ? (
             <Suspense fallback={<LoadingSkeleton variant="cards" className="flex-1 p-6" label={t("scheduledTasks.loading")} />}>
               <LazyScheduledTasksContainer
                 context={context}
@@ -227,9 +224,7 @@ export function WorkbenchShellLayout({
           ) : loadFailure !== undefined ? (
             <WorkbenchLoadError failure={loadFailure} onRetry={() => void retry()} />
           ) : board ? (
-            <Suspense fallback={<LoadingSkeleton variant="cards" className="flex-1 p-6" label={t("taskBoard.loading")} />}>
-              <TaskBoardContainer projectId={projectId} />
-            </Suspense>
+            <TaskBoardView projectId={projectId} />
           ) : taskId === undefined ? (
             <>
               <TaskTimeline
@@ -247,12 +242,12 @@ export function WorkbenchShellLayout({
               />
               <WorkbenchComposer
                 {...(composerDraftId === undefined ? {} : { composerDraftId })}
-                key={draftId === undefined ? "new-task" : `draft:${draftId}`}
+                key={todoId === undefined ? "new-task" : `draft:${todoId}`}
                 capabilities={capabilities}
                 client={client}
                 composerRef={composerRef}
                 followUpBehavior={globalSettings?.followUpBehavior ?? "queue"}
-                {...(draftId === undefined ? {} : { initialTodoId: draftId })}
+                {...(todoId === undefined ? {} : { initialTodoId: todoId })}
                 fastModeAvailable={fastModeAvailable}
                 fastModeDefault={fastModeDefault}
                 models={models}

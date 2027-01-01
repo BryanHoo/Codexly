@@ -8,12 +8,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import { getTaskActivity } from "@codexly/client/runtime/task-activity";
-import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import {
   useCompletedTasks,
+  useProjectActions,
   useProjectActivity,
   useProjectData,
-} from "../../projects/project-context.js";
+} from "./project-context-state.js";
 import { useAllProjectTodos } from "@codexly/ui/core/project-todo-context";
 import { groupTaskBoardTasks } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
@@ -22,6 +22,7 @@ export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }
   const navigate = useNavigate();
   const openSplitDraft = useOpenSplitDraft();
   const { client, projects } = useProjectData();
+  const { reportWarning } = useProjectActions();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
   const todos = useAllProjectTodos(projectIds);
@@ -40,10 +41,10 @@ export function TaskBoardContainer({ projectId }: Readonly<{ projectId: string }
   useEffect(() => {
     if (completedQuery.error === null) return;
     // 已完成任务是独立数据源，失败只降级对应列，不影响 Runtime 连接状态。
-    recordInternalWarning("task_board_completed_tasks_failed", completedQuery.error, {
+    reportWarning("task_board_completed_tasks_failed", completedQuery.error, {
       projectId: selectedProjectId,
     });
-  }, [completedQuery.error, selectedProjectId]);
+  }, [completedQuery.error, selectedProjectId, reportWarning]);
 
   return (
     <TaskBoard

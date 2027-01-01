@@ -2,7 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 
 import { workbenchLayoutRoute } from "./workbench-route.js";
 
-export const projectDraftRoute = createRoute({
+export const projectTodoRoute = createRoute({
   getParentRoute: () => workbenchLayoutRoute,
-  path: "p/$projectId/todo/$draftId",
+  path: "p/$projectId/todo/$todoId",
 });

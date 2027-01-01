@@ -52,6 +52,11 @@ test("restores server todos after reload and in an independent browser context",
   await page.reload();
   await expect(page.getByRole("button", { name: "待办 1" })).toBeVisible();
 
+  await page.goto("/p/codexly/board");
+  await page.getByRole("button", { name: `打开待办：${text}` }).click();
+  await expect(page).toHaveURL(/\/p\/codexly\/todo\/[^/]+$/u);
+  await expect(page.getByRole("textbox", { name: "任务输入" })).toHaveText(text);
+
   const other = await browser.newContext({ baseURL: baseURL ?? page.url(), locale: "zh-CN" });
   try {
     const secondPage = await other.newPage();

@@ -1,3 +1,4 @@
+import type * as TaskNavigation from "@codexly/frontend-core/split-task-navigation";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -12,7 +13,7 @@ const { requestSplitTaskNavigation } = vi.hoisted(() => ({
   requestSplitTaskNavigation: vi.fn(() => false),
 }));
 vi.mock("@codexly/frontend-core/split-task-navigation", async (original) => ({
-  ...(await original<typeof import("@codexly/frontend-core/split-task-navigation")>()),
+  ...(await original<typeof TaskNavigation>()),
   requestSplitTaskNavigation,
 }));
 

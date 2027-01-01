@@ -5,7 +5,8 @@
   "type": "module",
   "sideEffects": [
     "./src/scheduled-task-i18n.ts",
-    "./src/views/message-response.css"
+    "./src/views/message-response.css",
+    "./src/views/task-board.css"
   ],
   "exports": {
     "./views/*": {

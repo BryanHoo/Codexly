@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatTaskBoardElapsed } from "./task-board-time.js";
+import { formatTaskBoardElapsed } from "@codexly/workbench/task-board-time";
 
 describe("formatTaskBoardElapsed", () => {
   it("使用紧凑的分钟、小时和天数展示运行时长", () => {

@@ -1,6 +1,6 @@
 import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
-import { copyTaskSessionId, type TaskSessionClient } from "@codexly/workbench/copy-task-session-id";
-import type { AgentTask, Project } from "@/protocol/index.js";
+import { copyTaskSessionId, type TaskSessionClient } from "../copy-task-session-id.js";
+import type { AgentTask, Project } from "@codexly/protocol";
 import {
   Activity,
   CheckCircle2,
@@ -17,60 +17,45 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode, type UIEventHandler } from "react";
 
-import { useTranslation } from "../../../i18n/i18n.js";
-import { Button } from "../../../shared/components/core/button.js";
+import { useTranslation } from "react-i18next";
+import { Button } from "@codexly/ui/core/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../../../shared/components/core/select.js";
-import {
-  TooltipLabel,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../../../shared/components/core/tooltip.js";
+} from "@codexly/ui/core/select";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import type { ProjectTodoItem } from "@codexly/ui/core/project-todo-context";
 import { getProjectTodoSummary } from "@codexly/ui/core/project-todo-store";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { formatTaskBoardElapsed } from "../task-board-time.js";
-import "../../../shared/styles/task-board.css";
+import "./task-board.css";
 
 type TaskBoardProps = Readonly<{
   client: TaskSessionClient;
+  approval: readonly TaskBoardTask[];
   completed: readonly AgentTask[];
   completedError: boolean;
-  drafts: readonly ProjectTodoItem[];
   hasNextCompletedPage: boolean;
   isCompletedPending: boolean;
   isLoadingMoreCompleted: boolean;
   isTaskUnviewed: (projectId: string, taskId: string) => boolean;
   onCreateTask: (projectId: string | null) => void;
   onLoadMoreCompleted: () => Promise<void>;
-  onOpenDraft: (draft: ProjectTodoItem) => void;
-  onOpenTask: (task: TaskBoardTask) => void;
+  onOpenTask: (task: TaskBoardTask | AgentTask) => void;
+  onOpenTodo: (todo: ProjectTodoItem) => void;
   onProjectFilterChange: (projectId: string | null) => void;
   onRetryCompleted: () => void;
-  approval: readonly TaskBoardTask[];
   projects: readonly Project[];
   running: readonly TaskBoardTask[];
   selectedProjectId: string | null;
+  todos: readonly ProjectTodoItem[];
 }>;
 
 const ALL_PROJECTS_FILTER = "__all_projects__";
-
-type TaskBoardColumnProps = Readonly<{
-  children: ReactNode;
-  count: number;
-  emptyLabel: string;
-  emptyState?: ReactNode;
-  icon: ReactNode;
-  label: string;
-  onScroll?: UIEventHandler<HTMLDivElement>;
-  tone: "approval" | "completed" | "draft" | "running";
-}>;
+const taskDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function TaskBoardColumn({
   children,
@@ -81,7 +66,16 @@ function TaskBoardColumn({
   label,
   onScroll,
   tone,
-}: TaskBoardColumnProps) {
+}: Readonly<{
+  children: ReactNode;
+  count: number;
+  emptyLabel: string;
+  emptyState?: ReactNode;
+  icon: ReactNode;
+  label: string;
+  onScroll?: UIEventHandler<HTMLDivElement>;
+  tone: "approval" | "completed" | "todo" | "running";
+}>) {
   return (
     <section className="task-board-column" data-tone={tone}>
       <header className="task-board-column-header">
@@ -93,8 +87,8 @@ function TaskBoardColumn({
         </h2>
       </header>
       <div
-        className="task-board-column-list"
         aria-labelledby={`task-board-${tone}`}
+        className="task-board-column-list"
         onScroll={onScroll}
         role="list"
       >
@@ -105,11 +99,6 @@ function TaskBoardColumn({
     </section>
   );
 }
-
-type TaskCardTone = "approval" | "completed" | "draft" | "running";
-
-
-const taskDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatTaskTime(value: number | string, locale: string): string {
   let formatter = taskDateFormatters.get(locale);
@@ -126,32 +115,32 @@ function formatTaskTime(value: number | string, locale: string): string {
 }
 
 function TaskCard({
-  client,
   attachmentCount = 0,
+  client,
   id,
   onOpen,
   pinned = false,
   projectId,
   projectName,
+  runningFor,
   statusLabel,
   title,
   tone,
   unviewed = false,
-  runningFor,
   updatedAt,
 }: Readonly<{
-  attachmentCount?: number;
   client: TaskSessionClient;
+  attachmentCount?: number;
   id: string;
   onOpen: () => void;
   pinned?: boolean;
   projectId: string;
   projectName: string;
+  runningFor?: string;
   statusLabel: string;
   title: string;
-  tone: TaskCardTone;
+  tone: "approval" | "completed" | "todo" | "running";
   unviewed?: boolean;
-  runningFor?: string;
   updatedAt?: number | string;
 }>) {
   const { t, i18n } = useTranslation("workbench");
@@ -165,9 +154,9 @@ function TaskCard({
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              aria-label={t(tone === "draft" ? "taskBoard.openDraft" : "taskBoard.openTask", {
-                draft: title,
+              aria-label={t(tone === "todo" ? "taskBoard.openTodo" : "taskBoard.openTask", {
                 task: title,
+                todo: title,
               })}
               className="task-board-card-open"
               onClick={onOpen}
@@ -177,7 +166,7 @@ function TaskCard({
           <TooltipContent className="break-words">{title}</TooltipContent>
         </Tooltip>
         <span className="task-board-card-topline">
-          {tone === "draft" ? (
+          {tone === "todo" ? (
             <span className="task-board-card-id">ID: {id}</span>
           ) : (
             <Tooltip>
@@ -185,7 +174,9 @@ function TaskCard({
                 <button
                   aria-label={t("taskBoard.copyTaskSessionId", { id })}
                   className="task-board-card-id"
-                  onClick={() => { copyTaskSessionId(client, projectId, id); }}
+                  onClick={() => {
+                    copyTaskSessionId(client, projectId, id);
+                  }}
                   type="button"
                 >
                   ID: {id}
@@ -212,7 +203,10 @@ function TaskCard({
           <span className="task-board-card-facts">
             {pinned ? <Pin aria-label={t("taskBoard.pinned")} /> : null}
             {attachmentCount > 0 ? (
-              <span className="task-board-card-fact">
+              <span
+                className="task-board-card-fact"
+                aria-label={t("composer.attachmentCount", { count: attachmentCount })}
+              >
                 <Paperclip aria-hidden="true" />
                 {attachmentCount}
               </span>
@@ -243,77 +237,80 @@ function CompletedLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
       <div className="task-board-column-error" role="alert">
         <CircleAlert aria-hidden="true" />
         <span>{t("taskBoard.completedLoadError")}</span>
-        <TooltipLabel tip={t("taskBoard.retryCompleted")}>
-          <Button
-            aria-label={t("taskBoard.retryCompleted")}
-            onClick={onRetry}
-            size="icon-toolbar"
-            type="button"
-            variant="ghost"
-          >
-            <RotateCcw aria-hidden="true" />
-          </Button>
-        </TooltipLabel>
+        <Button
+          aria-label={t("taskBoard.retryCompleted")}
+          onClick={onRetry}
+          size="icon-toolbar"
+          type="button"
+          variant="ghost"
+        >
+          <RotateCcw aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
 }
 
-export function TaskBoard({
-  client,
-  completed,
-  completedError,
-  drafts,
-  hasNextCompletedPage,
-  isCompletedPending,
-  isLoadingMoreCompleted,
-  isTaskUnviewed,
-  onCreateTask,
-  onLoadMoreCompleted,
-  onOpenDraft,
-  onOpenTask,
-  onProjectFilterChange,
-  onRetryCompleted,
-  approval,
-  projects,
-  running,
-  selectedProjectId,
-}: TaskBoardProps) {
+export function TaskBoard(props: TaskBoardProps) {
   const { t } = useTranslation("workbench");
   const completedLoadRequestedRef = useRef(false);
   useEffect(() => {
-    if (!isLoadingMoreCompleted) completedLoadRequestedRef.current = false;
-  }, [isLoadingMoreCompleted]);
+    if (!props.isLoadingMoreCompleted) completedLoadRequestedRef.current = false;
+  }, [props.isLoadingMoreCompleted]);
   const projectNames = useMemo(
-    () => new Map(projects.map((project) => [project.id, project.name])),
-    [projects],
+    () => new Map(props.projects.map((project) => [project.id, project.name])),
+    [props.projects],
   );
-  const visibleDrafts =
-    selectedProjectId === null
-      ? drafts
-      : drafts.filter((draft) => draft.projectId === selectedProjectId);
-  const visibleRunning =
-    selectedProjectId === null
-      ? running
-      : running.filter((task) => task.projectId === selectedProjectId);
-  const visibleApproval =
-    selectedProjectId === null
-      ? approval
-      : approval.filter((task) => task.projectId === selectedProjectId);
-  const visibleCompleted =
-    selectedProjectId === null
-      ? completed
-      : completed.filter((task) => task.projectId === selectedProjectId);
-  const now = useTaskBoardNow(visibleRunning.length > 0);
-
+  const filter = <T extends { projectId: string }>(items: readonly T[]) =>
+    props.selectedProjectId === null
+      ? items
+      : items.filter((item) => item.projectId === props.selectedProjectId);
+  const todos = filter(props.todos);
+  const running = filter(props.running);
+  const approval = filter(props.approval);
+  const completed = filter(props.completed);
+  const now = useTaskBoardNow(running.length > 0);
+  const openTaskCard = (
+    task: TaskBoardTask | AgentTask,
+    tone: "approval" | "completed" | "running",
+  ) => {
+    const startedAt =
+      "startedAt" in task && typeof task.startedAt === "string" ? task.startedAt : undefined;
+    const updatedAt = task.updatedAt;
+    return (
+      <TaskCard
+        client={props.client}
+        id={task.id}
+        projectId={task.projectId}
+        key={`${task.projectId}:${task.id}`}
+        onOpen={() => {
+          props.onOpenTask(task);
+        }}
+        pinned={"pinned" in task && task.pinned}
+        projectName={projectNames.get(task.projectId) ?? task.projectId}
+        statusLabel={t(`taskBoard.${tone}`)}
+        title={task.title}
+        tone={tone}
+        unviewed={tone === "completed" && props.isTaskUnviewed(task.projectId, task.id)}
+        {...(startedAt === undefined
+          ? {}
+          : {
+              runningFor: t("taskBoard.runningFor", {
+                duration: formatTaskBoardElapsed(startedAt, now) ?? "-",
+              }),
+            })}
+        {...(updatedAt === undefined ? {} : { updatedAt })}
+      />
+    );
+  };
   return (
     <section aria-label={t("taskBoard.label")} className="task-board">
       <div className="task-board-toolbar">
         <Select
           onValueChange={(value) => {
-            onProjectFilterChange(value === ALL_PROJECTS_FILTER ? null : value);
+            props.onProjectFilterChange(value === ALL_PROJECTS_FILTER ? null : value);
           }}
-          value={selectedProjectId ?? ALL_PROJECTS_FILTER}
+          value={props.selectedProjectId ?? ALL_PROJECTS_FILTER}
         >
           <SelectTrigger
             aria-label={t("taskBoard.projectFilter")}
@@ -325,139 +322,105 @@ export function TaskBoard({
           </SelectTrigger>
           <SelectContent align="start">
             <SelectItem value={ALL_PROJECTS_FILTER}>{t("taskBoard.allProjects")}</SelectItem>
-            {projects.map((project) => (
+            {props.projects.map((project) => (
               <SelectItem key={project.id} value={project.id}>
                 {project.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <Button onClick={() => onCreateTask(selectedProjectId)} size="sm" type="button">
+        <Button
+          onClick={() => {
+            props.onCreateTask(props.selectedProjectId);
+          }}
+          size="sm"
+          type="button"
+        >
           <Plus aria-hidden="true" className="size-3.5" />
           {t("sidebar.newTask")}
         </Button>
       </div>
       <div className="task-board-grid">
         <TaskBoardColumn
-          count={visibleDrafts.length}
-          emptyLabel={t("taskBoard.emptyDrafts")}
+          count={todos.length}
+          emptyLabel={t("taskBoard.emptyTodos")}
           icon={<FileText className="size-3.5" />}
-          label={t("taskBoard.draft")}
-          tone="draft"
+          label={t("taskBoard.todo")}
+          tone="todo"
         >
-          {visibleDrafts.map((item) => {
-            const { projectId, record: draft } = item;
-            const attachmentFallback = t("composer.attachmentCount", {
-              count: draft.draft.attachments.length,
-            });
-            const summary = getProjectTodoSummary(draft, attachmentFallback);
+          {todos.map((item) => {
+            const title = getProjectTodoSummary(
+              item.record,
+              t("composer.attachmentCount", { count: item.record.draft.attachments.length }),
+            );
             return (
-              <TaskCard client={client}
-                attachmentCount={draft.draft.attachments.length}
-                id={draft.id}
-                projectId={projectId}
-                key={`${projectId}:${draft.id}`}
-                onOpen={() => onOpenDraft(item)}
-                projectName={projectNames.get(projectId) ?? projectId}
-                statusLabel={t("taskBoard.draft")}
-                title={summary}
-                tone="draft"
-                updatedAt={draft.updatedAt}
+              <TaskCard
+                client={props.client}
+                attachmentCount={item.record.draft.attachments.length}
+                id={item.record.id}
+                projectId={item.projectId}
+                key={`${item.projectId}:${item.record.id}`}
+                onOpen={() => {
+                  props.onOpenTodo(item);
+                }}
+                projectName={projectNames.get(item.projectId) ?? item.projectId}
+                statusLabel={t("taskBoard.todo")}
+                title={title}
+                tone="todo"
+                updatedAt={item.record.updatedAt}
               />
             );
           })}
         </TaskBoardColumn>
         <TaskBoardColumn
-          count={visibleRunning.length}
+          count={running.length}
           emptyLabel={t("taskBoard.emptyRunning")}
           icon={<Activity className="size-3.5" />}
           label={t("taskBoard.running")}
           tone="running"
         >
-          {visibleRunning.map((task) => (
-            <TaskCard client={client}
-              id={task.id}
-              projectId={task.projectId}
-              key={`${task.projectId}:${task.id}`}
-              onOpen={() => onOpenTask(task)}
-              projectName={projectNames.get(task.projectId) ?? task.projectId}
-              statusLabel={t("taskBoard.running")}
-              title={task.title}
-              tone="running"
-              {...(task.startedAt === undefined
-                ? {}
-                : {
-                    runningFor: t("taskBoard.runningFor", {
-                      duration: formatTaskBoardElapsed(task.startedAt, now) ?? "-",
-                    }),
-                  })}
-              {...(task.updatedAt === undefined ? {} : { updatedAt: task.updatedAt })}
-            />
-          ))}
+          {running.map((task) => openTaskCard(task, "running"))}
         </TaskBoardColumn>
         <TaskBoardColumn
-          count={visibleApproval.length}
+          count={approval.length}
           emptyLabel={t("taskBoard.emptyApproval")}
           icon={<CircleAlert className="size-3.5" />}
           label={t("taskBoard.approval")}
           tone="approval"
         >
-          {visibleApproval.map((task) => (
-            <TaskCard client={client}
-              id={task.id}
-              projectId={task.projectId}
-              key={`${task.projectId}:${task.id}`}
-              onOpen={() => onOpenTask(task)}
-              projectName={projectNames.get(task.projectId) ?? task.projectId}
-              statusLabel={t("taskBoard.approval")}
-              title={task.title}
-              tone="approval"
-              {...(task.updatedAt === undefined ? {} : { updatedAt: task.updatedAt })}
-            />
-          ))}
+          {approval.map((task) => openTaskCard(task, "approval"))}
         </TaskBoardColumn>
         <TaskBoardColumn
-          count={visibleCompleted.length}
-          emptyLabel={t(isCompletedPending ? "taskBoard.loading" : "taskBoard.emptyCompleted")}
+          count={completed.length}
+          emptyLabel={t(
+            props.isCompletedPending ? "taskBoard.loading" : "taskBoard.emptyCompleted",
+          )}
           emptyState={
-            completedError ? <CompletedLoadError onRetry={onRetryCompleted} /> : undefined
+            props.completedError ? (
+              <CompletedLoadError onRetry={props.onRetryCompleted} />
+            ) : undefined
           }
           icon={<CheckCircle2 className="size-3.5" />}
           label={t("taskBoard.completed")}
           onScroll={(event) => {
             const list = event.currentTarget;
-            const remaining = list.scrollHeight - list.scrollTop - list.clientHeight;
             if (
-              remaining <= 32 &&
-              hasNextCompletedPage &&
-              !isLoadingMoreCompleted &&
+              list.scrollHeight - list.scrollTop - list.clientHeight <= 32 &&
+              props.hasNextCompletedPage &&
+              !props.isLoadingMoreCompleted &&
               !completedLoadRequestedRef.current
             ) {
               completedLoadRequestedRef.current = true;
-              void onLoadMoreCompleted().catch(() => {
+              void props.onLoadMoreCompleted().catch(() => {
                 completedLoadRequestedRef.current = false;
               });
             }
           }}
           tone="completed"
         >
-          {visibleCompleted.map((task) => (
-            <TaskCard client={client}
-              id={task.id}
-              projectId={task.projectId}
-              key={`${task.projectId}:${task.id}`}
-              onOpen={() => onOpenTask(task)}
-              pinned={task.pinned}
-              projectName={projectNames.get(task.projectId) ?? task.projectId}
-              statusLabel={t("taskBoard.completed")}
-              title={task.title}
-              tone="completed"
-              unviewed={isTaskUnviewed(task.projectId, task.id)}
-              updatedAt={task.updatedAt}
-            />
-          ))}
-          {completedError ? <CompletedLoadError onRetry={onRetryCompleted} /> : null}
-          {isLoadingMoreCompleted ? (
+          {completed.map((task) => openTaskCard(task, "completed"))}
+          {props.completedError ? <CompletedLoadError onRetry={props.onRetryCompleted} /> : null}
+          {props.isLoadingMoreCompleted ? (
             <div className="task-board-page-loading" role="status">
               <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
               {t("taskBoard.loadingMore")}

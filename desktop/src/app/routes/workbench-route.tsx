@@ -20,8 +20,8 @@ function WorkbenchLayout() {
       const params = state.matches.at(-1)?.params;
       return {
         board: state.location.pathname.endsWith("/board"),
-        scheduledTasks: state.location.pathname.endsWith("/scheduled"),
-        draftId: params !== undefined && "draftId" in params ? params.draftId : undefined,
+        scheduled: state.location.pathname.endsWith("/scheduled"),
+        todoId: params !== undefined && "todoId" in params ? params.todoId : undefined,
         projectId: params !== undefined && "projectId" in params ? params.projectId : undefined,
         taskId: params !== undefined && "taskId" in params ? params.taskId : undefined,
       };
@@ -35,8 +35,8 @@ function WorkbenchLayout() {
     <WorkbenchBackground>
       <WorkbenchRoute
         board={routeParams.board}
-        scheduledTasks={routeParams.scheduledTasks}
-        {...(routeParams.draftId === undefined ? {} : { draftId: routeParams.draftId })}
+        scheduled={routeParams.scheduled}
+        {...(routeParams.todoId === undefined ? {} : { todoId: routeParams.todoId })}
         projectId={projectId}
         temporary={temporary}
         {...(routeParams.taskId === undefined ? {} : { taskId: routeParams.taskId })}

@@ -18,7 +18,7 @@ import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "@codexly/ui/core/workbench-inspector-documents";
 import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
-import { TaskBoardView } from "./task-board-view.js";
+import { TaskBoardView } from "@codexly/workbench/views/task-board-view";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { ScheduledTasksView } from "./scheduled-tasks-view.js";
 
