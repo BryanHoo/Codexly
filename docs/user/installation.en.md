@@ -22,7 +22,7 @@ Download only from this repository's [Releases](https://github.com/BryanHoo/Code
 
 Windows offers an NSIS installer and a portable ZIP. Choose the installer for automatic updates, run the downloaded `setup.exe`, and follow the prompts. Uninstall it through Windows Settings > Apps. To update a portable build, close the app and replace the complete extracted directory with the new version.
 
-For the portable build, rename the ZIP to `Codexly.zip` and open PowerShell in the download directory. Unblock the archive before extracting it completely; keep `codexly.exe`, its sibling `acp-host.exe`, and the `runtime` directory together:
+For the portable build, rename the ZIP to `Codexly.zip` and open PowerShell in the download directory. Unblock the archive and extract it completely. Keep `codexly.exe`, `codexly-daemon.exe`, `acp-host.exe`, and the `runtime` directory together.
 
 ```powershell
 Unblock-File -Path ".\Codexly.zip"
@@ -122,17 +122,17 @@ rm -rf "$HOME/Library/Caches/com.codexly.desktop"
 
 The system-directory cleanup above removes desktop logs, caches, and legacy data. Projects, tasks, attachments, and history projections live in the current user's `~/.codexly` (`%USERPROFILE%\.codexly` on Windows), shared with Web on the same host. Uninstalling does not delete it.
 
-Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex or CodeFree O) are separate and are not removed with it. See [FAQ (中文)](./faq.md) for backup and data locations.
+Delete that directory manually only if you intend to clear data for all local Codexly clients, after stopping all writes and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex or CodeFree O) are separate and are not removed with it. See [FAQ (中文)](./faq.md) for backup and data locations.
 
 ## Updates
 
 On Windows, when upgrading from CodeAgent, uninstall the old app in Windows Settings and keep its app data, then install Codexly. On macOS, install Codexly from the DMG, then move the old app to the Trash. If you used launch at login on either platform, enable it again in the new app.
 
-The Windows installer stops leftover agent runtimes in the current installation directory when updating or uninstalling. Starting with 0.69.3, the installer waits for Codexly to exit before stopping those runtimes. If the installer says it cannot replace `codexly.exe`, save your work, finish running tasks, quit Codexly completely, and click **Retry**. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
+Before replacing or uninstalling the app, save your work, let tasks finish, pause schedules with upcoming runs, quit desktop, and stop the Web servers. The background service normally exits after about two idle minutes. If the Windows installer detects that it still has files open, wait for it to exit and retry. Re-enable your schedules after updating.
 
 Check for new versions under **Settings → About → Software updates**. On builds that support in-app installation, choose **Update on restart**, **Check and notify**, or **Check manually** under **Automatic updates**. The first option downloads updates in the background while you work. When the download finishes, select **Restart and install** to apply it. Quitting normally does not install the update.
 
-For builds maintained through an external installer or system package manager, open the download link in **About**. For portable Windows builds, quit the app and replace the complete extracted directory, including the app, ACP host, and `runtime`. If you use a legacy macOS build, upgrade to macOS 14.5+ and install the current package manually.
+For builds maintained through an external installer or system package manager, open the download link in **About**. For portable Windows builds, quit the app and replace the complete extracted directory, including the app, background service, agent host, and `runtime`. If you use a legacy macOS build, upgrade to macOS 14.5+ and install the current package manually.
 
 An updater signature verifies the update artifact; it is separate from operating-system code signing and macOS notarization. Download only from [official Releases](https://github.com/BryanHoo/Codexly/releases).
 

@@ -2,7 +2,7 @@
 
 [用户指南](README.md) · [全部文档](../README.md) · [Web 与移动端](web.md) · [English](web-autostart.md)
 
-桌面应用请使用「设置 → 常规 → 开机启动」；本指南的后台 Web 服务可供电脑和移动浏览器访问，智能体运行于该服务所在主机。
+桌面应用请使用「设置 → 常规 → 开机启动」；本指南管理电脑和手机浏览器使用的 Web 入口。它与桌面应用共用本机后台，停用登录项后，已提交的任务仍会继续。
 
 此功能由 Web npm 包的 CLI 提供，用于当前用户登录系统后运行 Codexly。配置入口是 `codexly autostart`，本机和 LAN 模式均不打开浏览器。后台启动跳过启动前更新检查和终端询问，直接使用已安装版本。
 
@@ -81,7 +81,7 @@ CLI 使用 Windows 自带的 PowerShell、Task Scheduler和 `icacls`。企业策
 
 ### Ubuntu
 
-需要可访问的 systemd 用户管理器和 `loginctl`。普通环境绑定 `default.target`，由用户登录启动，包括由 PAM 建立用户管理器的 TTY/SSH 登录。不会执行 `loginctl enable-linger`。
+需要可访问的 systemd 用户管理器、`systemd-run` 和 `loginctl`。由登录服务启动的后台使用独立的用户作用域，重启浏览器入口时可以继续运行。普通环境绑定 `default.target`，由用户登录启动，包括由 PAM 建立用户管理器的 TTY/SSH 登录。不会执行 `loginctl enable-linger`。
 
 若已开启 linger，用户管理器可能在登录前启动。此时只允许在活动桌面会话中配置，并绑定 `graphical-session.target`；没有活动图形会话则报错。桌面环境必须实际管理该 target。之后改变 linger 设置时，请重新执行 `repair` 评估登录目标。此功能不支持无 systemd 用户会话的容器或 WSL 环境。
 

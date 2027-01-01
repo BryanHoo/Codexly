@@ -146,7 +146,7 @@ Chat and project conversations share the header's quick-open control. Select the
 
 Open **Scheduled tasks** from the sidebar footer to search, filter (All / Active / Inactive), create, and edit ACP scheduled plans in a split workspace. Plan creation and editing reuse the workbench composer and raw ACP agent options, with support for attachments, recurrence rules, and upcoming run previews (calendar expansion uses UTC+8). You can also click **Run now** to trigger an immediate run without shifting the recurring cursor, and open generated tasks from the run history.
 
-The host must remain awake with the desktop app or Web server running. An unknown execution outcome (`unknown`) pauses further runs and changes to the plan. If the run history links to a conversation, open it to check the outcome.
+Desktop and Web show the same plans. An enabled plan with a future run keeps the background service running after you close every client. Keep the host awake. After a reboot, launch desktop or Web, or enable startup at login. An unknown outcome (`unknown`) pauses further runs and changes to that plan. Open the linked conversation in the run history to check the result.
 
 Existing ACP scheduled plans remain available after upgrading. Recreate legacy non-ACP schedules in this workspace. Their previous run history stays outside the new plans.
 
@@ -161,7 +161,7 @@ Settings are organized into three groups:
 
 Under **Settings → General**, you can change the **Product name** and **Brand logo**. Upload a PNG, JPEG, or WebP up to 2 MB. Remove the custom logo to restore the default icon.
 
-On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Hiding it keeps the app running and preserves minimizing to the tray when closing the window; fully quit the app to stop background work. Web and mobile browsers do not offer this setting.
+On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Closing the window still minimizes the app to the tray. To stop a generation, use the stop control in the task. Web and mobile browsers do not offer this setting.
 
 New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agents (中文)](agents.md)
 
@@ -171,6 +171,8 @@ Turn off an agent in **Settings → ACP** to disconnect it and block connections
 
 ## Data across clients
 
-Desktop and Web under the same OS user on the same computer share projects, tasks, schedules, saved prompts, and history projections in `~/.codexly`. Mobile reads the Web host's data. Another computer does not automatically synchronize these directories. Shared storage does not imply simultaneous control of the same running agent session.
+Desktop and Web automatically connect to the same background service for the same OS account on the same computer. Projects, tasks, schedules, saved prompts, and history live in `~/.codexly`. Open the same task on a paired phone to follow replies, edit queued messages, approve actions, or answer questions. A request handled on another device needs no further action.
 
-Browsers connected to one Web server synchronize project todos and asynchronous questions, refreshing after reconnection or returning to the page. Drafts and pane preferences are not guaranteed to synchronize across devices. See [FAQ (中文)](faq.md) for backup and migration.
+If someone else changes a queued message or a todo while you edit it, review the latest version before saving. Reconnecting restores task state. If you lose the connection during a submission, check the conversation before sending again. Unsent drafts and pane layouts stay on each device.
+
+Submitted tasks continue when clients close. Once all clients disconnect and no work remains, the background service normally exits after about two minutes. Opening desktop or visiting a running Web server starts it again. Data does not automatically sync to a separate host. See [Backup and migration (中文)](faq.md).

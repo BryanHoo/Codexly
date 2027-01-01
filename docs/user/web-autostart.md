@@ -2,7 +2,7 @@
 
 [User guide](README.md) · [All docs](../README.md) · [Web and mobile](web.en.md) · [简体中文](web-autostart.zh-CN.md)
 
-For the desktop app, use **Settings → General → Launch at login**. This guide manages the Web server used by computer and mobile browsers; agents execute on its host.
+For the desktop app, use **Settings → General → Launch at login**. This guide manages the Web server used by browsers. It shares a local background service with desktop. Disabling the login entry leaves submitted tasks running.
 
 The Web npm package provides `codexly autostart` to run Codexly after the current user logs in. Both local and LAN modes keep the browser closed. Managed startup skips the initial update check and interactive prompts and uses the installed version.
 
@@ -81,7 +81,7 @@ Login startup runs silently without opening a browser or a visible command windo
 
 ### Ubuntu
 
-Requires an accessible systemd user manager and `loginctl`. Normal configurations use `default.target`, supporting desktop and PAM-managed TTY/SSH logins. The CLI never enables linger.
+Requires an accessible systemd user manager, `systemd-run`, and `loginctl`. The login service starts the background process in a separate user scope so that tasks can continue during a Web server restart. Normal configurations use `default.target`, supporting desktop and PAM-managed TTY/SSH logins. The CLI never enables linger.
 
 With linger enabled, the user manager can start before login. Configuration therefore requires an active graphical session and uses `graphical-session.target`. A headless linger configuration is rejected. The desktop must actually manage that target. Run `repair` after changing linger settings to reassess the login target. Containers or WSL environments without a systemd user session are unsupported.
 
