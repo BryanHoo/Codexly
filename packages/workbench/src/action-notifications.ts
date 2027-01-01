@@ -38,11 +38,15 @@ function readNotificationOptions(
   };
 }
 
+// 配对和启动失败可能早于语言资源就绪。通知不能把成功的后台操作变成失败。
+const actionLanguage = () => (i18n.isInitialized ? i18n.language : "zh-CN");
+
 export function actionErrorMessage(error: unknown): string {
-  if (isForkHistoryDeletionError(error)) {
+  if (i18n.isInitialized && isForkHistoryDeletionError(error)) {
     return i18n.t("errors.taskDeletionBlockedByForks", { ns: "common" });
   }
-  return notificationGuidance(error, i18n.language) ?? displayError(error, i18n.language);
+  const language = actionLanguage();
+  return notificationGuidance(error, language) ?? displayError(error, language);
 }
 
 export function notifyActionError(error: unknown): void {
@@ -57,7 +61,7 @@ export function notifyActionSuccess(message: string | { result: ActionResult }):
   toast.success(
     typeof message === "string"
       ? message
-      : actionResults[message.result][i18n.language.startsWith("en") ? 1 : 0],
+      : actionResults[message.result][actionLanguage().startsWith("en") ? 1 : 0],
   );
 }
 

@@ -62,6 +62,28 @@ describe("AccessSessionController", () => {
     expect(queryClient.getQueryData(["projects"])).toBeUndefined();
   });
 
+  it("退出后的迟到状态响应不能重新打开已撤销的会话", async () => {
+    const { client } = createClient();
+    const stale = Promise.withResolvers<Awaited<ReturnType<typeof client.getAccessStatus>>>();
+    client.getAccessStatus.mockReturnValueOnce(stale.promise);
+    const controller = new AccessSessionController(client, new QueryClient());
+    const loading = controller.load();
+    await controller.logout();
+    stale.resolve({ authenticated: true, mode: "local", version: 1 });
+    await loading;
+    expect(controller.getSnapshot().status?.authenticated).toBe(false);
+  });
+
+  it("401 撤销优先于迟到的配对成功响应", async () => {
+    const { client, unauthorized } = createClient();
+    const controller = new AccessSessionController(client, new QueryClient());
+    controller.start();
+    const pairing = controller.pair("one-time-code");
+    unauthorized();
+    await pairing;
+    expect(controller.getSnapshot().status?.authenticated).toBe(false);
+  });
+
   it("pairs and logs out without storing the pairing code in Query Cache", async () => {
     const { client } = createClient();
     const queryClient = new QueryClient();

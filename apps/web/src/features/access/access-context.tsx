@@ -88,13 +88,18 @@ export class AccessSessionController {
   }
 
   public async pair(code: string): Promise<void> {
+    const generation = ++this.#generation;
     this.#setState({ ...this.#state, error: null, pairing: true });
     try {
       const status = await this.#client.pairAccess(code);
+      // 401、退出和停止订阅都会废弃旧请求，迟到的成功响应不能重新挂载敏感查询。
+      if (generation !== this.#generation) return;
       this.#setState({ error: null, loading: false, pairing: false, status });
       notifyActionSuccess({ result: "paired" });
     } catch (error) {
-      this.#setState({ ...this.#state, error: null, pairing: false });
+      if (generation === this.#generation) {
+        this.#setState({ ...this.#state, error: null, pairing: false });
+      }
       notifyActionError(error);
     }
   }
@@ -102,6 +107,7 @@ export class AccessSessionController {
   public async logout(): Promise<void> {
     try {
       const status = await this.#client.logoutAccess();
+      this.#generation += 1;
       this.#queryClient.clear();
       this.#setState({ error: null, loading: false, pairing: false, status });
       notifyActionSuccess({ result: "signedOut" });
