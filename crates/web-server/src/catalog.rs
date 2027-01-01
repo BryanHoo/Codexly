@@ -13,7 +13,9 @@ pub fn failure(e: CatalogError) -> Response {
             "PROJECT_NOT_FOUND",
             "Project not found",
         ),
-        CatalogError::ProjectPathInUse | CatalogError::ProjectRootChanged => {
+        CatalogError::ProjectPathInUse
+        | CatalogError::ProjectRootChanged
+        | CatalogError::SavedPromptChanged => {
             error(StatusCode::CONFLICT, &e.to_string(), &e.to_string())
         }
         CatalogError::TaskRunning => error(StatusCode::CONFLICT, "TASK_RUNNING", &e.to_string()),

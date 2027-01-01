@@ -688,6 +688,8 @@ pub enum CatalogError {
     ProjectNotFound,
     #[error("duplicate")]
     DuplicatePrompt,
+    #[error("SAVED_PROMPT_CHANGED")]
+    SavedPromptChanged,
     #[error("PROJECT_PATH_IN_USE")]
     ProjectPathInUse,
     #[error("PROJECT_ROOT_CHANGED")]

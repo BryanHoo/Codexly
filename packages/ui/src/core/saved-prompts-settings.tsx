@@ -9,6 +9,7 @@ import { Input } from "./input.js";
 import { SettingsDropdown } from "./settings-dropdown.js";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.js";
 import {
+  handleSavedPromptError,
   removeSharedPrompt,
   useSavedPrompts,
   useSavedPromptsStatus,
@@ -261,11 +262,13 @@ export function SavedPromptsSettings({
                   try {
                     busy.current = true;
                     setPending(true);
-                    await removeSharedPrompt(deleting.id);
+                    await removeSharedPrompt(deleting);
                     setDeleting(undefined);
                     toast.success(copy.deleted);
-                  } catch {
-                    toast.error(copy.errors.storage);
+                  } catch (cause) {
+                    const reason = handleSavedPromptError(cause);
+                    if (reason === "changed") setDeleting(undefined);
+                    toast.error(copy.errors[reason]);
                   } finally {
                     busy.current = false;
                     setPending(false);

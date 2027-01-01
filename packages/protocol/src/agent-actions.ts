@@ -343,6 +343,7 @@ export type InterruptAgentTurnResponse = Readonly<Static<typeof InterruptAgentTu
 export const AgentMutationErrorCodeSchema = Type.Union([
   Type.Literal("QUEUE_CHANGED"),
   Type.Literal("TASK_TITLE_CHANGED"),
+  Type.Literal("SAVED_PROMPT_CHANGED"),
   Type.Literal("PROJECT_TODO_CHANGED"),
   Type.Literal("PROJECT_TODO_NOT_FOUND"),
   Type.Literal("SUBMISSION_OUTCOME_UNKNOWN"),

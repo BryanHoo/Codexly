@@ -598,6 +598,19 @@ test("提示词编辑期间实时接收另一端的变更且保留草稿 @cross-
     await save("另一端的更新");
     await expect(page.locator("#settings-panel-prompts").getByText("另一端的更新")).toBeAttached();
     await expect(draft).toHaveValue("本端草稿");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("提示词已被修改或删除");
+    await expect(draft).toHaveValue("本端草稿");
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await page.getByRole("button", { name: "放弃修改" }).click();
+    await page.getByRole("button", { name: "删除" + name }).click();
+    await save("删除前的新内容");
+    await page.getByRole("button", { name: "确认删除" }).click();
+    await expect(page.getByText(/提示词已被修改或删除/u)).toBeVisible();
+    const result = await request.post(api, { data: { action: "list" } });
+    expect(await result.json()).toContainEqual(
+      expect.objectContaining({ id, content: "删除前的新内容" }),
+    );
   } finally {
     await page.close();
     await request.post(api, { data: { action: "remove", id } });

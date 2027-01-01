@@ -198,7 +198,7 @@ it("不同启动目录复用临时任务的实际工作区，允许授权端中�
   }
 });
 
-it("受限入口只读写全局及已授权项目的提示词，导入或改归属失败时原值不动", async () => {
+it("受限入口只读写全局及已授权项目的提示词，阻止越权导入、并发覆盖和删除后重放", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "prompts-scope-")));
   const visible = join(root, "visible");
   const hidden = join(root, "hidden");
@@ -226,7 +226,9 @@ it("受限入口只读写全局及已授权项目的提示词，导入或改归�
     };
     await full.syncSavedPrompts({ action: "import", prompts: [global, other] });
     const permitted = [global, own];
-    expect.soft(await limited.syncSavedPrompts({ action: "save", prompt: own })).toEqual(permitted);
+    const create = { action: "save", prompt: own, expected: null } as const;
+    expect(await limited.syncSavedPrompts(create)).toEqual(permitted);
+    expect(await limited.syncSavedPrompts(create)).toEqual(permitted);
     expect.soft(await limited.syncSavedPrompts({ action: "list" })).toEqual(permitted);
     const outside = { ...other, id: own.id, name: "转出" };
     const denied = { status: 400, code: "PROJECT_PATH_OUTSIDE_WORKSPACE" };
@@ -234,6 +236,7 @@ it("受限入口只读写全局及已授权项目的提示词，导入或改归�
       { action: "save", prompt: outside },
       { action: "save", prompt: { ...global, id: other.id, name: "转入" } },
       { action: "remove", id: other.id },
+      { action: "remove", id: other.id, expected: { ...other, content: "错" } },
       {
         action: "import",
         prompts: [
@@ -245,6 +248,37 @@ it("受限入口只读写全局及已授权项目的提示词，导入或改归�
       await expect.soft(limited.syncSavedPrompts(request)).rejects.toMatchObject(denied);
     }
     expect(await full.syncSavedPrompts({ action: "list" })).toEqual([global, other, own]);
+
+    // 两个独立入口使用同一基线并发编辑，只能有一份生效。赢家重试和重复删除仍应成功。
+    const edit = (content: string) =>
+      ({ action: "save", expected: own, prompt: { ...own, content } }) as const;
+    const first = edit("本机");
+    const second = edit("远端");
+    const results = await Promise.allSettled([
+      full.syncSavedPrompts(first),
+      limited.syncSavedPrompts(second),
+    ]);
+    const changed = { status: 409, code: "SAVED_PROMPT_CHANGED", retryable: false };
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: changed,
+    });
+    const winner = results[0].status === "fulfilled" ? first : second;
+    const remove = (expected: typeof global) =>
+      ({ action: "remove", id: own.id, expected }) as const;
+    await expect(limited.syncSavedPrompts(remove(global))).rejects.toMatchObject({
+      status: 400,
+      code: "INVALID_REQUEST",
+    });
+    await expect(limited.syncSavedPrompts(remove(own))).rejects.toMatchObject(changed);
+    await expect(full.syncSavedPrompts(create)).rejects.toMatchObject(changed);
+    expect(await limited.syncSavedPrompts(winner)).toEqual([global, winner.prompt]);
+    expect(await full.syncSavedPrompts(remove(winner.prompt))).toEqual([global, other]);
+    expect(await limited.syncSavedPrompts(remove(winner.prompt))).toEqual([global]);
+    for (const request of [winner, create]) {
+      await expect(limited.syncSavedPrompts(request)).rejects.toMatchObject(changed);
+    }
+    expect(await full.syncSavedPrompts({ action: "list" })).toEqual([global, other]);
   } finally {
     await Promise.all([owner.close(), peer.close()]);
     await rm(root, { recursive: true, force: true });

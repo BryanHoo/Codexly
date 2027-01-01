@@ -19,7 +19,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
     db.execute_batch(string(sql()?, "schema")?)
         .map_err(db_error)
 }
-fn encode(prompt: &Value) -> Result<String, CatalogError> {
+fn validated_fields(prompt: &Value) -> Result<(&str, &str, &str), CatalogError> {
     let id = string(prompt, "id")?;
     let name = string(prompt, "name")?.trim();
     let content = string(prompt, "content")?;
@@ -35,6 +35,10 @@ fn encode(prompt: &Value) -> Result<String, CatalogError> {
     {
         return Err(CatalogError::InvalidMessage);
     }
+    Ok((id, name, content))
+}
+fn encode(prompt: &Value) -> Result<String, CatalogError> {
+    let (id, name, content) = validated_fields(prompt)?;
     let mut value = json!({"id":id,"name":name,"content":content,"nameKey":name.to_lowercase()});
     if let Some(project) = prompt.get("projectId") {
         value["projectId"] = project.clone();
@@ -72,6 +76,58 @@ fn visible_projects(db: &Connection, scope: ProjectPage) -> Result<HashSet<Strin
         }
     }
     Ok(visible)
+}
+
+// 在写事务内先检查项目权限，再比较打开编辑框时的原值。省略 expected 的旧客户端保留原接口。
+fn check_expected(db: &Connection, input: &Value, id: &str) -> Result<(), CatalogError> {
+    let Some(expected) = input.get("expected") else {
+        return Ok(());
+    };
+    let removing = input["action"] == "remove";
+    if expected.is_null() {
+        if removing {
+            return Err(CatalogError::InvalidMessage);
+        }
+    } else if validated_fields(expected)?.0 != id {
+        return Err(CatalogError::InvalidMessage);
+    }
+
+    let matches = db
+        .query_row(
+            "SELECT name,content,project_id FROM saved_prompts WHERE id=?",
+            [id],
+            |row| {
+                let name: String = row.get(0)?;
+                let content: String = row.get(1)?;
+                let project: Option<String> = row.get(2)?;
+                let same = |value: &Value| {
+                    value["name"].as_str().is_some_and(|s| s.trim() == name)
+                        && value["content"] == content
+                        && value["projectId"].as_str() == project.as_deref()
+                };
+                // 回包丢失后的同值重试已经达成目标，不要求旧值仍在。
+                Ok(same(expected) || (!removing && same(&input["prompt"])))
+            },
+        )
+        .optional()
+        .map_err(db_error)?;
+    let accepted = match matches {
+        Some(same) => same,
+        None if removing => true,
+        // 新建显式传 null。已有导入回执但记录不存在，说明创建后又被删除，重放不能复活它。
+        None if expected.is_null() => !db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM saved_prompt_imports WHERE id=?)",
+                [id],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(db_error)?,
+        None => false,
+    };
+    if !accepted {
+        return Err(CatalogError::SavedPromptChanged);
+    }
+    Ok(())
 }
 
 fn execute(
@@ -120,6 +176,7 @@ fn execute(
         "save" => {
             authorize(&input["prompt"])?;
             let prompt = encode(&input["prompt"])?;
+            check_expected(&transaction, input, string(&input["prompt"], "id")?)?;
             let duplicate = transaction
                 .query_row(string(sql, "duplicate")?, [&prompt], |_| Ok(true))
                 .optional()
@@ -160,7 +217,8 @@ fn execute(
                 return Err(CatalogError::InvalidMessage);
             }
             authorize(input)?;
-            let payload = input.to_string();
+            check_expected(&transaction, input, id)?;
+            let payload = json!({"id":id}).to_string();
             transaction
                 .execute(string(sql, "receipt")?, [&payload])
                 .map_err(db_error)?;

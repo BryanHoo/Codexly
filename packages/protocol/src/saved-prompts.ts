@@ -21,6 +21,7 @@ export const SavedPromptsRequestSchema = Type.Object(
       Type.Literal("import"),
     ]),
     prompt: Type.Optional(SavedPromptSchema),
+    expected: Type.Optional(Type.Union([SavedPromptSchema, Type.Null()])),
     id: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     prompts: Type.Optional(Type.Array(SavedPromptSchema, { maxItems: 1000 })),
   },
@@ -29,7 +30,10 @@ export const SavedPromptsRequestSchema = Type.Object(
     anyOf: [
       { properties: { action: { const: "list" } } },
       { properties: { action: { const: "save" } }, required: ["prompt"] },
-      { properties: { action: { const: "remove" } }, required: ["id"] },
+      {
+        properties: { action: { const: "remove" }, expected: SavedPromptSchema },
+        required: ["id"],
+      },
       { properties: { action: { const: "import" } }, required: ["prompts"] },
     ],
   },
@@ -37,6 +41,6 @@ export const SavedPromptsRequestSchema = Type.Object(
 export type SharedSavedPrompt = Static<typeof SavedPromptSchema>;
 export type SavedPromptsRequest =
   | { action: "list" }
-  | { action: "save"; prompt: SharedSavedPrompt }
-  | { action: "remove"; id: string }
+  | { action: "save"; prompt: SharedSavedPrompt; expected?: SharedSavedPrompt | null }
+  | { action: "remove"; id: string; expected?: SharedSavedPrompt }
   | { action: "import"; prompts: readonly SharedSavedPrompt[] };

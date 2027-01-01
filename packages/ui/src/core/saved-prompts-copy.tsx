@@ -46,6 +46,7 @@ export function savedPromptsCopy(language: string) {
         discard: "放弃修改",
         continue: "继续编辑",
         errors: {
+          changed: "提示词已被修改或删除。请先复制需要保留的内容，再回到列表核对。",
           name: "请输入标题（最多 80 个字符）",
           content: "请输入提示词内容（最多 20000 个字符）",
           duplicate: "此标题已被使用，请换一个（同一范围内不能重复）",
@@ -102,6 +103,8 @@ export function savedPromptsCopy(language: string) {
         discard: "Discard changes",
         continue: "Keep editing",
         errors: {
+          changed:
+            "This prompt was changed or deleted. Copy any edits you want to keep and check the latest list.",
           name: "Enter a title (up to 80 characters)",
           content: "Enter prompt content (up to 20000 characters)",
           duplicate: "This title is already used in this scope. Choose another one.",

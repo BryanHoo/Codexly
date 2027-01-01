@@ -10,7 +10,7 @@ import { Input } from "./input.js";
 import { SettingsDropdown } from "./settings-dropdown.js";
 import { Textarea } from "./textarea.js";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.js";
-import { saveSharedPrompt } from "./saved-prompts-store.js";
+import { handleSavedPromptError, saveSharedPrompt } from "./saved-prompts-store.js";
 import { savedPromptsCopy } from "./saved-prompts-copy.js";
 import { toast } from "./notifications.js";
 
@@ -66,15 +66,13 @@ export default function SavedPromptEditor({
     try {
       busy.current = true;
       setPending(true);
-      await saveSharedPrompt(draft, promptId);
+      await saveSharedPrompt(draft, promptId ? { ...initialDraft, id: promptId } : undefined);
       onClose();
       toast.success(copy.saved);
     } catch (cause) {
-      const duplicate =
-        cause instanceof Error &&
-        (cause.message === "duplicate" || ("status" in cause && cause.status === 409));
-      if (duplicate) setError("duplicate");
-      else toast.error(copy.errors.storage);
+      const reason = handleSavedPromptError(cause);
+      if (reason === "storage") toast.error(copy.errors.storage);
+      else setError(reason);
     } finally {
       busy.current = false;
       setPending(false);

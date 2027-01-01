@@ -86,22 +86,35 @@ export function configureSavedPrompts(
   setSyncStatus("loading");
   savedPromptsStore.refresh();
 }
-export async function saveSharedPrompt(draft: SavedPromptDraft, id?: string) {
+export async function saveSharedPrompt(draft: SavedPromptDraft, original?: SharedSavedPrompt) {
+  const id = original?.id;
   const invalid = validateSavedPrompt(draft);
   if (invalid) throw new Error(invalid);
   if (!remote) return savedPromptsStore.save(draft, id);
   const prompt = { ...draft, name: draft.name.trim(), id: id ?? createUuid() };
-  await remote.run({ action: "save", prompt });
+  await remote.run({ action: "save", prompt, expected: original ?? null });
   setSyncStatus("ready");
   return prompt;
 }
-export async function removeSharedPrompt(id: string) {
+export async function removeSharedPrompt(original: SharedSavedPrompt) {
   if (!remote) {
-    savedPromptsStore.remove(id);
+    savedPromptsStore.remove(original.id);
     return;
   }
-  await remote.run({ action: "remove", id });
+  await remote.run({ action: "remove", id: original.id, expected: original });
   setSyncStatus("ready");
+}
+export function handleSavedPromptError(cause: unknown) {
+  if (cause instanceof Error) {
+    if ("code" in cause && cause.code === "SAVED_PROMPT_CHANGED") {
+      // 断线时可能漏掉工作台信号，冲突后补读列表，编辑框仍持有打开时的草稿。
+      onChange();
+      return "changed";
+    }
+    if (cause.message === "duplicate" || ("status" in cause && cause.status === 409))
+      return "duplicate";
+  }
+  return "storage";
 }
 function syncPrompts(invalidated: boolean) {
   if (!remote || document.visibilityState === "hidden") return;
