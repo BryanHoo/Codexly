@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { Skeleton } from "@codexly/ui/core/skeleton";
 import { ArchivedTaskListView } from "../../../features/workbench/components/archived-tasks-dialog.js";
-import { WorkbenchInspectorChanges } from "../../../features/workbench/components/workbench-inspector-changes.js";
+import { WorkbenchInspectorChanges } from "@codexly/workbench/views/workbench-inspector-changes";
 
 describe("共享加载骨架", () => {
   it.each(["list", "conversation", "settings", "cards", "workspace", "code"] as const)(

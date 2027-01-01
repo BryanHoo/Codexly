@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
-import { CommitChangesPanel as WebPanel } from "../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
-import { CommitChangesPanel as DesktopPanel } from "../../src/features/workbench/components/commit-changes-panel.js";
+import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
+import { getSafeLocalStorage } from "../../../apps/web/src/shared/lib/browser-storage.js";
+import { appPreferenceStorage } from "../../src/platform/tauri/app-storage.js";
 import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
 import "../../src/shared/styles/globals.css";
 
 it.each([
-  ["Web", WebPanel, webLanguage, 390],
-  ["桌面", DesktopPanel, desktopLanguage, 900],
+  ["Web", getSafeLocalStorage(), webLanguage, 390],
+  ["桌面", appPreferenceStorage, desktopLanguage, 900],
 ] as const)(
   "%s AI 生成提交全部选中文件",
-  async (platform, Panel, setLanguage, width) => {
+  async (platform, storage, setLanguage, width) => {
     await setLanguage("zh-CN");
     const paths = Array.from(
       { length: 501 },
@@ -24,7 +25,7 @@ it.each([
     await using screen = await render(
       <div style={{ height: 600, width }}>
         <TooltipProvider>
-          <Panel
+          <Panel storage={storage}
             draftScope={`git-generation-scope-${platform}`}
             gitStatus={{
               baseBranches: [],
@@ -61,9 +62,9 @@ it.each([
 );
 
 it.each([
-  ["Web", WebPanel, webLanguage],
-  ["桌面", DesktopPanel, desktopLanguage],
-] as const)("%s 关闭提交信息生成会取消请求并保留手写内容", async (platform, Panel, setLanguage) => {
+  ["Web", getSafeLocalStorage(), webLanguage],
+  ["桌面", appPreferenceStorage, desktopLanguage],
+] as const)("%s 关闭提交信息生成会取消请求并保留手写内容", async (platform, storage, setLanguage) => {
   await setLanguage("zh-CN");
   const result = Promise.withResolvers<string>();
   const onGenerateMessage = vi.fn((_request: unknown, _signal: AbortSignal) => result.promise);
@@ -72,7 +73,7 @@ it.each([
     return (
       <TooltipProvider>
         <button type="button" onClick={() => setEnabled(false)}>关闭生成</button>
-        <Panel
+        <Panel storage={storage}
           draftScope={`git-generation-disabled-${platform}`}
           gitStatus={{
             baseBranches: [], branches: [], branch: "main", repositoryMode: "root",

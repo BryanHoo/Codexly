@@ -1,14 +1,10 @@
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import { engineModelsQuery, engineSettingsQuery, engineSettingsMutation } from "@codexly/frontend-core/engine-settings-query";
-import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { NativeClient } from "@/platform/native-client-contract.js";
 import type {
   AgentProjectDefaults,
-  CommitProjectChangesRequest,
-  GenerateCommitMessageRequest,
-  ProjectGitHistoryPage,
 } from "@/protocol/index.js";
-import { infiniteQueryOptions, mutationOptions, queryOptions } from "@tanstack/react-query";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
 import {
   nativeClient,
@@ -16,13 +12,10 @@ import {
   type NativeModelsClient,
   type NativeSettingsClient,
   type NativeSkillsClient,
-  type NativeGitStatusClient,
-  type NativeGitHistoryClient,
   type NativeFileTreeReadClient,
   type NativeProjectOpenClient,
   type NativeReadClient,
 } from "./project-query-contracts.js";
-import { shouldRetryGitQuery } from "./project-git-error.js";
 
 type TaskPinMutationInput = Readonly<{
   pinned: boolean;
@@ -196,109 +189,7 @@ export function projectReorderMutationOptions(
   });
 }
 
-export function projectGitStatusQueryOptions(
-  projectId: string,
-  rootPath: string,
-  client: NativeGitStatusClient = nativeClient,
-  enabled = true,
-) {
-  return queryOptions({
-    enabled,
-    queryFn: ({ signal }) => client.getProjectGitStatus(projectId, { rootPath }, { signal }),
-    queryKey: ["projects", projectId, rootPath, "git-status"] as const,
-    // 初次允许探测；确认非 Git 后仅显式刷新，避免挂载和窗口聚焦重复读取。
-    refetchOnMount: (query) =>
-      query.state.data === undefined || isRootGitProject(query.state.data) ? "always" : false,
-    refetchOnWindowFocus: (query) => isRootGitProject(query.state.data),
-    retry: shouldRetryGitQuery,
-  });
-}
-
-export function projectGitRepositoryStatusQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | null,
-  enabled: boolean,
-  client: NativeGitStatusClient = nativeClient,
-) {
-  return queryOptions({
-    enabled: enabled && repository !== null,
-    queryFn: ({ signal }) =>
-      repository === null
-        ? Promise.reject(new Error("Git repository is not selected"))
-        : client.getProjectGitStatus(projectId, { repository, rootPath }, { signal }),
-    queryKey: ["projects", projectId, rootPath, "git-status", repository] as const,
-    retry: shouldRetryGitQuery,
-  });
-}
-
-export function projectGitHistoryInfiniteQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | undefined,
-  enabled: boolean,
-  client: NativeGitHistoryClient = nativeClient,
-) {
-  return infiniteQueryOptions<
-    ProjectGitHistoryPage,
-    Error,
-    { pageParams: (string | undefined)[]; pages: ProjectGitHistoryPage[] },
-    readonly ["projects", string, string, "git-history", string | null],
-    string | undefined
-  >({
-    enabled,
-    getNextPageParam: (lastPage, _pages, lastPageParam) =>
-      lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-        ? undefined
-        : lastPage.nextCursor,
-    initialPageParam: undefined,
-    queryFn: ({ pageParam, signal }) =>
-      client.getProjectGitHistory(
-        projectId,
-        {
-          ...(pageParam === undefined ? {} : { cursor: pageParam }),
-          ...(repository === undefined ? {} : { repository }),
-          rootPath,
-        },
-        { signal },
-      ),
-    queryKey: ["projects", projectId, rootPath, "git-history", repository ?? null] as const,
-  });
-}
-
-export function projectCommitMessageMutationOptions(
-  projectId: string,
-  rootPath: string,
-  client: Pick<NativeClient, "generateCommitMessage"> = nativeClient,
-) {
-  return mutationOptions({
-    // 生成结果会直接回填提交信息，仅失败时需要额外通知。
-    meta: { actionNotification: { successMessage: false } },
-    mutationFn: ({ signal, ...request }: GenerateCommitMessageRequest & { signal?: AbortSignal }) => {
-      return signal
-        ? client.generateCommitMessage(projectId, rootPath, request, { signal })
-        : client.generateCommitMessage(projectId, rootPath, request);
-    },
-    mutationKey: ["projects", projectId, rootPath, "git", "commit-message"] as const,
-    scope: { id: `project-git-message:${projectId}:${rootPath}` },
-  });
-}
-
-export function projectCommitChangesMutationOptions(
-  projectId: string,
-  rootPath: string,
-  client: Pick<NativeClient, "commitProjectChanges">,
-  refreshSnapshot: () => Promise<string>,
-) {
-  return mutationOptions({
-    mutationFn: async (request: CommitProjectChangesRequest) =>
-      client.commitProjectChanges(projectId, rootPath, request.repository === undefined
-        ? { ...request, expectedSnapshot: await refreshSnapshot() }
-        : request),
-    mutationKey: ["projects", projectId, rootPath, "git", "commit"] as const,
-    scope: { id: `project-git-mutation:${projectId}:${rootPath}` },
-  });
-}
+export { projectGitStatusQueryOptions, projectGitDetailedStatusQueryOptions, projectGitRepositoryStatusQueryOptions, projectGitHistoryInfiniteQueryOptions, projectCommitMessageMutationOptions, projectCommitChangesMutationOptions } from "@codexly/workbench/project-git-queries";
 
 export function projectFileTreeQueryOptions(
   projectId: string,

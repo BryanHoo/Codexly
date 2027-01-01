@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { useState } from "react";
 import type { ProjectGitStatus } from "@/protocol/index.js";
-import { CommitChangesTreeSection } from "./commit-changes-tree.js";
+import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
 import "../../../shared/styles/globals.css";
 
 it.for(["tree", "list"] as const)("万级文件仅挂载可见行，滚动到底仍能预览末尾文件（%s）", async (viewMode) => {
@@ -27,7 +27,7 @@ it.for(["tree", "list"] as const)("万级文件仅挂载可见行，滚动到底
 
 it("打开提交面板不请求整仓 Diff", async () => {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-  const { CommitChangesController } = await import("./commit-changes-controller.js");
+  const { CommitChangesController } = await import("@codexly/workbench/views/commit-changes-controller");
   const { nativeClient } = await import("../../projects/project-queries.js");
   const { TooltipProvider } = await import("../../../shared/components/core/tooltip.js");
   const queryClient = new QueryClient();

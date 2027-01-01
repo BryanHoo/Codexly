@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { CommitChangesPanel as DesktopPanel } from "./commit-changes-panel.js";
-import { CommitChangesPanel as WebPanel } from "../../../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
+import { CommitChangesPanel as Panel } from "@codexly/workbench/views/commit-changes-panel";
+import { getSafeLocalStorage } from "../../../../../apps/web/src/shared/lib/browser-storage.js";
+import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
 
-for (const [platform, Panel] of [["desktop", DesktopPanel], ["web", WebPanel]] as const) {
+for (const [platform, storage] of [["desktop", appPreferenceStorage], ["web", getSafeLocalStorage()]] as const) {
   it.each([
     { closeDuringCommit: true, succeeds: true },
     { closeDuringCommit: false, succeeds: true },
@@ -25,7 +26,7 @@ for (const [platform, Panel] of [["desktop", DesktopPanel], ["web", WebPanel]] a
       return <TooltipProvider>
         <button onClick={() => { setOpen(true); }}>重新打开</button>
         <button onClick={() => { if (succeeds) finish(); else fail(new Error("commit failed")); }}>完成提交</button>
-        {open ? <div style={{ width: 420, height: 600 }}><Panel
+        {open ? <div style={{ width: 420, height: 600 }}><Panel storage={storage}
           draftScope={draftScope}
           gitStatus={{ branch: "main", branches: [], baseBranches: [], repositoryMode: "root", snapshot: "a".repeat(64), staged: [], unstaged: [{ path: "app.ts", kind: "update", diff: "", stats: { additions: 1, removals: 0 } }] }}
           onCommit={async () => { if (closeDuringCommit) setOpen(false); await pending; }}

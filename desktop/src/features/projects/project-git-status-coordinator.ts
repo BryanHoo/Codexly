@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
 import { installProjectGitStatusFocusRefresh } from "./project-git-focus-refresh.js";
-import { isGitUnavailableError } from "./project-git-error.js";
+import { isGitUnavailableError } from "@codexly/workbench/project-git-queries";
 import { type NativeGitStatusClient, projectGitStatusQueryOptions } from "./project-queries.js";
 
 export * from "@codexly/frontend-core/project-git-status-coordinator";

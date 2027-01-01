@@ -71,6 +71,8 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
             {...(cancelBackground ? { onCancelAcpBackground: cancelBackground } : {})}
             contextOnly={temporary}
             expandedFileTreePaths={expandedFileTreePaths}
+            gitStatusDetails={context.gitStatusDetailsQuery.data}
+            gitStatusDetailsError={context.gitStatusDetailsQuery.error}
             gitStatusError={gitStatusQuery.error}
             gitStatusPending={gitStatusQuery.isPending}
             gitStatusRefreshing={gitStatusQuery.isFetching}

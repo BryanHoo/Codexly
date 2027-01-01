@@ -4,16 +4,9 @@ import {
   engineSettingsQuery,
   engineSettingsMutation,
 } from "@codexly/frontend-core/engine-settings-query";
-import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { CodexlyClient } from "@codexly/client";
-import type {
-  AgentProjectDefaults,
-  AgentTaskSettings,
-  CommitProjectChangesRequest,
-  GenerateCommitMessageRequest,
-  ProjectGitHistoryPage,
-} from "@codexly/protocol";
-import { infiniteQueryOptions, mutationOptions, queryOptions } from "@tanstack/react-query";
+import type { AgentProjectDefaults, AgentTaskSettings } from "@codexly/protocol";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
 import {
   codexlyClient,
@@ -21,8 +14,6 @@ import {
   type CodexlyModelsClient,
   type CodexlySettingsClient,
   type CodexlySkillsClient,
-  type CodexlyGitStatusClient,
-  type CodexlyGitHistoryClient,
   type CodexlyFileTreeReadClient,
   type CodexlyProjectOpenClient,
   type CodexlyReadClient,
@@ -218,165 +209,14 @@ export function projectReorderMutationOptions(
   });
 }
 
-export function projectGitStatusQueryOptions(
-  projectId: string,
-  rootPath: string,
-  client: CodexlyGitStatusClient = codexlyClient,
-  enabled = true,
-) {
-  return queryOptions({
-    enabled,
-    queryFn: ({ signal }) => client.getProjectGitStatus(projectId, { rootPath }, { signal }),
-    queryKey: ["projects", projectId, rootPath, "git-status"] as const,
-    // 初次允许探测；确认非 Git 后仅显式刷新，避免挂载和窗口聚焦重复读取。
-    refetchOnMount: (query) =>
-      query.state.data === undefined || isRootGitProject(query.state.data) ? "always" : false,
-    refetchOnWindowFocus: (query) => isRootGitProject(query.state.data),
-    retry: 1,
-  });
-}
-
-export function projectGitDetailedStatusQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | null,
-  snapshot: string,
-  enabled: boolean,
-  client: CodexlyGitStatusClient = codexlyClient,
-) {
-  return queryOptions({
-    enabled,
-    gcTime: 0,
-    staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async ({ signal }) => {
-      // 面板只拉取路径和行数，补丁由当前预览单独加载。切换工作树或关闭面板时取消续页。
-      const query = { paged: true, rootPath, ...(repository === null ? {} : { repository }) };
-      const first = await client.getProjectGitStatus(projectId, query, { signal });
-      if (first.snapshot !== snapshot) throw new Error("Git status changed during pagination");
-      if (!first.nextCursor) return first;
-      const { nextCursor, ...status } = first;
-      const staged = [...first.staged];
-      const unstaged = [...first.unstaged];
-      let cursor: string | null | undefined = nextCursor;
-      while (cursor) {
-        // 快照失效后服务端会返回新首页，不能把它追加到旧清单，或反复读取同一页。
-        if (cursor !== snapshot + ":" + String(staged.length + unstaged.length)) {
-          throw new Error("Invalid Git status cursor");
-        }
-        const page = await client.getProjectGitStatus(projectId, { ...query, cursor }, { signal });
-        if (page.snapshot !== snapshot || page.staged.length + page.unstaged.length === 0) {
-          throw new Error("Git status changed during pagination");
-        }
-        staged.push(...page.staged);
-        unstaged.push(...page.unstaged);
-        cursor = page.nextCursor;
-      }
-      if (status.totalChanges !== staged.length + unstaged.length) {
-        throw new Error("Incomplete Git status");
-      }
-      return { ...status, staged, unstaged };
-    },
-    queryKey: ["projects", projectId, rootPath, "git-status-detail", repository, snapshot] as const,
-    retry: 1,
-  });
-}
-
-export function projectGitRepositoryStatusQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | null,
-  enabled: boolean,
-  client: CodexlyGitStatusClient = codexlyClient,
-) {
-  return queryOptions({
-    enabled: enabled && repository !== null,
-    queryFn: ({ signal }) =>
-      repository === null
-        ? Promise.reject(new Error("Git repository is not selected"))
-        : client.getProjectGitStatus(
-            projectId,
-            { includeDiff: true, repository, rootPath },
-            { signal },
-          ),
-    queryKey: ["projects", projectId, rootPath, "git-status", repository] as const,
-    retry: 1,
-  });
-}
-
-export function projectGitHistoryInfiniteQueryOptions(
-  projectId: string,
-  rootPath: string,
-  repository: string | undefined,
-  enabled: boolean,
-  client: CodexlyGitHistoryClient = codexlyClient,
-) {
-  return infiniteQueryOptions<
-    ProjectGitHistoryPage,
-    Error,
-    { pageParams: (string | undefined)[]; pages: ProjectGitHistoryPage[] },
-    readonly ["projects", string, string, "git-history", string | null],
-    string | undefined
-  >({
-    enabled,
-    getNextPageParam: (lastPage, _pages, lastPageParam) =>
-      lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-        ? undefined
-        : lastPage.nextCursor,
-    initialPageParam: undefined,
-    queryFn: ({ pageParam, signal }) =>
-      client.getProjectGitHistory(
-        projectId,
-        {
-          ...(pageParam === undefined ? {} : { cursor: pageParam }),
-          ...(repository === undefined ? {} : { repository }),
-          rootPath,
-        },
-        { signal },
-      ),
-    queryKey: ["projects", projectId, rootPath, "git-history", repository ?? null] as const,
-  });
-}
-
-export function projectCommitMessageMutationOptions(
-  projectId: string,
-  rootPath: string,
-  client: Pick<CodexlyClient, "generateCommitMessage"> = codexlyClient,
-) {
-  return mutationOptions({
-    // 生成结果会直接回填提交信息，仅失败时需要额外通知。
-    meta: { actionNotification: { successMessage: false } },
-    mutationFn: ({
-      signal,
-      ...request
-    }: GenerateCommitMessageRequest & { signal?: AbortSignal }) => {
-      return signal
-        ? client.generateCommitMessage(projectId, rootPath, request, { signal })
-        : client.generateCommitMessage(projectId, rootPath, request);
-    },
-    mutationKey: ["projects", projectId, rootPath, "git", "commit-message"] as const,
-    scope: { id: `project-git-message:${projectId}:${rootPath}` },
-  });
-}
-
-export function projectCommitChangesMutationOptions(
-  projectId: string,
-  rootPath: string,
-  client: Pick<CodexlyClient, "commitProjectChanges">,
-  refreshSnapshot: () => Promise<string>,
-) {
-  return mutationOptions({
-    mutationFn: async (request: CommitProjectChangesRequest) =>
-      client.commitProjectChanges(
-        projectId,
-        rootPath,
-        request.repository === undefined
-          ? { ...request, expectedSnapshot: await refreshSnapshot() }
-          : request,
-      ),
-    mutationKey: ["projects", projectId, rootPath, "git", "commit"] as const,
-    scope: { id: `project-git-mutation:${projectId}:${rootPath}` },
-  });
-}
+export {
+  projectGitStatusQueryOptions,
+  projectGitDetailedStatusQueryOptions,
+  projectGitRepositoryStatusQueryOptions,
+  projectGitHistoryInfiniteQueryOptions,
+  projectCommitMessageMutationOptions,
+  projectCommitChangesMutationOptions,
+} from "@codexly/workbench/project-git-queries";
 
 export function projectFileTreeQueryOptions(
   projectId: string,

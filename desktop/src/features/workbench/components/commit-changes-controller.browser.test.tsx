@@ -5,7 +5,7 @@ import type { CommitProjectChangesResponse, ProjectGitStatus } from "@/protocol/
 import { nativeClient } from "../../projects/project-queries.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { CommitChangesController } from "./commit-changes-controller.js";
+import { CommitChangesController } from "@codexly/workbench/views/commit-changes-controller";
 import "../../../shared/styles/globals.css";
 
 afterEach(() => { vi.restoreAllMocks(); });

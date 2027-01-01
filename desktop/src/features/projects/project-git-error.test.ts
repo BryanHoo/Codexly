@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { NativeCommandError } from "../../platform/tauri/native-invoke.js";
-import { isGitUnavailableError, shouldRetryGitQuery } from "./project-git-error.js";
+import { isGitUnavailableError, shouldRetryGitQuery } from "@codexly/workbench/project-git-queries";
 
 describe("Git dependency errors", () => {
   it("does not retry when Git is unavailable", () => {

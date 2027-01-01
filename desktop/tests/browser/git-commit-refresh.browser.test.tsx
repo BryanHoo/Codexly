@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { CommitChangesController } from "../../src/features/workbench/components/commit-changes-controller.js";
+import { CommitChangesController } from "@codexly/workbench/views/commit-changes-controller";
 import {
   nativeClient,
   projectGitStatusQueryOptions,

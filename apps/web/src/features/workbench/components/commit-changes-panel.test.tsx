@@ -1,11 +1,15 @@
+import "../../../i18n/i18n.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
 import { describe, expect, it } from "vitest";
 import { i18n } from "../../../i18n/i18n.js";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { CommitChangesPanel, collectCommitFileEntries } from "./commit-changes-panel.js";
-import { CommitChangesTreeSection } from "./commit-changes-tree.js";
+import {
+  CommitChangesPanel,
+  collectCommitFileEntries,
+} from "@codexly/workbench/views/commit-changes-panel";
+import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
 
 const gitStatus = {
   baseBranches: ["origin/main"],

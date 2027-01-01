@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { CommitChangesPanel } from "./commit-changes-panel.js";
+import { CommitChangesPanel } from "@codexly/workbench/views/commit-changes-panel";
 import { PendingRequestCard } from "./pending-request.js";
 
 const permissionRequest = {

@@ -1,5 +1,5 @@
-import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
-import { commitFilePreview } from "@codexly/workbench/project-git-file-diff";
+import type { FileNavigationViewStorage } from "../file-navigation-view-preference.js";
+import { commitFilePreview } from "../project-git-file-diff.js";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import type { GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
@@ -14,10 +14,10 @@ import type {
   PushProjectCommitsResponse,
   ProjectGitStatus,
 } from "@codexly/protocol";
-import { useTranslation } from "../../../i18n/i18n.js";
-import type { AgentFileChange } from "../../diff/file-change.js";
-import { useFileNavigationViewPreference } from "@codexly/workbench/file-navigation-view-preference";
-import { CommitChangesTreeSection } from "./commit-changes-tree.js";
+import { useTranslation } from "react-i18next";
+import type { AgentFileChange } from "@codexly/ui/core/file-change";
+import { useFileNavigationViewPreference } from "../file-navigation-view-preference.js";
+import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
 
 export { collectCommitFileEntries } from "@codexly/ui/core/git-commit-workspace";
 
@@ -26,6 +26,7 @@ type CommitChangesPanelProps = Readonly<{
   error?: Error | null;
   gitStatus: ProjectGitStatus;
   draftScope?: string;
+  storage?: FileNavigationViewStorage | undefined;
   isCommitting?: boolean;
   isPushing?: boolean;
   isGenerating?: boolean;
@@ -49,10 +50,7 @@ type CommitChangesPanelProps = Readonly<{
 export function CommitChangesPanel(props: CommitChangesPanelProps) {
   const { gitStatus, onOpenFileDiff } = props;
   const { t, i18n } = useTranslation("workbench");
-  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference(
-    "changes",
-    getSafeLocalStorage(),
-  );
+  const [fileViewMode, setFileViewMode] = useFileNavigationViewPreference("changes", props.storage);
   const changes = useMemo(() => {
     // 暂存条目优先，每个文件仅展示一次，预览与实际提交使用相同版本。
     const byPath = new Map(gitStatus.staged.map((change) => [change.path, change]));
@@ -82,35 +80,28 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
           ? changes.filter((change) => change.path.toLowerCase().includes(search.toLowerCase()))
           : changes;
         return (
-          <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-            data-slot="commit-changes-scroll"
-          >
-            <CommitChangesTreeSection
-              changes={filtered}
-              primarySectionAction={primarySectionAction}
-              emptyMessage={
-                search && filtered.length === 0 ? t("commit.noMatchingFiles") : undefined
-              }
-              onDiscardPath={
-                onDiscardPaths
-                  ? (path) => {
-                      onDiscardPaths([path]);
-                    }
-                  : undefined
-              }
-              discardLabel={i18n.language.startsWith("zh") ? "丢弃变更" : "Discard changes"}
-              label={t("commit.changes")}
-              disabled={disabled}
-              statsAvailable={gitStatus.stats !== undefined}
-              onOpenFileDiff={(change) => {
-                onOpenFileDiff(commitFilePreview(change, gitStatus));
-              }}
-              onSelectedPathsChange={onChange}
-              selectedPaths={selected}
-              viewMode={fileViewMode}
-            />
-          </div>
+          <CommitChangesTreeSection
+            changes={filtered}
+            primarySectionAction={primarySectionAction}
+            emptyMessage={search && filtered.length === 0 ? t("commit.noMatchingFiles") : undefined}
+            onDiscardPath={
+              onDiscardPaths
+                ? (path) => {
+                    onDiscardPaths([path]);
+                  }
+                : undefined
+            }
+            discardLabel={i18n.language.startsWith("zh") ? "丢弃变更" : "Discard changes"}
+            label={t("commit.changes")}
+            disabled={disabled}
+            statsAvailable={gitStatus.stats !== undefined}
+            onOpenFileDiff={(change) => {
+              onOpenFileDiff(commitFilePreview(change, gitStatus));
+            }}
+            onSelectedPathsChange={onChange}
+            selectedPaths={selected}
+            viewMode={fileViewMode}
+          />
         );
       }}
     />

@@ -1,3 +1,5 @@
+import { getSafeLocalStorage } from "../../../shared/lib/browser-storage.js";
+import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import type { InspectorTask } from "@codexly/frontend-core/task-view-selectors";
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
 import { AcpBackgroundSection } from "@codexly/ui/core/acp-activity";
@@ -58,7 +60,7 @@ const LazyGitHistoryPanel = lazy(async () => {
   return { default: module.GitHistoryPanel };
 });
 const LazyWorkbenchInspectorChanges = lazy(async () => {
-  const module = await import("./workbench-inspector-changes.js");
+  const module = await import("@codexly/workbench/views/workbench-inspector-changes");
   return { default: module.WorkbenchInspectorChanges };
 });
 type WorkbenchInspectorProps = Readonly<{
@@ -69,7 +71,6 @@ type WorkbenchInspectorProps = Readonly<{
   gitStatus?: ProjectGitStatus;
   gitStatusDetails?: ProjectGitStatus | undefined;
   gitStatusDetailsError?: Error | null;
-  gitStatusDetailsPending?: boolean;
   gitStatusError?: Error | null;
   gitStatusPending?: boolean;
   gitStatusRefreshing?: boolean;
@@ -118,7 +119,6 @@ export function WorkbenchInspector({
   gitStatus,
   gitStatusDetails,
   gitStatusDetailsError = null,
-  gitStatusDetailsPending = false,
   gitStatusError = null,
   gitStatusPending = false,
   gitStatusRefreshing = false,
@@ -335,7 +335,8 @@ export function WorkbenchInspector({
                 <LazyWorkbenchInspectorChanges
                   client={gitClient}
                   detailsError={gitStatusDetailsError}
-                  detailsPending={gitStatusDetailsPending}
+                  storage={getSafeLocalStorage()}
+                  warn={recordInternalWarning}
                   detailsStatus={gitStatusDetails}
                   gitStatus={gitStatus}
                   gitStatusError={gitStatusError}

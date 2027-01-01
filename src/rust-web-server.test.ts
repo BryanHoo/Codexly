@@ -672,6 +672,42 @@ test("Rust file and Git writes use the registered directory and reject stale sna
         .status,
     ).toBe(200);
     expect(git("branch", "--show-current")).toBe("main");
+
+    // 一次填充隔离仓库的索引，制造超过一页的真实变更。后续页必须显式声明读取的是清单。
+    const blob = git("rev-parse", "topic:a.txt");
+    const paths = Array.from({ length: 1_001 }, (_, index) => "page-" + String(index) + ".txt\n");
+    execFileSync("git", ["update-index", "--index-info"], {
+      cwd: repo,
+      input: paths.map((path) => "100644 " + blob + "\t" + path).join(""),
+    });
+    execFileSync("git", ["update-index", "--skip-worktree", "--stdin"], {
+      cwd: repo,
+      input: paths.join(""),
+    });
+    const readPage = async (cursor = "") =>
+      (await (
+        await fetch(
+          base + "/git/status?paged=true" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+        )
+      ).json()) as {
+        snapshot: string;
+        nextCursor?: string | null;
+        totalChanges: number;
+        staged: { path: string }[];
+        unstaged: { path: string }[];
+      };
+    const firstPage = await readPage();
+    expect(firstPage.nextCursor).toBeTruthy();
+    const lastPage = await readPage(firstPage.nextCursor ?? "");
+    expect(lastPage.snapshot).toBe(firstPage.snapshot);
+    expect(lastPage.nextCursor ?? null).toBeNull();
+    const pages = [firstPage, lastPage];
+    expect(pages.flatMap((page) => [...page.staged, ...page.unstaged])).toHaveLength(
+      firstPage.totalChanges,
+    );
+    expect(new Set(pages.flatMap((page) => page.staged.map((change) => change.path))).size).toBe(
+      1_001,
+    );
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });

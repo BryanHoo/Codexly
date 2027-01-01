@@ -26,7 +26,7 @@ import { useInspectorTask } from "./use-inspector-task.js";
 import { providerConnectionQueryOptions } from "../../provider-connection/provider-connection-queries.js";
 import { actionErrorMessage, notifyActionError } from "@codexly/workbench/action-notifications";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
-import { isGitUnavailableError } from "../../projects/project-git-error.js";
+import { isGitUnavailableError } from "@codexly/workbench/project-git-queries";
 import { shouldRefreshTaskDefaults } from "../../projects/global-settings-effects.js";
 import {
   useProjectActions,
@@ -39,6 +39,7 @@ import {
   modelsQueryOptions,
   projectDefaultsMutationOptions,
   projectDefaultsQueryOptions,
+  projectGitDetailedStatusQueryOptions,
   projectGitStatusQueryOptions,
   projectOpenCapabilitiesQueryOptions,
   skillsQueryOptions,
@@ -53,6 +54,8 @@ import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
 import { useWorkbenchDocuments } from "@codexly/ui/core/workbench-inspector-documents";
 import {
+  deriveWorkbenchInspectorActivation,
+  shouldEnableProjectGitDetails,
   deriveWorkbenchInspectorContextActivation,
   getDefaultWorkbenchInspectorTab,
   type WorkbenchInspectorContextArtifactState,
@@ -148,6 +151,28 @@ export function useWorkbenchShellRuntime({
     recordInternalWarning("git_status_query_failed", gitStatusQuery.error, { projectId });
     if (isGitUnavailableError(gitStatusQuery.error)) notifyActionError(gitStatusQuery.error);
   }, [gitStatusQuery.error, projectId]);
+  const inspectorActivation = deriveWorkbenchInspectorActivation({
+    contextOnly: temporary,
+    fileOpen: false,
+    gitStatus: gitStatusQuery.data,
+    inspectorOpen: inspectorOpen && !workspaceOnly && paneActive,
+    requestedTab: inspectorTab,
+    taskId,
+  });
+  const gitStatusDetailsQuery = useQuery(
+    projectGitDetailedStatusQueryOptions(
+      projectId,
+      selectedRootPath ?? "",
+      null,
+      gitStatusQuery.data?.snapshot ?? "",
+      shouldEnableProjectGitDetails({
+        activePanel: inspectorActivation.project || inspectorActivation.changes,
+        gitStatus: gitStatusQuery.data,
+        temporary,
+      }),
+      client,
+    ),
+  );
   const appInfoQuery = useDesktopAppInfo(client);
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
@@ -316,6 +341,7 @@ export function useWorkbenchShellRuntime({
     expandedFileTreePaths,
     getNewChatSubmissionStartedAt,
     gitStatusQuery,
+    gitStatusDetailsQuery,
     globalSettingsMutation,
     globalSettingsSection,
     globalSettingsQuery,

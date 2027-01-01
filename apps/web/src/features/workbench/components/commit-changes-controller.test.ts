@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
-import { cacheCommittedGitStatus } from "./commit-changes-controller.js";
+import { cacheCommittedGitStatus } from "@codexly/workbench/views/commit-changes-controller";
 import {
   projectGitRemoteMutationCallbacks,
   projectGitRemoteQueryOptions,
