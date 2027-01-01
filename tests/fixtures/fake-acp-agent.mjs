@@ -306,6 +306,18 @@ async function promptReply(sessionId, prompt, text, reply) {
     reply({ stopReason: "end_turn" });
     return;
   }
+  if (input === "三端增量测量") {
+    // 每批独立写入八个协议帧，序号与发出时间随正文通过真实宿主，允许后台合并相邻增量。
+    let index = 0;
+    const timer = setInterval(() => {
+      for (let i = 0; i < 8; i++) text(sessionId, index++ + "," + Date.now() + ";");
+      if (index === 2000) {
+        clearInterval(timer);
+        reply({ stopReason: "end_turn" });
+      }
+    }, 8);
+    return;
+  }
   if (input === "迁移验收长回复") {
     // Windows 会切换进程工作目录以释放文件锁，输出应跟随 ACP 会话目录。
     const report = join(workspaces.get(sessionId), "验收报告.txt");
