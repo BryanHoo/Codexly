@@ -1,78 +1,23 @@
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { Task, TaskContent, TaskItem, TaskTrigger } from "@codexly/workbench/views/task";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "./task.js";
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
-import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
+import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
 import { lazy, Suspense, memo } from "react";
-import { buildProjectFileDownloadUrl } from "@codexly/client";
-import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { ChangedFilesCard as SharedChangedFilesCard } from "@codexly/ui/agent/changed-files-card";
 import { FileChange } from "@codexly/ui/agent/file-change";
-import { useCallback, useMemo, type ReactNode } from "react";
 
-import { i18n } from "../../../i18n/i18n.js";
-import {
-  MessageFileDownloadProvider,
-  useMessageFileDownload,
-  type MessageFileDownload,
-} from "@codexly/workbench/views/message-file-download";
-import type { MessageFileReference } from "@codexly/workbench/views/message";
-import { useIsLanAccess } from "../../access/access-context.js";
-
+import i18n from "i18next";
+import { useMessageFileDownload } from "./message-file-download.js";
 import {
   countFileChangeLines,
   getFileName,
   summarizeFileChanges,
   type AgentFileChange,
-} from "../../diff/file-change.js";
-import { LanDownloadContextMenu } from "@codexly/workbench/views/lan-download-context-menu";
-
-type TimelineFileDownloadContext = Readonly<{
-  projectId: string;
-  rootPath?: string;
-}>;
-
-function resolveTimelineFileDownload(
-  context: TimelineFileDownloadContext,
-  reference: MessageFileReference,
-): MessageFileDownload | null {
-  if (reference.path.length === 0) return null;
-  return {
-    name: reference.path.split(/[\\/]/u).at(-1) ?? reference.path,
-    url: buildProjectFileDownloadUrl("", context.projectId, reference.path, context.rootPath),
-  };
-}
-
-export function TimelineFileDownloadProvider({
-  children,
-  projectId,
-  rootPath,
-}: Readonly<{
-  children: ReactNode;
-  projectId: string;
-  rootPath?: string;
-}>) {
-  const isLanAccess = useIsLanAccess();
-  const context = useMemo<TimelineFileDownloadContext | null>(
-    () =>
-      isLanAccess && (projectId === TEMPORARY_TASK_SCOPE_ID || rootPath !== undefined)
-        ? { projectId, ...(rootPath === undefined ? {} : { rootPath }) }
-        : null,
-    [isLanAccess, projectId, rootPath],
-  );
-  const resolveDownload = useCallback(
-    (reference: MessageFileReference) =>
-      context === null ? null : resolveTimelineFileDownload(context, reference),
-    [context],
-  );
-  return (
-    <MessageFileDownloadProvider resolveDownload={context === null ? null : resolveDownload}>
-      {children}
-    </MessageFileDownloadProvider>
-  );
-}
+} from "@codexly/ui/core/file-change";
+import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 export function FileChangeButton({
   change,
@@ -164,7 +109,7 @@ export function ChangedFilesCard({
 const FileDiffCard = lazy(() =>
   import("@codexly/ui/agent/file-diff-card").then((module) => ({ default: module.FileDiffCard })),
 );
-const InlinePatchPreview = lazy(() => import("@codexly/workbench/views/patch-diff-viewer"));
+const InlinePatchPreview = lazy(() => import("./patch-diff-viewer.js"));
 
 const TimelineFileDiff = memo(function TimelineFileDiff({
   change,
@@ -208,17 +153,13 @@ const TimelineFileDiff = memo(function TimelineFileDiff({
   );
 });
 
-export function TimelineFileChangePresentation({
-  item,
-  turnStatus,
-  onOpen,
-  children,
-}: Readonly<{
-  item: { status: string; changes: readonly AgentFileChange[] };
-  turnStatus: string;
+type FileChangeProps = Readonly<{
+  item: Extract<AgentItem, { type: "file_change" }>;
+  turnStatus: AgentTurn["status"];
   onOpen: (change: AgentFileChange) => void;
-  children: ReactNode;
-}>) {
+}>;
+
+export function TimelineFileChange({ item, turnStatus, onOpen }: FileChangeProps) {
   const independent = useConversationDisplayPreference(
     conversationDisplayPreferences,
     "independentFileDiffs",
@@ -230,7 +171,8 @@ export function TimelineFileChangePresentation({
     item.changes.every(isEmptyFileUpdate)
   )
     return null;
-  if (!independent) return children;
+  if (!independent)
+    return <GroupedFileChange item={item} turnStatus={turnStatus} onOpen={onOpen} />;
   // 中断时没有完成事件的文件修改不能继续标为运行；已应用修改仍保留真实状态。
   const status =
     turnStatus !== "running" && (item.status === "pending" || item.status === "running")
@@ -256,21 +198,13 @@ export function TimelineFileChangePresentation({
   );
 }
 
-export function LegacyTimelineFileChange({
-  item,
-  onOpenFileDiff,
-  turnStatus,
-}: Readonly<{
-  item: Extract<AgentItem, { type: "file_change" }>;
-  onOpenFileDiff: (change: AgentFileChange) => void;
-  turnStatus: AgentTurn["status"];
-}>) {
+function GroupedFileChange({ item, onOpen, turnStatus }: FileChangeProps) {
   if (item.status === "completed") {
     // 回合运行期间展示可打开的修改；终态文件汇总由回复末尾统一呈现。
     return turnStatus === "running" ? (
       <div className="space-y-1">
         {item.changes.map((change) => (
-          <FileChangeButton change={change} key={change.path} onOpen={onOpenFileDiff} />
+          <FileChangeButton change={change} key={change.path} onOpen={onOpen} />
         ))}
       </div>
     ) : null;

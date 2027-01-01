@@ -7,7 +7,7 @@ import { conversationDisplayPreferences } from "@codexly/workbench/conversation-
 import { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
 export { StorePendingRequestList } from "@codexly/workbench/views/pending-request";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import {
   groupVisibleTimelineItems,
   rootTimelineItems,
@@ -373,7 +373,7 @@ export function TaskStoreTimeline({
     );
   }
   return (
-    <TimelineImageProvider projectId={projectId} taskId={taskId} rootPath={imageRootPath}>
+    <TimelineResourceProvider projectId={projectId} taskId={taskId} rootPath={imageRootPath}>
       <ConversationList
         aria-label={i18n.t("timeline.conversation", { ns: "conversation" })}
         conversationId={`${projectId}:${taskId}`}
@@ -440,6 +440,6 @@ export function TaskStoreTimeline({
         )}
         renderItem={renderTurn}
       />
-    </TimelineImageProvider>
+    </TimelineResourceProvider>
   );
 }

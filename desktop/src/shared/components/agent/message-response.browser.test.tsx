@@ -4,7 +4,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
 import { LazyMessageResponse } from "@codexly/workbench/views/lazy-message-response";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 
 describe("时间线正文渲染", () => {
@@ -238,11 +238,11 @@ describe("MessageResponse file reference menu", () => {
     });
     try {
       await using screen = await render(
-        <TimelineImageProvider projectId="project" taskId="task" rootPath="D:\task">
+        <TimelineResourceProvider projectId="project" taskId="task" rootPath="D:\task">
           <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
             {"[file](" + href + ")"}
           </MessageResponse>
-        </TimelineImageProvider>,
+        </TimelineResourceProvider>,
       );
       screen.container
         .querySelector<HTMLElement>("[data-file-reference]")

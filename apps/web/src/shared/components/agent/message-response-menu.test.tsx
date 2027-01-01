@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 
 const menuActions = vi.hoisted(() => new Map<string, () => void>());
 
@@ -64,11 +64,11 @@ describe("streaming message file reference menu", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     renderToStaticMarkup(
-      <TimelineImageProvider projectId="project" rootPath="/worktrees/task-a">
+      <TimelineResourceProvider projectId="project" rootPath="/worktrees/task-a">
         <MessageResponse mode="streaming" onOpenFileReference={vi.fn()}>
           {`[原型](${href})`}
         </MessageResponse>
-      </TimelineImageProvider>,
+      </TimelineResourceProvider>,
     );
 
     expect([...menuActions.keys()]).toContain("复制绝对路径");

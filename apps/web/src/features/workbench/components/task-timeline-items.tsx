@@ -48,10 +48,7 @@ import { MessageFileAttachment } from "@codexly/workbench/views/message-file-att
 import { MessageSkills } from "@codexly/ui/agent/prompt-reference-token";
 import { parseSubagentOperation } from "./subagent.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";
-import {
-  TimelineFileChangePresentation,
-  LegacyTimelineFileChange,
-} from "./task-timeline-file-changes.js";
+import { TimelineFileChange } from "@codexly/workbench/views/task-timeline-file-changes";
 import {
   ApprovalReviewItem,
   getCommandLabel,
@@ -259,17 +256,8 @@ export function TimelineItemContent({
         </Tool>
       );
     }
-    case "file_change": {
-      return (
-        <TimelineFileChangePresentation item={item} onOpen={onOpenFileDiff} turnStatus={turnStatus}>
-          <LegacyTimelineFileChange
-            item={item}
-            onOpenFileDiff={onOpenFileDiff}
-            turnStatus={turnStatus}
-          />
-        </TimelineFileChangePresentation>
-      );
-    }
+    case "file_change":
+      return <TimelineFileChange item={item} onOpen={onOpenFileDiff} turnStatus={turnStatus} />;
     case "tool": {
       const subagentOperation = parseSubagentOperation(item);
       if (subagentOperation !== null) {

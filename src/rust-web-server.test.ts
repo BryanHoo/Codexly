@@ -2336,6 +2336,11 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     const base = (await second.listen(listen)) + "/v1/temporary";
     const path = "/tasks/" + taskId;
     expect((await fetch(base + path)).status).toBe(200);
+    // 不同入口的默认目录中存在同名文件，下载必须沿用原任务目录和当前入口权限。
+    await writeFile(join(after, "note.txt"), "新目录");
+    const download =
+      "/files/download?" + new URLSearchParams({ path: "note.txt", taskId }).toString();
+    expect(await (await fetch(base + download)).text()).toBe("旧链接");
     expect((await post(base + "/submissions", { ...prompt, taskId })).status).toBe(201);
     await expect
       .poll(read, { timeout: 10000 })
@@ -2355,6 +2360,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     const limitedOrigin = await restricted.listen(listen);
     const limited = limitedOrigin + "/v1/temporary";
     expect((await fetch(limited + path)).status).toBe(400);
+    expect((await fetch(limited + download)).status).toBe(400);
     expect((await post(limited + "/submissions", { ...prompt, taskId })).status).toBe(400);
     // 另一端登记的项目即使直接使用项目根，也必须受当前 Web 实例的目录限制。
     const project = seedProject(store, "旧项目", before);

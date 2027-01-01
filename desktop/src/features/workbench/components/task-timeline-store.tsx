@@ -5,7 +5,7 @@ import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-paginati
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "@codexly/workbench/conversation-display-preferences";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import { groupVisibleTimelineItems, rootTimelineItems, submissionPlacement, timelineProcessKeys } from "@codexly/frontend-core/timeline-items";
 import { HistoryNavigation, type HistoryAnchor } from "@codexly/workbench/views/history-navigation";
 import type { PendingRequest } from "@/protocol/index.js";
@@ -310,7 +310,7 @@ export function TaskStoreTimeline({
     );
   }
   return (
-    <TimelineImageProvider projectId={projectId} taskId={taskId} rootPath={imageRootPath}>
+    <TimelineResourceProvider projectId={projectId} taskId={taskId} rootPath={imageRootPath}>
     <ConversationList
       aria-label={i18n.t("timeline.conversation", { ns: "conversation" })}
       conversationId={`${projectId}:${taskId}`}
@@ -374,6 +374,6 @@ export function TaskStoreTimeline({
       renderItem={renderTurn}
       {...(scrollToBottomSignal === undefined ? {} : { scrollToBottomSignal })}
     />
-    </TimelineImageProvider>
+    </TimelineResourceProvider>
   );
 }

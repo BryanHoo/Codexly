@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import { CodexlyClient } from "@codexly/client";
 import {
   ProjectDataContext,
@@ -43,9 +43,9 @@ describe("聊天生成图片", () => {
             setSelectedProjectRoot: vi.fn(),
           }}
         >
-          <TimelineImageProvider projectId="better-day" rootPath={rootPath}>
+          <TimelineResourceProvider projectId="better-day" rootPath={rootPath}>
             <MessageResponse mode="static">{"![预览](./outputs/preview.png)"}</MessageResponse>
-          </TimelineImageProvider>
+          </TimelineResourceProvider>
         </ProjectRootSelectionContext.Provider>
       </ProjectDataContext.Provider>,
     );
@@ -63,9 +63,9 @@ describe("聊天生成图片", () => {
   });
   it("历史回放按所属任务 worktree 读取相对图片", () => {
     const markup = renderToStaticMarkup(
-      <TimelineImageProvider projectId="better-day" rootPath="/worktrees/task-a">
+      <TimelineResourceProvider projectId="better-day" rootPath="/worktrees/task-a">
         <MessageResponse mode="static">{"![预览](./outputs/preview.png)"}</MessageResponse>
-      </TimelineImageProvider>,
+      </TimelineResourceProvider>,
     );
     expect(markup).toContain(
       "/v1/projects/better-day/files/image?path=outputs%2Fpreview.png&amp;rootPath=%2Fworktrees%2Ftask-a",

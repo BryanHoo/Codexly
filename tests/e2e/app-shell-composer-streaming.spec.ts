@@ -62,7 +62,11 @@ test("downloads a streaming Markdown file reference from the same context menu",
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "下载文件" }).click();
 
-  expect((await downloadPromise).suggestedFilename()).toBe("live.ts");
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("live.ts");
+  const params = new URL(download.url()).searchParams;
+  expect(params.get("taskId")).toBe("task-1");
+  expect(params.has("rootPath")).toBe(false);
 });
 
 test("downloads a completed streaming file change from its LAN context menu", async ({ page }) => {
@@ -119,7 +123,11 @@ test("downloads a completed streaming file change from its LAN context menu", as
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "下载文件" }).click();
 
-  expect((await downloadPromise).suggestedFilename()).toBe("live.ts");
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("live.ts");
+  const params = new URL(download.url()).searchParams;
+  expect(params.get("taskId")).toBe("task-1");
+  expect(params.has("rootPath")).toBe(false);
 });
 
 test("keeps a streaming code block within the conversation and copies its code", async ({

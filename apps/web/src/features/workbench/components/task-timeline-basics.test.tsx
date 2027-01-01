@@ -7,7 +7,7 @@ import {
   TaskSnapshotTimeline,
   TaskTimeline,
 } from "./task-timeline.js";
-import { FileChangeButton } from "./task-timeline-file-changes.js";
+import { FileChangeButton } from "@codexly/workbench/views/task-timeline-file-changes";
 import {
   renderToStaticMarkup,
   completedTurn,

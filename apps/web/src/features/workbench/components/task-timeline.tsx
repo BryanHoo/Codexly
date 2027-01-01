@@ -20,7 +20,6 @@ import { TurnProcessingTime } from "./task-timeline-status.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
-import { TimelineFileDownloadProvider } from "./task-timeline-file-changes.js";
 
 export { resolveMessageResponseRendering } from "./task-timeline-running.js";
 export { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
@@ -44,7 +43,6 @@ type TaskTimelineCommonProps = Readonly<{
     idempotencyKey: string,
   ) => Promise<void>;
   runtime?: TaskRuntimeView;
-  projectRootPath?: string;
   scrollToBottomSignal?: number;
   submissionStartedAt?: string;
   pendingPrompt?: PendingPrompt | undefined;
@@ -156,7 +154,6 @@ export function TaskTimeline(props: TaskTimelineProps) {
     onOpenFileDiff,
     onOpenSourceFile,
     onReviewFileChanges,
-    projectRootPath,
     onResolvePendingRequest,
     runtime,
     scrollToBottomSignal,
@@ -175,26 +172,21 @@ export function TaskTimeline(props: TaskTimelineProps) {
     );
   }
   return (
-    <TimelineFileDownloadProvider
-      projectId={props.projectId}
-      {...(projectRootPath === undefined ? {} : { rootPath: projectRootPath })}
-    >
-      <ActiveTaskTimeline
-        pendingRequestsExternal={pendingRequestsExternal}
-        onOpenFileDiff={onOpenFileDiff ?? ignoreFileChange}
-        onOpenSourceFile={onOpenSourceFile ?? ignoreSourceFile}
-        onReviewFileChanges={onReviewFileChanges ?? ignoreFileChanges}
-        onResolvePendingRequest={onResolvePendingRequest ?? ignorePendingRequest}
-        {...(onBuildPlan === undefined ? {} : { onBuildPlan })}
-        {...(onForkTask === undefined ? {} : { onForkTask })}
-        runtime={runtime}
-        scrollToBottomSignal={scrollToBottomSignal}
-        submissionStartedAt={submissionStartedAt}
-        pendingPrompt={pendingPrompt}
-        submissionTurnId={submissionTurnId}
-        startingSnapshot={startingSnapshot}
-      />
-    </TimelineFileDownloadProvider>
+    <ActiveTaskTimeline
+      pendingRequestsExternal={pendingRequestsExternal}
+      onOpenFileDiff={onOpenFileDiff ?? ignoreFileChange}
+      onOpenSourceFile={onOpenSourceFile ?? ignoreSourceFile}
+      onReviewFileChanges={onReviewFileChanges ?? ignoreFileChanges}
+      onResolvePendingRequest={onResolvePendingRequest ?? ignorePendingRequest}
+      {...(onBuildPlan === undefined ? {} : { onBuildPlan })}
+      {...(onForkTask === undefined ? {} : { onForkTask })}
+      runtime={runtime}
+      scrollToBottomSignal={scrollToBottomSignal}
+      submissionStartedAt={submissionStartedAt}
+      pendingPrompt={pendingPrompt}
+      submissionTurnId={submissionTurnId}
+      startingSnapshot={startingSnapshot}
+    />
   );
 }
 

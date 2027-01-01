@@ -8,7 +8,7 @@ import { Message } from "@codexly/workbench/views/message";
 import type { NormalizedAgentTurn, TaskStore } from "@codexly/client/runtime/task-store";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { BuildPlanAction, ForkTaskAction } from "./task-timeline-contracts.js";
-import { ChangedFilesCard } from "./task-timeline-file-changes.js";
+import { ChangedFilesCard } from "@codexly/workbench/views/task-timeline-file-changes";
 import { StoredAssistantTimelineItems } from "./task-timeline-store-operation-groups.js";
 import { StoredRunningReplyStatus } from "./task-timeline-store-items.js";
 import { MessageMetadata, TurnProcessingTime } from "./task-timeline-status.js";

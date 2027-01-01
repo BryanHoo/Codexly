@@ -1,4 +1,5 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext } from "react";
+import { buildProjectFileDownloadUrl } from "@codexly/client";
 
 import type { MessageFileReference } from "@codexly/ui/agent/message";
 
@@ -7,26 +8,19 @@ export type MessageFileDownload = Readonly<{
   url: string;
 }>;
 
-type ResolveMessageFileDownload = (reference: MessageFileReference) => MessageFileDownload | null;
-
-const MessageFileDownloadContext = createContext<ResolveMessageFileDownload | null>(null);
-
-export function MessageFileDownloadProvider({
-  children,
-  resolveDownload,
-}: Readonly<{
-  children: ReactNode;
-  resolveDownload: ResolveMessageFileDownload | null;
-}>) {
-  return (
-    <MessageFileDownloadContext.Provider value={resolveDownload}>
-      {children}
-    </MessageFileDownloadContext.Provider>
-  );
-}
+export const MessageFileDownloadContext = createContext<Readonly<{
+  projectId: string;
+  taskId: string;
+}> | null>(null);
 
 export function useMessageFileDownload(
   reference: MessageFileReference,
 ): MessageFileDownload | null {
-  return useContext(MessageFileDownloadContext)?.(reference) ?? null;
+  const scope = useContext(MessageFileDownloadContext);
+  if (!scope || !reference.path) return null;
+  // 与预览使用相同的任务授权。另一窗口切换项目根目录或工作树时，下载仍取自任务自己的目录。
+  return {
+    name: reference.path.split(/[\\/]/u).at(-1) ?? reference.path,
+    url: buildProjectFileDownloadUrl("", scope.projectId, reference.path, undefined, scope.taskId),
+  };
 }

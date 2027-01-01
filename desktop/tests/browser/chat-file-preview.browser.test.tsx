@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { MessageResponse } from "@codexly/workbench/views/message-response";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 import { ProjectDataContext as Project } from "@codexly/workbench/views/project-context-state";
 import { render } from "./render-component.js";
 import { i18n } from "../../src/i18n/i18n.js";
@@ -52,11 +52,11 @@ describe("chat file preview", () => {
       <QueryClientProvider client={new QueryClient()}>
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
-            <TimelineImageProvider projectId="project" taskId="task" rootPath="/worktrees/task">
+            <TimelineResourceProvider projectId="project" taskId="task" rootPath="/worktrees/task">
               <MessageResponse mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
                 {"`variables.less`"}
               </MessageResponse>
-            </TimelineImageProvider>
+            </TimelineResourceProvider>
           </TooltipProvider>
         </Project.Provider>
       </QueryClientProvider>,
@@ -75,11 +75,11 @@ describe("chat file preview", () => {
       <QueryClientProvider client={new QueryClient()}>
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
-            <TimelineImageProvider projectId="project" taskId="task" rootPath="/worktrees/task">
+            <TimelineResourceProvider projectId="project" taskId="task" rootPath="/worktrees/task">
               <MessageResponse mode="static" onOpenFileReference={onOpen} previewFileReferences>
                 {"[missing.ts](/worktrees/task/missing.ts:23)"}
               </MessageResponse>
-            </TimelineImageProvider>
+            </TimelineResourceProvider>
           </TooltipProvider>
         </Project.Provider>
       </QueryClientProvider>,
@@ -108,11 +108,11 @@ describe("chat file preview", () => {
       <QueryClientProvider client={new QueryClient()}>
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
-            <TimelineImageProvider projectId="project" taskId="task" rootPath="/worktrees/task">
+            <TimelineResourceProvider projectId="project" taskId="task" rootPath="/worktrees/task">
               <MessageResponse mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
                 {`[retry.ts](${path}:3)`}
               </MessageResponse>
-            </TimelineImageProvider>
+            </TimelineResourceProvider>
           </TooltipProvider>
         </Project.Provider>
       </QueryClientProvider>,
@@ -152,14 +152,14 @@ describe("chat file preview", () => {
       <QueryClientProvider client={queryClient}>
         <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
           <TooltipProvider>
-            <TimelineImageProvider projectId="project" taskId="task" rootPath="/worktrees/task">
+            <TimelineResourceProvider projectId="project" taskId="task" rootPath="/worktrees/task">
               <MessageResponse mode="streaming" onOpenFileReference={onOpen}>
                 {`[Streaming] Most recent file: [live.md](${path}:85)`}
               </MessageResponse>
               <MessageResponse mode="static" onOpenFileReference={onOpen} previewFileReferences>
                 {`Updated [guide.md](${path}:85)`}
               </MessageResponse>
-            </TimelineImageProvider>
+            </TimelineResourceProvider>
           </TooltipProvider>
         </Project.Provider>
       </QueryClientProvider>,

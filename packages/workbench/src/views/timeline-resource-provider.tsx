@@ -3,6 +3,8 @@ import {
   getServerMobileWorkspace,
   subscribeMobileWorkspace,
 } from "@codexly/frontend-core/workbench-panel-breakpoints";
+import { useIsLanAccess } from "../access-context.js";
+import { MessageFileDownloadContext } from "./message-file-download.js";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
   ProjectDataContext,
@@ -19,25 +21,30 @@ import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project
 
 const emptyRootSelections = new Map<string, string>();
 
-export type TimelineImageProps = Readonly<{
+export type TimelineResourceProps = Readonly<{
   children: ReactNode;
   projectId: string;
   taskId?: string;
   rootPath: string | undefined;
 }>;
 
-export function TimelineImageProvider({
+export function TimelineResourceProvider({
   children,
   taskId,
   projectId,
   rootPath,
-}: TimelineImageProps) {
+}: TimelineResourceProps) {
   const data = useContext(ProjectDataContext);
   const fallback = useWorkbenchClient();
   const client = data?.client ?? fallback;
   const projects = data?.projects;
   const rootSelections = useContext(ProjectRootSelectionContext)?.selectedRootIds;
   const queryClient = useContext(QueryClientContext);
+  const isLanAccess = useIsLanAccess();
+  const downloadScope = useMemo(
+    () => (isLanAccess && taskId ? { projectId, taskId } : null),
+    [isLanAccess, projectId, taskId],
+  );
   // 普通任务不携带 workspacePath，沿用所属项目的根选择；worktree 明确绑定的目录始终优先。
   const project =
     rootPath === undefined ? projects?.find((item) => item.id === projectId) : undefined;
@@ -74,10 +81,12 @@ export function TimelineImageProvider({
     [mobile, client, queryClient, projectId, imageRootPath, taskId],
   );
   return (
-    <MessageFilePreviewContext.Provider value={previewSource}>
-      <MessageFileRootContext value={imageRootPath}>
-        <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
-      </MessageFileRootContext>
-    </MessageFilePreviewContext.Provider>
+    <MessageFileDownloadContext value={downloadScope}>
+      <MessageFilePreviewContext.Provider value={previewSource}>
+        <MessageFileRootContext value={imageRootPath}>
+          <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+        </MessageFileRootContext>
+      </MessageFilePreviewContext.Provider>
+    </MessageFileDownloadContext>
   );
 }

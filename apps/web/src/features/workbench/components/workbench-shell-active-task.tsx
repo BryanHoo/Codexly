@@ -198,7 +198,6 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
           onReviewFileChanges={onReviewFileChanges}
           onResolvePendingRequest={resolvePendingRequest}
           projectId={projectId}
-          projectRootPath={projectPath}
           key={taskScope}
           runtime={runtime}
           {...(pendingPrompt === undefined ? {} : { pendingPrompt })}

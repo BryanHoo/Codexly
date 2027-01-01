@@ -45,7 +45,11 @@ test("downloads a generated file outside the project from a temporary task", asy
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "下载文件" }).click();
 
-  expect((await downloadPromise).suggestedFilename()).toBe("temporary-note.md");
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("temporary-note.md");
+  const params = new URL(download.url()).searchParams;
+  expect(params.get("taskId")).toBe("temporary-task-1");
+  expect(params.has("rootPath")).toBe(false);
 });
 
 test("creates and restores a temporary task without exposing its internal project", async ({

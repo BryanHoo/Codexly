@@ -18,7 +18,7 @@ import { withAgentLocale } from "@codexly/workbench/views/with-agent-locale";
 import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
-import { TimelineImageProvider } from "@codexly/workbench/views/timeline-image-provider";
+import { TimelineResourceProvider } from "@codexly/workbench/views/timeline-resource-provider";
 
 const SubagentDialog = /* @__PURE__ */ withAgentLocale(SharedSubagentDialog);
 const SubagentContent = /* @__PURE__ */ withAgentLocale(SharedSubagentContent);
@@ -93,13 +93,13 @@ function OpenSubagentOutputDialog({
       onClose={onClose}
       onLocateRequest={onLocateRequest}
     >
-      <TimelineImageProvider
+      <TimelineResourceProvider
         taskId={selection.embedded?.parentTaskId ?? selection.taskId}
         projectId={projectId}
         rootPath={runtime.metadata?.workspacePath}
       >
         {content}
-      </TimelineImageProvider>
+      </TimelineResourceProvider>
     </SubagentDialog>
   );
 }
