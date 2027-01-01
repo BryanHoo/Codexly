@@ -29,7 +29,10 @@ const appSurface =
   windowSurface === "desktop-pet" || windowSurface === "project-file" ? windowSurface : "main";
 document.documentElement.dataset.appSurface = appSurface;
 configureDevicePreferences(appPreferenceStorage);
-installPerformanceMonitoring();
+installPerformanceMonitoring(async () => {
+  const { nativeClient } = await import("./features/projects/project-query-contracts.js");
+  return nativeClient.getPerformanceMetrics();
+});
 installGlobalDiagnostics(window, recordFrontendDiagnostic);
 if (appSurface !== "desktop-pet") window.addEventListener("click", handleExternalLink);
 const reactDiagnosticHandlers = createReactDiagnosticHandlers(recordFrontendDiagnostic);

@@ -23,13 +23,18 @@ describe("PerformanceMetrics", () => {
     metrics.recordIpcEvent(2, 1_100);
     metrics.recordIpcEvent(7, 1_600);
     metrics.recordIpcEvent(3, 2_200);
-    metrics.recordIpcMerge(10, 4);
+    metrics.updateEventTotals([
+      { providerEventsReceived: 8, coalescedEvents: 6 },
+      { providerEventsReceived: 2, coalescedEvents: 0 },
+    ]);
     metrics.recordLongTask(61);
     metrics.recordLongTask(82);
 
     const snapshot = metrics.snapshot(2_200);
 
     expect(snapshot.ipc).toEqual({ eventsPerSecond: 2, mergeRate: 0.6, queueHighWatermark: 7 });
+    metrics.updateEventTotals([]);
+    expect(metrics.snapshot(2_200).ipc.mergeRate).toBe(0);
     expect(snapshot.longTaskMs).toMatchObject({ count: 2, max: 82, p95: 82 });
   });
 

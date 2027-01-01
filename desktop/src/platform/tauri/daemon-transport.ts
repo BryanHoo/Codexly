@@ -1,6 +1,10 @@
 import type { CodexlyClientOptions } from "@codexly/client";
 import { Channel } from "@tauri-apps/api/core";
 import { v4 as createUuid } from "uuid";
+import {
+  applicationPerformanceMetrics,
+  PERFORMANCE_MONITORING_ENABLED,
+} from "../../shared/performance/performance-metrics.js";
 import { nativeResourceBase } from "../native-asset-url.js";
 import { invoke } from "./native-invoke.js";
 import { createRuntimeEventAcknowledger, type RuntimeDelivery } from "./runtime-event-ack.js";
@@ -65,7 +69,10 @@ class DaemonSocket extends EventTarget {
     super();
     const path = target(url);
     let opened = false;
-    const onEvent = new Channel<RuntimeDelivery & { data: string | null }>();
+    const onEvent = new Channel<RuntimeDelivery & {
+      data: string | null;
+      timing?: [enqueuedAtUnixMs: number, unacknowledged: number];
+    }>();
     onEvent.onmessage = (frame) => {
       if (this.#closed) return;
       if (!opened) {
@@ -75,10 +82,17 @@ class DaemonSocket extends EventTarget {
       }
       // 空帧只表示握手完成，低频资源流无需等到首次修改才结束重连退避。
       if (this.#closed || frame.data === null) return;
+      if (frame.timing) {
+        const [enqueuedAt, depth] = frame.timing;
+        applicationPerformanceMetrics.recordEnqueueToWebView(enqueuedAt, Date.now());
+        applicationPerformanceMetrics.recordIpcEvent(depth, performance.now());
+      }
       this.dispatchEvent(new MessageEvent("message", { data: frame.data }));
       this.#ack(frame);
     };
-    void invoke<number>("daemon_subscribe", { path, requestId: this.#id, onEvent }).then(
+    void invoke<number>("daemon_subscribe", {
+      path, requestId: this.#id, onEvent, profile: PERFORMANCE_MONITORING_ENABLED,
+    }).then(
       (code) => this.#finish(code),
       () => {
         if (this.#closed) return;

@@ -167,6 +167,8 @@ struct Subscription {
 pub struct Delivery {
     stream_id: u32,
     delivery_id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timing: Option<(i128, u64)>,
     data: Option<String>,
 }
 
@@ -234,6 +236,7 @@ pub async fn daemon_subscribe(
     request_id: String,
     path: String,
     on_event: Channel<Delivery>,
+    profile: Option<bool>,
     state: State<'_, AppState>,
     daemon: State<'_, Daemon>,
 ) -> Result<u16, AppError> {
@@ -256,13 +259,11 @@ pub async fn daemon_subscribe(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(stream_id, Subscription { ack, latest });
-    let status = state
-        .requests
-        .run(
-            Some(&key),
-            forward(&daemon, &path, stream_id, on_event, receiver, outgoing),
-        )
-        .await;
+    let profile = profile.unwrap_or(false);
+    let delivery = forward(
+        &daemon, &path, stream_id, on_event, receiver, outgoing, profile,
+    );
+    let status = state.requests.run(Some(&key), delivery).await;
     subscriptions
         .streams
         .lock()
@@ -278,6 +279,7 @@ async fn forward(
     channel: Channel<Delivery>,
     mut ack: watch::Receiver<u64>,
     mut outgoing: watch::Receiver<(u64, String)>,
+    profile: bool,
 ) -> u16 {
     let Ok(mut socket) = daemon.0.subscribe(path).await else {
         return 1006;
@@ -286,6 +288,7 @@ async fn forward(
         .send(Delivery {
             stream_id,
             delivery_id: 0,
+            timing: None,
             data: None,
         })
         .is_err()
@@ -334,6 +337,13 @@ async fn forward(
             .send(Delivery {
                 stream_id,
                 delivery_id: sent,
+                // 只在监测开启时采集。等待套接字期间可能已收到确认，按最新水位计算未确认包数。
+                timing: profile.then(|| {
+                    (
+                        time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000,
+                        sent.saturating_sub(*ack.borrow()),
+                    )
+                }),
                 data: Some(data),
             })
             .is_err()
@@ -390,30 +400,25 @@ pub async fn respond(
             Err(_) => *response.status_mut() = http::StatusCode::SERVICE_UNAVAILABLE,
         }
     }
+    use http::{HeaderValue, header};
+    let headers = response.headers_mut();
     if let Some(Some(origin)) = origin {
-        response.headers_mut().insert(
-            http::header::ACCESS_CONTROL_EXPOSE_HEADERS,
-            http::HeaderValue::from_static("Content-Range"),
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("Content-Range"),
         );
-        response
-            .headers_mut()
-            .insert(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
     }
-    response
-        .headers_mut()
-        .insert(http::header::VARY, http::HeaderValue::from_static("Origin"));
-    response.headers_mut().insert(
-        http::header::CACHE_CONTROL,
-        http::HeaderValue::from_static("no-store"),
-    );
-    response.headers_mut().insert(
-        http::header::X_CONTENT_TYPE_OPTIONS,
-        http::HeaderValue::from_static("nosniff"),
+    headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
     );
     // 附件媒体类型可来自输入元数据，作为文档嵌入时禁止其中的脚本和网络请求。
-    response.headers_mut().insert(
-        http::header::CONTENT_SECURITY_POLICY,
-        http::HeaderValue::from_static("default-src 'none'; base-uri 'none'; form-action 'none'"),
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; base-uri 'none'; form-action 'none'"),
     );
     response
 }
@@ -435,26 +440,20 @@ mod tests {
                 assert!(!allowed(label, "GET", resource, false));
                 assert!(!allowed(label, "GET", resource, true));
             }
-            assert_eq!(
-                allowed(label, "POST", "/v1/temporary/tasks", false),
-                label == "main"
-            );
-            assert_eq!(
-                allowed(label, "GET", "/v1/projects/p/tasks/t/attachments/a", true),
-                label == "main"
-            );
-            assert_eq!(
-                allowed(label, "POST", "/v1/projects/p/git/push", false),
-                label == "main"
-            );
-            assert_eq!(
-                allowed(label, "POST", "/v1/project-directories", false),
-                label == "main"
-            );
-            assert_eq!(
-                allowed(label, "GET", "/v1/system/backgrounds/a", true),
-                label == "main"
-            );
+            for (method, path, asset) in [
+                ("POST", "/v1/temporary/tasks", false),
+                ("GET", "/v1/projects/p/tasks/t/attachments/a", true),
+                ("POST", "/v1/projects/p/git/push", false),
+                ("POST", "/v1/project-directories", false),
+                ("GET", "/v1/system/backgrounds/a", true),
+                ("GET", "/v1/metrics/events", false),
+            ] {
+                assert_eq!(
+                    allowed(label, method, path, asset),
+                    label == "main",
+                    "{path}"
+                );
+            }
             assert!(!allowed(label, "GET", "/v1/projects/p/tasks", true));
             assert!(!allowed(label, "POST", "/v1/projects/p/files/pdf", true));
             for (method, path) in [

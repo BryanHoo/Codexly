@@ -7,6 +7,8 @@ import {
 } from "@codexly/protocol";
 import {
   DiagnosticsResponseSchema,
+  EventStreamMetricsResponseSchema,
+  type EventStreamMetricsResponse,
   SaveDiagnosticsResponseSchema,
   type DiagnosticsResponse,
   type SaveDiagnosticsRequest,
@@ -82,6 +84,10 @@ export class CodexlyClient extends ApplicationPreferencesHttpClient {
 
   public diagnosticsDownloadUrl(downloadId: string): string {
     return `${this.baseUrl}/v1/diagnostics/downloads/${encodeURIComponent(downloadId)}`;
+  }
+
+  public getPerformanceMetrics(options: ReadOptions = {}): Promise<EventStreamMetricsResponse> {
+    return this.read("/v1/metrics/events", EventStreamMetricsResponseSchema, options);
   }
 
   public async getDiagnostics(options: ReadOptions = {}): Promise<DiagnosticsResponse> {

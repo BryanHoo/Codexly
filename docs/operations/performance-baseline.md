@@ -1,8 +1,27 @@
 # 性能基线
 
-本文用于复测文件搜索、源码打开、Runtime IPC、React commit 与前端 Chunk 体积。
+本文用于复测后台进程、文件搜索、源码打开、IPC、React commit 和前端资源体积。
 
-## 运行基准
+## 独立后台
+
+以下样本来自 macOS 27.3、Apple M1 Pro 的本机 release 构建，基线为 `fa49baed`，独立后台为 `a0a63eaf`。只比较本机入口与后台，不含浏览器、原生窗口、智能体宿主和推理。使用空的隔离目录，不读取用户库。
+
+| 指标                              | 原 Web 进程      | Web 入口与独立后台                       |
+| --------------------------------- | ---------------- | ---------------------------------------- |
+| 冷启动中位数                      | 26.00 ms         | 30.88 ms                                 |
+| 已有后台时新增入口中位数          | 无对应模式       | 8.40 ms                                  |
+| 复用连接 `/v1/health` P50 / P95   | 0.095 / 0.143 ms | 0.115 / 0.186 ms                         |
+| 复用连接 `/v1/projects` P50 / P95 | 0.095 / 0.133 ms | 0.130 / 0.185 ms                         |
+| 新连接 `/v1/health` P50 / P95     | 0.166 / 0.205 ms | 0.285 / 0.357 ms                         |
+| 空闲 RSS 合计                     | 13.72 MiB        | 22.66 MiB，入口 7.50 MiB，后台 15.16 MiB |
+
+1. 两个版本均用 `cargo build --locked --release --manifest-path crates/Cargo.toml -p codexly-web-server -p acp-host` 构建。通过[管道入口](../../src/rust-web-server.ts)在环回地址、临时端口交替启动。从创建进程计时到输出就绪端口，再核对健康响应。预热一轮后取八轮中位数。测复用时保持第一个入口可用，核对新端口与同一后台所有者。
+2. 顺序发送 HTTP/1.1 请求，计时到读完响应。各预热 20 次，复用连接采 400 次，重新连接采 150 次。P95 取升序第 `ceil(0.95 × n)` 项。新连接多一次本地通道建立和握手，交互应尽量复用已有连接。
+3. 请求结束后按进程采样 `ps` 的 RSS 和累计 CPU 时间。两组在约 5 秒内均未观测到 CPU 时间增加。三个入口同时连接一个后台时共 37.82 MiB。RSS 求和会重复计入共享页，采样也无法证明永久零 CPU。另用正式空闲时限复测，保持 Web 入口监听且无客户端、无待处理工作。112 秒内入口和后台合计使用约 0.02% 单核 CPU，后台约 120 秒退出，首次请求重新唤醒一个后台。
+
+## 桌面基准
+
+以下命令在 `desktop/` 目录执行。
 
 运行 Release 优化构建的 Rust 文件系统基准（首次编译较慢）：
 
@@ -36,32 +55,33 @@ PR 运行 Chromium 基准；原生 WebView release 基准在每周定时任务�
 
 ## 采样口径
 
-| 指标               | 口径                                                                        |
-| ------------------ | --------------------------------------------------------------------------- |
-| 文件搜索冷启动     | 每次清空 5 秒索引缓存后，在 5,000 文件工作区搜索                            |
-| 文件搜索热启动     | 复用内存索引搜索                                                            |
-| 取消延迟           | 发出 `cancel` 到搜索任务结束                                                |
-| 源码读取           | Rust 完整读取 256 KiB 或 2 MiB 文件的所有 256 KiB 分页                      |
-| 源码打开           | Chromium 调用生产 `CodeBlock`，记录调用到首个 React commit                  |
-| DOM 节点数         | 源码 commit 完成并经过两帧后的基准根节点后代数                              |
-| 最长主线程任务     | 源码打开期间 Long Task API 返回的最大 `duration`                            |
-| React 渲染         | React Profiler 的 `actualDuration` P50、P95                                 |
-| Delta 到 commit    | Rust 写入 `receivedAtUnixMs` 到根 React Profiler commit 的 P95              |
-| 启动到首次可交互   | 原生测试放行应用启动到设置按钮（`button[aria-label="设置"]`）完成渲染的耗时 |
-| 原生 commit/render | Runtime delta 分发到文本 commit，并进入下一 WebView 渲染帧的 P50、P95       |
-| IPC                | Rust Runtime 的已收事件、已发布事件、events/s、合并率和队列高水位           |
-| Chunk              | 生产构建的原始字节数；初始依赖图总量与所有非初始 JS 单 Chunk 最大值         |
-| 场景加载量         | 从 Vite manifest 入口递归收集静态依赖并去重后的生产资源原始字节数           |
+| 指标               | 口径                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| 文件搜索冷启动     | 每次清空 5 秒索引缓存后，在 5,000 文件工作区搜索                                               |
+| 文件搜索热启动     | 复用内存索引搜索                                                                               |
+| 取消延迟           | 发出 `cancel` 到搜索任务结束                                                                   |
+| 源码读取           | Rust 完整读取 256 KiB 或 2 MiB 文件的所有 256 KiB 分页                                         |
+| 源码打开           | Chromium 调用生产 `CodeBlock`，记录调用到首个 React commit                                     |
+| DOM 节点数         | 源码 commit 完成并经过两帧后的基准根节点后代数                                                 |
+| 最长主线程任务     | 源码打开期间 Long Task API 返回的最大 `duration`                                               |
+| React 渲染         | React Profiler 的 `actualDuration` P50、P95                                                    |
+| Delta 到 commit    | SDK 向可见任务交付增量到根 React Profiler 下一次提交的耗时                                     |
+| 启动到首次可交互   | 原生测试放行应用启动到设置按钮（`button[aria-label="设置"]`）完成渲染的耗时                    |
+| 原生 commit/render | Runtime delta 分发到文本 commit，并进入下一 WebView 渲染帧的 P50、P95                          |
+| IPC                | 原生 Channel 发包到 WebView 接收的耗时、每秒包数和未确认包数高水位。后台合并前后事件数单独读取 |
+| Chunk              | 生产构建的原始字节数；初始依赖图总量与所有非初始 JS 单 Chunk 最大值                            |
+| 场景加载量         | 从 Vite manifest 入口递归收集静态依赖并去重后的生产资源原始字节数                              |
 
 ## 采集实时链路
 
-以 `?performance-profile=1` 启动主窗口后，在 WebView DevTools 执行：
+开发环境默认打开监测。生产环境以 `?performance-profile=1` 启动主窗口后，在 WebView DevTools 执行以下命令。
 
 ```js
+await window.__CODEAGENT_PERFORMANCE__?.events();
 window.__CODEAGENT_PERFORMANCE__?.snapshot();
 ```
 
-返回 React `actualDuration`、Rust Delta 到 React commit、前端 IPC 接收速率、接收缓存高水位和 Long Task 分布。Rust IPC 的合并率与有界队列高水位通过 `TauriRuntimeClient.getPerformanceMetrics()` 读取。Profiler 默认在开发环境启用；生产环境必须显式添加查询参数，避免常驻测量开销。
+`events()` 通过共享 SDK 的 `getPerformanceMetrics()` 按需读取 `/v1/metrics/events`。结果只含当前权限可见的项目。`snapshot()` 同步返回本地数据，其中 `ipc.mergeRate` 取最近一次主动读取的累计合并数除以累计收到的事件数，`ipc.eventsPerSecond` 统计最近一秒到达的原生数据包，握手空帧不计。`enqueueToWebViewMs` 只涵盖本机 Channel。React 耗时依赖构建启用 Profiler，Long Task 依赖浏览器支持，样本数为零时不能推断没有延迟。
 
 ## 文件搜索资源边界
 

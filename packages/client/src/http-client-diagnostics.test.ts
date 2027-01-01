@@ -52,3 +52,14 @@ it("reads diagnostics using the configured transport and rejects malformed snaps
   fetch.mockResolvedValue(new Response(JSON.stringify({ logs: "invalid" })));
   await expect(client.getDiagnostics()).rejects.toBeInstanceOf(CodexlyResponseError);
 });
+
+it("通过同一传输读取后台事件计数，拒绝错误的计数格式", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const client = new CodexlyClient({ fetch, baseUrl: "http://localhost:3210" });
+  const metrics = { version: 1, projects: [] };
+  fetch.mockResolvedValueOnce(Response.json(metrics));
+  await expect(client.getPerformanceMetrics()).resolves.toEqual(metrics);
+  expect(fetch.mock.calls[0]?.[0]).toBe("http://localhost:3210/v1/metrics/events");
+  fetch.mockResolvedValueOnce(Response.json({ version: 1, projects: [{ activeClients: -1 }] }));
+  await expect(client.getPerformanceMetrics()).rejects.toBeInstanceOf(CodexlyResponseError);
+});

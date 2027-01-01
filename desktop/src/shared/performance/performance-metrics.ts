@@ -1,3 +1,5 @@
+import type { EventStreamProjectMetrics } from "@codexly/protocol";
+
 const MAX_SAMPLES = 2_048;
 const IPC_RATE_WINDOW_MS = 1_000;
 
@@ -50,8 +52,7 @@ export class PerformanceMetrics {
   readonly #ipcEventTimes: number[] = [];
   readonly #longTaskMs: number[] = [];
   readonly #reactActualDurationMs: number[] = [];
-  #ipcInputEvents = 0;
-  #ipcOutputEvents = 0;
+  #mergeRate = 0;
   #queueHighWatermark = 0;
 
   public recordDeltaReceived(eventKey: string, receivedAtUnixMs: number): void {
@@ -72,9 +73,17 @@ export class PerformanceMetrics {
     appendBounded(this.#enqueueToWebViewMs, receivedAtUnixMs - enqueuedAtUnixMs);
   }
 
-  public recordIpcMerge(inputEvents: number, outputEvents: number): void {
-    this.#ipcInputEvents += inputEvents;
-    this.#ipcOutputEvents += outputEvents;
+  public updateEventTotals(
+    projects: ReadonlyArray<Pick<EventStreamProjectMetrics, "providerEventsReceived" | "coalescedEvents">>,
+  ): void {
+    // 后台返回当前可见项目的累计计数，重复查看或后台重启要替换整份快照。
+    let received = 0;
+    let merged = 0;
+    for (const project of projects) {
+      received += project.providerEventsReceived;
+      merged += project.coalescedEvents;
+    }
+    this.#mergeRate = received === 0 ? 0 : merged / received;
   }
 
   public recordLongTask(durationMs: number): void {
@@ -94,13 +103,12 @@ export class PerformanceMetrics {
     while ((this.#ipcEventTimes[0] ?? Number.POSITIVE_INFINITY) < rateStart) {
       this.#ipcEventTimes.shift();
     }
-    const mergedEvents = Math.max(0, this.#ipcInputEvents - this.#ipcOutputEvents);
     return {
       deltaToReactCommitMs: summarize(this.#deltaToCommitMs),
       enqueueToWebViewMs: summarize(this.#enqueueToWebViewMs),
       ipc: {
         eventsPerSecond: this.#ipcEventTimes.length,
-        mergeRate: this.#ipcInputEvents === 0 ? 0 : mergedEvents / this.#ipcInputEvents,
+        mergeRate: this.#mergeRate,
         queueHighWatermark: this.#queueHighWatermark,
       },
       longTaskMs: summarize(this.#longTaskMs),

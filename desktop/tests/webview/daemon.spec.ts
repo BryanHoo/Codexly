@@ -44,16 +44,17 @@ describe("原生 WebView 与独立后台", () => {
           () => true,
         );
         const requestId = crypto.randomUUID();
-        const onEvent = new Channel<{ data: string | null }>();
+        const onEvent = new Channel<{ data: string | null; timing?: [number, number] }>();
         let connected = false;
         onEvent.onmessage = (event) => {
-          if (event.data !== null) return;
-          connected = true;
+          if (event.data === null) return;
+          connected = event.data.includes("workbench.ready") && event.timing?.[1] === 1 && event.timing[0] > 0;
           void invoke("cancel_native_request", { requestId });
         };
         const status = await invoke("daemon_subscribe", {
           requestId,
           path: "/v1/workbench/events",
+          profile: true,
           onEvent,
         });
         return { health, blocked, connected, status };
@@ -134,7 +135,12 @@ describe("原生 WebView 与独立后台", () => {
                   onEvent: () => undefined,
                   onTaskViewsReady: (publish) => {
                     publish([id]);
-                    done(true);
+                    void client.getPerformanceMetrics().then(
+                      ({ projects }) => done(projects.some(({ projectId, activeClients }) =>
+                        projectId === "temporary" && activeClients > 0,
+                      )),
+                      () => done(false),
+                    );
                   },
                   onResyncRequired: () => done(false),
                   onError: () => done(false),

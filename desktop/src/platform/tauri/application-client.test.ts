@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { nativeClient } from "../../features/projects/project-query-contracts.js";
 import { updateNativeCustomBackgrounds } from "./app-storage.js";
+import { applicationPerformanceMetrics } from "../../shared/performance/performance-metrics.js";
 import { daemonTransport } from "./daemon-transport.js";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -73,8 +74,12 @@ it("SDK 从相同游标恢复并确认事件，解绑后忽略迟到消息",asyn
   expect(cmd).toBe("daemon_subscribe");
   expect(path).toBe("/v1/projects/p/events?afterSequence=7&notifications=1");
   onEvent.onmessage({streamId:2,deliveryId:0,data:null});
-  onEvent.onmessage({streamId:2,deliveryId:1,data:JSON.stringify({version:3,type:"connection.ready",sessionId:"s",latestSequence:7})});
+  onEvent.onmessage({streamId:2,deliveryId:1,timing:[Date.now()-3,5],data:JSON.stringify({version:3,type:"connection.ready",sessionId:"s",latestSequence:7})});
   expect(state).toHaveBeenCalledWith("connected");
+  const sample = applicationPerformanceMetrics.snapshot(performance.now());
+  expect(sample.ipc.queueHighWatermark).toBe(5);
+  expect(sample.enqueueToWebViewMs.count).toBe(1);
+  expect(sample.enqueueToWebViewMs.p95).toBeGreaterThanOrEqual(3);
   expect(invoke).toHaveBeenCalledWith("daemon_send", {streamId:2,sequence:1,data:JSON.stringify({taskViews:["history"]})});
   await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith("acknowledge_runtime_events",{streamId:2,deliveryIds:[1]}));
   unsubscribe();
