@@ -1,5 +1,6 @@
 import type { ProjectRuntimeOptions } from "../use-project-runtime.js";
 import type { CodexlyClient } from "@codexly/client";
+import { forgetServerTaskRuntimes } from "@codexly/client/runtime/use-task-runtime";
 import { isInstalledAcpAgent, type ServerConnection } from "@codexly/protocol";
 import { useAcpStartupPreviews } from "@codexly/ui/core/acp-startup-previews";
 import { useProjectTodoStore } from "@codexly/ui/core/project-todo-context";
@@ -89,8 +90,9 @@ export function ServerWorkspace({
   useEffect(
     () => () => {
       cache.clear();
+      if (client.connectionId) forgetServerTaskRuntimes(client.connectionId);
     },
-    [cache],
+    [cache, client],
   );
   return (
     <QueryClientProvider client={cache}>

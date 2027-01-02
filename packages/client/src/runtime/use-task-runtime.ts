@@ -250,6 +250,10 @@ export function removeRetainedTaskRuntime(
   return taskStoreRegistry.remove(projectId, taskId, connectionId);
 }
 
+export function forgetServerTaskRuntimes(connectionId: string): void {
+  taskStoreRegistry.forgetConnection(connectionId);
+}
+
 export function selectActiveTaskStore(
   store: TaskStore | undefined,
   projectId: string,

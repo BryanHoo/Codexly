@@ -11,6 +11,8 @@ interface RetainedStore {
 }
 
 interface RegistryEntry<Store> {
+  connectionId: string | undefined;
+  discardOnRelease?: boolean;
   consumers: number;
   identity: TaskStoreIdentity;
   retainedBytes: number;
@@ -50,6 +52,7 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
     let entry = this.#entries.get(key);
     if (entry === undefined) {
       entry = {
+        connectionId,
         consumers: 0,
         identity: { projectId, taskId },
         retainedBytes: 0,
@@ -69,6 +72,7 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
     if (entry === undefined || entry.consumers === 0) return false;
     entry.consumers -= 1;
     if (entry.consumers === 0) {
+      if (entry.discardOnRelease) return this.remove(projectId, taskId, connectionId);
       entry.retainedBytes = entry.store.getState().retainedBytes;
       this.#idleEntries.set(key, entry);
       this.#retainedBytes += entry.retainedBytes;
@@ -95,6 +99,16 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
     this.#entries.delete(key);
     this.#options.onEvict?.(entry.identity, entry.store);
     return true;
+  }
+
+  public forgetConnection(connectionId: string): void {
+    // 断开或授权失效后不能让新会话复用旧配对的历史。分屏可能在工作台之后卸载，
+    // 还在使用中的存储等最后一个订阅者释放，其他来源的空闲缓存保持不变。
+    for (const entry of this.#entries.values()) {
+      if (entry.connectionId !== connectionId) continue;
+      if (entry.consumers) entry.discardOnRelease = true;
+      else this.remove(entry.identity.projectId, entry.identity.taskId, connectionId);
+    }
   }
 
   #evictIfNeeded(): void {

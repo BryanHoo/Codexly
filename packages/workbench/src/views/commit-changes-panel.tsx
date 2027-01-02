@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import type { AgentFileChange } from "@codexly/ui/core/file-change";
 import { useFileNavigationViewPreference } from "../file-navigation-view-preference.js";
 import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 
 export { collectCommitFileEntries } from "@codexly/ui/core/git-commit-workspace";
 
@@ -58,7 +59,10 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
       if (!byPath.has(change.path)) byPath.set(change.path, change);
     return [...byPath.values()];
   }, [gitStatus]);
-  const scope = JSON.stringify([props.draftScope ?? "repository", gitStatus.branch]);
+  // 草稿、推送回执和面板实例必须使用同一仓库身份，路径和分支在不同机器上可能完全相同。
+  const scope = useProjectRouteId(
+    JSON.stringify([props.draftScope ?? "repository", gitStatus.branch]),
+  );
   return (
     <GitCommitWorkspace
       key={scope}

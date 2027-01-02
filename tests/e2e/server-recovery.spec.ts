@@ -115,9 +115,24 @@ test("授权失效清理旧视图，重新配对恢复原任务，移除后不�
   const server = settings.getByRole("group", { name: "书房 Mac", exact: true });
   await server.getByRole("button", { name: "重新配对" }).click();
   await settings.getByLabel("访问密钥", { exact: true }).fill(LAN_PAIRING_CODE);
-  await settings.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(server).toContainText("在线");
-  await page.keyboard.press("Escape");
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  await page.route(pair.prefix + "/v1/projects/codexly/tasks/task-realtime?*", async (route) => {
+    started.resolve(undefined);
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await settings.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(server).toContainText("在线");
+    await page.keyboard.press("Escape");
+    await started.promise;
+    await expect(remote.getByRole("link", { name: /ACP 历史任务/u })).toBeVisible();
+    // 新配对的可读范围可能不同，必须等新的任务快照，不能提前展示旧配对的历史。
+    await expect(history).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+  }
   await expect(history).toBeVisible();
   const url = pair.origin + "/v1/connections";
   const { revision } = (await (await page.request.get(url)).json()) as { revision: string };

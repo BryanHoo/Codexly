@@ -7,6 +7,26 @@ import {
 } from "./task-state.js";
 
 describe("shared task state", () => {
+  it("解除配对回收该连接的历史，包括随后才卸载的分屏", () => {
+    const registry = createTaskStoreRegistry({
+      createStore: () => ({ getState: () => ({ retainedBytes: 5 }) }),
+    });
+    const local = registry.acquire("p", "t");
+    registry.release("p", "t");
+    registry.acquire("p", "t", "B");
+    registry.release("p", "t", "B");
+    const active = registry.acquire("p", "active", "B");
+    registry.acquire("p", "active", "B");
+    registry.forgetConnection("B");
+    expect(registry.peek("p", "t", "B")).toBeUndefined();
+    registry.release("p", "active", "B");
+    expect(registry.peek("p", "active", "B")).toBe(active);
+    registry.release("p", "active", "B");
+    expect(registry.peek("p", "active", "B")).toBeUndefined();
+    expect(registry.peek("p", "t")).toBe(local);
+    expect(registry.retainedBytes).toBe(5);
+  });
+
   it("相同项目任务的不同来源独立，但空闲内存仍受同一上限约束", () => {
     const registry = createTaskStoreRegistry({
       createStore: () => ({ getState: () => ({ retainedBytes: 6 }) }),

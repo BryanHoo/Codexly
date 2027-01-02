@@ -1,4 +1,3 @@
-import { useProjectRouteId } from "./server-scope.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createCommitDraft,
@@ -26,7 +25,7 @@ export function useGitCommitDraft(
   entries: readonly CommitFileEntry[],
   complete: boolean,
 ) {
-  const key = `codexly:git-draft:v1:${useProjectRouteId(scope)}`;
+  const key = `codexly:git-draft:v1:${scope}`;
   const range = useMemo(
     () =>
       `${snapshot}:${entries.map((entry) => `${entry.path}:${String(Number(entry.staged))}`).join("\0")}:${String(complete)}`,
