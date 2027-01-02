@@ -33,6 +33,12 @@ fn run(args: &[PathBuf]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    #[cfg(unix)]
+    if let [mode, shell, flags] = args.as_slice()
+        && mode.as_os_str() == "--probe-shell-path"
+    {
+        return agents::probe_shell_path(shell, flags);
+    }
     if args.len() == 1 && args[0].as_os_str() == "--version" {
         println!("codexly-acp-host/1");
         return ExitCode::SUCCESS;

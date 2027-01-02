@@ -2,17 +2,35 @@ use super::*;
 use std::{env, sync::Arc};
 
 #[cfg(unix)]
+pub(crate) fn probe_shell_path(shell: &Path, flags: &Path) -> std::process::ExitCode {
+    use std::{os::unix::process::CommandExt, process::Command};
+    // 后台进程组中的交互式 Shell 会因争用控制终端收到 SIGTTIN。先在子进程
+    // 创建无控制终端的会话，再原位执行 Shell，保留 PID 供超时清理整个进程组。
+    if shell.is_absolute()
+        && matches!(flags.to_str(), Some("-ilc" | "-ic"))
+        && nix::unistd::setsid().is_ok()
+    {
+        let _ = Command::new(shell)
+            .arg(flags)
+            .arg(r#"printf '\036%s\037' "$PATH""#)
+            .exec();
+    }
+    std::process::ExitCode::FAILURE
+}
+
+#[cfg(unix)]
 async fn shell_path(shell: &Path, flags: &str, home: &Path) -> Option<String> {
     use std::{process::Stdio, time::Duration};
     use tokio::{io::AsyncReadExt, process::Command, time::timeout};
     // 登录脚本可能打印提示、等待输入或留下子进程，只接受标记内的 PATH。
-    let mut child = Command::new(shell)
-        .args([flags, r#"printf '\036%s\037' "$PATH""#])
+    let mut child = Command::new(env::current_exe().ok()?)
+        .arg("--probe-shell-path")
+        .arg(shell)
+        .arg(flags)
         .current_dir(home)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .process_group(0)
         .kill_on_drop(true)
         .spawn()
         .ok()?;

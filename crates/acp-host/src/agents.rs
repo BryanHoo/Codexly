@@ -20,6 +20,8 @@ pub(crate) use providers::private_directory;
 pub(crate) use settings::{missing_prompt_model, valid_change};
 pub(crate) const EXTERNAL_WRITER: &str = "ACP_EXTERNAL_WRITER";
 mod discovery;
+#[cfg(unix)]
+pub(crate) use discovery::probe_shell_path;
 mod install;
 mod instructions;
 mod native;

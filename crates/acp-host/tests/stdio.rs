@@ -935,9 +935,14 @@ async fn shell_discovery_is_lazy_and_removal_rejects_redirected_runtimes() {
     mark_removed(root.path(), &["acp-codefree-o", "acp-antigravity-acp"]);
     let db = LocalCatalog::at(root.path()).unwrap();
     let shell = root.path().join("test-shell");
+    // 即使 CI 没有控制终端，Linux 也应能验证探测进程已脱离宿主会话并独占进程组。
     std::fs::write(
         &shell,
         r#"#!/bin/sh
+if [ -r /proc/self/stat ]; then
+  read -r pid name state parent group session rest < /proc/self/stat
+  [ "$session" = "$pid" ] && [ "$group" = "$pid" ] || exit 1
+fi
 if [ "$0" = "$HOME/test-shell" ]; then echo probe >> "$HOME/probes"; else echo launched >> "$HOME/launches"; fi
 printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
 "#,

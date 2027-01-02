@@ -127,6 +127,8 @@ test("pastes copied user text, image and file into another task @cross-browser",
     }),
   );
   await page.goto("/p/codexly/t/task-1");
+  // 等纯文本切换为 Markdown 后再点复制，避免消息高度变化让按钮在点击时移位。
+  await expect(page.getByRole("heading", { name: "Clipboard regression" })).toBeVisible();
   await page.getByRole("button", { name: "复制消息", exact: true }).click();
   await expect(page.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
   // 切换任务时输入框会复用，等目标快照加载且旧消息退出后再粘贴。
