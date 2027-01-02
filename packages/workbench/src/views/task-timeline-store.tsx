@@ -1,3 +1,4 @@
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
 import { acpQuestionDismissals } from "./pending-request.js";
@@ -311,7 +312,8 @@ export function TaskStoreTimeline({
   const showPendingSubmission = submissionHandoffState !== undefined;
   const showPendingFooter =
     submissionStartedAt !== undefined && submissionHandoffState === "footer";
-  const visibleNotices = acpNoticeDismissals.useVisibleNotices(projectId, notices);
+  const noticeScope = useProjectRouteId(projectId);
+  const visibleNotices = acpNoticeDismissals.useVisibleNotices(noticeScope, notices);
   const timelineNotices = useMemo(() => getTimelineNotices(visibleNotices), [visibleNotices]);
   const hasNotices = timelineNotices.length > 0;
   const rows = useMemo(
@@ -403,7 +405,7 @@ export function TaskStoreTimeline({
               footer: (
                 <>
                   {hasNotices ? (
-                    <StoreTaskNoticeList notices={timelineNotices} projectId={projectId} />
+                    <StoreTaskNoticeList notices={timelineNotices} projectId={noticeScope} />
                   ) : null}
                   {hasVisiblePendingRequest ? (
                     <StorePendingRequestList

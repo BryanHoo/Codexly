@@ -1,4 +1,5 @@
-import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { getServerPreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { useServerScope } from "./server-scope.js";
 import { toast } from "./notifications.js";
 import { useErrorNotification } from "./use-error-notification.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -82,6 +83,7 @@ export function NewProjectDialog({
   onClose,
   renderDirectoryPicker,
 }: NewProjectDialogProps) {
+  const connectionId = useServerScope()?.id;
   const id = useId();
   const [parent, setParent] = useState("");
   const [name, setName] = useState("");
@@ -103,9 +105,11 @@ export function NewProjectDialog({
     try {
       // 旧版两个入口都直接写各自来源的 localStorage。下次创建成功才更新设备偏好，保留原值以便回退。
       saved =
-        getDevicePreferenceStorage().getItem(parentKey) ??
-        localStorage.getItem("codexly:desktop:new-project-parent:v1") ??
-        localStorage.getItem("codexly:web:new-project-parent:v1") ??
+        getServerPreferenceStorage(connectionId).getItem(parentKey) ??
+        (connectionId
+          ? null
+          : (localStorage.getItem("codexly:desktop:new-project-parent:v1") ??
+            localStorage.getItem("codexly:web:new-project-parent:v1"))) ??
         undefined;
     } catch {
       /* 存储受限时使用主目录。 */
@@ -132,7 +136,7 @@ export function NewProjectDialog({
     return () => {
       controller.abort();
     };
-  }, [client, loadAttempt]);
+  }, [client, loadAttempt, connectionId]);
 
   // 注册失败已由项目操作通知；这里保留注册状态，让重试只添加已创建的目录。
   useErrorNotification(error && error !== "addError" ? labels[error] : null);
@@ -165,7 +169,7 @@ export function NewProjectDialog({
           return;
         }
         try {
-          getDevicePreferenceStorage().setItem(parentKey, parent);
+          getServerPreferenceStorage(connectionId).setItem(parentKey, parent);
         } catch {
           /* 保存偏好失败不影响创建。 */
         }

@@ -20,16 +20,12 @@ import {
   hasAcpAgentConnection,
   isInstalledAcpAgent,
   type AcpAgentProfile,
-  TEMPORARY_TASK_SCOPE_ID,
-  type AcpConfigPreview,
-  type AcpDefaults,
   type AgentEngine,
 } from "@codexly/protocol";
-import { AcpStartupCacheContext, warmAcpPreviews } from "./acp-preview-cache.js";
-import type { AcpDraftClient } from "./use-acp-draft.js";
+import { useAcpStartupPreviews, type AcpEngineSetupClient } from "./acp-startup-previews.js";
+import { AcpStartupCacheContext } from "./acp-preview-cache.js";
 import { ENGINE_SETUP_KEY, readEngineSetup } from "@codexly/frontend-core/engine-setup";
 import { createAcpEngineSetupStorage } from "@codexly/frontend-core/acp-engine-setup";
-import type { AcpAuthClient } from "./acp-auth-settings.js";
 import { EngineSetupGate } from "./engine-setup-gate.js";
 import { EngineSelectionProvider } from "./engine-selection-provider.js";
 import { browserSetupStorage, useSelectedEngines, type SetupStorage } from "./engine-selection.js";
@@ -44,19 +40,7 @@ const AuthSettings = lazy(() =>
   import("./acp-auth-settings.js").then((module) => ({ default: module.AcpAuthSettings })),
 );
 const codefreeHistoryImportKey = ["acp-history-import", "acp-codefree-o"] as const;
-export interface AcpEngineSetupClient extends AcpAuthClient {
-  importAcpHistory?: (engine: AgentEngine, options: { signal: AbortSignal }) => Promise<void>;
-  getAcpDefaults: (engine: AgentEngine) => Promise<AcpDefaults>;
-  previewAcpConfig?: AcpDraftClient["previewAcpConfig"];
-  getAcpConfigCache?: (
-    engine: AgentEngine,
-    options: { signal: AbortSignal },
-  ) => Promise<AcpConfigPreview | null>;
-  refreshAcpConfigCache?: (
-    engine: AgentEngine,
-    options: { signal: AbortSignal },
-  ) => Promise<AcpConfigPreview | null>;
-}
+export type { AcpEngineSetupClient } from "./acp-startup-previews.js";
 
 function AcpStartupPreview({
   client,
@@ -94,38 +78,7 @@ function AcpStartupPreview({
       })
       .catch(() => undefined);
   }, [cache, client, codefreeEnabled]);
-  useEffect(() => {
-    if (!engines) return;
-    if (client.getAcpConfigCache && client.refreshAcpConfigCache) {
-      const read = client.getAcpConfigCache.bind(client);
-      const refresh = client.refreshAcpConfigCache.bind(client);
-      void warmAcpPreviews(
-        cache,
-        engines,
-        (engine, signal) => refresh(engine, { signal }),
-        undefined,
-        (engine, signal) => read(engine, { signal }),
-      );
-      return;
-    }
-    const preview = client.previewAcpConfig;
-    if (!preview) return;
-    // 旧端口也延迟到用户请求模型时才预览。
-    void warmAcpPreviews(
-      cache,
-      engines,
-      (engine, signal) =>
-        preview.call(
-          client,
-          TEMPORARY_TASK_SCOPE_ID,
-          engine,
-          { values: {}, includeCommands: true },
-          { signal },
-        ),
-      undefined,
-      () => Promise.resolve(null),
-    );
-  }, [cache, client, engines]);
+  useAcpStartupPreviews(client, engines);
   return <AcpStartupCacheContext value={true}>{children}</AcpStartupCacheContext>;
 }
 

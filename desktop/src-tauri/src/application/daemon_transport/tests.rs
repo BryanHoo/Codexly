@@ -10,6 +10,8 @@ fn direct_files_do_not_expand_window_permissions() {
     assert!(allowed("main", "PATCH", "/v1/connections", false));
     assert!(!allowed(file, "GET", "/v1/connections", false));
     assert!(request(file, "GET", "temporary/files/image", true));
+    assert!(request(file, "GET", "projects/p/files/download", true));
+    assert!(!allowed(file, "GET", "/v1/projects/p/files/download", true));
     assert!(request(file, "POST", "projects/p/files/text", false));
     assert!(!request(file, "POST", "projects/p/tasks", false));
     assert!(!request(file, "POST", "projects/p/open", false));

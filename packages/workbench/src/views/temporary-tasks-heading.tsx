@@ -1,3 +1,5 @@
+import { useServerScope } from "@codexly/ui/core/server-scope";
+import { projectRouteId } from "@codexly/frontend-core/split-task-navigation";
 import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { Archive, MessageSquareText, Plus } from "lucide-react";
 
@@ -20,6 +22,7 @@ export function TemporaryTasksHeading({
   onToggle,
 }: TemporaryTasksHeadingProps) {
   const { t } = useTranslation("workbench");
+  const server = useServerScope();
   const temporaryTasksName = t("sidebar.temporaryTasks");
   const hoverActionClassName =
     "touch-visible-action opacity-0 transition-[color,background-color,opacity] focus-visible:opacity-100 group-hover/temporary:opacity-100";
@@ -27,12 +30,12 @@ export function TemporaryTasksHeading({
   return (
     <div className="group/temporary flex h-8 items-center gap-0.5 text-muted-foreground">
       <Button
-        aria-controls="temporary-tasks-content"
+        aria-controls={projectRouteId("temporary-tasks-content", server?.id)}
         aria-expanded={expanded}
         size="row"
         className={`min-w-0 flex-1 gap-2 font-medium ${expanded ? "text-foreground" : "text-muted-foreground"}`}
         contentAlign="start"
-        id="temporary-tasks-title"
+        id={projectRouteId("temporary-tasks-title", server?.id)}
         onClick={onToggle}
         type="button"
         variant="ghost"
@@ -45,7 +48,7 @@ export function TemporaryTasksHeading({
           <Button
             aria-label={t("sidebar.archived")}
             className={hoverActionClassName}
-            id={`project-actions-${TEMPORARY_TASK_SCOPE_ID}`}
+            id={`project-actions-${projectRouteId(TEMPORARY_TASK_SCOPE_ID, server?.id)}`}
             onClick={() => {
               onOpenArchived({ id: TEMPORARY_TASK_SCOPE_ID, name: temporaryTasksName });
             }}

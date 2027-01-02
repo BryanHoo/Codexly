@@ -1,3 +1,4 @@
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { isValidProjectDirectoryName } from "@codexly/protocol";
 import { v4 as createUuid } from "uuid";
 import { NewProjectDialog, type NewProjectClient } from "@codexly/ui/core/new-project-dialog";
@@ -14,9 +15,10 @@ interface Props {
 
 export function ProjectCreateDialog({ client, onAdd, onClose }: Props) {
   const { t } = useTranslation("workbench");
+  const server = useServerScope();
   const hostLabel =
     useRemoteFiles() && typeof location !== "undefined"
-      ? t("newProject.host", { host: location.host })
+      ? t("newProject.host", { host: server?.name ?? location.host })
       : t("newProject.localHost");
   return (
     <NewProjectDialog

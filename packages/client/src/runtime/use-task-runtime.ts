@@ -44,7 +44,8 @@ export function useTaskRuntime(
 ): TaskRuntimeView {
   const queryClient = useQueryClient();
   const client = projectRuntime.client;
-  const taskScope = `${projectId}\u0000${taskId ?? ""}`;
+  const { connectionId } = client;
+  const taskScope = JSON.stringify([connectionId, projectId, taskId]);
   const [taskQueryState, setTaskQueryState] = useState<
     Readonly<{ error: Error | null; isPending: boolean; scope: string }>
   >({ error: null, isPending: taskId !== undefined, scope: taskScope });
@@ -83,16 +84,16 @@ export function useTaskRuntime(
       setStore(undefined);
       return;
     }
-    const acquiredStore = taskStoreRegistry.acquire(projectId, taskId);
+    const acquiredStore = taskStoreRegistry.acquire(projectId, taskId, connectionId);
     // 在订阅事件流前开始采样，保留视图挂载前到达的首批正文。
     if (RateSampler !== undefined) {
       acquiredStore.getState().turnOutputRates.current ??= new RateSampler();
     }
     setStore(acquiredStore);
     return () => {
-      taskStoreRegistry.release(projectId, taskId);
+      taskStoreRegistry.release(projectId, taskId, connectionId);
     };
-  }, [projectId, taskId, RateSampler]);
+  }, [projectId, taskId, RateSampler, connectionId]);
 
   useEffect(() => {
     if (activeRuntime === undefined || taskId === undefined) {
@@ -241,8 +242,12 @@ export function consumeTaskSnapshotQuery(
   return response;
 }
 
-export function removeRetainedTaskRuntime(projectId: string, taskId: string): boolean {
-  return taskStoreRegistry.remove(projectId, taskId);
+export function removeRetainedTaskRuntime(
+  projectId: string,
+  taskId: string,
+  connectionId?: string,
+): boolean {
+  return taskStoreRegistry.remove(projectId, taskId, connectionId);
 }
 
 export function selectActiveTaskStore(

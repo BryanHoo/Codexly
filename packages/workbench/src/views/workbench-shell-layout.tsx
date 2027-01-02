@@ -66,7 +66,9 @@ export function WorkbenchShellLayout({
   temporary: boolean;
   todoId?: string;
 }>) {
-  const { Composer: WorkbenchComposer, native } = host;
+  const { Composer: WorkbenchComposer } = host;
+  // 原生终端仅能连接本机工作树，不能用远端路径在本机拉起进程。
+  const native = context.client.connectionId ? undefined : host.native;
   const Main = native?.Main ?? Content;
   const composerRef = useRef<WorkbenchComposerHandle>(null);
   const {

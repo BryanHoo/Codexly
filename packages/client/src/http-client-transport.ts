@@ -180,7 +180,7 @@ export function buildWorkbenchPetAssetUrl(assetId: string, baseUrl = ""): string
 
 export class CodexlyTransport {
   protected readonly baseUrl: string;
-  protected readonly resourceBaseUrl: () => string;
+  public readonly resourceBaseUrl: () => string;
   protected readonly fetchImplementation: typeof globalThis.fetch;
   protected readonly requestTimeouts: CodexlyRequestTimeouts;
   protected readonly uploadTimeoutOverride: number | undefined;

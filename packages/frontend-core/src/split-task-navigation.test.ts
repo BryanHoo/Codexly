@@ -1,10 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  getDraftRoute,
+  getTaskRoute,
+  projectRouteId,
+  parseProjectRouteId,
   requestSplitTaskNavigation,
   subscribeSplitTaskNavigation,
 } from "./split-task-navigation.js";
 
 const pane = { projectId: "project", taskId: "task" };
+
+it("保留本机旧链接，远程临时草稿及任务留在原服务器", () => {
+  const connectionId = "949f37ef-41ca-4bfc-8c7d-74d228c4355b";
+  expect(getDraftRoute(projectRouteId("temporary"))).toEqual({ to: "/temporary" });
+  const projectId = projectRouteId("temporary", connectionId);
+  expect(getDraftRoute(projectId)).toEqual({ to: "/p/$projectId", params: { projectId } });
+  expect(getTaskRoute(projectId, "t").params).toEqual({ projectId, taskId: "t" });
+  expect(parseProjectRouteId(projectId)).toEqual({ connectionId, projectId: "temporary" });
+  expect(parseProjectRouteId("~project")).toEqual({
+    connectionId: undefined,
+    projectId: "~project",
+  });
+});
 
 describe("外部任务分屏导航", () => {
   afterEach(() => vi.unstubAllGlobals());

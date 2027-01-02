@@ -1,4 +1,5 @@
-import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
+import type { AgentTask } from "@codexly/protocol";
+import { projectRouteId, getDraftRoute } from "@codexly/frontend-core/split-task-navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -48,14 +49,16 @@ export function useSidebarTaskActions(
         queryKey: ["projects", task.projectId, "tasks", task.id],
       });
       forgetTask(task.projectId, task.id);
-      removeRetainedTaskRuntime(task.projectId, task.id);
+      removeRetainedTaskRuntime(task.projectId, task.id, client.connectionId);
 
       // 永久删除保留分屏并打开新聊天，归档只关闭对应面板。单窗口回到同项目草稿。
-      const handled = workspace?.dismiss(target, action === "delete" ? "new-chat" : "close");
+      const projectId = projectRouteId(task.projectId, client.connectionId);
+      const handled = workspace?.dismiss(
+        { projectId, taskId: task.id },
+        action === "delete" ? "new-chat" : "close",
+      );
       if (!handled && task.projectId === activeProjectId && task.id === activeTaskId) {
-        await (task.projectId === TEMPORARY_TASK_SCOPE_ID
-          ? navigate({ to: "/temporary" })
-          : navigate({ params: { projectId: task.projectId }, to: "/p/$projectId" }));
+        await navigate(getDraftRoute(projectId));
       }
     });
 

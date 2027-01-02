@@ -183,7 +183,11 @@ export function useProjectReordering({
       document
         .elementFromPoint(event.clientX, event.clientY)
         ?.closest<HTMLElement>("[data-project-reorder-id]") ?? null;
-    if (targetElement === null) {
+    if (
+      targetElement === null ||
+      targetElement.closest("[data-sidebar-server]") !==
+        session.element.closest("[data-sidebar-server]")
+    ) {
       return;
     }
     const targetProjectId = targetElement.dataset["projectReorderId"];

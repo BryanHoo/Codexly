@@ -89,15 +89,6 @@ export const settings = {
     updateTo: "更新到 {{version}}",
     updating: "正在更新",
   },
-  serverStatus: {
-    local: "本机",
-    online: "在线",
-    connecting: "连接中",
-    offline: "离线",
-    disabled: "已断开",
-    unauthorized: "需重新配对",
-    changed: "服务身份已变更",
-  },
   access: {
     web: "Web 访问",
     currentSession: "当前浏览器",

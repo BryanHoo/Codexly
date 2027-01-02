@@ -19,10 +19,12 @@ pub async fn save_conversation_export(
     file_name: String,
     project_id: String,
     task_id: String,
+    connection_id: Option<String>,
 ) -> Result<Option<String>, AppError> {
     if !valid_export(&file_name) {
         return Err(AppError::FilesystemRequestFailed);
     }
+    let target = export_path(&project_id, &task_id, connection_id.as_deref())?;
     let (sender, receiver) = oneshot::channel();
     app.dialog()
         .file()
@@ -41,7 +43,6 @@ pub async fn save_conversation_export(
     let path = selected
         .into_path()
         .map_err(|_| AppError::FilesystemRequestFailed)?;
-    let target = export_path(&project_id, &task_id)?;
     app.state::<super::daemon::Daemon>()
         .download(&target, &path)
         .await
@@ -54,7 +55,7 @@ pub async fn save_conversation_export(
     ))
 }
 
-fn export_path(project: &str, task: &str) -> Result<String, AppError> {
+fn export_path(project: &str, task: &str, connection: Option<&str>) -> Result<String, AppError> {
     if [project, task]
         .iter()
         .any(|v| matches!(*v, "" | "." | ".."))
@@ -67,6 +68,11 @@ fn export_path(project: &str, task: &str) -> Result<String, AppError> {
         let mut parts = uri
             .path_segments_mut()
             .map_err(|_| AppError::FilesystemRequestFailed)?;
+        // 对话只在所属宿主导出，连接身份必须由本机登记；不可让调用方提供转发地址。
+        if let Some(id) = connection {
+            let id = uuid::Uuid::parse_str(id).map_err(|_| AppError::FilesystemRequestFailed)?;
+            parts.extend(["connections", &id.to_string(), "v1"]);
+        }
         if project == "temporary" {
             parts.push(project);
         } else {
@@ -83,14 +89,20 @@ mod tests {
     #[test]
     fn export_uses_task_scoped_paths() {
         assert_eq!(
-            export_path("temporary", "t").unwrap(),
+            export_path("temporary", "t", None).unwrap(),
             "/v1/temporary/tasks/t?export=conversation"
         );
         assert_eq!(
-            export_path("p", "t/x").unwrap(),
+            export_path("p", "t/x", None).unwrap(),
             "/v1/projects/p/tasks/t%2Fx?export=conversation"
         );
-        assert!(export_path("..", "t").is_err());
+        assert!(export_path("..", "t", None).is_err());
+        assert!(export_path("p", "t", Some("../other")).is_err());
+        let id = uuid::Uuid::new_v4().to_string();
+        assert_eq!(
+            export_path("p", "t", Some(&id)).unwrap(),
+            format!("/v1/connections/{id}/v1/projects/p/tasks/t?export=conversation")
+        );
     }
 
     #[test]

@@ -1,117 +1,30 @@
-import { CodexlyMutationError, type CodexlyClient } from "@codexly/client";
-import type { ServerConnection, ServerConnectionChange } from "@codexly/protocol";
-import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import type { ServerConnectionChange } from "@codexly/protocol";
+import { AcpComposerSettingsContext } from "@codexly/ui/core/acp-composer-settings";
+import { EngineActivationContext, SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
+import { ProjectTodoContext } from "@codexly/ui/core/project-todo-context";
+import { ServerScopeContext } from "@codexly/ui/core/server-scope";
+import { QueryClientContext, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useStore } from "zustand";
 import { AccessContext } from "../access-context.js";
-import { useWorkbenchClient } from "../project-query-contracts.js";
+import { useWorkbenchClient, WorkbenchClientContext } from "../project-query-contracts.js";
+import {
+  ProjectDataContext,
+  ProjectActionsContext,
+  ProjectRootSelectionContext,
+  ProjectActivityContext,
+} from "./project-context-state.js";
+import type { WorkbenchServer, Session } from "./server-workspace.js";
+import { i18n } from "../i18n.js";
+import { serverStatus as en } from "../locales/en/server-status.js";
+import { serverStatus as zh } from "../locales/zh-CN/server-status.js";
 
-export type ServerStatus =
-  "connecting" | "online" | "offline" | "unauthorized" | "disabled" | "changed";
-type Session = Readonly<{ client: CodexlyClient; status: ServerStatus; reconnect: () => void }>;
-export type WorkbenchServer = ServerConnection & Readonly<{ session: Session | undefined }>;
+i18n.addResourceBundle("en", "settings", { serverStatus: en }, true);
+i18n.addResourceBundle("zh-CN", "settings", { serverStatus: zh }, true);
+export type { WorkbenchServer } from "./server-workspace.js";
 const queryKey = ["server-connections"] as const;
 
-function ConnectionMonitor({
-  server,
-  revision,
-  publish,
-}: Readonly<{
-  server: ServerConnection;
-  revision: string;
-  publish: (id: string, session?: Session) => void;
-}>) {
-  const local = useWorkbenchClient();
-  const client = useMemo(() => {
-    const target = local.forConnection(server.id);
-    target.setProjectCapacityListener(notifyAcpProjectCapacity);
-    return target;
-  }, [local, server.id]);
-  const [status, setStatus] = useState<ServerStatus>("connecting");
-  const [attempt, setAttempt] = useState(0);
-  const [blockedAt, setBlockedAt] = useState<string>();
-  const blocked = blockedAt === revision;
-  const block = useEffectEvent((reason: "unauthorized" | "changed") => {
-    setBlockedAt(revision);
-    setStatus(reason);
-  });
-  const reconnect = useCallback(() => {
-    setBlockedAt(undefined);
-    setAttempt((value) => value + 1);
-  }, []);
-
-  useEffect(() => {
-    if (!server.enabled || blocked) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    setStatus("connecting");
-    let checking = false;
-    let online = false;
-    // 复用工作台变更流的退避和心跳。浏览器不提供握手失败的 HTTP 状态，只在断线后核对授权。
-    const disconnect = (code: number) => {
-      online = false;
-      if (code === 1008) {
-        block("unauthorized");
-        return;
-      }
-      setStatus("offline");
-      if (checking) return;
-      checking = true;
-      void client
-        .getAccessStatus({ signal })
-        .then(
-          (access) => {
-            if (!signal.aborted && !online && !access.authenticated) block("unauthorized");
-          },
-          (error: unknown) => {
-            if (
-              !signal.aborted &&
-              !online &&
-              error instanceof CodexlyMutationError &&
-              error.code === "CONNECTION_IDENTITY_CHANGED"
-            )
-              block("changed");
-          },
-        )
-        .finally(() => {
-          checking = false;
-        });
-    };
-    const stopAuth = client.subscribeUnauthorized(() => {
-      block("unauthorized");
-    });
-    const stop = client.subscribeWorkbenchChanges((change) => {
-      if (change.type !== "workbench.ready") return;
-      online = true;
-      setStatus("online");
-    }, disconnect);
-    return () => {
-      stopAuth();
-      stop();
-      controller.abort();
-    };
-  }, [client, server.enabled, server.address, attempt, blocked]);
-
-  useLayoutEffect(() => {
-    publish(server.id, { client, status: server.enabled ? status : "disabled", reconnect });
-    return () => {
-      publish(server.id);
-    };
-  }, [server.id, server.enabled, client, status, reconnect, publish]);
-  return null;
-}
-
-function useServerList() {
+export function useServerList() {
   const local = useWorkbenchClient();
   const cache = useQueryClient();
   const access = useContext(AccessContext);
@@ -159,26 +72,54 @@ function useServerList() {
   );
 }
 
-const ServerConnections = createContext<ReturnType<typeof useServerList> | null>(null);
+export const ServerConnections = createContext<ReturnType<typeof useServerList> | null>(null);
 export function useServerConnections() {
   return useContext(ServerConnections);
 }
 
-export function ServerConnectionsProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const value = useServerList();
-  const { servers, revision, publish } = value;
+type ServerScopeProps = Readonly<{
+  server: WorkbenchServer;
+  children: ReactNode;
+  fallback?: ReactNode;
+}>;
+
+function ConnectedScope({
+  server,
+  workspace,
+  children,
+  fallback,
+}: ServerScopeProps & { workspace: Session["workspace"] }) {
+  const value = useStore(workspace);
+  if (!value) return fallback;
+  const { cache, data, actions, activity, roots, todos, engines } = value;
   return (
-    <ServerConnections value={value}>
-      {revision &&
-        servers.map((server) => (
-          <ConnectionMonitor
-            key={server.id}
-            server={server}
-            revision={revision}
-            publish={publish}
-          />
-        ))}
-      {children}
-    </ServerConnections>
+    <ServerScopeContext value={server}>
+      <QueryClientContext value={cache}>
+        <SelectedEnginesContext value={engines}>
+          <EngineActivationContext value={undefined}>
+            <AcpComposerSettingsContext value={undefined}>
+              <WorkbenchClientContext value={data.client}>
+                <ProjectDataContext value={data}>
+                  <ProjectActionsContext value={actions}>
+                    <ProjectRootSelectionContext value={roots}>
+                      <ProjectActivityContext value={activity}>
+                        <ProjectTodoContext value={todos}>{children}</ProjectTodoContext>
+                      </ProjectActivityContext>
+                    </ProjectRootSelectionContext>
+                  </ProjectActionsContext>
+                </ProjectDataContext>
+              </WorkbenchClientContext>
+            </AcpComposerSettingsContext>
+          </EngineActivationContext>
+        </SelectedEnginesContext>
+      </QueryClientContext>
+    </ServerScopeContext>
   );
+}
+
+export function ServerScope(props: ServerScopeProps) {
+  const { server } = props;
+  // 未配对或已移除的连接绝不回落到本机，即使本机恰好有同 ID 项目。
+  if (!server.enabled || !server.session) return props.fallback;
+  return <ConnectedScope key={server.id} {...props} workspace={server.session.workspace} />;
 }

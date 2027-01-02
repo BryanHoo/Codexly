@@ -1,23 +1,22 @@
 import { useEffect, type ReactNode } from "react";
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { CodexlyClient } from "@codexly/client";
 import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
 import {
   installCatalogFocusRefresh,
   isCatalogListQuery,
 } from "@codexly/frontend-core/catalog-focus-refresh";
-import { installInactiveSnapshotMemoryLimit } from "@codexly/frontend-core/snapshot-memory";
 import { AgentRuntimeSetupGate } from "@codexly/ui/core/agent-runtime-setup-gate";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
 import { Toaster } from "@codexly/ui/core/toaster";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { createActionMutationCache } from "../action-notifications.js";
+import { createWorkspaceQueryClient } from "../workspace-query-client.js";
 import { getCurrentLanguage, I18nextProvider, i18n, useTranslation } from "../i18n.js";
 import { productNamePreference } from "../product-name-preference.js";
 import type { ProjectRuntimeOptions } from "../use-project-runtime.js";
 import { ProjectProvider } from "./project-provider.js";
 import { ProjectTodoProvider } from "./project-todo-provider.js";
-import { ServerConnectionsProvider } from "./server-connections.js";
+import { ServerConnectionsProvider } from "./server-monitors.js";
 
 // 每个应用入口建立一个查询缓存。提示词同步与任务订阅必须使用同一个已配置的 SDK。
 export function createAppQueryClient(client: CodexlyClient) {
@@ -33,19 +32,7 @@ export function createAppQueryClient(client: CodexlyClient) {
           refresh();
       }),
   );
-  const queryClient = new QueryClient({
-    mutationCache: createActionMutationCache(),
-    defaultOptions: {
-      queries: {
-        gcTime: 2 * 60_000,
-        refetchOnWindowFocus: false,
-        retry: 1,
-        staleTime: 30_000,
-      },
-    },
-  });
-  installInactiveSnapshotMemoryLimit(queryClient);
-  return queryClient;
+  return createWorkspaceQueryClient();
 }
 
 function Notifications() {
@@ -116,7 +103,9 @@ export function WorkbenchSession({
     >
       <ProjectProvider client={client} {...runtime}>
         <ProjectTodoProvider>
-          <ServerConnectionsProvider>{children}</ServerConnectionsProvider>
+          <ServerConnectionsProvider taskNotifier={runtime.taskNotifier}>
+            {children}
+          </ServerConnectionsProvider>
         </ProjectTodoProvider>
       </ProjectProvider>
     </AgentRuntimeSetupGate>

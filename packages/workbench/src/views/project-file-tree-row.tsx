@@ -1,3 +1,5 @@
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
+import { useWorkbenchClient } from "./project-context-state.js";
 import { buildProjectFileDownloadUrl } from "@codexly/client";
 import { useRemoteFiles } from "../access-context.js";
 import type { ProjectFileTreeRowProps } from "../workbench-project-file-tree-row-contracts.js";
@@ -37,6 +39,8 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
   projectRefreshing,
 }: ProjectFileTreeRowProps) {
   const remoteFiles = useRemoteFiles();
+  const resourceClient = useWorkbenchClient();
+  const routeId = useProjectRouteId(projectId);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const data = item.getItemData();
   const name = getProjectFileTreeItemName(data);
@@ -48,7 +52,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
             onOpenSystemDefault: (path) => {
               onOpenProjectPath("system-default", path);
             },
-            projectId,
+            projectId: routeId,
             reference: { lineNumber: null, path: target.path },
             rootPath: projectPath,
           });
@@ -61,7 +65,12 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
     remoteFiles && target?.type === "file"
       ? {
           name,
-          url: buildProjectFileDownloadUrl("", projectId, target.relativePath, projectPath),
+          url: buildProjectFileDownloadUrl(
+            resourceClient.resourceBaseUrl(),
+            projectId,
+            target.relativePath,
+            projectPath,
+          ),
         }
       : undefined;
   const openTarget = data.kind === "root" ? openRoot : onOpenProjectPath;

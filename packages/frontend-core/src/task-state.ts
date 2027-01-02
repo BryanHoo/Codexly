@@ -44,8 +44,9 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
     }
   }
 
-  public acquire(projectId: string, taskId: string): Store {
-    const key = JSON.stringify([projectId, taskId]);
+  // 所有服务器共用同一份内存预算。事件核对仍使用后端颁发的原始身份。
+  public acquire(projectId: string, taskId: string, connectionId?: string): Store {
+    const key = JSON.stringify([connectionId, projectId, taskId]);
     let entry = this.#entries.get(key);
     if (entry === undefined) {
       entry = {
@@ -62,8 +63,8 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
     return entry.store;
   }
 
-  public release(projectId: string, taskId: string): boolean {
-    const key = JSON.stringify([projectId, taskId]);
+  public release(projectId: string, taskId: string, connectionId?: string): boolean {
+    const key = JSON.stringify([connectionId, projectId, taskId]);
     const entry = this.#entries.get(key);
     if (entry === undefined || entry.consumers === 0) return false;
     entry.consumers -= 1;
@@ -82,12 +83,12 @@ export class TaskStoreRegistry<Store extends RetainedStore> {
   public get size(): number {
     return this.#entries.size;
   }
-  public peek(projectId: string, taskId: string): Store | undefined {
-    return this.#entries.get(JSON.stringify([projectId, taskId]))?.store;
+  public peek(projectId: string, taskId: string, connectionId?: string): Store | undefined {
+    return this.#entries.get(JSON.stringify([connectionId, projectId, taskId]))?.store;
   }
 
-  public remove(projectId: string, taskId: string): boolean {
-    const key = JSON.stringify([projectId, taskId]);
+  public remove(projectId: string, taskId: string, connectionId?: string): boolean {
+    const key = JSON.stringify([connectionId, projectId, taskId]);
     const entry = this.#entries.get(key);
     if (entry === undefined || entry.consumers > 0) return false;
     this.#removeIdle(key, entry);

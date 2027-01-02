@@ -1,5 +1,6 @@
 import type { CodexlyAccessClient } from "./project-query-contracts.js";
 import { createContext, useContext } from "react";
+import { WorkbenchClientContext } from "./project-query-contracts.js";
 
 export type AccessError = "load" | null;
 
@@ -21,5 +22,9 @@ export const AccessContext = createContext<AccessContextValue | undefined>(undef
 
 export function useRemoteFiles(): boolean {
   const status = useContext(AccessContext)?.status;
-  return status?.remoteFiles === true || status?.mode === "lan";
+  return (
+    !!useContext(WorkbenchClientContext)?.connectionId ||
+    status?.remoteFiles === true ||
+    status?.mode === "lan"
+  );
 }

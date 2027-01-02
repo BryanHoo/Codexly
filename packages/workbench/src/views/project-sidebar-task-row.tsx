@@ -1,6 +1,7 @@
 import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
 import { useTaskInteractionBlocked } from "./task-interaction.js";
 import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 import { copyTaskSessionId, type TaskSessionClient } from "../copy-task-session-id.js";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
@@ -51,6 +52,7 @@ export function ActiveTaskLink({
   projectName,
 }: Readonly<{ task: SidebarActiveTask; active: boolean; projectName: string }>) {
   const { t } = useTranslation("workbench");
+  const routeId = useProjectRouteId(task.projectId);
   return (
     <SidebarActiveTaskRow
       task={task}
@@ -61,9 +63,7 @@ export function ActiveTaskLink({
         input: t("sidebar.taskInput"),
         running: t("sidebar.taskRunning"),
       }}
-      renderLink={(props) => (
-        <TaskRouteLink {...props} {...getTaskRoute(task.projectId, task.id)} />
-      )}
+      renderLink={(props) => <TaskRouteLink {...props} {...getTaskRoute(routeId, task.id)} />}
     />
   );
 }
@@ -85,12 +85,12 @@ export function TaskLink({
 }: TaskLinkProps) {
   const { t } = useTranslation("workbench");
   const workspace = useSplitWorkspace();
-  const pane = { projectId: task.projectId, taskId: task.id };
+  const pane = { projectId: useProjectRouteId(task.projectId), taskId: task.id };
   const isActionPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
   const submissionError = useTaskPromptSubmission(taskPromptScope(task.projectId, task.id))?.error;
   if (workspace !== null && workspace.panes.length > 0)
     active = workspace.activeKey === splitPaneKey(pane);
-  const taskRoute = getTaskRoute(task.projectId, task.id);
+  const taskRoute = getTaskRoute(pane.projectId, task.id);
 
   return (
     <div className="group relative mr-1 min-w-0">
@@ -236,7 +236,7 @@ export function TaskActionMenu({
   const submitting = useTaskPromptPending(task.projectId, task.id);
   const managementDisabled = isPending || isRunning === true || submitting;
   const workspace = useSplitWorkspace();
-  const pane = { projectId: task.projectId, taskId: task.id };
+  const pane = { projectId: useProjectRouteId(task.projectId), taskId: task.id };
   const splitAction = getSplitAction(workspace, pane);
   return (
     <DropdownMenuContent
@@ -274,7 +274,7 @@ export function TaskActionMenu({
         {t("sidebar.copyTaskSessionId")}
       </DropdownMenuItem>
       <ConversationExportMenuItem
-        taskKey={JSON.stringify([task.projectId, task.id])}
+        taskKey={splitPaneKey(pane)}
         disabled={isPending}
         onExport={onExport}
         className={taskActionClassName}

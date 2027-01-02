@@ -1,4 +1,5 @@
 import { useQueuedEdit } from "@codexly/ui/core/queued-edit";
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import * as draft from "../workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
@@ -204,6 +205,7 @@ export function WorkbenchComposerBase({
     setComposerModeState(undefined);
   };
   const submitPrompt = createComposerSubmission({
+    connectionId: useServerScope()?.id,
     isCurrentSubmissionTarget: session.isCurrentSubmissionTarget,
     supportsSkills: capabilities?.skills.use === true,
     notifyActionError,

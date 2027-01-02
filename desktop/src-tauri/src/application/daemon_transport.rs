@@ -64,6 +64,7 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
         if let Some(rest) = file_route(parts) {
             return match rest {
                 ["files", "image" | "pdf"] => main || file,
+                ["files", "download"] => remote && (main || file),
                 ["attachments", _] | ["tasks", _, "attachments" | "command-output", _] => main,
                 _ => false,
             };

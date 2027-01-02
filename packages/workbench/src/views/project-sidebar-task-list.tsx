@@ -1,4 +1,6 @@
-import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { useServerScope } from "@codexly/ui/core/server-scope";
+import { projectRouteId } from "@codexly/frontend-core/split-task-navigation";
+import { getServerPreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import type { TaskSessionClient } from "../copy-task-session-id.js";
 import { MissingProjectFolder } from "@codexly/ui/core/missing-project-folder";
 import {
@@ -83,6 +85,7 @@ type ProjectSidebarTaskListProps = Readonly<{
 }>;
 
 export function ProjectSidebarTaskList({
+  grouped,
   archiveTask,
   deleteTask,
   exportTask,
@@ -116,10 +119,11 @@ export function ProjectSidebarTaskList({
   agentFilter,
   client,
   toggleProject,
-}: ProjectSidebarTaskListProps) {
+}: ProjectSidebarTaskListProps & { grouped?: boolean }) {
+  const server = useServerScope();
   const { t } = useTranslation("workbench");
   // 临时任务与 Project 文件夹保持一致：标题控制列表可见性，“+”独立创建任务。
-  const [preferenceStorage] = useState(getDevicePreferenceStorage);
+  const [preferenceStorage] = useState(() => getServerPreferenceStorage(server?.id));
   const [taskView, setTaskView] = useSidebarTaskView(preferenceStorage);
   const [temporaryTasksExpanded, setTemporaryTasksExpanded] = useState(() =>
     readTemporaryTasksExpanded(preferenceStorage),
@@ -227,7 +231,11 @@ export function ProjectSidebarTaskList({
   return (
     <>
       {/* 限制项目区的固有宽度，长 Task 标题不能把右侧操作按钮推出 Sidebar。 */}
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden px-2 pt-2">
+      <div
+        className={
+          grouped ? "min-w-0 px-2" : "flex min-h-0 min-w-0 flex-col overflow-hidden px-2 pt-2"
+        }
+      >
         <SidebarTaskShortcuts
           pinnedTasks={pinnedTasks}
           activeTasks={activeTasks.tasks}
@@ -257,7 +265,10 @@ export function ProjectSidebarTaskList({
           )}
         />
 
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-labelledby="projects-title">
+        <section
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          aria-labelledby={projectRouteId("projects-title", server?.id)}
+        >
           <SidebarTaskViewHeader
             title={taskView === "timeline" ? t("sidebar.timeline.title") : t("sidebar.projects")}
             view={taskView}
@@ -308,10 +319,17 @@ export function ProjectSidebarTaskList({
             </Suspense>
           ) : (
             <div
-              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-none pb-3 contain-content"
+              className={
+                grouped
+                  ? "min-w-0 pb-2"
+                  : "min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-none pb-3 contain-content"
+              }
               data-testid="project-tree-scroll"
             >
-              <section className="min-w-0" aria-labelledby="temporary-tasks-title">
+              <section
+                className="min-w-0"
+                aria-labelledby={projectRouteId("temporary-tasks-title", server?.id)}
+              >
                 <TemporaryTasksHeading
                   expanded={temporaryTasksExpanded}
                   onCreate={onOpenTemporaryDraft}
@@ -325,7 +343,10 @@ export function ProjectSidebarTaskList({
                   }}
                 />
                 {temporaryTasksExpanded ? (
-                  <div className="min-w-0 space-y-0.5 pl-5" id="temporary-tasks-content">
+                  <div
+                    className="min-w-0 space-y-0.5 pl-5"
+                    id={projectRouteId("temporary-tasks-content", server?.id)}
+                  >
                     {renderTaskBranch(TEMPORARY_TASK_SCOPE_ID)}
                   </div>
                 ) : null}

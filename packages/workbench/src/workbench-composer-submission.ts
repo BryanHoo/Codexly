@@ -47,6 +47,7 @@ import {
 } from "./workbench-composer-contracts.js";
 
 type ComposerSubmissionOptions = Readonly<{
+  connectionId?: string | undefined;
   acp?: WorkbenchComposerProps["acp"];
   activeUserMessageIds: readonly string[];
   activeSettings: AgentTaskSettings | undefined;
@@ -98,6 +99,7 @@ type ComposerSubmissionOptions = Readonly<{
 }>;
 
 export function createComposerSubmission({
+  connectionId,
   acp,
   activeUserMessageIds,
   isCurrentSubmissionTarget,
@@ -218,7 +220,7 @@ export function createComposerSubmission({
 
     const tracked = action === "start" && !captureMode && activeTaskId !== undefined;
     const submission = tracked
-      ? beginTaskPrompt(taskPromptScope(projectId, activeTaskId))
+      ? beginTaskPrompt(taskPromptScope(projectId, activeTaskId), connectionId)
       : undefined;
     if (tracked && submission === undefined) return false;
 

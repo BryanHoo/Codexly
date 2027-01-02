@@ -1,3 +1,4 @@
+import { projectRouteId } from "@codexly/frontend-core/split-task-navigation";
 import { createTaskViewState } from "@codexly/frontend-core/task-view-state";
 import { markTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 import type { AgentTask, AgentTaskSnapshotResponse, EventCheckpoint } from "@codexly/protocol";
@@ -283,7 +284,7 @@ export class ProjectRuntimeManager {
 
   #markTaskRead(projectId: string, taskId: string): void {
     // 查看任务时回收对应系统通知，侧栏活动状态仍按原有流程确认。
-    markTaskNotificationsRead(projectId, taskId);
+    markTaskNotificationsRead(projectRouteId(projectId, this.client.connectionId), taskId);
     const version = this.#synchronizedActivityVersions.get(createProjectTaskKey(projectId, taskId));
     const attention = getTaskActivity(this.#taskActivity, projectId, taskId).attention;
     this.#taskActivityRead.markRead(createProjectTaskKey(projectId, taskId));
@@ -374,7 +375,7 @@ export class ProjectRuntimeManager {
           if (event.notification) {
             try {
               this.#taskNotifier?.notify(
-                eventProjectId,
+                projectRouteId(eventProjectId, this.client.connectionId),
                 event,
                 this.#taskTitles.get(createProjectTaskKey(eventProjectId, event.taskId)) ?? "Task",
               );
@@ -390,7 +391,10 @@ export class ProjectRuntimeManager {
               event.notification.kind !== "resolved" &&
               event.notification.kind !== "dismiss"
             )
-              markTaskNotificationsRead(eventProjectId, event.taskId);
+              markTaskNotificationsRead(
+                projectRouteId(eventProjectId, this.client.connectionId),
+                event.taskId,
+              );
           }
           let viewed = visible;
           if (event.type !== "task.removed") {

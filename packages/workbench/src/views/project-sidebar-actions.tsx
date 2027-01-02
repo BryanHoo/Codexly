@@ -1,3 +1,4 @@
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 import type { ReactNode } from "react";
 import { SidebarFooter } from "@codexly/ui/core/sidebar-footer";
 import { translateSidebarFooterLabels } from "@codexly/frontend-core/sidebar-footer-labels";
@@ -38,7 +39,7 @@ export type SidebarUpdate = Readonly<{
   updatePercentage?: number;
 }>;
 
-export type SidebarSettingsSection = "about" | "appearance" | "acp";
+export type SidebarSettingsSection = "about" | "appearance" | "acp" | "servers";
 
 export function ProjectPickerButton({
   disabled,
@@ -115,7 +116,7 @@ export function ProjectActions({
             size="icon-sm"
             className="project-hover-action text-muted-foreground opacity-0 transition-[color,background-color,opacity] hover:bg-control-hover hover:text-foreground focus-visible:opacity-100 group-hover/project:opacity-100 data-[state=open]:opacity-100"
             disabled={isPending}
-            id={`project-actions-${project.id}`}
+            id={`project-actions-${useProjectRouteId(project.id)}`}
             type="button"
           >
             <Ellipsis className="size-3.5" aria-hidden="true" />

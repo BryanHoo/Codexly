@@ -1,5 +1,12 @@
 import { useWorkbenchUpdates } from "./workbench-updates.js";
-import { getDevicePreferenceStorage } from "@codexly/frontend-core/device-preferences";
+import { useServerConnections, ServerScope } from "./server-connections.js";
+import { SidebarServer } from "./sidebar-server.js";
+import {
+  getDraftRoute,
+  projectRouteId,
+  parseProjectRouteId,
+} from "@codexly/frontend-core/split-task-navigation";
+import { getServerPreferenceStorage } from "@codexly/frontend-core/device-preferences";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
@@ -73,7 +80,146 @@ export function ProjectSidebar({
     sidebar: appUpdate,
   } = useWorkbenchUpdates();
   const { t } = useTranslation("workbench");
-  const { client, isPending, projects, projectTaskStates, tasks } = useProjectData();
+  const { client, projects } = useProjectData();
+  const servers = useServerConnections()?.servers ?? [];
+  const route = parseProjectRouteId(projectId ?? "");
+  const temporaryId = projectRouteId(TEMPORARY_TASK_SCOPE_ID, route.connectionId);
+  const navigate = useNavigate();
+  const sidebarRef = useRef<HTMLElement>(null);
+  const closeOnMobile = useCloseMobileSidebar(sidebarRef, onClose);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>();
+  const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
+  const { openDraft, onNewTaskClick } = useSidebarDraftNavigation(temporaryId, (id) =>
+    navigate(getDraftRoute(id)).then(closeOnMobile),
+  );
+  const renderProjects = (id?: string) => (
+    <SidebarProjects
+      grouped={servers.length > 0}
+      {...(saveConversationExport && { saveConversationExport })}
+      closeOnMobile={closeOnMobile}
+      {...(route.connectionId === id && projectId !== undefined
+        ? { projectId: route.projectId, ...(taskId === undefined ? {} : { taskId }) }
+        : {})}
+    />
+  );
+  return (
+    <aside
+      aria-label={t("sidebar.landmark")}
+      className="workbench-sidebar z-30 grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] bg-sidebar shadow-divider"
+      ref={sidebarRef}
+    >
+      <WorkbenchShortcuts
+        onSearchTasks={() => {
+          setSearchState("open");
+        }}
+        {...(onPanelShortcut && {
+          // 浏览器拥有新窗口、设置等保留按键。只有宿主提供全局面板命令时才接管这些组合。
+          onNewTask: () => void openDraft(temporaryId),
+          onOpenSettings: () => {
+            onOpenSettings("appearance");
+          },
+          onShowShortcuts: () => {
+            setShortcutsOpen(true);
+          },
+          onToggleInspector: () => {
+            onPanelShortcut("inspector");
+          },
+          onToggleSidebar: () => {
+            onPanelShortcut("sidebar");
+          },
+        })}
+      />
+      <ProjectSidebarHeader
+        onClose={onClose}
+        onSearch={() => {
+          setSearchState("open");
+        }}
+      />
+
+      <nav className="space-y-0.5 px-2" aria-label={t("sidebar.agentNavigation")}>
+        <Link
+          className={primaryActionClassName}
+          {...getDraftRoute(temporaryId)}
+          onClick={onNewTaskClick}
+        >
+          <Send className={primaryActionIconClassName} aria-hidden="true" />
+          {t("sidebar.newTask")}
+        </Link>
+        <SidebarTaskBoardLink
+          className={primaryActionClassName}
+          iconClassName={primaryActionIconClassName}
+          {...(projectId === undefined ? {} : { projectId })}
+        />
+      </nav>
+      {servers.length === 0 ? (
+        renderProjects()
+      ) : (
+        <div className="min-h-0 min-w-0 divide-y divide-separator overflow-x-hidden overflow-y-auto overscroll-y-none py-1">
+          <SidebarServer>{renderProjects()}</SidebarServer>
+          {servers.map((server) => (
+            <SidebarServer
+              key={server.id}
+              server={server}
+              onSettings={() => {
+                onOpenSettings("servers");
+              }}
+            >
+              <ServerScope server={server}>{renderProjects(server.id)}</ServerScope>
+            </SidebarServer>
+          ))}
+        </div>
+      )}
+
+      <div className="px-2">
+        <SidebarSettingsButton
+          {...appUpdate}
+          {...(appInfo === undefined ? {} : { appInfo })}
+          connectionState={connectionState}
+          onOpenShortcuts={() => {
+            setShortcutsOpen(true);
+          }}
+          onOpen={onOpenSettings}
+        >
+          <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
+        </SidebarSettingsButton>
+      </div>
+      {shortcutsOpen !== undefined ? (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsDialog
+            onOpenChange={setShortcutsOpen}
+            open={shortcutsOpen}
+            platform={onPanelShortcut ? "desktop" : "web"}
+          />
+        </Suspense>
+      ) : null}
+      {searchState === "idle" ? null : (
+        <Suspense fallback={null}>
+          <GlobalSearchDialog
+            client={client}
+            onOpenFile={onOpenFile}
+            onClose={() => {
+              setSearchState("closed");
+            }}
+            open={searchState === "open"}
+            projects={projects}
+          />
+        </Suspense>
+      )}
+    </aside>
+  );
+}
+
+function SidebarProjects({
+  grouped,
+  projectId,
+  taskId,
+  saveConversationExport,
+  closeOnMobile,
+}: Pick<ProjectSidebarProps, "projectId" | "taskId" | "saveConversationExport"> & {
+  grouped: boolean;
+  closeOnMobile: () => void;
+}) {
+  const { client, error, isPending, projects, projectTaskStates, tasks } = useProjectData();
   const {
     addProject,
     fetchNextProjectTaskPage,
@@ -85,9 +231,7 @@ export function ProjectSidebar({
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
   const navigate = useNavigate();
-  const sidebarRef = useRef<HTMLElement>(null);
-  const closeOnMobile = useCloseMobileSidebar(sidebarRef, onClose);
-  const [preferenceStorage] = useState(getDevicePreferenceStorage);
+  const [preferenceStorage] = useState(() => getServerPreferenceStorage(client.connectionId));
   const [initialSavedExpandedProjectIds] = useState(() =>
     readExpandedProjectIds(preferenceStorage),
   );
@@ -100,8 +244,6 @@ export function ProjectSidebar({
     ),
   );
   const expandedProjectsRef = useRef(expandedProjects);
-  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>();
-  const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
   const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -128,6 +270,7 @@ export function ProjectSidebar({
   useEffect(() => {
     if (
       isPending ||
+      error ||
       projectId === undefined ||
       projectId === TEMPORARY_TASK_SCOPE_ID ||
       projects.some((project) => project.id === projectId)
@@ -136,10 +279,17 @@ export function ProjectSidebar({
     }
     // 缓存提交后再修正已删除 Project 的路由，避免事件回调与 React Query 渲染竞态。
     const nextProject = projects[0];
-    void (nextProject === undefined
-      ? navigate({ replace: true, to: "/" })
-      : navigate({ params: { projectId: nextProject.id }, replace: true, to: "/p/$projectId" }));
-  }, [isPending, navigate, projectId, projects]);
+    if (!nextProject && !client.connectionId) {
+      void navigate({ replace: true, to: "/" });
+      return;
+    }
+    void navigate({
+      ...getDraftRoute(
+        projectRouteId(nextProject?.id ?? TEMPORARY_TASK_SCOPE_ID, client.connectionId),
+      ),
+      replace: true,
+    });
+  }, [isPending, error, navigate, projectId, projects, client.connectionId]);
   useEffect(() => {
     // 首次加载只展开第一个 Project；已有配置则恢复上次保存的文件夹形态。
     const projectIds = projects.map((project) => project.id);
@@ -204,11 +354,8 @@ export function ProjectSidebar({
     }
     return project !== undefined;
   };
-  const { openDraft, onNewTaskClick } = useSidebarDraftNavigation(TEMPORARY_TASK_SCOPE_ID, (id) =>
-    (id === TEMPORARY_TASK_SCOPE_ID
-      ? navigate({ to: "/temporary" })
-      : navigate({ params: { projectId: id }, to: "/p/$projectId" })
-    ).then(closeOnMobile),
+  const { openDraft } = useSidebarDraftNavigation(TEMPORARY_TASK_SCOPE_ID, (id) =>
+    navigate(getDraftRoute(projectRouteId(id, client.connectionId))).then(closeOnMobile),
   );
   const openProjectDraft = async (targetProjectId: string) => {
     // 项目切换和新建入口都只打开 Project 草稿，首次提交后才展示真实 Task。
@@ -223,7 +370,9 @@ export function ProjectSidebar({
     setRenamingProject(null);
     setRemovingProject(null);
     requestAnimationFrame(() => {
-      document.getElementById(`project-actions-${targetProjectId}`)?.focus();
+      document
+        .getElementById(`project-actions-${projectRouteId(targetProjectId, client.connectionId)}`)
+        ?.focus();
     });
   };
 
@@ -241,51 +390,9 @@ export function ProjectSidebar({
     setRemovingProject(null);
   };
   return (
-    <aside
-      aria-label={t("sidebar.landmark")}
-      className="workbench-sidebar z-30 grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] bg-sidebar shadow-divider"
-      ref={sidebarRef}
-    >
-      <WorkbenchShortcuts
-        onSearchTasks={() => {
-          setSearchState("open");
-        }}
-        {...(onPanelShortcut && {
-          // 浏览器拥有新窗口、设置等保留按键。只有宿主提供全局面板命令时才接管这些组合。
-          onNewTask: () => void openDraft(TEMPORARY_TASK_SCOPE_ID),
-          onOpenSettings: () => {
-            onOpenSettings("appearance");
-          },
-          onShowShortcuts: () => {
-            setShortcutsOpen(true);
-          },
-          onToggleInspector: () => {
-            onPanelShortcut("inspector");
-          },
-          onToggleSidebar: () => {
-            onPanelShortcut("sidebar");
-          },
-        })}
-      />
-      <ProjectSidebarHeader
-        onClose={onClose}
-        onSearch={() => {
-          setSearchState("open");
-        }}
-      />
-
-      <nav className="space-y-0.5 px-2" aria-label={t("sidebar.agentNavigation")}>
-        <Link className={primaryActionClassName} to="/temporary" onClick={onNewTaskClick}>
-          <Send className={primaryActionIconClassName} aria-hidden="true" />
-          {t("sidebar.newTask")}
-        </Link>
-        <SidebarTaskBoardLink
-          className={primaryActionClassName}
-          iconClassName={primaryActionIconClassName}
-          {...(projectId === undefined ? {} : { projectId })}
-        />
-      </nav>
+    <>
       <ProjectSidebarTaskList
+        grouped={grouped}
         exportTask={(task) =>
           import("../export-task-conversation.js").then(({ exportTaskConversation }) =>
             exportTaskConversation(client, task, saveConversationExport),
@@ -376,42 +483,6 @@ export function ProjectSidebar({
           />
         </Suspense>
       ) : null}
-
-      <div className="px-2">
-        <SidebarSettingsButton
-          {...appUpdate}
-          {...(appInfo === undefined ? {} : { appInfo })}
-          connectionState={connectionState}
-          onOpenShortcuts={() => {
-            setShortcutsOpen(true);
-          }}
-          onOpen={onOpenSettings}
-        >
-          <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
-        </SidebarSettingsButton>
-      </div>
-      {shortcutsOpen !== undefined ? (
-        <Suspense fallback={null}>
-          <KeyboardShortcutsDialog
-            onOpenChange={setShortcutsOpen}
-            open={shortcutsOpen}
-            platform={onPanelShortcut ? "desktop" : "web"}
-          />
-        </Suspense>
-      ) : null}
-      {searchState === "idle" ? null : (
-        <Suspense fallback={null}>
-          <GlobalSearchDialog
-            client={client}
-            onOpenFile={onOpenFile}
-            onClose={() => {
-              setSearchState("closed");
-            }}
-            open={searchState === "open"}
-            projects={projects}
-          />
-        </Suspense>
-      )}
-    </aside>
+    </>
   );
 }

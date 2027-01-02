@@ -1,9 +1,6 @@
-import {
-  getMobileWorkspace,
-  getServerMobileWorkspace,
-  subscribeMobileWorkspace,
-} from "@codexly/frontend-core/workbench-panel-breakpoints";
+import { useMobileWorkspace } from "./use-mobile-workspace.js";
 import { useGuardedTaskNavigation } from "./split-document-navigation.js";
+import { useServerScope } from "./server-scope.js";
 import { remapSplitPaneMounts } from "./split-workspace-mounts.js";
 import {
   dismissSplitTask,
@@ -22,7 +19,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ContextType,
   type ReactNode,
 } from "react";
@@ -47,6 +43,7 @@ import {
 } from "@codexly/frontend-core/split-layout";
 import {
   revealTaskChat,
+  projectRouteId,
   subscribeSplitTaskNavigation,
 } from "@codexly/frontend-core/split-task-navigation";
 import {
@@ -104,11 +101,7 @@ export function SplitWorkspaceProvider({
   routeKey: string;
   desktop?: boolean;
 }>) {
-  const mobile = useSyncExternalStore(
-    subscribeMobileWorkspace,
-    getMobileWorkspace,
-    getServerMobileWorkspace,
-  );
+  const mobile = useMobileWorkspace();
   const enabled = desktop || !mobile;
   const [selection, setSelection] = useState<SplitWorkspaceSelection>(() => ({
     routeKey,
@@ -450,6 +443,7 @@ export function SplitWorkspaceGrid({
   );
 }
 export function useNavigateSplitTask() {
+  const connectionId = useServerScope()?.id;
   const pane = useContext(SplitPaneContext);
   const workspace = useSplitWorkspaceState(pane === null);
   const activePane = useSplitActivePane(pane === null);
@@ -461,14 +455,15 @@ export function useNavigateSplitTask() {
   return useCallback(
     (projectId: string, taskId: string) => {
       if (identity === undefined || replace === undefined) return false;
-      replace(identity, { projectId, taskId });
+      replace(identity, { projectId: projectRouteId(projectId, connectionId), taskId });
       return true;
     },
-    [identity, replace],
+    [identity, replace, connectionId],
   );
 }
 
 export function useOpenSplitDraft() {
+  const connectionId = useServerScope()?.id;
   const pane = useContext(SplitPaneContext);
   const workspace = useSplitWorkspaceState(pane === null);
   const actions = useSplitWorkspaceActions();
@@ -487,7 +482,7 @@ export function useOpenSplitDraft() {
         return false;
       // 每次新建都分配独立草稿身份；同项目多窗不会串写，也不会接收旧草稿的迟到结果。
       const draft = {
-        ...createSplitDraft(projectId),
+        ...createSplitDraft(projectRouteId(projectId, connectionId)),
         ...(workspacePath === undefined ? {} : { workspacePath }),
       };
       if (pane === null) return actions.select(draft);
@@ -495,6 +490,6 @@ export function useOpenSplitDraft() {
       actions.replace(pane.pane, draft);
       return true;
     },
-    [pane, workspace, actions],
+    [pane, workspace, actions, connectionId],
   );
 }

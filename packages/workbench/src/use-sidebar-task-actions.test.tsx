@@ -5,6 +5,7 @@ import { useSidebarTaskActions } from "@codexly/workbench/use-sidebar-task-actio
 
 const task = vi.hoisted(() => ({ projectId: "project", id: "deleted", title: "待删除任务" }));
 const mocks = vi.hoisted(() => ({
+  client: { connectionId: undefined as string | undefined },
   dismiss: vi.fn(),
   navigate: vi.fn(),
   mutateAsync: vi.fn(),
@@ -25,7 +26,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ removeQueries: mocks.removeQueries }),
 }));
 vi.mock("@codexly/workbench/views/project-context-state", () => ({
-  useProjectData: () => ({ client: {} }),
+  useProjectData: () => ({ client: mocks.client }),
   useProjectActions: () => ({ forgetTask: mocks.forgetTask }),
 }));
 vi.mock("@codexly/workbench/project-query-options", () => ({
@@ -54,6 +55,7 @@ async function confirm(activeTaskId: string, action: "delete" | "archive" = "del
 describe("删除任务时保留分屏工作区", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.client.connectionId = undefined;
     mocks.mutateAsync.mockResolvedValue({ taskId: task.id, tasks: [] });
   });
 
@@ -66,8 +68,20 @@ describe("删除任务时保留分屏工作区", () => {
       "new-chat",
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.removeRuntime).toHaveBeenCalledWith(task.projectId, task.id);
+    expect(mocks.removeRuntime).toHaveBeenCalledWith(task.projectId, task.id, undefined);
     expect(mocks.forgetTask).toHaveBeenCalledWith(task.projectId, task.id);
+  });
+
+  it("远端删除只释放该连接的缓存，切回同一服务器草稿", async () => {
+    const id = "a1650412-4192-49ce-aa27-8a64cf61c2bd";
+    mocks.client.connectionId = id;
+    mocks.dismiss.mockReturnValue(false);
+    await confirm(task.id);
+    expect(mocks.removeRuntime).toHaveBeenCalledWith(task.projectId, task.id, id);
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      params: { projectId: `~${id}~project` },
+      to: "/p/$projectId",
+    });
   });
 
   it("归档成功只关闭目标分屏并释放订阅", async () => {

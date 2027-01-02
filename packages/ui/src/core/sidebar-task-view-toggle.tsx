@@ -1,3 +1,4 @@
+import { useProjectRouteId } from "./server-scope.js";
 import { agentEngineName } from "@codexly/protocol";
 import { FolderTree, Funnel, List } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -147,7 +148,10 @@ export function SidebarTaskViewHeader({
 }: Parameters<typeof SidebarTaskViewToggle>[0] & Readonly<{ title: string; children: ReactNode }>) {
   return (
     <div className="flex h-8 min-w-0 w-full shrink-0 items-center justify-between pl-2">
-      <h2 className="text-caption font-semibold text-muted-foreground" id="projects-title">
+      <h2
+        className="text-caption font-semibold text-muted-foreground"
+        id={useProjectRouteId("projects-title")}
+      >
         {title}
       </h2>
       <div className="flex shrink-0 items-center gap-0.5">

@@ -1,3 +1,4 @@
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 import {
   type useWorkbenchDocuments,
   openDocumentLink,
@@ -34,7 +35,7 @@ export function WorkbenchDocumentWorkspace({
 }>) {
   const { t, i18n } = useTranslation("workbench");
   const router = useRouter({ warn: false }) as { history: TextEditorNavigation } | undefined;
-  useDocumentWorkspaceNavigation(documentWorkspace, router?.history, projectId);
+  useDocumentWorkspaceNavigation(documentWorkspace, router?.history, useProjectRouteId(projectId));
   return (
     <DocumentWorkspace
       workspace={documentWorkspace}

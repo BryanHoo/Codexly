@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
+import { useProjectRouteId } from "@codexly/ui/core/server-scope";
 import type { Project } from "@codexly/protocol";
 import type { TaskRuntimeView } from "@codexly/client/runtime/use-task-runtime";
 
@@ -40,9 +41,10 @@ export function useReportSplitTaskInteraction(
   access: TaskRuntimeView["writeAccess"],
 ) {
   const report = useContext(ReportTaskInteractionContext);
+  const routeId = useProjectRouteId(projectId);
   // 历史读取失败仍允许清理，只有已确认的外部写入者才限制本地管理操作。
   const key =
-    taskId !== undefined && access === "external" ? JSON.stringify([projectId, taskId]) : null;
+    taskId !== undefined && access === "external" ? JSON.stringify([routeId, taskId]) : null;
   useLayoutEffect(() => {
     if (key === null || !report) return;
     report(key, true);
@@ -58,8 +60,9 @@ export const TaskInteractionContext = createContext<string | null>(null);
 export function useTaskInteractionBlocked(projectId: string, taskId: string | undefined): boolean {
   const local = useContext(TaskInteractionContext);
   const split = useContext(SplitTaskInteractionContext);
+  const routeId = useProjectRouteId(projectId);
   if (taskId === undefined || (local === null && split.size === 0)) return false;
-  const key = JSON.stringify([projectId, taskId]);
+  const key = JSON.stringify([routeId, taskId]);
   return local === key || split.has(key);
 }
 

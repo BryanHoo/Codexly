@@ -161,7 +161,7 @@ export function useWorkbenchShellRuntime({
   });
   const projectOpenCapabilitiesQuery = useQuery(
     // 聊天同样支持打开宿主工作目录，沿用按作用域缓存的应用探测。
-    projectOpenCapabilitiesQueryOptions(projectId, client),
+    projectOpenCapabilitiesQueryOptions(projectId, client, !client.connectionId),
   );
   const fileActions = useWorkbenchFileActions({
     client,

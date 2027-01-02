@@ -27,6 +27,22 @@ export function getDevicePreferenceStorage(): PreferenceStorage {
   }
 }
 
+// 本机沿用既有键。来自不同服务器的同名项目、临时对话和待办不共享设备草稿。
+export function getServerPreferenceStorage(connectionId?: string): PreferenceStorage {
+  const storage = getDevicePreferenceStorage();
+  if (!connectionId) return storage;
+  const prefix = `codexly:server:${connectionId}:`;
+  return {
+    getItem: (key) => storage.getItem(prefix + key),
+    setItem: (key, value) => {
+      storage.setItem(prefix + key, value);
+    },
+    removeItem: (key) => {
+      storage.removeItem(prefix + key);
+    },
+  };
+}
+
 // 产品名称与手动关闭记录需要写入回执。存储关闭或队列拒绝时将错误交给调用方，保留重试入口。
 export async function persistDevicePreference(key: string, value: string): Promise<void> {
   if (deviceStorage) return deviceStorage.persistItem(key, value);

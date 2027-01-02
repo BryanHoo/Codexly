@@ -1,3 +1,5 @@
+import { getDraftRoute, projectRouteId } from "@codexly/frontend-core/split-task-navigation";
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { useTaskInteractionBlocked } from "./task-interaction.js";
 import { WorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
@@ -9,7 +11,7 @@ import { WorkbenchNewTaskButton } from "@codexly/ui/core/workbench-new-task-butt
 import { PanelLeft, Pencil } from "lucide-react";
 
 import { Button } from "@codexly/ui/core/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ProjectQuickOpenMenu } from "./project-open-menu.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 
@@ -29,6 +31,7 @@ export function WorkbenchShellHeader({
   temporary: boolean;
 }>) {
   const taskWriteBlocked = useTaskInteractionBlocked(projectId, taskId);
+  const server = useServerScope();
   const pane = useContext(SplitPaneContext);
   const id = useId();
   const {
@@ -75,6 +78,13 @@ export function WorkbenchShellHeader({
             {sidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
           </TooltipContent>
         </Tooltip>
+        {server && (
+          <TooltipLabel tip={server.address}>
+            <span className="max-w-32 shrink-0 truncate text-label text-muted-foreground">
+              {server.name}
+            </span>
+          </TooltipLabel>
+        )}
         <h1 aria-label={heading} className="min-w-0 text-body-small font-semibold text-foreground">
           {taskId === undefined || utilityView ? (
             <span className="block truncate">{heading}</span>
@@ -107,9 +117,7 @@ export function WorkbenchShellHeader({
             label={t("sidebar.newTask")}
             projectId={projectId}
             onNavigate={() => {
-              void (temporary
-                ? navigate({ to: "/temporary" })
-                : navigate({ params: { projectId }, to: "/p/$projectId" }));
+              void navigate(getDraftRoute(projectRouteId(projectId, server?.id)));
             }}
           />
           <SplitLayoutMenu
@@ -145,7 +153,7 @@ export function WorkbenchShellHeader({
                     )?.id ?? null,
                 })}
             hidden={false}
-            isDetecting={projectOpenCapabilitiesQuery.isPending}
+            isDetecting={!server && projectOpenCapabilitiesQuery.isPending}
             isPending={projectOpenPending}
             onSelect={openProjectPath}
           />

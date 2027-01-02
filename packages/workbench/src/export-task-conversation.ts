@@ -11,7 +11,13 @@ export async function exportTaskConversation(
 ): Promise<string | null> {
   const fileName = conversationExportName();
   // 原生窗口在用户选择路径后从同一个导出端点流式落盘，不经 WebView 中转完整历史。
-  if (save) return save({ fileName, projectId: task.projectId, taskId: task.id });
+  if (save)
+    return save({
+      fileName,
+      ...(client.connectionId && { connectionId: client.connectionId }),
+      projectId: task.projectId,
+      taskId: task.id,
+    });
   downloadFile(fileName, await client.downloadTaskConversation(task.projectId, task.id));
   return fileName;
 }

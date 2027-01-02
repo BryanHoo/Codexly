@@ -2,6 +2,7 @@ import type { MouseEventHandler, ReactNode } from "react";
 import type { SidebarActiveTask } from "@codexly/frontend-core/sidebar-task-shortcuts";
 import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { useSplitWorkspace } from "./split-workspace.js";
+import { useProjectRouteId } from "./server-scope.js";
 import { SidebarTaskLabel } from "./sidebar-task-label.js";
 import { SidebarStatusBadge } from "./sidebar-task-status.js";
 
@@ -24,7 +25,7 @@ export function SidebarActiveTaskRow({
   }) => ReactNode;
 }>) {
   const workspace = useSplitWorkspace();
-  const pane = { projectId: task.projectId, taskId: task.id };
+  const pane = { projectId: useProjectRouteId(task.projectId), taskId: task.id };
   if (workspace !== null && workspace.panes.length > 0)
     active = workspace.activeKey === splitPaneKey(pane);
   return renderLink({

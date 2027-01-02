@@ -1,4 +1,5 @@
 import type { AcpConfigOption } from "@codexly/protocol";
+import { useServerScope } from "./server-scope.js";
 import { resolveIdempotencyAttempt } from "./idempotency-attempt.js";
 import { useCallback, useSyncExternalStore } from "react";
 import { v4 as createUuid } from "uuid";
@@ -62,7 +63,12 @@ function publish(scope: string, state?: Submission): void {
   });
 }
 
-export function useTaskPromptSubmission(scope: Scope) {
+function serverScope(scope: Scope, connectionId?: string) {
+  return connectionId && scope ? `${connectionId}:${scope}` : scope;
+}
+
+export function useTaskPromptSubmission(task: Scope) {
+  const scope = serverScope(task, useServerScope()?.id);
   const subscribe = useCallback(
     (listener: () => void) => {
       if (scope === undefined) return () => undefined;
@@ -80,7 +86,8 @@ export function useTaskPromptSubmission(scope: Scope) {
   return useSyncExternalStore(subscribe, read, () => undefined);
 }
 
-export function beginTaskPrompt(scope: Scope) {
+export function beginTaskPrompt(task: Scope, connectionId?: string) {
+  const scope = serverScope(task, connectionId);
   const previous = scope === undefined ? undefined : submissions.get(scope);
   if (previous?.pending) return undefined;
   // 按任务保留在途占用与上次请求键，窗口卸载或切换时仍可用原身份重试。

@@ -1,3 +1,7 @@
+import { parseProjectRouteId } from "@codexly/frontend-core/split-task-navigation";
+import { useServerConnections, ServerScope } from "./server-connections.js";
+import { Button } from "@codexly/ui/core/button";
+import { useTranslation } from "react-i18next";
 import { WorkbenchSettingsPage } from "./workbench-settings-page.js";
 import { WorkbenchUpdatesProvider } from "./workbench-updates.js";
 import {
@@ -42,10 +46,18 @@ function WorkbenchShellContent({
   const workspace = useSplitWorkspaceState();
   if (workspace === null) throw new Error("Missing split workspace provider");
   const workspaceOnly = workspace.panes.length > 0;
-  const shell = useWorkbenchShellRuntime({ ...taskScope, temporary, workspaceOnly });
-  const context = useWorkbenchShellController(shell, { ...taskScope, temporary });
+  // 外层保留本机的设置、更新和侧栏。远端项目与任务只能交给已选中的宿主读取。
+  const remote = !!parseProjectRouteId(projectId).connectionId;
+  const localScope = remote
+    ? { projectId: TEMPORARY_TASK_SCOPE_ID, temporary: true }
+    : { ...taskScope, temporary };
+  const shell = useWorkbenchShellRuntime({ ...localScope, workspaceOnly });
+  const context = useWorkbenchShellController(shell, localScope);
   const needsAgentSetup = useWorkbenchNeedsAgentSetup(
-    context.capabilities?.runtime === "acp" && !board && !scheduled,
+    context.capabilities?.runtime === "acp" &&
+      !board &&
+      !scheduled &&
+      !workspace.panes.some((pane) => parseProjectRouteId(pane.projectId).connectionId),
   );
   const setSidebarOpen = context.setSidebarOpen;
   const setGlobalSettingsSection = context.setGlobalSettingsSection;
@@ -96,7 +108,10 @@ function WorkbenchShellContent({
                         toggleSidebar={toggleSidebar}
                       >
                         {(pane) => (
-                          <WorkbenchTaskPane
+                          <ScopedTaskPane
+                            openSettings={() => {
+                              setGlobalSettingsSection("servers");
+                            }}
                             host={host}
                             {...pane}
                             {...(todoId === undefined || pane.draftId !== ROUTE_SPLIT_DRAFT_ID
@@ -115,7 +130,11 @@ function WorkbenchShellContent({
           />
         </AcpComposerSettingsContext>
         <host.Pet settings={context.globalSettings?.pet} />
-        <WorkbenchSettingsPage host={host} context={context} projectToolsEnabled={!temporary} />
+        <WorkbenchSettingsPage
+          host={host}
+          context={context}
+          projectToolsEnabled={!remote && !temporary}
+        />
       </SplitInspectorProvider>
     </WorkbenchUpdatesProvider>
   );
@@ -139,13 +158,52 @@ export function WorkbenchShell({ host, ...props }: WorkbenchShellProps & { host:
   );
 }
 
+type PaneProps = SplitPaneIdentity & { host: WorkbenchHost; todoId?: string };
+
+function ScopedTaskPane({ openSettings, ...props }: PaneProps & { openSettings: () => void }) {
+  const connections = useServerConnections();
+  const pane = useContext(SplitPaneContext);
+  const { t } = useTranslation("settings");
+  const { connectionId, projectId } = parseProjectRouteId(props.projectId);
+  if (!connectionId) return <WorkbenchTaskPane {...props} />;
+  const server = connections?.servers.find((item) => item.id === connectionId);
+  const status =
+    server?.session?.status ??
+    ((!connections?.revision && connections?.available && !connections.error) || server
+      ? "connecting"
+      : "unavailable");
+  const fallback = (
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-content p-4">
+      <p role="status" className="text-body-small">
+        {server?.name} {t(`serverStatus.${status}`)}
+      </p>
+      {connections?.available && status !== "connecting" && (
+        <Button type="button" variant="outline" onClick={openSettings}>
+          {t("sections.servers")}
+        </Button>
+      )}
+      {pane && !pane.sidebarOpen && (
+        <Button type="button" variant="ghost" onClick={pane.toggleSidebar}>
+          {t("shell.expandSidebar", { ns: "workbench" })}
+        </Button>
+      )}
+    </div>
+  );
+  if (!server) return fallback;
+  return (
+    <ServerScope server={server} fallback={fallback}>
+      <WorkbenchTaskPane {...props} projectId={projectId} />
+    </ServerScope>
+  );
+}
+
 const WorkbenchTaskPane = memo(function WorkbenchTaskPane({
   host,
   projectId,
   taskId,
   draftId,
   todoId,
-}: SplitPaneIdentity & { host: WorkbenchHost; todoId?: string }) {
+}: PaneProps) {
   const pane = useContext(SplitPaneContext);
   if (pane === null) throw new Error("Missing split pane provider");
   const temporary = projectId === TEMPORARY_TASK_SCOPE_ID;

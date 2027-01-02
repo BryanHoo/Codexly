@@ -6,6 +6,7 @@ import type { SidebarSettingsSection } from "./views/project-sidebar-actions.js"
 export type ProjectSidebarProps = Readonly<{
   saveConversationExport?: (file: {
     fileName: string;
+    connectionId?: string;
     projectId: string;
     taskId: string;
   }) => Promise<string | null>;

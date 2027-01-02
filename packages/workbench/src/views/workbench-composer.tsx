@@ -2,6 +2,7 @@ import { Skeleton } from "@codexly/ui/core/skeleton";
 import { useTranslation } from "react-i18next";
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { AccessContext } from "../access-context.js";
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { lazy, Suspense, useCallback, useContext } from "react";
 import type { WorkbenchComposerProps } from "../workbench-composer-contracts.js";
 const AcpComposer = lazy(() =>
@@ -24,9 +25,11 @@ export function WorkbenchComposer({
   ...input
 }: WorkbenchComposerProps) {
   const access = useContext(AccessContext);
+  const server = useServerScope();
   const props = {
     ...input,
-    showDeploymentHostAttachments: showDeploymentHostAttachments ?? access?.status?.mode === "lan",
+    showDeploymentHostAttachments:
+      !!server || (showDeploymentHostAttachments ?? access?.status?.mode === "lan"),
   };
   const { t } = useTranslation("workbench");
   const { t: conversation } = useTranslation("conversation");

@@ -1,7 +1,7 @@
 import { notifyActionError } from "../action-notifications.js";
 import { useWorkbenchClient } from "./project-context-state.js";
 import { MessageImageAttachment } from "./message-image-attachment.js";
-import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
+import { getTaskRoute, projectRouteId } from "@codexly/frontend-core/split-task-navigation";
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
@@ -172,7 +172,7 @@ export function MessageFileAttachment({
     <div className="flex flex-col items-start gap-1">
       {card}
       <Link
-        {...getTaskRoute(projectId, sourceId)}
+        {...getTaskRoute(projectRouteId(projectId, client.connectionId), sourceId)}
         className="text-caption text-muted-foreground underline-offset-2 hover:underline"
       >
         {i18n.language === "zh-CN" ? "打开来源任务" : "Open source task"}

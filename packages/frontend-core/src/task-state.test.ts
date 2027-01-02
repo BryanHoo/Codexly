@@ -7,6 +7,22 @@ import {
 } from "./task-state.js";
 
 describe("shared task state", () => {
+  it("相同项目任务的不同来源独立，但空闲内存仍受同一上限约束", () => {
+    const registry = createTaskStoreRegistry({
+      createStore: () => ({ getState: () => ({ retainedBytes: 6 }) }),
+      maxRetainedBytes: 10,
+    });
+    const local = registry.acquire("p", "t");
+    const remote = registry.acquire("p", "t", "server");
+    expect(remote).not.toBe(local);
+    registry.release("p", "t", "server");
+    expect(registry.peek("p", "t")).toBe(local);
+    expect(registry.peek("p", "t", "server")).toBe(remote);
+    registry.release("p", "t");
+    expect(registry.peek("p", "t", "server")).toBeUndefined();
+    expect(registry.remove("p", "t", "server")).toBe(false);
+    expect(registry.remove("p", "t")).toBe(true);
+  });
   it("rejects replayed, foreign, and previous-session events", () => {
     const checkpoint = { sessionId: "current", sequence: 5 };
     expect(

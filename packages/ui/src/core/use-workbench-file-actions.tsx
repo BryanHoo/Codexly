@@ -1,3 +1,4 @@
+import { useProjectRouteId } from "./server-scope.js";
 import { v4 as createUuid } from "uuid";
 import { getProjectFileManagerApp } from "@codexly/frontend-core/project-open-menu-model";
 import { useCallback, useRef } from "react";
@@ -61,6 +62,7 @@ export function useWorkbenchFileActions({
   open,
   onError,
 }: Options) {
+  const routeId = useProjectRouteId(projectId);
   const chatRoot = temporary ? undefined : (workspacePath ?? selectedRootPath);
   const fileManager = getProjectFileManagerApp(apps ?? []);
   const isCurrentView = useCurrentView(JSON.stringify([projectId, taskId, chatRoot]));
@@ -122,7 +124,7 @@ export function useWorkbenchFileActions({
       if (mode === "popup") {
         openPopup({
           onOpenSystemDefault,
-          projectId,
+          projectId: routeId,
           reference,
           ...(taskId === undefined ? {} : { taskId }),
           ...(chatRoot === undefined ? {} : { rootPath: chatRoot }),
@@ -172,6 +174,7 @@ export function useWorkbenchFileActions({
       openInspectorDocument,
       openPopup,
       projectId,
+      routeId,
       store,
       taskId,
     ],

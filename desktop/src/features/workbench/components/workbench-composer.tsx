@@ -1,3 +1,4 @@
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { useContext, useMemo } from "react";
 import { createNativeAttachmentDrop } from "../../../platform/tauri/attachment-drop.js";
 import { TerminalContext, TerminalFooter } from "../../terminal/components/terminal-context.js";
@@ -14,10 +15,12 @@ export function WorkbenchComposer(props: WorkbenchComposerProps) {
     [client, projectId],
   );
   const terminal = useContext(TerminalContext);
+  // 原生拖放给出本机路径，不能交给其他服务器读取。远程附件使用文件选择上传。
+  const server = useServerScope();
   return (
     <Composer
       {...props}
-      nativeDrop={nativeDrop}
+      {...(!server && { nativeDrop })}
       {...(terminal && {
         terminal: { Footer: TerminalFooter, trigger: <TerminalStatusTrigger /> },
       })}

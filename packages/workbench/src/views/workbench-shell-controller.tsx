@@ -1,9 +1,12 @@
-import { getTaskRoute } from "@codexly/frontend-core/split-task-navigation";
+import {
+  getDraftRoute,
+  getTaskRoute,
+  projectRouteId,
+} from "@codexly/frontend-core/split-task-navigation";
 import { focusWorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { useCurrentView } from "@codexly/ui/core/use-current-view";
 import { useNavigateSplitTask, useOpenSplitDraft } from "@codexly/ui/core/split-workspace";
 import {
-  TEMPORARY_TASK_SCOPE_ID,
   isAgentFastModeAvailable,
   type AgentTaskSnapshotResponse,
   type AgentMessageAttachment,
@@ -140,7 +143,9 @@ export function useWorkbenchShellController(
       setPendingTaskSelection(undefined);
       // 分屏中的继续执行与 Fork 只更新所属窗口，不能触发整页导航清空其他聊天。
       if (navigateSplitTask(startedTask.projectId, startedTask.id)) return;
-      void navigate(getTaskRoute(startedTask.projectId, startedTask.id));
+      void navigate(
+        getTaskRoute(projectRouteId(startedTask.projectId, client.connectionId), startedTask.id),
+      );
     },
     [
       cacheProjectTask,
@@ -211,11 +216,9 @@ export function useWorkbenchShellController(
     (nextProjectId: string) => {
       // 分屏草稿切换范围保留其他窗口，普通工作台沿用草稿路由。
       if (nextProjectId === projectId || openSplitDraft(nextProjectId)) return;
-      void (nextProjectId === TEMPORARY_TASK_SCOPE_ID
-        ? navigate({ to: "/temporary" })
-        : navigate({ params: { projectId: nextProjectId }, to: "/p/$projectId" }));
+      void navigate(getDraftRoute(projectRouteId(nextProjectId, client.connectionId)));
     },
-    [navigate, openSplitDraft, projectId],
+    [navigate, openSplitDraft, projectId, client.connectionId],
   );
 
   const closeSidebar = useCallback(() => {

@@ -1,3 +1,4 @@
+import { useWorkbenchClient } from "./project-context-state.js";
 import { documentResourceId } from "@codexly/frontend-core/document-presentation";
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
@@ -87,6 +88,7 @@ export function ProjectSourcePanel({
   const history = router?.history;
   const storage = getDevicePreferenceStorage();
   const remoteFiles = useRemoteFiles();
+  const resourceClient = useWorkbenchClient();
   const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
   const [preferMarkdownPreview, setPreferMarkdownPreview] = useState(() =>
@@ -395,7 +397,7 @@ export function ProjectSourcePanel({
                   <a
                     download={fileName}
                     href={buildProjectFileDownloadUrl(
-                      "",
+                      resourceClient.resourceBaseUrl(),
                       projectId,
                       reference.path,
                       rootPath,

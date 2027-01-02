@@ -1,6 +1,22 @@
 import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { splitPaneKey, type SplitPaneIdentity } from "./split-workspace.js";
 
+// 同一任务 ID 可以同时存在于多台服务器。只有路由和跨窗格状态需要前缀，SDK 始终接收原始项目 ID。
+export function projectRouteId(projectId: string, connectionId?: string): string {
+  return connectionId ? `~${connectionId}~${projectId}` : projectId;
+}
+
+export function parseProjectRouteId(value: string) {
+  const match = /^~([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})~(.+)$/u.exec(value);
+  return { connectionId: match?.[1], projectId: match?.[2] ?? value };
+}
+
+export function getDraftRoute(projectId: string) {
+  return projectId === TEMPORARY_TASK_SCOPE_ID
+    ? { to: "/temporary" as const }
+    : { params: { projectId }, to: "/p/$projectId" as const };
+}
+
 // 临时会话没有项目目录，所有入口只能跳到对应的临时会话路由。
 export function getTaskRoute(projectId: string, taskId: string) {
   return projectId === TEMPORARY_TASK_SCOPE_ID

@@ -1,9 +1,5 @@
 import { v4 as createUuid } from "uuid";
-import {
-  getMobileWorkspace,
-  getServerMobileWorkspace,
-  subscribeMobileWorkspace,
-} from "@codexly/frontend-core/workbench-panel-breakpoints";
+import { useMobileWorkspace } from "@codexly/ui/core/use-mobile-workspace";
 import { useRemoteFiles } from "../access-context.js";
 import { MessageFileDownloadContext } from "./message-file-download.js";
 import { QueryClientContext } from "@tanstack/react-query";
@@ -17,7 +13,7 @@ import {
   MessageFileRootContext,
   MessageImageProvider,
 } from "@codexly/ui/core/message-markdown-image";
-import { useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, type ReactNode } from "react";
 import { resolveProjectRootFromSelections } from "@codexly/frontend-core/project-root-selection";
 
 const emptyRootSelections = new Map<string, string>();
@@ -57,11 +53,7 @@ export function TimelineResourceProvider({
     (path: string) => client.getProjectImageFileUrl(projectId, imageRootPath, path, taskId),
     [client, projectId, imageRootPath, taskId],
   );
-  const mobile = useSyncExternalStore(
-    subscribeMobileWorkspace,
-    getMobileWorkspace,
-    getServerMobileWorkspace,
-  );
+  const mobile = useMobileWorkspace();
   // 与文档工作区采用同一移动端判断，直接沿用文件链接的点击处理。
   const previewSource = useMemo<React.ContextType<typeof MessageFilePreviewContext>>(
     () =>

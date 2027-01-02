@@ -17,7 +17,7 @@ import {
 } from "./project-todo-store.js";
 
 export type ProjectTodoItem = Readonly<{ projectId: string; record: ProjectTodoRecord }>;
-const ProjectTodoContext = createContext<ProjectTodoStore | undefined>(undefined);
+export const ProjectTodoContext = createContext<ProjectTodoStore | undefined>(undefined);
 
 export function createProjectTodoProvider<Client>(
   useClient: () => Client,

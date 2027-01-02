@@ -92,15 +92,6 @@ export const settings = {
     updateTo: "Update to {{version}}",
     updating: "Updating",
   },
-  serverStatus: {
-    local: "This device",
-    online: "Online",
-    connecting: "Connecting",
-    offline: "Offline",
-    disabled: "Disconnected",
-    unauthorized: "Pair again",
-    changed: "Server identity changed",
-  },
   access: {
     web: "Web access",
     currentSession: "Current browser",

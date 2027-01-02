@@ -1,5 +1,9 @@
+import { parseProjectRouteId } from "@codexly/frontend-core/split-task-navigation";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createWorkspaceQueryClient } from "../workspace-query-client.js";
+import { WorkbenchClientContext } from "./project-context-state.js";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { nativeFileWindow } from "../project-file-popup.js";
 import { useWorkbenchClient } from "./project-context-state.js";
@@ -7,6 +11,30 @@ import type { ProjectFilePopupSearch } from "@codexly/ui/core/project-file-popup
 import { ProjectSourcePanel } from "./project-source-panel.js";
 
 export function ProjectFilePopupPage({
+  projectId: route,
+  search,
+}: Readonly<{ projectId: string; search: ProjectFilePopupSearch }>) {
+  const local = useWorkbenchClient();
+  const { connectionId, projectId } = parseProjectRouteId(route);
+  // 文件窗口不需要服务器列表，只按路由访问已授权的文件资源，禁止复用本机同路径的缓存。
+  const remote = useMemo(
+    () =>
+      connectionId
+        ? { client: local.forConnection(connectionId), cache: createWorkspaceQueryClient() }
+        : null,
+    [local, connectionId],
+  );
+  const content = <FilePreview key={route} projectId={projectId} search={search} />;
+  return remote ? (
+    <WorkbenchClientContext value={remote.client}>
+      <QueryClientProvider client={remote.cache}>{content}</QueryClientProvider>
+    </WorkbenchClientContext>
+  ) : (
+    content
+  );
+}
+
+function FilePreview({
   projectId,
   search: initialSearch,
 }: Readonly<{ projectId: string; search: ProjectFilePopupSearch }>) {

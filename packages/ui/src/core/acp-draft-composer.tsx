@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAcpDraft, type AcpDraftClient } from "./use-acp-draft.js";
 import { browserSetupStorage, useSelectedEngines } from "./engine-selection.js";
+import { useProjectRouteId } from "./server-scope.js";
 import {
   defaultAcpDraftEngine,
   readAcpDraftEngine,
@@ -39,7 +40,7 @@ export function useAcpDraftComposer(
         : enabledEngines,
     [enabledEngines, savedEngine],
   );
-  const scope = JSON.stringify([input.projectId, input.draftId ?? "draft"]);
+  const scope = JSON.stringify([useProjectRouteId(input.projectId), input.draftId ?? "draft"]);
   const inherited = useMemo(
     () =>
       input.initialEngine ??
