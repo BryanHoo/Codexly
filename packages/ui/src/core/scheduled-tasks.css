@@ -49,7 +49,7 @@
   letter-spacing: -0.01em;
 }
 
-.scheduled-task-list__header span {
+.scheduled-task-list__header > div > span {
   display: inline-flex;
   align-items: center;
   justify-content: center;

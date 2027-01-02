@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { agentEngineName } from "@codexly/protocol";
 import type { AcpPlanPage } from "@codexly/protocol/acp-plan-api";
 import { Clock3, Ellipsis, History, Trash2 } from "lucide-react";
@@ -32,6 +33,7 @@ export function AcpPlanListRow({
   onHistory: () => void;
   onRemove: () => void;
 }>) {
+  const projectLabel = useId();
   const status = row.enabled
     ? row.nextRunAt === null
       ? labels.ended
@@ -48,12 +50,13 @@ export function AcpPlanListRow({
         type="button"
         aria-current={selected || undefined}
         aria-label={row.name}
+        aria-describedby={projectLabel}
         disabled={disabled}
         className="scheduled-task-row__content"
         onClick={onEdit}
       >
         <strong>{row.name}</strong>
-        <span>
+        <span id={projectLabel}>
           {projectName} · {agentEngineName(row.engine)}
         </span>
         <span className="scheduled-task-row__time">
@@ -65,6 +68,7 @@ export function AcpPlanListRow({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={`${labels.actions} · ${row.name}`}
+            aria-describedby={projectLabel}
             className="scheduled-task-row__menu"
             size="icon-toolbar"
             variant="ghost"

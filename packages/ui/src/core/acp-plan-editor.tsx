@@ -39,6 +39,7 @@ export interface AcpPlanEditorHandle {
 
 export interface AcpPlanEditorProps {
   language?: string | undefined;
+  serverName?: string;
   ref?: Ref<AcpPlanEditorHandle>;
   id: string;
   projectId: string;
@@ -263,6 +264,9 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
     <>
       <section aria-label={state.view ? l.edit : l.create} className="scheduled-task-editor">
         <div className="scheduled-task-editor__toolbar">
+          {props.serverName && (
+            <strong className="scheduled-task-editor__title">{props.serverName}</strong>
+          )}
           <span className="scheduled-task-status" data-enabled={state.definition.enabled}>
             <span aria-hidden="true" />
             {state.view ? (state.view.definition.enabled ? l.active : l.inactive) : l.create}
