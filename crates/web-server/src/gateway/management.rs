@@ -51,7 +51,7 @@ impl Network {
         config: &Config,
         cli: Option<&cli::Cli>,
         local_port: u16,
-        socket: Option<TcpListener>,
+        socket: Option<BoundPort>,
     ) -> entry::Result<Self> {
         // 显式 --lan、托管登录项和端口冲突后的临时实例不覆盖普通入口的持久授权。
         // 工作区隔离启动不能影响无范围限制的入口，反向代理不提供管理接口。
@@ -88,7 +88,7 @@ impl Network {
             }
         };
         let preferred_port = if let Some(socket) = &socket {
-            socket.local_addr()?.port()
+            socket.port
         } else {
             local_port.checked_add(1).unwrap_or(0)
         };
@@ -121,7 +121,7 @@ impl Network {
     async fn start(
         &self,
         saved: &Saved,
-        socket: Option<TcpListener>,
+        socket: Option<BoundPort>,
         cli: Option<&cli::Cli>,
     ) -> io::Result<Listener> {
         let access = self.access(saved).ok_or(io::ErrorKind::PermissionDenied)?;

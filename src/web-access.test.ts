@@ -225,3 +225,58 @@ it("显式工作区与反向代理不能通过设置扩大授权", { timeout: 30
   });
   expect((await fetch(proxy.local + "/v1/web-access")).status).toBe(404);
 });
+
+it(
+  "本机和 LAN 端口双向避让，临时入口不覆盖已保存的授权",
+  { timeout: 30000 },
+  async ({ onTestFinished }) => {
+    const home = await mkdtemp(join(tmpdir(), "web-instances-"));
+    onTestFinished(() => rm(home, { recursive: true, force: true }));
+    const open = async (...args: string[]) => {
+      const instance = await start(home, "--port", "44191", ...args);
+      onTestFinished(async () => {
+        await instance.close();
+      });
+      return instance;
+    };
+    const app = await open();
+    const saved = {
+      revision: (await app.read()).revision,
+      password: "Aa9" + randomUUID(),
+      allowExternalFiles: true,
+    };
+    expect((await app.patch(saved)).status).toBe(200);
+    const explicit = await open("--lan");
+    const active = await explicit.read();
+    expect(active).toMatchObject({
+      persistent: false,
+      passwordSet: true,
+      allowExternalFiles: false,
+    });
+    const lan = "http://127.0.0.1:" + String(active.lanPort);
+    expect(lan).not.toBe(app.local);
+    const fallback = await open();
+    expect(fallback.local).not.toBe(lan);
+    expect((await fetch(lan + "/v1/projects")).status).toBe(401);
+    const current = await fallback.read();
+    expect(current).toMatchObject({
+      persistent: false,
+      passwordSet: false,
+      allowExternalFiles: false,
+    });
+    expect(
+      (await fallback.patch({ revision: current.revision, password: "Az1" + randomUUID() })).status,
+    ).toBe(200);
+    expect((await explicit.patch({ revision: active.revision, lanEnabled: false })).status).toBe(
+      200,
+    );
+    await app.close();
+    const restored = await open();
+    expect(await restored.read()).toMatchObject({
+      persistent: true,
+      passwordSet: true,
+      allowExternalFiles: true,
+      lanPort: null,
+    });
+  },
+);

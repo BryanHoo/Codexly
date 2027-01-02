@@ -77,6 +77,7 @@ test("本机设置密钥、其他设备配对和更换密钥撤销旧会话 @cro
     ).json()) as WebAccessStatus;
     if (!current.enabled || !current.lanPort) throw new Error("LAN unavailable");
     const lan = "http://127.0.0.1:" + String(current.lanPort);
+    expect((await remote.request.get(lan + "/v1/projects")).status()).toBe(401);
     const device = await remote.newPage();
     await device.goto(lan);
     await device.getByLabel("访问密码").fill(key);
@@ -101,9 +102,12 @@ test("本机设置密钥、其他设备配对和更换密钥撤销旧会话 @cro
     await expect(toggle).not.toBeChecked();
     expect((await page.request.get(local + "/v1/projects")).status()).toBe(200);
   } finally {
-    await remote.close();
     child.stdin.end();
-    await exited;
-    await rm(data, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      await remote.close();
+    } finally {
+      await exited;
+      await rm(data, { recursive: true, force: true, maxRetries: 5 });
+    }
   }
 });

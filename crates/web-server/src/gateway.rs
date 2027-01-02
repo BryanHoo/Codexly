@@ -171,15 +171,58 @@ impl Registration {
 // 每个监听入口有自己的授权、注册和连接集。撤销 LAN 时只回收它的连接，
 // 包括已升级的 WebSocket，不改变本机正在使用的地址和会话。
 struct Listener {
-    socket: TcpListener,
+    socket: BoundPort,
     gateway: Arc<Gateway>,
     clients: JoinSet<io::Result<()>>,
 }
 
-async fn bind(host: std::net::Ipv4Addr, mut port: u16, fallback: bool) -> io::Result<TcpListener> {
+struct BoundPort {
+    port: u16,
+    primary: TcpListener,
+    #[cfg(target_os = "macos")]
+    loopback: Option<TcpListener>,
+}
+
+impl BoundPort {
+    async fn listen(host: std::net::Ipv4Addr, port: u16) -> io::Result<Self> {
+        let primary = TcpListener::bind((host, port)).await?;
+        let port = primary.local_addr()?.port();
+        // macOS 允许开启 SO_REUSEADDR 的通配地址和回环地址共用端口，回环流量优先匹配
+        // 后者。LAN 必须同时持有两个监听，避免后启动的本机服务接走配对请求。
+        #[cfg(target_os = "macos")]
+        let loopback = if host.is_loopback() {
+            // 兼容只绑定通配地址的旧服务。仅探测端口占用，本机入口绝不监听外部地址。
+            let probe = tokio::net::TcpSocket::new_v4()?;
+            probe.set_reuseaddr(true)?;
+            probe.bind((std::net::Ipv4Addr::UNSPECIFIED, port).into())?;
+            None
+        } else {
+            Some(TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?)
+        };
+        Ok(Self {
+            port,
+            primary,
+            #[cfg(target_os = "macos")]
+            loopback,
+        })
+    }
+
+    async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
+        #[cfg(target_os = "macos")]
+        if let Some(loopback) = &self.loopback {
+            return tokio::select! {
+                result = self.primary.accept() => result,
+                result = loopback.accept() => result,
+            };
+        }
+        self.primary.accept().await
+    }
+}
+
+async fn bind(host: std::net::Ipv4Addr, mut port: u16, fallback: bool) -> io::Result<BoundPort> {
     loop {
-        match TcpListener::bind((host, port)).await {
-            Err(e) if fallback && e.kind() == io::ErrorKind::AddrInUse => {
+        match BoundPort::listen(host, port).await {
+            Err(e) if fallback && port != 0 && e.kind() == io::ErrorKind::AddrInUse => {
                 port = port.checked_add(1).ok_or_else(|| {
                     io::Error::new(io::ErrorKind::AddrInUse, "AddrInUse: 端口 65535 已被占用")
                 })?;
@@ -191,13 +234,13 @@ async fn bind(host: std::net::Ipv4Addr, mut port: u16, fallback: bool) -> io::Re
 
 impl Listener {
     async fn new(
-        socket: TcpListener,
+        socket: BoundPort,
         mut config: Config,
         cli: Option<&cli::Cli>,
         probe: bool,
         control: Option<web_access::Control>,
     ) -> io::Result<Self> {
-        config.port = socket.local_addr()?.port();
+        config.port = socket.port;
         let bootstrap = Bootstrap {
             application_directory: config.application_directory.clone(),
             legacy_directories: config.legacy_directories.clone(),
@@ -328,7 +371,7 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         }
         result => result?,
     };
-    let port = socket.local_addr()?.port();
+    let port = socket.port;
     // --lan 和托管登录项保留指定端口作为配对入口。另建本机地址，严禁把代理域名
     // 带到免配对入口。嵌入协议仍严格使用调用方请求的单个监听与授权。
     let (local_socket, local_config, network) = if cli.is_some() && config.access.is_some() {
@@ -345,7 +388,7 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
     } else {
         (socket, config.clone(), None)
     };
-    let local_port = local_socket.local_addr()?.port();
+    let local_port = local_socket.port;
     let (control, requests) = web_access::channel();
     let manage = standalone && !local_config.remote_files();
     let mut local = Listener::new(
@@ -399,6 +442,16 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
     lan.stop().await;
     local.stop(!standalone && closing.await.is_ok()).await;
     Ok(())
+}
+
+#[tokio::test]
+async fn paired_port_cannot_be_taken_over_by_a_later_loopback_server() {
+    let lan = bind(std::net::Ipv4Addr::UNSPECIFIED, 0, false)
+        .await
+        .unwrap();
+    let port = lan.port;
+    let later = TcpListener::bind(("127.0.0.1", port)).await;
+    assert_eq!(later.unwrap_err().kind(), io::ErrorKind::AddrInUse);
 }
 
 #[test]
