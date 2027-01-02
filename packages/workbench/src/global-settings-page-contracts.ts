@@ -15,11 +15,13 @@ import type {
 
 import type { SettingsSectionId } from "./views/global-settings-fields.js";
 
+export type SettingsAccessMode = AccessMode | "desktop" | "proxy";
+
 export type GlobalSettingsPageProps<
   T extends AgentGlobalSettings | ApplicationPreferences = AgentGlobalSettings,
 > = Readonly<{
   agentRuntime?: "pending" | "legacy" | "acp";
-  accessMode?: AccessMode;
+  accessMode?: SettingsAccessMode;
   client: SettingsClient;
   appInfo?: ApplicationInfo;
   systemSettings?: ReactNode;

@@ -1,5 +1,7 @@
 export const settings = {
   sectionKeywords: {
+    access:
+      "Web LAN local network browser key pairing password address port file access outside workspace",
     "global-instructions": "application instructions custom prompt personalization AGENTS.md",
     acp: "ACP Agent Codex Antigravity CodeFree O authentication provider model reasoning mode permissions defaults",
     prompts: "saved prompts titles hash commands local storage create edit delete",
@@ -90,6 +92,7 @@ export const settings = {
     updating: "Updating",
   },
   access: {
+    web: "Web access",
     currentSession: "Current browser",
     loggingOut: "Logging out",
     logout: "Log out of LAN access",

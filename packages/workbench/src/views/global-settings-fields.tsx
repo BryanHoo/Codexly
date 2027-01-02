@@ -60,6 +60,7 @@ export { SettingsGroup } from "@codexly/ui/core/settings-group";
 export function SettingsField({
   alignStart = false,
   children,
+  compactControl = false,
   description,
   expandControl = false,
   label,
@@ -67,17 +68,21 @@ export function SettingsField({
 }: Readonly<{
   alignStart?: boolean;
   children: ReactNode;
+  compactControl?: boolean;
   description?: string;
   expandControl?: boolean;
   label: string;
   wideControl?: boolean;
 }>) {
   // 默认配置的下拉框共用宽列，字段说明只影响文字区高度；窄屏上下排列。
-  const columns = expandControl
-    ? "sm:grid-cols-[auto_minmax(0,1fr)]"
-    : wideControl || description === undefined
-      ? "sm:grid-cols-[minmax(9rem,1fr)_minmax(0,22rem)]"
-      : "sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
+  // 自适应控件按设置内容区的实际宽度换行，避免侧栏挤窄说明文字或把地址拆成几行。
+  const columns = compactControl
+    ? "@min-[28rem]:grid-cols-[minmax(0,1fr)_auto]"
+    : expandControl
+      ? "sm:grid-cols-[auto_minmax(0,1fr)]"
+      : wideControl || description === undefined
+        ? "sm:grid-cols-[minmax(9rem,1fr)_minmax(0,22rem)]"
+        : "sm:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
   return (
     <div
       className={`settings-field-row grid min-h-14 ${columns} gap-4 py-3 ${alignStart ? "items-start" : "items-center"}`}

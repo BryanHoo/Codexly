@@ -23,7 +23,8 @@ export const common = {
     loadError: "Unable to check access",
     pair: "Pair",
     pairing: "Pairing",
-    pairingDescription: "Enter the access password configured or shown when Codexly started.",
+    pairingDescription:
+      "Enter the key set under Web access on the host or the access password shown at startup.",
     pairingError: "Unable to pair. Check the access password and try again",
     pairingTitle: "Connect to a trusted LAN session",
   },

@@ -21,8 +21,28 @@ describe("SettingsPageFrame", () => {
     expect(markup).toContain('aria-label="关闭"');
     expect(markup).toContain("ACP");
     expect(markup).toContain("局域网访问");
+    expect(markup).not.toContain("Web 访问");
     expect(markup).toContain('aria-current="page"');
   });
+
+  it.each(["desktop", "local", "proxy"] as const)(
+    "只给本机管理入口显示 Web 访问设置 (%s)",
+    async (mode) => {
+      await changeAppLanguage("zh-CN");
+      const markup = renderToStaticMarkup(
+        <SettingsPageFrame
+          activeSection="appearance"
+          accessMode={mode}
+          onBack={vi.fn()}
+          onSectionChange={vi.fn()}
+        >
+          <p>内容</p>
+        </SettingsPageFrame>,
+      );
+      expect(markup.includes("Web 访问")).toBe(mode !== "proxy");
+      expect(markup).not.toContain("局域网访问");
+    },
+  );
 
   it("仅显示 ACP 统一入口，并将 Git 配置保留在公共菜单", async () => {
     await changeAppLanguage("zh-CN");

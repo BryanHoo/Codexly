@@ -27,7 +27,7 @@ export const settingsSectionSearchKeys: Record<SettingsSectionId, readonly strin
     "agent.modelVerbosity.label",
   ],
   "global-instructions": [],
-  access: ["access.logout"],
+  access: [],
   prompts: ["sections.prompts", "sectionKeywords.prompts"],
   git: [
     "fields.defaultAgent",

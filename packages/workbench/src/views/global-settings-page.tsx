@@ -32,6 +32,7 @@ import type { SettingsSectionId } from "./global-settings-fields.js";
 import { GeneralSettingsPanel } from "./general-settings-panel.js";
 import { GlobalSettingsAccess } from "./global-settings-access.js";
 
+const WebAccessSettings = lazy(() => import("./web-access-settings.js"));
 const SavedPromptsSettings = lazy(() =>
   import("@codexly/ui/core/saved-prompts-settings").then((module) => ({
     default: module.SavedPromptsSettings,
@@ -238,6 +239,8 @@ export function GlobalSettingsPage<
             activeSection="access"
             {...(props.onLogoutAccess === undefined ? {} : { onLogout: props.onLogoutAccess })}
           />
+        ) : activeSection === "access" && accessMode !== "proxy" ? (
+          <WebAccessSettings desktop={accessMode === "desktop"} />
         ) : activeSection === "git" ? (
           <section id="settings-panel-git" className="space-y-6">
             <h1 className="text-xl font-semibold">{t("sections.git")}</h1>

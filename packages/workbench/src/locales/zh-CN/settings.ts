@@ -1,5 +1,6 @@
 export const settings = {
   sectionKeywords: {
+    access: "Web LAN 局域网 本机 浏览器 密钥 访问密码 配对 网址 端口 文件访问 工作区外",
     "global-instructions": "应用指令 提示词 个性化 AGENTS.md",
     acp: "ACP Agent Codex Antigravity CodeFree O 认证 供应商 模型 推理 模式 权限 默认配置",
     prompts: "常用提示词 标题 井号命令 本地存储 新建 编辑 删除",
@@ -88,6 +89,7 @@ export const settings = {
     updating: "正在更新",
   },
   access: {
+    web: "Web 访问",
     currentSession: "当前浏览器",
     loggingOut: "正在退出",
     logout: "退出局域网访问",

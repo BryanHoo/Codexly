@@ -4,18 +4,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { browser, expect } from "@wdio/globals";
 import { withWebGateway } from "./daemon-gateway.js";
-import { passthroughNativeCommands } from "./mock-runtime.js";
-
-import { waitForWebviewBridge } from "./bridge-readiness.mjs";
+import { passthroughNativeCommands, prepareWebview } from "./mock-runtime.js";
 
 describe("原生 WebView 与独立后台", () => {
-  before(async () => {
-    await waitForWebviewBridge(async () => {
-      if (!(await browser.execute(() => Boolean(window.__CODEAGENT_WEBVIEW_TEST_INVOKE__)))) {
-        throw new Error("WebView test bridge is unavailable");
-      }
-    });
-  });
+  before(prepareWebview);
 
   it("在界面启动前校验真实 IPC、事件订阅、取消与窗口权限", async () => {
     const result = await browser.executeAsync((done) => {

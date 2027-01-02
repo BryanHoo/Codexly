@@ -22,9 +22,9 @@ export function PairingGate({
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const value = code.trim();
-    if (value.length > 0 && !pairing) {
-      void onPair(value);
+    // 自定义密钥允许首尾空格，空白检查不应改变实际参与校验的内容。
+    if (code.trim().length > 0 && !pairing) {
+      void onPair(code);
     }
   };
 

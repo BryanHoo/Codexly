@@ -23,7 +23,7 @@ export const common = {
     loadError: "无法验证访问权限",
     pair: "配对",
     pairing: "正在配对",
-    pairingDescription: "输入 Codexly 启动时设置或显示的访问密码。",
+    pairingDescription: "输入主机上「Web 访问」中设置的密钥，或启动时显示的访问密码。",
     pairingError: "无法完成配对，请检查访问密码后重试",
     pairingTitle: "连接可信局域网会话",
   },

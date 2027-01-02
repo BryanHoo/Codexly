@@ -144,8 +144,8 @@ function guidance(reason: string, zh: boolean): string | undefined {
         : "Cannot reach Codexly. Check your network and make sure the host device and service are running.";
     case "PAIRING_FAILED":
       return zh
-        ? "访问密码不正确或已失效。请使用 Codexly 启动时显示的当前密码。"
-        : "The access password is incorrect or expired. Use the current password shown when Codexly starts.";
+        ? "访问密码不正确或已失效。请核对主机设置的密钥或启动时显示的密码。"
+        : "The access password is incorrect or expired. Check the key in Web access on the host or the password shown at startup.";
     case "PAIRING_RATE_LIMITED":
       return zh
         ? "配对尝试次数过多。请稍后再试，并确认使用的是当前访问密码。"

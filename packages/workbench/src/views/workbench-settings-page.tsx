@@ -18,6 +18,14 @@ export function WorkbenchSettingsPage({
   projectToolsEnabled: boolean;
 }>) {
   const access = useContext(AccessContext);
+  // 代理也返回 local，但没有直接管理主机入口的权限。已配对设备只能退出自身会话。
+  const accessMode = host.native
+    ? "desktop"
+    : access?.status?.mode === "lan"
+      ? "lan"
+      : access?.status?.remoteFiles
+        ? "proxy"
+        : "local";
   const { t } = useTranslation("settings");
   const {
     client,
@@ -39,7 +47,7 @@ export function WorkbenchSettingsPage({
         key={agentRuntime}
         agentRuntime={agentRuntime}
         client={client}
-        {...(access?.status === undefined ? {} : { accessMode: access.status.mode })}
+        accessMode={accessMode}
         {...(appInfoQuery.data ? { appInfo: appInfoQuery.data } : {})}
         appInfoError={appInfoQuery.error}
         apps={projectToolsEnabled ? (projectOpenCapabilitiesQuery.data?.apps ?? []) : []}

@@ -175,4 +175,25 @@ describe("桌面原生 WebView 关键流程", () => {
     });
     expect(distanceFromBottom).toBeLessThan(24);
   });
+
+  it("从桌面设置启动本机 Web，关闭开关后停止监听", async () => {
+    await $("#global-settings-trigger").click();
+    await $('//button[normalize-space(.)="Web 访问"]').click();
+    const toggle = await $('[role="switch"][aria-label="启动 Web 服务"]');
+    await toggle.waitForClickable();
+    await toggle.click();
+    const address = await $("#settings-panel-access code");
+    await address.waitForDisplayed();
+    const url = await address.getText();
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
+    try {
+      expect(await (await fetch(url + "/v1/access")).json()).toMatchObject({
+        mode: "local", authenticated: true,
+      });
+    } finally {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(await fetch(url + "/v1/health").then(() => true, () => false)).toBe(false);
+  });
 });

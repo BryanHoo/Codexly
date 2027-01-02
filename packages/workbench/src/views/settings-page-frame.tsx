@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@codexly/ui/core/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { settingsSections, type SettingsSectionId } from "./global-settings-fields.js";
+import type { SettingsAccessMode } from "../global-settings-page-contracts.js";
 
 import {
   settingsSectionGroups as sectionGroups,
@@ -23,7 +24,7 @@ export function SettingsPageFrame({
 }: Readonly<{
   agentRuntime?: "pending" | "legacy" | "acp";
   activeSection: SettingsSectionId;
-  accessMode?: "local" | "lan";
+  accessMode?: SettingsAccessMode;
   children: ReactNode;
   onBack: () => void;
   onSectionChange: (section: SettingsSectionId) => void;
@@ -33,16 +34,18 @@ export function SettingsPageFrame({
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLElement>(null);
   const query = search.trim().toLocaleLowerCase();
+  const label = (id: SettingsSectionId) =>
+    id === "access" && accessMode !== "lan" ? t("access.web") : t(`sections.${id}`);
   const matches = settingsSections
     .filter(({ id }) => id !== "global-instructions" || agentRuntime === "acp")
-    .filter(({ id }) => id !== "access" || accessMode === "lan")
+    .filter(({ id }) => id !== "access" || accessMode !== "proxy")
     .filter(({ id }) =>
       [
-        t(`sections.${id}`),
+        label(id),
         ...sectionGroups
           .filter((group) => group.sections.some((section) => section === id))
           .map((group) => t(`groups.${group.id}`)),
-        t(`sectionKeywords.${id}`),
+        id === "access" && accessMode === "lan" ? t("access.logout") : t(`sectionKeywords.${id}`),
         ...sectionSearchKeys[id].map((key) => t(key)),
       ].some((label) => label.toLocaleLowerCase().includes(query)),
     );
@@ -139,7 +142,7 @@ export function SettingsPageFrame({
                                     : "size-4 text-subtle-foreground"
                                 }
                               />
-                              <span className="min-w-0 truncate">{t(`sections.${id}`)}</span>
+                              <span className="min-w-0 truncate">{label(id)}</span>
                             </Button>
                           );
                         })}

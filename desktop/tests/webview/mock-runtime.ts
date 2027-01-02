@@ -38,6 +38,29 @@ function commandMock(command: string): CommandMock {
   };
 }
 
+export async function prepareWebview(): Promise<void> {
+  // macOS WKWebView 可能先建立会话，再异步完成底层执行通道和应用测试桥接。
+  await waitForWebviewBridge(async () => {
+    const ready = await browser.execute(
+      () => window.__CODEAGENT_WEBVIEW_TEST_INVOKE__ !== undefined,
+    );
+    if (!ready) throw new Error("WebView test bridge is unavailable");
+  });
+
+  // 驱动会在多个文件间复用窗口。已挂载工作台的 SDK 可能持有模拟订阅，必须先重载再透传真实请求。
+  if (await browser.execute(() => window.__CODEAGENT_WEBVIEW_TEST_READY__ === true)) {
+    await browser.refresh();
+    await waitForWebviewBridge(async () => {
+      const ready = await browser.execute(
+        () =>
+          window.__CODEAGENT_WEBVIEW_TEST_INVOKE__ !== undefined &&
+          window.__CODEAGENT_WEBVIEW_TEST_READY__ !== true,
+      );
+      if (!ready) throw new Error("Fresh WebView test bridge is unavailable");
+    });
+  }
+}
+
 export async function installWebviewMocks(): Promise<WebviewMocks> {
   const queuedSubmission = {
     attachments: [],
@@ -47,27 +70,7 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
     status: "queued",
     text: "排队补充测试",
   };
-  // macOS WKWebView 可能先建立会话，再异步完成底层执行通道和应用测试桥接。
-  await waitForWebviewBridge(async () => {
-    const ready = await browser.execute(
-      () => window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__ !== undefined,
-    );
-    if (!ready) throw new Error("WebView test bridge is unavailable");
-  });
-
-  // Embedded runners reuse the application across spec files. Reload a started
-  // WebView so its stores and startup queries consume this spec's fresh fixtures.
-  if (await browser.execute(() => window.__CODEAGENT_WEBVIEW_TEST_READY__ === true)) {
-    await browser.refresh();
-    await waitForWebviewBridge(async () => {
-      const ready = await browser.execute(
-        () =>
-          window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__ !== undefined &&
-          window.__CODEAGENT_WEBVIEW_TEST_READY__ !== true,
-      );
-      if (!ready) throw new Error("Fresh WebView test bridge is unavailable");
-    });
-  }
+  await prepareWebview();
 
   await browser.execute(
     (fixtures) => {
@@ -104,14 +107,14 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
         const headers = new Headers(options?.headers);
         const path = headers.get("x-request-path")!.split("?")[0]!;
         const method = headers.get("x-request-method")!;
-        const body = JSON.parse(new TextDecoder().decode(args as Uint8Array<ArrayBuffer>) || "{}") as {baseUrl?:string};
-        const route = method + " " + path;
-        (bridge.calls[route] ??= []).push(body);
-        // 能力清单与后台保持一致，同时验证 SDK 通过原生空请求体获取真实握手数据。
-        if (route === "GET /v1/capabilities") {
+        // 连接真实桌面入口，跳过按路由记录请求体的普通夹具，避免记录密钥。
+        if (path === "/v1/web-access" || (method === "GET" && path === "/v1/capabilities")) {
           const core = (window as unknown as {__TAURI__:{core:typeof import("@tauri-apps/api/core")}}).__TAURI__.core;
           return core.invoke("daemon_request", args, options);
         }
+        const body = JSON.parse(new TextDecoder().decode(args as Uint8Array<ArrayBuffer>) || "{}") as {baseUrl?:string};
+        const route = method + " " + path;
+        (bridge.calls[route] ??= []).push(body);
         const result = () => {
           if (path === "/v1/acp/registry") return { agents: [{
             detected: true, enabled: true, engine: "codex", environmentKeys: [],
