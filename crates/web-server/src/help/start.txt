@@ -10,7 +10,8 @@ Options:
   --allow-external-files     Let paired LAN clients read and edit files outside projects.
                              Requires --lan and conflicts with --workspace.
   --lan-password <password>  Set a 16-128 character LAN password (requires --lan).
-  --allowed-host <domain>    Allow an exact reverse proxy domain; may be repeated.
+  --allowed-host <domain>    Allow one exact domain on the local port. May be repeated.
+                             Ignored with --lan. The paired port accepts any valid hostname.
   --session-ttl <duration>   Set the LAN session lifetime in ms, s, m, h, or d (requires --lan).
   --workspace <path>         Restrict projects to this absolute root; may be repeated.
   -h, --help                 Display help for start.

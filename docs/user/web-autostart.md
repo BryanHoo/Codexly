@@ -27,6 +27,8 @@ codexly autostart credentials
 
 `enable` accepts `--lan`, `--port`, `--lan-password`, `--session-ttl`, `--allow-external-files`, `--allowed-host`, and `--workspace`. External file access requires `--lan` and cannot be combined with a workspace restriction. Paths are saved as absolute paths. You can specify multiple hosts and workspaces. `--now` replaces the running managed instance and waits up to 120 seconds for readiness. After a timeout, use `status` and `logs` to inspect the service.
 
+With `--lan`, the login service ignores `--allowed-host`, `CODEXLY_ALLOWED_HOSTS`, and domain lists saved by earlier versions. Point reverse proxies at the LAN port that requires pairing and restrict hostnames at the proxy.
+
 Each system user has one managed login entry. Repeating `enable` replaces startup settings with the supplied arguments and applicable `CODEXLY_*` environment defaults. An existing LAN password is reused when LAN remains enabled and no replacement password is supplied. Running `enable` without `--lan` switches back to local mode. Without `--now`, changes take effect on restart or the next login; `status` reports pending changes.
 
 ```bash

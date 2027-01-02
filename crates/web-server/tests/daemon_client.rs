@@ -540,10 +540,47 @@ async fn desktop_gateway_shares_settings_without_exposing_its_private_control() 
             .await
             .unwrap();
         assert_eq!(updated.status(), 200);
-        assert_eq!(
-            exchange(&mut child, Value::Null).await["body"]["allowExternalFiles"],
-            false
-        );
+        let saved = exchange(&mut child, Value::Null).await;
+        assert_eq!(saved["body"]["allowExternalFiles"], false);
+
+        // 桌面通过私有管道开启 LAN，代理域名只能用于需要配对的端口。
+        let password = format!("Aa9{}", uuid::Uuid::new_v4());
+        let active = exchange(
+            &mut child,
+            json!({"revision":saved["body"]["revision"],"lanEnabled":true,"password":password}),
+        )
+        .await;
+        assert_eq!(active["status"], 200);
+        let lan = format!("http://127.0.0.1:{}", active["body"]["lanPort"]);
+        let host = "workbench.example:443";
+        let projects = |base: &str| http.get(format!("{base}/v1/projects")).header("host", host);
+        assert_eq!(projects(url).send().await.unwrap().status(), 403);
+        assert_eq!(projects(&lan).send().await.unwrap().status(), 401);
+        let pair = |origin: &str| {
+            http.post(format!("{lan}/v1/access/pair"))
+                .header("host", host)
+                .header("origin", origin)
+                .header("content-type", "application/json")
+                .body(json!({"code":password}).to_string())
+                .send()
+        };
+        for origin in ["https://other.example", "https://workbench.example:8443"] {
+            assert_eq!(pair(origin).await.unwrap().status(), 403, "{origin}");
+        }
+        let paired = pair("https://workbench.example").await.unwrap();
+        assert_eq!(paired.status(), 200);
+        let cookie = paired.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let session = projects(&lan)
+            .header("cookie", cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(session.status(), 200);
         drop(child.stdin.take());
         assert!(child.wait().await.unwrap().success());
         assert!(get("/v1/health").await.is_err());

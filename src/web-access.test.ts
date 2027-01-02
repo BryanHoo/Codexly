@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { get as httpGet } from "node:http";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -20,6 +21,7 @@ async function start(home: string, ...args: string[]) {
         CODEX_HOME: home,
         CODEXLY_STARTUP_UPDATE_APPLIED: "1",
         CODEXLY_LAN_PASSWORD: undefined,
+        CODEXLY_ALLOWED_HOSTS: undefined,
         CODEXLY_WORKSPACE: undefined,
         CODEXLY_PORT: undefined,
       },
@@ -63,6 +65,16 @@ async function start(home: string, ...args: string[]) {
     await close();
     throw error;
   }
+}
+
+// 连接实际监听地址，保留反向代理传入的浏览器 Host。
+function projectsStatus(base: string, host: string) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    httpGet(base + "/v1/projects", { headers: { host } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on("error", reject);
+  });
 }
 
 async function pair(lan: string, code: string) {
@@ -220,6 +232,51 @@ it("显式工作区与反向代理不能通过设置扩大授权", { timeout: 30
     await proxy.close();
   });
   expect((await fetch(proxy.local + "/v1/web-access")).status).toBe(404);
+  expect(await projectsStatus(proxy.local, "codexly.example")).toBe(200);
+  expect(await projectsStatus(proxy.local, "other.codexly.example")).toBe(403);
+});
+
+it("LAN 接受新域名，WebSocket 仍要求配对和同源", async ({ onTestFinished }) => {
+  const { home } = await cliTestHome("web-lan-host-");
+  const code = "Aa9" + randomUUID();
+  const app = await start(
+    home,
+    "--port",
+    "44185",
+    "--lan",
+    "--lan-password",
+    code,
+    "--allowed-host",
+    "previous.example",
+  );
+  onTestFinished(async () => {
+    await app.close();
+  });
+  const lan = "http://127.0.0.1:" + String((await app.read()).lanPort);
+  expect(await projectsStatus(app.local, "previous.example")).toBe(403);
+  expect(await projectsStatus(lan, "new.example")).toBe(401);
+  for (const host of ["*.example", "bad..example", "a@b", "code.example:", "code.example:65536"]) {
+    expect(await projectsStatus(lan, host), host).toBe(403);
+  }
+
+  const host = "code.example:8443";
+  const origin = "https://" + host;
+  const connect = (headers: Record<string, string>) => {
+    const socket = new WebSocket(lan.replace("http:", "ws:") + "/v1/workbench/events", {
+      headers: { host, ...headers },
+    });
+    onTestFinished(() => {
+      socket.terminate();
+    });
+    return socket;
+  };
+  await expect(once(connect({ origin }), "open")).rejects.toThrow("401");
+  const cookie = await pair(lan, code);
+  await expect(once(connect({ cookie }), "open")).rejects.toThrow("403");
+  await expect(once(connect({ cookie, origin: "https://code.example" }), "open")).rejects.toThrow(
+    "403",
+  );
+  await once(connect({ cookie, origin }), "message");
 });
 
 it(

@@ -27,6 +27,8 @@ codexly autostart credentials
 
 `enable` 接受普通启动的 `--lan`、`--port`、`--lan-password`、`--session-ttl`、`--allow-external-files`、`--allowed-host`、`--workspace`。工作区外文件访问需要同时启用 `--lan`，与显式工作区限制互斥。目录参数会保存为绝对路径，`--allowed-host` 和 `--workspace` 可重复。`--now` 会停止旧托管实例并使用新配置启动，最多等待 120 秒检查就绪状态；超时后可用 `status` 和 `logs` 继续检查。
 
+使用 `--lan` 时，登录项会忽略 `--allowed-host`、`CODEXLY_ALLOWED_HOSTS` 和旧配置中的域名列表。反向代理请指向需要配对的局域网端口，并在代理侧限制允许访问的域名。
+
 每个系统用户管理一个登录项。再次执行 `enable` 会以本次参数及适用的 `CODEXLY_*` 环境默认值替换启动设置；只有已有的 LAN 密码会在仍启用 LAN 且未提供新密码时复用。例如 `enable --lan` 后执行 `enable` 会切换为本机模式。未指定 `--now` 时，已经运行的实例继续使用原配置；`status` 会提示存在未应用的修改。
 
 ```bash

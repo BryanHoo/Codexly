@@ -20,7 +20,8 @@ Enable options:
   --lan-password <password>  Save a custom strong LAN password (requires --lan).
                              Otherwise generate once and reuse on future logins.
   --session-ttl <duration>   LAN session lifetime (requires --lan).
-  --allowed-host <domain>    Allow an exact proxy domain; may be repeated.
+  --allowed-host <domain>    Allow one exact domain on the local port. May be repeated.
+                             Ignored with --lan. The paired port accepts any valid hostname.
   --workspace <path>         Persist workspace roots; may be repeated.
 
 Repair options:

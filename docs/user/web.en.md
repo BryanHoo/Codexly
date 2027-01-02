@@ -38,7 +38,9 @@ codexly
 3. On another device on the same trusted network, open the **LAN address** and enter the key. On a phone, `127.0.0.1` refers to the phone itself. Refresh the addresses after switching networks. Keep the host awake, allow the port through its firewall, and check for guest Wi-Fi or client isolation.
 4. Paired devices can use the workbench and sign out of their own session under **Settings → LAN access**. Changing the key, turning LAN off, or restarting the web server requires all devices to pair again. If just the background service exits while idle, valid sessions resume on wake.
 
-LAN traffic uses unencrypted HTTP. Use trusted networks only. Keep the service off the public internet and never forward the unpaired local port. `--allowed-host` only extends the Host allowlist. Proxy endpoints cannot manage Web access.
+LAN traffic uses unencrypted HTTP. Use trusted networks only. Keep the service off the public internet and never forward the unpaired local port.
+
+Point your reverse proxy at the **LAN port that requires pairing**. Both desktop and CLI servers accept valid hostnames on this port without an allowlist. Configure HTTPS and access controls on the proxy, preserve the browser's `Host` (including any non-default port) and `Origin` headers, and enable WebSocket upgrades. Clients still need to pair and cannot manage Web access through the proxy.
 
 If the local address works on a Mac but another device cannot reach the pairing screen, check for a firewall prompt on the Mac. Verify the app or service in the prompt before allowing incoming connections on a trusted network. You can also review individual services in [Firewall options](https://support.apple.com/guide/mac-help/mh34041/mac).
 
@@ -62,7 +64,7 @@ You can also start with `codexly start --lan --allow-external-files`. This flag 
 
 Chat links resolve `../` from the task's working directory. If a file is missing, use **Copy path** in the error message to check the location on the host computer, or right-click the link to open its containing folder. If the file exists only in the agent's remote environment, ask the agent to save it in the project and share a new link.
 
-Running `codexly` without flags still honors `CODEXLY_WORKSPACE` and `CODEXLY_ALLOWED_HOSTS`. Setting `--workspace` or `CODEXLY_WORKSPACE` limits file links to the current project or temporary working directory.
+Setting `--workspace` or `CODEXLY_WORKSPACE` limits file links to the current project or temporary working directory.
 
 ## Common options
 
@@ -77,7 +79,9 @@ After global installation, use these with `codexly start`. For temporary use, pr
 | `--session-ttl <duration>`    | Fixed session lifetime, e.g. `12h`; omitted sessions last until restart; requires `--lan` |
 | `--allow-external-files`      | Allow paired devices to read and edit files outside the workspace. Requires `--lan`       |
 | `--workspace <absolute-path>` | Restrict project roots; repeatable                                                        |
-| `--allowed-host <domain>`     | Allow an exact proxy domain; repeatable                                                   |
+| `--allowed-host <domain>`     | Add an exact domain to the local allowlist. Repeatable. Ignored with `--lan`.             |
+
+Without `--lan`, `--allowed-host` or the comma-separated `CODEXLY_ALLOWED_HOSTS` environment variable extends the local Host allowlist. The local port still allows access without pairing and no longer offers Web access management. With `--lan`, Codexly ignores both settings and the separate local port still accepts only loopback hosts.
 
 Quote shell-special characters in passwords. Run `codexly start --help` for complete help.
 

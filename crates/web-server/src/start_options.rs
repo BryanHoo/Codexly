@@ -2,10 +2,7 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::{HashMap, HashSet},
-    net::IpAddr,
-};
+use std::collections::{HashMap, HashSet};
 
 pub const DEFAULT_PORT: u16 = 3210;
 
@@ -84,6 +81,19 @@ pub(crate) fn password(value: &str) -> Result<(), &'static str> {
     }
 }
 
+/// 检查 URL 解析器已转换为 ASCII 的域名，供启动参数和请求 Host 共用。
+pub(crate) fn valid_domain_name(name: &str) -> bool {
+    name.len() <= 253
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
 fn domain(value: &str) -> Result<String, &'static str> {
     const INVALID: &str =
         "Invalid allowed Host; expected a domain name without scheme, port, or wildcard";
@@ -94,20 +104,10 @@ fn domain(value: &str) -> Result<String, &'static str> {
         return Err(INVALID);
     }
     let url = url::Url::parse(&format!("http://{value}")).map_err(|_| INVALID)?;
-    let host = url.host_str().ok_or(INVALID)?;
-    if host.len() > 253
-        || host.parse::<IpAddr>().is_ok()
-        || host.split('.').any(|s| {
-            s.is_empty()
-                || s.len() > 63
-                || s.starts_with('-')
-                || s.ends_with('-')
-                || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
-    {
-        return Err(INVALID);
-    }
-    Ok(host.into())
+    url.domain()
+        .filter(|name| valid_domain_name(name))
+        .map(String::from)
+        .ok_or(INVALID)
 }
 
 fn port(value: &str) -> Result<u16, &'static str> {
@@ -241,7 +241,14 @@ fn parse(input: Input) -> Result<Parsed, String> {
         }
         password(code)?;
     }
-    if let Some(hosts) = &mut opts.allowed_hosts {
+    if lan {
+        // 兼容旧命令和登录项，不能把旧的 LAN 域名授权带到免配对端口。
+        if opts.allowed_hosts.take().is_some() && mode != Mode::Managed {
+            eprintln!(
+                "[提示] --lan 已忽略 --allowed-host 和 CODEXLY_ALLOWED_HOSTS，局域网端口接受任意有效域名，仍需配对。"
+            );
+        }
+    } else if let Some(hosts) = &mut opts.allowed_hosts {
         for host in hosts {
             *host = domain(host)?;
         }
@@ -410,5 +417,18 @@ mod tests {
             result["options"],
             json!({"port":1234,"allowedHosts":["a.example","b.example"],"workspaceRoots":["/work"]})
         );
+    }
+
+    #[test]
+    fn lan_discards_host_lists_from_environment_and_legacy_login_settings() {
+        let registered = resolve(json!({
+            "mode":"enable", "args":["--lan"],
+            "environment":{"CODEXLY_ALLOWED_HOSTS":"old.example"}
+        }));
+        let mut saved = registered["options"].clone();
+        assert!(saved.get("allowedHosts").is_none());
+        saved["allowedHosts"] = json!(["old.example"]);
+        let managed = resolve(json!({"mode":"managed", "saved":saved}));
+        assert_eq!(managed["options"], registered["options"]);
     }
 }

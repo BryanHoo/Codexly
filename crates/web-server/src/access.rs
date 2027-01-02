@@ -210,40 +210,48 @@ fn allowed(req: &Request, state: &Server) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
         return false;
     };
-    if host.contains(['@', '/', '?', '#', '\\', '%', ' ']) {
+    if host.ends_with(':') || host.contains(['@', '/', '?', '#', '\\', '%', ' ', '\t']) {
         return false;
     }
-    let Ok(url) = url::Url::parse(&format!("http://{host}")) else {
+    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let origin = if headers.contains_key(header::UPGRADE)
+        || write && (headers.contains_key(header::ORIGIN) || cookie(headers).is_some())
+    {
+        let Some(origin) = headers
+            .get(header::ORIGIN)
+            .and_then(|s| s.to_str().ok())
+            .and_then(|s| url::Url::parse(s).ok())
+        else {
+            return false;
+        };
+        if headers.get_all(header::ORIGIN).iter().count() != 1
+            || !matches!(origin.scheme(), "http" | "https")
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+        {
+            return false;
+        }
+        Some(origin)
+    } else {
+        None
+    };
+    // 使用浏览器的协议归一化默认端口，兼容 HTTPS 代理保留的显式 :443。
+    let scheme = origin.as_ref().map_or("http", url::Url::scheme);
+    let Ok(url) = url::Url::parse(&format!("{scheme}://{host}")) else {
         return false;
     };
     let Some(name) = url.host_str() else {
         return false;
     };
-    let lan = state.config.access.is_some();
-    if !(matches!(name, "localhost" | "127.0.0.1" | "[::1]")
-        || state.config.allowed_hosts.iter().any(|h| h == name)
-        || lan && name.trim_matches(['[', ']']).parse::<IpAddr>().is_ok())
-    {
+    if origin.is_some_and(|o| o.host() != url.host() || o.port() != url.port()) {
         return false;
     }
-    let origin = headers.get(header::ORIGIN);
-    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    if headers.contains_key(header::UPGRADE)
-        || write && (origin.is_some() || cookie(headers).is_some())
-    {
-        return headers.get_all(header::ORIGIN).iter().count() == 1
-            && origin
-                .and_then(|s| s.to_str().ok())
-                .and_then(|s| url::Url::parse(s).ok())
-                .is_some_and(|o| {
-                    matches!(o.scheme(), "http" | "https")
-                        && o.host() == url.host()
-                        && o.port() == url.port()
-                        && o.username().is_empty()
-                        && o.password().is_none()
-                });
+    // 仅配对入口接受任意有效域名或 IP，免配对入口始终检查白名单。
+    if state.config.access.is_some() {
+        return url.domain().is_none_or(start_options::valid_domain_name);
     }
-    true
+    matches!(name, "localhost" | "127.0.0.1" | "[::1]")
+        || state.config.allowed_hosts.iter().any(|h| h == name)
 }
 
 pub async fn guard(State(state): State<App>, mut req: Request, next: Next) -> Response {
