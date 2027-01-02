@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
+daemon = ["windows/Win32_System_Pipes"]
 desktop = ["dep:webview2-com", "dep:windows-core", "windows/Data_Xml_Dom", "windows/Foundation", "windows/UI_Notifications", "windows/Win32_System_Environment", "windows/Win32_System_LibraryLoader"]
 
 [target.'cfg(windows)'.dependencies]

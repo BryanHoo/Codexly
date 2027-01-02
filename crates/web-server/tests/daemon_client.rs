@@ -28,7 +28,7 @@ fn desktop(root: &Path, idle_ms: u64) -> Client {
     )
 }
 
-async fn web(root: &Path) -> (Child, String) {
+async fn web(root: &Path, idle_ms: u64) -> (Child, String) {
     let mut gateway = Command::new(SERVER)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -37,7 +37,7 @@ async fn web(root: &Path) -> (Child, String) {
         .unwrap();
     let config = json!({"applicationDirectory":root.join("data"), "acpHost":root.join("unused"),
         "standaloneCwd":root,"staticRoot":root.join("public"),"node":root.join("node"),
-        "host":"127.0.0.1","port":0,"idleTimeoutMs":300,"access":{"pairingCode":"local-test"}});
+        "host":"127.0.0.1","port":0,"idleTimeoutMs":idle_ms,"access":{"pairingCode":"local-test"}});
     gateway
         .stdin
         .as_mut()
@@ -57,6 +57,96 @@ async fn web(root: &Path) -> (Child, String) {
 }
 
 #[tokio::test]
+async fn web_and_desktop_reuse_the_first_owner_in_either_startup_order() {
+    timeout(Duration::from_secs(30), async {
+        for web_first in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path();
+            let endpoint = root.join("data/.daemon-endpoint");
+            let local = desktop(root, 15_000);
+            let health = || local.request(Request::get("/v1/health").body(vec![]).unwrap());
+            let (mut gateway, url, first) = if web_first {
+                let (gateway, url) = web(root, 15_000).await;
+                let first = std::fs::read(&endpoint).unwrap();
+                assert_eq!(health().await.unwrap().status(), 200);
+                (gateway, url, first)
+            } else {
+                assert_eq!(health().await.unwrap().status(), 200);
+                let first = std::fs::read(&endpoint).unwrap();
+                let (gateway, url) = web(root, 15_000).await;
+                (gateway, url, first)
+            };
+            let http = reqwest::Client::builder().no_proxy().build().unwrap();
+            assert_eq!(
+                http.get(format!("{url}/health"))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                200
+            );
+            assert_eq!(std::fs::read(&endpoint).unwrap(), first);
+            drop(http);
+            gateway
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"teardown\n")
+                .await
+                .unwrap();
+            assert!(gateway.wait().await.unwrap().success());
+            while endpoint.exists() {
+                sleep(Duration::from_millis(20)).await;
+            }
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn failed_desktop_authentication_does_not_replace_a_running_web_daemon() {
+    timeout(Duration::from_secs(15), async {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let (mut gateway, url) = web(root, 30_000).await;
+        let endpoint = root.join("data/.daemon-endpoint");
+        // 模拟客户端读到另一组凭据。已登记的 Web 仍能使用原有连接。
+        let mut changed = std::fs::read(&endpoint).unwrap();
+        changed[16] ^= 1;
+        std::fs::write(&endpoint, &changed).unwrap();
+        let error = desktop(root, 300)
+            .request(Request::get("/v1/health").body(vec![]).unwrap())
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(error.to_string().contains("凭据"));
+        assert!(!error.to_string().contains("管理员"));
+        assert_eq!(std::fs::read(&endpoint).unwrap(), changed);
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        assert_eq!(
+            http.get(format!("{url}/health"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        drop(http);
+        gateway
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"teardown\n")
+            .await
+            .unwrap();
+        assert!(gateway.wait().await.unwrap().success());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
     timeout(Duration::from_secs(20), async {
         let temp = tempfile::tempdir().unwrap();
@@ -64,7 +154,7 @@ async fn native_and_paired_web_share_writes_events_and_recover_after_idle() {
         let local = desktop(root, 300);
         // 两个入口同时冷启动，Web 必须配对。桌面订阅不能把本机权限传给 TCP。
         let (events, (mut gateway, url)) =
-            tokio::join!(local.subscribe("/v1/workbench/events"), web(root));
+            tokio::join!(local.subscribe("/v1/workbench/events"), web(root, 300));
         let mut events = events.unwrap();
         let frame = |f| match f {
             Frame::Text(text) => serde_json::from_str::<Value>(&text).unwrap(),
@@ -309,7 +399,7 @@ async fn idle_wake_preserves_only_the_current_gateways_live_lan_sessions() {
     timeout(Duration::from_secs(20), async {
         let temp = tempfile::tempdir().unwrap();
         let endpoint = temp.path().join("data/.daemon-endpoint");
-        let (mut gateway, url) = web(temp.path()).await;
+        let (mut gateway, url) = web(temp.path(), 300).await;
         let http = reqwest::Client::builder()
             .no_proxy()
             .pool_max_idle_per_host(0)
@@ -357,7 +447,7 @@ async fn idle_wake_preserves_only_the_current_gateways_live_lan_sessions() {
         assert_eq!(projects(&url, &live).await.unwrap().status(), 200);
         assert_eq!(projects(&url, &revoked).await.unwrap().status(), 401);
         assert_eq!(pair("local-test").await.unwrap().status(), 429);
-        let (mut other, second) = web(temp.path()).await;
+        let (mut other, second) = web(temp.path(), 300).await;
         assert_eq!(projects(&second, &live).await.unwrap().status(), 401);
         for child in [&mut gateway, &mut other] {
             drop(child.stdin.take());

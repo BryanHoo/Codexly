@@ -75,19 +75,57 @@ pub struct Endpoint {
     client: Uuid,
 }
 
+#[cfg(unix)]
+fn require_current_user(metadata: &fs::Metadata) -> io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    if metadata.uid() != nix::unistd::geteuid().as_raw() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Codexly 数据目录或后台文件属于其他用户，请用数据目录所属账户启动 Web 和桌面端",
+        ));
+    }
+    Ok(())
+}
+
+fn startup_lock(root: &Path) -> io::Result<File> {
+    // sudo 保留 HOME 时，首次启动也不能把普通用户的数据目录建成 root 所有。
+    #[cfg(unix)]
+    if nix::unistd::geteuid().is_root() && !root.try_exists()? {
+        for parent in root.ancestors().skip(1) {
+            if parent.try_exists()? {
+                require_current_user(&parent.metadata()?)?;
+                break;
+            }
+        }
+    }
+    fs::create_dir_all(root)?;
+    #[cfg(unix)]
+    require_current_user(&root.metadata()?)?;
+    private_lock(root, ".daemon-start.lock")
+}
+
 fn private_lock(root: &Path, name: &str) -> io::Result<File> {
     let path = root.join(name);
     if path.is_symlink() {
         return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    // Windows 的独占文件锁只需读权限。复用旧实例留下的只读锁，不能删锁重建。
+    #[cfg(windows)]
+    match File::open(&path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        result => return result,
     }
     let mut options = File::options();
     options.create(true).truncate(false).read(true).write(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        options.mode(0o600).custom_flags(nix::libc::O_NOFOLLOW);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    require_current_user(&file.metadata()?)?;
+    Ok(file)
 }
 
 /// 选主锁一直持有到宿主回收完成，端点文件仅用于发现，绝不能用 PID 或时间抢锁。
@@ -104,6 +142,8 @@ impl Drop for Ownership {
 }
 
 pub fn claim(root: &Path) -> io::Result<Ownership> {
+    #[cfg(unix)]
+    require_current_user(&root.metadata()?)?;
     let owner = private_lock(root, ".daemon.lock")?;
     owner.try_lock().map_err(|error| match error {
         TryLockError::WouldBlock => io::Error::from(io::ErrorKind::AlreadyExists),
@@ -157,18 +197,30 @@ impl Drop for Listener {
 
 fn discover(root: &Path) -> io::Result<Endpoint> {
     let path = root.join(DESCRIPTOR);
-    let metadata = path.symlink_metadata()?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    if !path.symlink_metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut file = options.open(path)?;
+    let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() != 48 {
         return Err(io::ErrorKind::InvalidData.into());
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        require_current_user(&metadata)?;
         if metadata.permissions().mode() & 0o077 != 0 {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
     }
-    let mut file = File::open(path)?;
     let mut key = || -> io::Result<Uuid> {
         let mut bytes = [0; 16];
         file.read_exact(&mut bytes)?;
@@ -185,7 +237,10 @@ async fn verify(stream: &mut (impl AsyncRead + Unpin), expected: &[u8]) -> io::R
     let mut bytes = vec![0; expected.len()];
     stream.read_exact(&mut bytes).await?;
     if !bool::from(bytes.ct_eq(expected)) {
-        return Err(io::ErrorKind::PermissionDenied.into());
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Codexly 后台凭据或协议不匹配，请确认 Web 和桌面端版本一致。",
+        ));
     }
     Ok(())
 }
@@ -193,8 +248,16 @@ async fn verify(stream: &mut (impl AsyncRead + Unpin), expected: &[u8]) -> io::R
 impl Endpoint {
     /// 先验证对方持有服务端凭据，再发送任何客户端凭据、目录、配对码或业务请求。
     pub async fn connect(&self) -> io::Result<Stream> {
+        self.connect_checked(|_| Ok(())).await
+    }
+
+    async fn connect_checked(
+        &self,
+        check: impl FnOnce(&Stream) -> io::Result<()>,
+    ) -> io::Result<Stream> {
         timeout(HANDSHAKE, async {
             let mut stream = socket::connect(self.id).await?;
+            check(&stream)?;
             verify(&mut stream, self.server.as_bytes()).await?;
             verify(&mut stream, PROTOCOL).await?;
             stream.write_all(self.client.as_bytes()).await?;
@@ -207,6 +270,8 @@ impl Endpoint {
             stream.write_all(self.server.as_bytes()).await?;
             stream.write_all(PROTOCOL).await?;
             verify(stream, self.client.as_bytes()).await?;
+            // 旧客户端可能未检查启动权限。后台在读取任何注册或业务请求前独立核对。
+            socket::verify_client(stream)?;
             read(stream).await
         })
         .await?
@@ -235,6 +300,28 @@ pub async fn write(
     stream.write_all(&bytes).await
 }
 
+async fn connect_discovered(root: &Path) -> io::Result<(Endpoint, Stream)> {
+    let endpoint = discover(root)?;
+    // 每代端点首次连接时向系统核对进程身份，后续连接继续使用该代随机凭据。
+    let stream = endpoint.connect_checked(socket::verify_server).await?;
+    Ok((endpoint, stream))
+}
+
+fn access_error(error: io::Error) -> io::Error {
+    // 系统可能在打开锁文件或管道时就拒绝访问，此时无法确认后台的具体权限。
+    if error.kind() != io::ErrorKind::PermissionDenied || error.raw_os_error().is_none() {
+        return error;
+    }
+    #[cfg(windows)]
+    let hint = "请确认 Web 和桌面端使用同一系统账户和相同权限。若后台以管理员身份运行，请手动以管理员身份重启桌面端，或在管理员终端中启动 Web。";
+    #[cfg(unix)]
+    let hint = "请确认 Web 和桌面端使用同一系统账户，并检查数据目录的读写权限。";
+    io::Error::new(
+        error.kind(),
+        format!("无法访问 Codexly 数据目录或后台。{hint}（{error}）"),
+    )
+}
+
 /// 只在首次连接或已确认断开时进入启动临界区。启动锁覆盖探测、拉起和就绪握手，
 /// 正常请求持有同一代端点，不查磁盘。握手失败时禁止向陌生进程重放写操作。
 pub async fn ensure(mut command: Command, bootstrap: &Bootstrap) -> io::Result<(Endpoint, Stream)> {
@@ -244,11 +331,9 @@ pub async fn ensure(mut command: Command, bootstrap: &Bootstrap) -> io::Result<(
     }
     command.arg("--daemon");
     timeout(Duration::from_secs(45), async {
-        let startup = tokio::task::spawn_blocking(move || {
-            fs::create_dir_all(&root)?;
-            private_lock(&root, ".daemon-start.lock")
-        })
-        .await??;
+        let startup = tokio::task::spawn_blocking(move || startup_lock(&root))
+            .await?
+            .map_err(access_error)?;
         // 不把可能无限等待的阻塞文件锁留给运行时，启动超时或取消时必须能释放线程。
         loop {
             match startup.try_lock() {
@@ -256,7 +341,7 @@ pub async fn ensure(mut command: Command, bootstrap: &Bootstrap) -> io::Result<(
                 Err(TryLockError::WouldBlock) => {
                     tokio::time::sleep(Duration::from_millis(25)).await
                 }
-                Err(TryLockError::Error(error)) => return Err(error),
+                Err(TryLockError::Error(error)) => return Err(access_error(error)),
             }
         }
         let root = &bootstrap.application_directory;
@@ -268,13 +353,9 @@ pub async fn ensure(mut command: Command, bootstrap: &Bootstrap) -> io::Result<(
                     spawn(&mut command, bootstrap).await?;
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
+                Err(e) => return Err(access_error(e)),
             }
-            let result = match discover(root) {
-                Ok(endpoint) => endpoint.connect().await.map(|stream| (endpoint, stream)),
-                Err(e) => Err(e),
-            };
-            match result {
+            match connect_discovered(root).await.map_err(access_error) {
                 Err(e)
                     if matches!(
                         e.kind(),
@@ -324,6 +405,77 @@ async fn spawn(command: &mut Command, bootstrap: &Bootstrap) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_pipe_access_denial_before_identity_lookup_gives_conditional_guidance() {
+        let error = access_error(io::Error::from_raw_os_error(5));
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(error.to_string().contains("若后台以管理员身份运行"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_only_lock_files_still_serialize_startup_and_ownership() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        for name in [
+            ".daemon-start.lock",
+            ".daemon.lock",
+            ".acp-owner-rust-v1-db2",
+        ] {
+            let path = root.join(name);
+            fs::write(&path, b"previous owner").unwrap();
+            let mut permissions = path.metadata().unwrap().permissions();
+            permissions.set_readonly(true);
+            fs::set_permissions(path, permissions).unwrap();
+        }
+        let startup = startup_lock(root).unwrap();
+        startup.try_lock().unwrap();
+        assert!(matches!(
+            startup_lock(root).unwrap().try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+        let owner = claim(root).unwrap();
+        assert_eq!(
+            claim(root).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        drop(owner);
+        assert!(claim(root).is_ok());
+        assert_eq!(
+            fs::read(root.join(".daemon.lock")).unwrap(),
+            b"previous owner"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn foreign_data_directory_is_rejected_before_creating_locks() {
+        if nix::unistd::geteuid().is_root() {
+            return;
+        }
+        // 系统根目录属于 root。直接检查元数据，测试不在系统路径创建文件。
+        let error = require_current_user(&fs::metadata("/").unwrap()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shared_or_linked_credentials_cannot_be_used_for_discovery() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let path = root.join(DESCRIPTOR);
+        fs::write(&path, [1; 48]).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        assert!(matches!(discover(root), Err(e) if e.kind() == io::ErrorKind::PermissionDenied));
+        symlink(path, root.join(".daemon-start.lock")).unwrap();
+        assert_eq!(
+            startup_lock(root).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
 
     #[test]
     fn ownership_excludes_previous_acp_host_before_opening_the_catalog() {

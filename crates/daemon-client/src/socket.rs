@@ -2,6 +2,14 @@ use std::io;
 #[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 use uuid::Uuid;
+#[cfg(windows)]
+use {
+    std::os::windows::io::AsHandle,
+    tokio::net::windows::named_pipe::{
+        ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
+    },
+    windows_process_platform::daemon::{self, Peer},
+};
 #[cfg(unix)]
 pub struct Listener {
     socket: UnixListener,
@@ -30,10 +38,60 @@ impl Listener {
 pub async fn connect(id: Uuid) -> io::Result<UnixStream> {
     UnixStream::connect(format!("/tmp/codexly-{id}/ipc")).await
 }
+#[cfg(unix)]
+pub(super) fn verify_peer(stream: &UnixStream) -> io::Result<()> {
+    if stream.peer_cred()?.uid() != nix::unistd::geteuid().as_raw() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Codexly 连接两端必须使用同一系统账户",
+        ));
+    }
+    Ok(())
+}
+#[cfg(unix)]
+pub(super) use verify_peer as verify_server;
+#[cfg(unix)]
+pub(super) use verify_peer as verify_client;
+
 #[cfg(windows)]
-use tokio::net::windows::named_pipe::{
-    ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
-};
+pub(super) fn verify_server(stream: &NamedPipeClient) -> io::Result<()> {
+    check_server(daemon::server(stream.as_handle())?)
+}
+
+#[cfg(windows)]
+fn check_server(peer: Peer) -> io::Result<()> {
+    let message = match peer {
+        Peer::OtherAccount => {
+            "Codexly 后台属于其他系统账户。请使用自己的数据目录，或切换到后台所属账户。"
+        }
+        Peer::SameAccount {
+            local_elevated: false,
+            peer_elevated: true,
+        } => {
+            "Codexly 后台正以管理员权限运行。请手动以管理员身份重新启动桌面端，或在管理员终端中启动 Web。"
+        }
+        Peer::SameAccount {
+            local_elevated: true,
+            peer_elevated: false,
+        } => {
+            "Codexly 后台正以普通权限运行。请以普通权限重新启动当前应用。若需管理员权限，请先等待任务结束，退出 Web 和桌面端，待后台关闭后再以管理员身份启动。"
+        }
+        Peer::SameAccount { .. } => return Ok(()),
+    };
+    Err(io::Error::new(io::ErrorKind::PermissionDenied, message))
+}
+
+#[cfg(windows)]
+pub(super) fn verify_client(stream: &NamedPipeServer) -> io::Result<()> {
+    match daemon::client(stream.as_handle())? {
+        Peer::SameAccount {
+            local_elevated,
+            peer_elevated,
+        } if local_elevated == peer_elevated => Ok(()),
+        _ => Err(io::ErrorKind::PermissionDenied.into()),
+    }
+}
+
 #[cfg(windows)]
 fn name(id: Uuid) -> String {
     format!(r"\\.\pipe\codexly-{id}")
@@ -71,5 +129,43 @@ pub async fn connect(id: Uuid) -> io::Result<NamedPipeClient> {
             }
             result => return result,
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_account_can_share_a_standard_or_an_elevated_daemon() {
+        for elevated in [false, true] {
+            check_server(Peer::SameAccount {
+                local_elevated: elevated,
+                peer_elevated: elevated,
+            })
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn mixed_elevation_requires_the_user_to_choose_how_to_restart() {
+        for (local_elevated, expected) in
+            [(false, "手动以管理员身份"), (true, "以普通权限重新启动")]
+        {
+            let err = check_server(Peer::SameAccount {
+                local_elevated,
+                peer_elevated: !local_elevated,
+            })
+            .unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+            assert!(err.to_string().contains(expected));
+        }
+    }
+
+    #[test]
+    fn a_different_account_never_prompts_for_elevation() {
+        let err = check_server(Peer::OtherAccount).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!err.to_string().contains("管理员"));
     }
 }

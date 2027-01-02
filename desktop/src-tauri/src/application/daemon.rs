@@ -46,7 +46,8 @@ pub async fn connect(app: &AppHandle) -> io::Result<()> {
     };
     let client = Client::new(binary.clone(), bootstrap.clone());
     let daemon = Daemon(Arc::new(client));
-    let health: Value = daemon.get("/v1/health").await.map_err(failed)?;
+    // 启动对话框需要区分后台权限、旧版占锁和版本不兼容。业务请求仍向 WebView 返回统一错误。
+    let health: Value = daemon.request("GET", "/v1/health", Vec::new()).await?;
     if health["status"] != "ok" || health["version"] != 1 {
         return Err(io::Error::other("Unsupported Codexly daemon version"));
     }
@@ -63,25 +64,30 @@ pub async fn connect(app: &AppHandle) -> io::Result<()> {
 }
 
 impl Daemon {
-    async fn request(&self, method: &str, path: &str, data: Vec<u8>) -> Result<Vec<u8>, AppError> {
+    async fn request<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        data: Vec<u8>,
+    ) -> io::Result<T> {
         let request = Request::builder()
             .method(method)
             .uri(path)
             .header("content-type", "application/json")
             .body(data)
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
-        let response = self
-            .0
-            .request(request)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
+            .map_err(io::Error::other)?;
+        let response = self.0.request(request).await?;
         if !response.status().is_success() {
-            return Err(AppError::FilesystemRequestFailed);
+            return Err(io::Error::other(format!(
+                "Codexly 后台返回 {}",
+                response.status()
+            )));
         }
-        Ok(response.into_body().to_vec())
+        Ok(serde_json::from_slice(response.body())?)
     }
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, AppError> {
-        serde_json::from_slice(&self.request("GET", path, Vec::new()).await?)
+        self.request("GET", path, Vec::new())
+            .await
             .map_err(|_| AppError::FilesystemRequestFailed)
     }
     pub async fn json<T: DeserializeOwned>(
@@ -91,7 +97,8 @@ impl Daemon {
         data: impl Serialize,
     ) -> Result<T, AppError> {
         let body = serde_json::to_vec(&data).map_err(|_| AppError::FilesystemRequestFailed)?;
-        serde_json::from_slice(&self.request(method, path, body).await?)
+        self.request(method, path, body)
+            .await
             .map_err(|_| AppError::FilesystemRequestFailed)
     }
     pub async fn download(&self, path: &str, destination: &std::path::Path) -> io::Result<()> {

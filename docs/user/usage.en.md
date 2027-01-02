@@ -175,7 +175,9 @@ Turn off an agent in **Settings → ACP** to disconnect it and block connections
 
 ## Data across clients
 
-Desktop and Web automatically connect to the same background service for the same OS account on the same computer. Projects, tasks, schedules, saved prompts, and history live in `~/.codexly`. Open the same task on a paired phone to follow replies, edit queued messages, approve actions, or answer questions. A request handled on another device needs no further action.
+Desktop and Web share a background service for the same OS account on the same computer. Projects, tasks, schedules, saved prompts, and history live in `~/.codexly`. Open the same task on a paired phone to follow replies, edit queued messages, approve actions, or answer questions. A request handled on another device needs no further action.
+
+**Windows permissions** Start the desktop app and Web server with the same privileges. If the background service is running as administrator, choose **Run as administrator** for the desktop app or start the Web server from an administrator terminal. Open your browser as usual. If the service is running with standard privileges, connect with standard privileges. To change the service's privileges, let active tasks finish, check for upcoming schedules, close both clients, and wait for the service to exit before restarting.
 
 If someone else changes a queued message or a todo while you edit it, review the latest version before saving. Reconnecting restores task state. If you lose the connection during a submission, check the conversation before sending again. Unsent drafts and pane layouts stay on each device.
 

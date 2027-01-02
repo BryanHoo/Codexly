@@ -606,6 +606,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "nix 0.32.0",
  "serde",
  "serde_json",
  "subtle",
@@ -613,6 +614,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "uuid",
+ "windows-process-platform",
 ]
 
 [[package]]

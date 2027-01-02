@@ -1,3 +1,5 @@
+#[cfg(all(windows, feature = "daemon"))]
+pub mod daemon;
 #[cfg(all(windows, feature = "desktop"))]
 pub mod diagnostics;
 #[cfg(all(windows, feature = "desktop"))]
