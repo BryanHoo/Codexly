@@ -77,6 +77,7 @@ export function useCompletedTaskPages(
   client: CompletedTasksClient,
   projects: readonly { id: string }[],
   projectId: string | null,
+  enabled: boolean,
 ) {
   const projectIds = useMemo(
     () =>
@@ -85,7 +86,10 @@ export function useCompletedTaskPages(
         : [projectId],
     [projectId, projects],
   );
-  const query = useInfiniteQuery(completedTasksInfiniteQueryOptions(projectIds, client));
+  const query = useInfiniteQuery({
+    ...completedTasksInfiniteQueryOptions(projectIds, client),
+    enabled,
+  });
   const tasks = useMemo(() => {
     const byId = new Map<string, AgentTask>();
     for (const page of query.data?.pages ?? []) {

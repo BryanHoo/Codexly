@@ -203,9 +203,10 @@ export function useProjectData() {
 
 export function useCompletedTasks(
   projectId: string | null,
+  enabled: boolean,
 ): ReturnType<typeof useCompletedTaskPages> {
   const { client, projects } = useProjectData();
-  return useCompletedTaskPages(client, projects, projectId);
+  return useCompletedTaskPages(client, projects, projectId, enabled);
 }
 
 export function usePinnedProjectTasks(engines?: string) {

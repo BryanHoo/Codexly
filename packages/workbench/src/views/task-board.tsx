@@ -15,7 +15,7 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactNode, type UIEventHandler } from "react";
+import { useEffect, useId, useMemo, useRef, type ReactNode, type UIEventHandler } from "react";
 
 import { useTranslation } from "react-i18next";
 import { Button } from "@codexly/ui/core/button";
@@ -48,7 +48,9 @@ type TaskBoardProps = Readonly<{
   onOpenTodo: (todo: ProjectTodoItem) => void;
   onProjectFilterChange: (projectId: string | null) => void;
   onRetryCompleted: () => void;
-  projects: readonly Project[];
+  projects: readonly Pick<Project, "id" | "name">[];
+  createDisabled?: boolean;
+  serverFilter?: ReactNode;
   running: readonly TaskBoardTask[];
   selectedProjectId: string | null;
   todos: readonly ProjectTodoItem[];
@@ -144,6 +146,7 @@ function TaskCard({
   updatedAt?: number | string;
 }>) {
   const { t, i18n } = useTranslation("workbench");
+  const projectLabelId = useId();
   return (
     <div role="listitem">
       <div
@@ -158,6 +161,7 @@ function TaskCard({
                 task: title,
                 todo: title,
               })}
+              aria-describedby={projectLabelId}
               className="task-board-card-open"
               onClick={onOpen}
               type="button"
@@ -173,6 +177,7 @@ function TaskCard({
               <TooltipTrigger asChild>
                 <button
                   aria-label={t("taskBoard.copyTaskSessionId", { id })}
+                  aria-describedby={projectLabelId}
                   className="task-board-card-id"
                   onClick={() => {
                     copyTaskSessionId(client, projectId, id);
@@ -197,7 +202,7 @@ function TaskCard({
           <TooltipLabel tip={projectName}>
             <span className="task-board-card-project">
               <FolderClosed aria-hidden="true" />
-              <span>{projectName}</span>
+              <span id={projectLabelId}>{projectName}</span>
             </span>
           </TooltipLabel>
           <span className="task-board-card-facts">
@@ -313,6 +318,7 @@ export function TaskBoard(props: TaskBoardProps) {
   return (
     <section aria-label={t("taskBoard.label")} className="task-board">
       <div className="task-board-toolbar">
+        {props.serverFilter}
         <Select
           onValueChange={(value) => {
             props.onProjectFilterChange(value === ALL_PROJECTS_FILTER ? null : value);
@@ -337,6 +343,8 @@ export function TaskBoard(props: TaskBoardProps) {
           </SelectContent>
         </Select>
         <Button
+          className="ml-auto"
+          disabled={props.createDisabled}
           onClick={() => {
             props.onCreateTask(props.selectedProjectId);
           }}

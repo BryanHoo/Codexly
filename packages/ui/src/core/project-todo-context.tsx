@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   createContext,
   useCallback,
@@ -71,9 +72,14 @@ export function useAllProjectTodos(projectIds: readonly string[]): readonly Proj
   useEffect(() => {
     if (error !== undefined) store.onError?.(error);
   }, [store, error]);
-  useSyncExternalStore(store.subscribe, store.getRevision, store.getRevision);
-  return projectIds.flatMap((projectId) =>
-    store.list(projectId).map((record) => ({ projectId, record })),
+  const revision = useSyncExternalStore(store.subscribe, store.getRevision, store.getRevision);
+  // 稳定聚合结果的引用，避免看板更新其他服务器时重新发布没有变化的待办。
+  return useMemo(
+    () =>
+      projectIds.flatMap((projectId) =>
+        store.list(projectId).map((record) => ({ projectId, record })),
+      ),
+    [store, projectIds, revision],
   );
 }
 
