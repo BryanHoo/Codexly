@@ -42,9 +42,9 @@ pub async fn resolve_user_path(
         return Err(WorkspaceError::InvalidPath);
     }
     let candidate = user_path(root, name)?;
-    // Windows 的规范化根路径带有扩展前缀，join 会直接消去“目录/..”。
+    // Windows 扩展路径的 join 和 macOS 的 canonicalize 都可能直接消去“文件/..”。
     // 从原始请求核对被消去的目录，避免缺失目录、普通文件或悬空链接被跳过。
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let mut parts = Path::new(name).components();
         while let Some(part) = parts.next_back() {
