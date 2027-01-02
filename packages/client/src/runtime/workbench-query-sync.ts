@@ -37,6 +37,12 @@ export function installWorkbenchQuerySync(
   const refresh = (change: WorkbenchChange, visibilityOnly = false) => {
     if (change.type === "task-activity.changed") return;
     const predicate = ({ queryKey: key, state }: Query) => {
+      if (change.type === "connections.changed" || key[0] === "server-connections") {
+        return (
+          key[0] === "server-connections" &&
+          (change.type === "connections.changed" || change.type === "workbench.ready")
+        );
+      }
       if (change.type === "catalog.changed") return catalogQueryChanged(key, change);
       const questions = key[0] === "async-questions";
       const todos = key[0] === "projects" && key[2] === "todos";

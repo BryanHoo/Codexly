@@ -6,6 +6,7 @@ mod background;
 mod catalog;
 mod cli;
 mod compat;
+mod connections;
 mod daemon;
 mod diagnostics;
 mod doctor;
@@ -111,6 +112,7 @@ struct Backend {
     teardown: tokio::sync::mpsc::Sender<codexly_daemon_client::Incoming>,
     bootstrap: codexly_daemon_client::Bootstrap,
     settings_write: Mutex<()>,
+    connections: connections::Connections,
     legacy_drafts: tokio::sync::OnceCell<()>,
     legacy_questions: tokio::sync::OnceCell<codexly_service::local_catalog::questions::Legacy>,
     diagnostics: Arc<diagnostics::Diagnostics>,
@@ -171,7 +173,7 @@ async fn assets(State(state): State<App>, mut req: Request) -> Response {
     }
 }
 fn router(state: App, control: Option<web_access::Control>) -> Router {
-    let app = web_access::routes(control);
+    let app = web_access::routes(control).merge(connections::routes(&state));
     #[cfg(feature = "e2e")]
     let app = app.merge(probe::routes());
     // 临时任务没有项目 ID。两种入口共用同一组处理器，路径参数只在边界解析一次。

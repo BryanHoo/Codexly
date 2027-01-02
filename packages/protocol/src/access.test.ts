@@ -1,5 +1,6 @@
 import { Value } from "@sinclair/typebox/value";
 import { describe, expect, it } from "vitest";
+import { ServerConnectionChangeSchema, ServerConnectionsSchema } from "./server-connections.js";
 
 import {
   AccessStatusResponseSchema,
@@ -9,6 +10,26 @@ import {
   WebAccessStatusSchema,
   WebAccessChangeSchema,
 } from "./access.js";
+
+it("keeps credentials out of connection lists and rejects nested or ambiguous changes", () => {
+  const id = "09c93f3f-bcb8-4447-9dbe-46a76a784b0b";
+  const connection = { id, name: "B", address: "http://192.168.1.2:3210", enabled: true };
+  const list = { revision: id, data: [connection] };
+  expect(Value.Check(ServerConnectionsSchema, list)).toBe(true);
+  for (const extra of [{ session: "private" }, { code: "secret" }, { connections: list }]) {
+    expect(
+      Value.Check(ServerConnectionsSchema, { ...list, data: [{ ...connection, ...extra }] }),
+    ).toBe(false);
+  }
+  expect(Value.Check(ServerConnectionChangeSchema, { type: "order", ids: [id, id] })).toBe(false);
+  expect(
+    Value.Check(ServerConnectionChangeSchema, {
+      type: "add",
+      name: "B",
+      address: connection.address,
+    }),
+  ).toBe(false);
+});
 
 describe("Access protocol", () => {
   it("accepts only strict versioned access status responses", () => {

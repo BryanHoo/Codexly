@@ -79,9 +79,29 @@ fn status(state: &Server, auth: bool) -> Response {
     response
 }
 
-pub async fn info(State(state): State<App>, headers: HeaderMap) -> Response {
+pub async fn info(
+    State(state): State<App>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
     let valid = state.sessions.lock().await.session(&headers).is_some();
-    status(&state, valid)
+    let mut response = status(&state, valid);
+    if connections::local(&state.config) && web_access::trusted_local(&state, peer, &headers, false)
+    {
+        response
+            .headers_mut()
+            .insert("x-codexly-connections", HeaderValue::from_static("1"));
+    }
+    // 只响应直连握手。旧入口、免配对端口和普通页面都不会被误认为可配对的目标。
+    if state.config.access.is_some() && headers.get("x-codexly-direct").is_some_and(|v| v == "1") {
+        match connections::identity(&state).await {
+            Ok(id) => {
+                response.headers_mut().insert(connections::TARGET, id);
+            }
+            Err(err) => return err,
+        }
+    }
+    response
 }
 pub async fn logout(State(state): State<App>, headers: HeaderMap) -> Response {
     if let Some(id) = cookie(&headers) {
@@ -271,6 +291,12 @@ pub async fn guard(State(state): State<App>, mut req: Request, next: Next) -> Re
     let start = Instant::now();
     let mut response = if !allowed(&req, &state) {
         error(StatusCode::FORBIDDEN, "ACCESS_DENIED", "Access denied")
+    } else if let Some(expected) = req.headers().get(connections::TARGET)
+        && (state.config.access.is_none()
+            || connections::identity(&state).await.as_ref().ok() != Some(expected))
+    {
+        // 地址或端口被其他实例占用时，连读请求也不能落到新的实例上。
+        connections::identity_changed()
     } else if api
         && !anonymous
         && state.config.access.is_some()
@@ -391,6 +417,7 @@ impl Heartbeat {
 
 pub async fn events(
     State(state): State<App>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     uri: axum::http::Uri,
     axum::extract::Path(params): axum::extract::Path<HashMap<String, String>>,
@@ -423,6 +450,8 @@ pub async fn events(
         return invalid();
     }
     let mut events = state.events.subscribe();
+    let connections = connections::local(&state.config)
+        && web_access::trusted_local(&state, peer, &headers, false);
     // HTTP 升级后原连接 future 会结束，订阅要单独持有活跃凭证。
     let Some(lease) = state.activity.enter() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -450,6 +479,7 @@ pub async fn events(
             if socket.send(Message::Text(json!({"type":initial}).to_string().into())).await.is_err() {return}
             let mut heartbeat = Heartbeat::new();
             while let Some(mut event) = heartbeat.wait(&mut socket, events.recv()).await {
+                if !connections && event["type"] == "connections.changed" {continue}
                 let channel=event["type"].as_str().filter(|kind|matches!(*kind,"scheduled-tasks.changed"|"acp-plans.changed"));
                 if topic != channel || !visibility::change(&state, &mut event).await {continue}
                 let send = socket.send(Message::Text(event.to_string().into()));

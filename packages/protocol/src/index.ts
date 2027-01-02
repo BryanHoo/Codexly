@@ -10,6 +10,7 @@ export * from "./app-update.js";
 export * from "./scheduled-task.js";
 export * from "./scheduled-task-wall-time.js";
 export * from "./access.js";
+export * from "./server-connections.js";
 export * from "./provider-connection.js";
 export { MAX_AGENT_EVENT_BYTES, MAX_EVENT_BATCH_BYTES } from "./agent-event.js";
 export {

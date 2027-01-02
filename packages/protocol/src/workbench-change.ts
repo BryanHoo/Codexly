@@ -17,6 +17,7 @@ export const CatalogChangeSchema = Type.Object(
 export type CatalogChange = Readonly<Static<typeof CatalogChangeSchema>>;
 export const WorkbenchChangeSchema = Type.Union([
   CatalogChangeSchema,
+  Type.Object({ type: Type.Literal("connections.changed") }, { additionalProperties: false }),
   Type.Object({ type: Type.Literal("task-activity.changed") }, { additionalProperties: false }),
   Type.Object({ type: Type.Literal("workbench.ready") }, { additionalProperties: false }),
   Type.Object(

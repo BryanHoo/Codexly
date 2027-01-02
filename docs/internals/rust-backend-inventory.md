@@ -221,6 +221,16 @@ PUT /v1/scheduled-tasks/:taskId
 
 [共享协议](../../packages/protocol/src/access.ts)与登录配对协议独立，管理响应不返回密码、校验值或配对会话。
 
+## 本机直连服务器
+
+[连接路由](../../crates/web-server/src/connections/mod.rs)只向桌面私有通道和未设置代理域名或工作区限制的本机回环入口开放。Web 用 `GET /v1/access` 响应头 `X-Codexly-Connections: 1` 判断能力。[集成测试](../../src/server-connections.test.ts)覆盖多入口互连和相同任务 ID。
+
+| 请求                             | 约定                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/connections`            | 返回修订号及有序的连接 ID、名称、地址和启用状态。                                                                                                 |
+| `PATCH /v1/connections`          | 按[连接协议](../../packages/protocol/src/server-connections.ts)提交修订号和单次修改。修订冲突返回 409。只有本机工作台收到 `connections.changed`。 |
+| `/v1/connections/{id}/v1/{path}` | 允许的工作台 HTTP 接口、资源和事件流。目标必须提供 LAN 配对，按持久身份校验，不允许第二层连接、系统管理、跳转或透传 Cookie。                      |
+
 ## 桌面命令与窗口权限
 
 独立后台版本将原 102 个生产命令收敛为 39 个。任务、计划、目录、队列、文件及 Git 等调用进入同一份 SDK 和上面的 HTTP 与 WebSocket 契约。主窗口通过 `daemon_request` 和 `daemon_subscribe` 访问业务路由。`daemon_send` 只向已建立的事件连接转发最新的订阅帧。旧 ACP 子操作命令不再注册，宿主协议只留在后台。测试驱动的两个终端命令仍仅在 `webview-tests` 构建启用。

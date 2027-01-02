@@ -126,22 +126,7 @@ async fn manage(
     control: Control,
     change: Option<Change>,
 ) -> Response {
-    // 公开入口的通用 Host 白名单不授予管理权限。写操作必须由实际监听端口的同源页面发起。
-    let port = state.config.port;
-    let host = headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    if !peer.ip().is_loopback()
-        || (host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}"))
-        || headers.keys().any(|k| {
-            k == header::FORWARDED || k.as_str().starts_with("x-forwarded-") || k == "x-real-ip"
-        })
-        || (change.is_some() || headers.contains_key(header::ORIGIN))
-            && !headers
-                .get(header::ORIGIN)
-                .is_some_and(|v| v.as_bytes() == format!("http://{host}").as_bytes())
-    {
+    if !trusted_local(state, peer, &headers, change.is_some()) {
         return error(StatusCode::FORBIDDEN, "ACCESS_DENIED", "Access denied");
     }
     let reply = submit(&control, change).await;
@@ -150,4 +135,30 @@ async fn manage(
         Json(reply.body),
     )
         .into_response()
+}
+
+// 公开入口的通用 Host 白名单不授予管理权限。写操作必须由实际监听端口的同源页面发起。
+pub(super) fn trusted_local(
+    state: &Server,
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    write: bool,
+) -> bool {
+    let port = state.config.port;
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    peer.ip().is_loopback()
+        && (host == format!("127.0.0.1:{port}")
+            || host == format!("localhost:{port}")
+            || (port == 0 && host == "localhost"))
+        && !headers.keys().any(|k| {
+            k == header::FORWARDED || k.as_str().starts_with("x-forwarded-") || k == "x-real-ip"
+        })
+        && ((!write && !headers.contains_key(header::ORIGIN))
+            || (headers.get_all(header::ORIGIN).iter().count() == 1
+                && headers
+                    .get(header::ORIGIN)
+                    .is_some_and(|v| v.as_bytes() == format!("http://{host}").as_bytes())))
 }

@@ -354,6 +354,7 @@ async fn serve(announced: &mut bool) -> entry::Result<()> {
         catalog: catalog.clone(),
         activity: Default::default(),
         settings_write: Mutex::default(),
+        connections: Default::default(),
         legacy_drafts: Default::default(),
         legacy_questions: Default::default(),
         updates: Default::default(),

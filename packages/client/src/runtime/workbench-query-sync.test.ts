@@ -50,6 +50,9 @@ test("push refreshes only its resource, pauses hidden reads and catches up on vi
     reads.forEach((read) => {
       expect(read).toHaveBeenCalledOnce();
     });
+    queryClient.setQueryData(["server-connections"], { data: [] });
+    onChange({ type: "connections.changed" });
+    expect(queryClient.getQueryState(["server-connections"])?.isInvalidated).toBe(true);
     onChange({ type: "project-todos.changed", projectId: "project-a" });
     await vi.waitFor(() => {
       expect(reads[0]).toHaveBeenCalledTimes(2);
