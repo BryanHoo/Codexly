@@ -38,7 +38,9 @@ Supports macOS 14.5+ (Apple Silicon / Intel), Windows 10/11 (x64), and Ubuntu 24
 
 ### Web
 
-On a computer with **Node.js 24+**, run:
+In the desktop app, go to **Settings → Web access**, turn on **Start web server**, and open the local address in a browser. The bundled server works without a separate Node.js installation. Local access requires no pairing.
+
+To run a standalone server from a terminal, use the following command on a computer with **Node.js 24+**.
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start
@@ -53,7 +55,7 @@ codexly
 
 ### Mobile / Tablet
 
-Start the server in LAN mode on your computer, then open the printed address from a phone or tablet browser on the same trusted network and enter the access password:
+Set a key and enable LAN access under **Settings → Web access** on desktop or in the local browser. On a phone or tablet on the same trusted network, open the LAN address and enter the key. You can also start LAN access from the command line.
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start --lan

@@ -7,8 +7,8 @@
 ## 选择使用端
 
 - **桌面应用**：从 [Releases](https://github.com/BryanHoo/Codexly/releases) 下载安装包，按[安装指南](./installation.md)打开。安装包内置本机后台和智能体宿主，安装 npm 类型的智能体时仍需本机已安装 Node.js / npm。
-- **电脑浏览器**：安装 Node.js 24+，运行下方命令，打开终端显示的本机地址。
-- **手机和平板**：在电脑上使用下方命令并加上 `--lan`，再用移动浏览器访问终端显示的局域网地址、输入密码。完整步骤见 [Web 与移动端](web.md)。
+- 使用**电脑浏览器**时，可以从桌面「设置 → Web 访问」启动 Web 服务，也可以安装 Node.js 24+ 后运行下方命令。打开本机地址即可使用，无需配对。
+- 使用**手机或平板**时，在桌面或本机网页的「设置 → Web 访问」中设置密钥并开启局域网。让设备连入同一可信网络，打开局域网地址，输入密钥。也可在主机上运行 `codexly start --lan`。见 [Web 与移动端](web.md)。
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start

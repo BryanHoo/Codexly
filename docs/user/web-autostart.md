@@ -4,6 +4,8 @@
 
 For the desktop app, use **Settings → General → Launch at login**. This guide manages the Web server used by browsers. It shares a local background service with desktop. Disabling the login entry leaves submitted tasks running.
 
+For mobile access while desktop is running, start the web server and enable LAN in **Settings → Web access**. The CLI login service has its own settings.
+
 The Web npm package provides `codexly autostart` to run Codexly after the current user logs in. Both local and LAN modes keep the browser closed. Managed startup skips the initial update check and interactive prompts and uses the installed version.
 
 ## Configure and manage
@@ -23,7 +25,7 @@ codexly autostart status
 codexly autostart credentials
 ```
 
-`enable` accepts `--lan`, `--port`, `--lan-password`, `--session-ttl`, `--allowed-host`, and `--workspace`. Paths are saved as absolute paths; hosts and workspaces can be repeated. `--now` replaces the running managed instance and waits up to 120 seconds for readiness. After a timeout, use `status` and `logs` to inspect the service.
+`enable` accepts `--lan`, `--port`, `--lan-password`, `--session-ttl`, `--allow-external-files`, `--allowed-host`, and `--workspace`. External file access requires `--lan` and cannot be combined with a workspace restriction. Paths are saved as absolute paths. You can specify multiple hosts and workspaces. `--now` replaces the running managed instance and waits up to 120 seconds for readiness. After a timeout, use `status` and `logs` to inspect the service.
 
 Each system user has one managed login entry. Repeating `enable` replaces startup settings with the supplied arguments and applicable `CODEXLY_*` environment defaults. An existing LAN password is reused when LAN remains enabled and no replacement password is supplied. Running `enable` without `--lan` switches back to local mode. Without `--now`, changes take effect on restart or the next login; `status` reports pending changes.
 
@@ -33,6 +35,8 @@ codexly autostart restart      # Restart and wait for readiness
 codexly autostart disable      # Stop and unregister the managed service
 codexly autostart repair --now # Refresh Node/CLI/PATH, preserve settings, restart
 ```
+
+With LAN enabled, `--port` selects the pairing port. Open the separate `127.0.0.1` address shown by `status` on the host for access without pairing. **Settings → Web access** can change the key, LAN switch, and file permission for the current run. Restarting restores the login configuration. `credentials` shows the saved startup password and cannot retrieve a key set temporarily in the browser.
 
 Occupied ports are skipped as in normal startup. Use the actual URLs reported by `status`, which recomputes current LAN addresses. The LAN listener can start before Wi-Fi acquires an address. Login startup does not wake a sleeping computer.
 

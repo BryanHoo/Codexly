@@ -38,7 +38,9 @@ Codexly 把 AI 编程对话、多任务协作、项目文件与 Git 工作流整
 
 ### Web 端
 
-在安装了 **Node.js 24+** 的电脑上直接启动：
+已安装桌面版时，在「设置 → Web 访问」中开启「启动 Web 服务」，即可用本机浏览器免配对访问。桌面版内置 Web 服务，无需另装 Node.js。
+
+如果希望用命令行独立启动，可在装有 **Node.js 24+** 的电脑上运行以下命令。
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start
@@ -53,7 +55,7 @@ codexly
 
 ### 手机 / 平板访问
 
-在电脑上启动局域网模式，同一可信局域网下的手机或平板打开终端显示的地址并输入密码即可使用：
+在桌面或本机网页的「设置 → Web 访问」中设置密钥并开启局域网。手机或平板连入同一可信网络后，打开局域网地址并输入密钥。也可以用命令行直接开启局域网。
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start --lan

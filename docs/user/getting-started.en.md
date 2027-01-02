@@ -7,8 +7,8 @@ Choose a client, connect an agent, and start your first task in a local project.
 ## Choose a client
 
 - **Desktop**: download from [Releases](https://github.com/BryanHoo/Codexly/releases) and follow [installation](./installation.en.md). The package includes the background service and agent host. Installing npm-distributed agents still requires Node.js / npm on the host computer.
-- **Computer browser**: install Node.js 24+, run the command below, and open the printed local address.
-- **Phone or tablet**: add `--lan` to the command on your computer, then open the printed LAN address on your mobile device and enter the password. See [Web and mobile](web.en.md).
+- To use a **browser on the host computer**, start the server from **Settings → Web access** on desktop or run the command below with Node.js 24+. Open the local address without pairing.
+- To connect a **phone or tablet**, set a key and enable LAN access in **Settings → Web access** on desktop or in a local browser. On the other device, open the LAN address on the same trusted network and enter the key. The CLI also supports `codexly start --lan`. See [Web and mobile](web.en.md).
 
 ```bash
 npx --package @bryanhu/codexly@latest codexly start
