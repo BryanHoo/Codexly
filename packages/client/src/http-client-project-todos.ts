@@ -40,6 +40,34 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
   >();
   #workbenchReady = false;
   #stopWorkbench: (() => void) | undefined;
+  readonly #resume = new Set<(connected: boolean) => void>();
+
+  protected waitForWorkbenchReconnect(signal?: AbortSignal): Promise<boolean> {
+    // 只等待现有订阅的下一次握手。页面离开时及时放弃核对，等待者不能延长连接生命周期。
+    if (!this.#stopWorkbench || signal?.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const cancel = () => {
+        finish(false);
+      };
+      const timeout = setTimeout(cancel, this.requestTimeouts.readMs);
+      const finish = (connected: boolean) => {
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", cancel);
+        this.#resume.delete(finish);
+        resolve(connected);
+      };
+      signal?.addEventListener("abort", cancel);
+      this.#resume.add(finish);
+    });
+  }
+
+  reconnectWorkbench() {
+    if (!this.#stopWorkbench || this.#workbenchReady) return;
+    this.#stopWorkbench();
+    this.#stopWorkbench = undefined;
+    this.#connectWorkbench();
+  }
+
   subscribeWorkbenchChanges(
     onChange: (change: WorkbenchChange) => void,
     onDisconnect?: (code: number) => void,
@@ -51,13 +79,29 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
         if (this.#workbenchReady && this.#workbenchListeners.has(onChange))
           onChange({ type: "workbench.ready" });
       });
+    this.#connectWorkbench();
+    return () => {
+      this.#workbenchListeners.delete(onChange);
+      if (this.#workbenchListeners.size === 0) {
+        this.#workbenchReady = false;
+        this.#stopWorkbench?.();
+        this.#stopWorkbench = undefined;
+        for (const finish of this.#resume) finish(false);
+      }
+    };
+  }
+
+  #connectWorkbench() {
     this.#stopWorkbench ??= subscribeResourceChanges(
       this.baseUrl,
       this.webSocketFactory,
       "/v1/workbench/events",
       WorkbenchChangeSchema,
       (change) => {
-        if (change.type === "workbench.ready") this.#workbenchReady = true;
+        if (change.type === "workbench.ready") {
+          this.#workbenchReady = true;
+          for (const finish of this.#resume) finish(true);
+        }
         for (const listener of this.#workbenchListeners.keys()) listener(change);
       },
       (code) => {
@@ -65,14 +109,6 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
         for (const listener of this.#workbenchListeners.values()) listener?.(code);
       },
     );
-    return () => {
-      this.#workbenchListeners.delete(onChange);
-      if (this.#workbenchListeners.size === 0) {
-        this.#workbenchReady = false;
-        this.#stopWorkbench?.();
-        this.#stopWorkbench = undefined;
-      }
-    };
   }
   // 浏览器历史记录属于不可信输入，由后端统一按当前协议校验。
   importProjectTodo(

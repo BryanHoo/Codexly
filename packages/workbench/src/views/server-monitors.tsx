@@ -52,7 +52,6 @@ function ConnectionMonitor({
     return target;
   }, [local, server.id]);
   const [status, setStatus] = useState<ServerStatus>("connecting");
-  const [attempt, setAttempt] = useState(0);
   const [workspace] = useState(createServerWorkspace);
   const [ready, setReady] = useState(false);
   const [blockedAt, setBlockedAt] = useState<string>();
@@ -62,9 +61,9 @@ function ConnectionMonitor({
     setStatus(reason);
   });
   const reconnect = useCallback(() => {
-    setBlockedAt(undefined);
-    setAttempt((value) => value + 1);
-  }, []);
+    setStatus("connecting");
+    client.reconnectWorkbench();
+  }, [client]);
 
   useEffect(() => {
     if (!server.enabled || blocked) {
@@ -120,7 +119,7 @@ function ConnectionMonitor({
       stop();
       controller.abort();
     };
-  }, [client, server.enabled, server.address, attempt, blocked]);
+  }, [client, server.enabled, server.address, blocked]);
 
   useLayoutEffect(() => {
     publish(server.id, {

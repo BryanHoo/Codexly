@@ -6,11 +6,11 @@
 
 来源为 [Axum 路由](../../crates/web-server/src/main.rs)、[工作区](../../crates/web-server/src/workspace.rs)、[ACP](../../crates/web-server/src/acp.rs)、[设置](../../crates/web-server/src/settings.rs)和[兼容入口](../../crates/web-server/src/compat.rs)。按显式方法与路径模板去重，展开循环和链式方法。WS 以 GET 升级入口计一次。隐式 HEAD、OPTIONS、静态文件、SPA 回退和 e2e 探针不计入下表，单独验收。
 
-[历史清单](../../tests/fixtures/web-route-contract.json)中 172 组已注册方法与路径在忽略占位符名称后全部匹配。另有 3 组 POST，分别为 `/v1/acp/registry/install`、`/v1/acp/registry/remove` 和 `/v1/projects/{id}/relink`。再加 83 组临时入口，共 258 组。对动态路径要用真实合法 ID 验证目标处理器、鉴权、错误体与最终状态。
+[历史清单](../../tests/fixtures/web-route-contract.json)中 172 组已注册方法与路径在忽略占位符名称后全部匹配。另有 4 组 POST，分别为 `/v1/acp/registry/install`、`/v1/acp/registry/remove`、`/v1/projects/{id}/relink` 和 `/v1/projects/{id}/submissions/receipt`。再加 84 组临时入口，共 260 组。对动态路径要用真实合法 ID 验证目标处理器、鉴权、错误体与最终状态。
 
 ### 项目和临时工作区共用
 
-每行分别拼接 `/v1/projects/{id}`、`/v1/temporary` 两个前缀，形成 83 × 2 组。右侧标出原处理器。两种作用域都要测，特别是没有项目 ID 的临时任务。
+每行分别拼接 `/v1/projects/{id}`、`/v1/temporary` 两个前缀，形成 84 × 2 组。右侧标出原处理器。两种作用域都要测，特别是没有项目 ID 的临时任务。
 
 ```text
 POST   /acp/{engine}/preview                               submissions::preview
@@ -49,6 +49,7 @@ POST   /open                                               workspace::open
 GET    /open-capabilities                                  workspace::capabilities
 POST   /prompt-optimization                                generation::generate
 POST   /submissions                                        submissions::submit
+POST   /submissions/receipt                                submissions::receipt
 POST   /submissions/{key}/stop                             submissions::stop
 GET    /tasks                                              catalog::tasks
 POST   /tasks                                              tasks::start
@@ -230,6 +231,8 @@ PUT /v1/scheduled-tasks/:taskId
 | `GET /v1/connections`            | 返回修订号及有序的连接 ID、名称、地址和启用状态。                                                                                                 |
 | `PATCH /v1/connections`          | 按[连接协议](../../packages/protocol/src/server-connections.ts)提交修订号和单次修改。修订冲突返回 409。只有本机工作台收到 `connections.changed`。 |
 | `/v1/connections/{id}/v1/{path}` | 允许的工作台 HTTP 接口、资源和事件流。目标必须提供 LAN 配对，按持久身份校验，不允许第二层连接、系统管理、跳转或透传 Cookie。                      |
+
+远端提示词提交丢失响应时，SDK 使用原 `Idempotency-Key` 和原 `SubmitTaskRequest` 向同一作用域的 `POST /submissions/receipt` 核对。只返回已完成投递的 `SubmitTaskResponse`，检查点和首发任务摘要取查询时的状态。查不到返回 404，指纹冲突或投递结果未知返回 409。查询不创建任务、不消费附件、不调用智能体。
 
 ## 桌面命令与窗口权限
 

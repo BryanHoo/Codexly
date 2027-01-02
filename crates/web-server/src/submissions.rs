@@ -7,6 +7,9 @@ use codexly_service::{encoding::encode_lower_hex, valid_agent_engine};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
+mod receipt;
+pub use receipt::receipt;
+
 type Reply = Result<Response, Response>;
 pub fn conflict() -> Response {
     error(
@@ -319,13 +322,7 @@ pub async fn start(
         }
         turn
     };
-    let mut result = json!({"taskId":task,"turn":turn,"checkpoint":checkpoint});
-    if first {
-        result["createdTask"] = json!(
-            codexly_service::local_catalog::sidebar::map_task(&record).map_err(|_| invalid())?
-        )
-    }
-    Ok(result)
+    receipt::response(&record, first, turn, checkpoint)
 }
 
 // 引导重试先读回执，避免回合已结束或附件已清理时丢失上次的真实结果。

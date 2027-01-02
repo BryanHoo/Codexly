@@ -5,6 +5,73 @@ const id = "12345678-9abc-4def-8fed-cba987654321";
 const baseUrl = "https://host.test";
 const prefix = `/v1/connections/${id}`;
 
+const prompt = {
+  type: "acp-prompt" as const,
+  input: { type: "prompt" as const, text: "hello", attachments: [], skills: [] },
+};
+
+test("明确的拒绝不查回执，查不到的提交保留原错误且不会重发", async () => {
+  const missing = Response.json(
+    { code: "TASK_NOT_FOUND", message: "not found", retryable: false },
+    { status: 404 },
+  );
+  const lost = new TypeError("lost response");
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(missing.clone())
+    .mockRejectedValueOnce(lost)
+    .mockResolvedValueOnce(missing);
+  const client = new CodexlyClient({ baseUrl, fetch }).forConnection(id);
+  await expect(client.submitTask("temporary", prompt)).rejects.toMatchObject({ status: 404 });
+  await expect(client.submitTask("temporary", prompt)).rejects.toBe(lost);
+  const submit = baseUrl + prefix + "/v1/temporary/submissions";
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([submit, submit, submit + "/receipt"]);
+  const key = (index: number) =>
+    new Headers(fetch.mock.calls[index]?.[1]?.headers).get("idempotency-key");
+  expect(key(1)).toBeTruthy();
+  expect(key(1)).toBe(key(2));
+});
+
+test("手动重连复用订阅者，取消核对和关闭末个订阅均不额外保活", async () => {
+  const sockets: (EventTarget & { close: () => void })[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError("offline"));
+  const client = new CodexlyClient({
+    baseUrl,
+    fetch,
+    webSocketFactory: () => {
+      const socket = Object.assign(new EventTarget(), { close: vi.fn() });
+      sockets.push(socket);
+      return socket;
+    },
+  }).forConnection(id);
+  const listener = vi.fn();
+  const stop = client.subscribeWorkbenchChanges(listener);
+  const stop2 = client.subscribeWorkbenchChanges(vi.fn());
+  const ready = () =>
+    new MessageEvent("message", { data: JSON.stringify({ type: "workbench.ready" }) });
+  sockets[0]?.dispatchEvent(ready());
+  sockets[0]?.dispatchEvent(new CloseEvent("close", { code: 1002 }));
+  client.reconnectWorkbench();
+  expect(sockets).toHaveLength(2);
+  sockets[1]?.dispatchEvent(ready());
+  expect(listener).toHaveBeenCalledTimes(2);
+  stop2();
+  const controller = new AbortController();
+  const pending = client.submitTask("temporary", prompt, { signal: controller.signal });
+  await vi.waitFor(() => {
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  const next = client.submitTask("temporary", prompt);
+  await vi.waitFor(() => {
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+  stop();
+  await expect(next).rejects.toThrow("offline");
+  expect(sockets[1]?.close).toHaveBeenCalledOnce();
+});
+
 test("管理只走本机，资源、授权撤销和事件被隔离在单个连接", async () => {
   const socket = Object.assign(new EventTarget(), { close: vi.fn() });
   const webSocketFactory = vi.fn(() => socket as unknown as WebSocket);

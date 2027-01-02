@@ -856,8 +856,8 @@ async function webRouteContract() {
   ];
   const disabledInAcp = routes("### 旧版关闭");
   const normalize = (route: string) => route.replace(/:\w+/gu, ":id");
-  expect(shared).toHaveLength(83);
-  expect(new Set(registered).size).toBe(258);
+  expect(shared).toHaveLength(84);
+  expect(new Set(registered).size).toBe(260);
   expect(registered).toEqual(expect.arrayContaining(historical.registered.map(normalize)));
   expect(disabledInAcp).toEqual(historical.disabledInAcp);
   return { registered, disabledInAcp };
@@ -1896,8 +1896,12 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
         body: JSON.stringify(body),
       });
     const input = { type: "prompt", text: "hello", attachments: [], skills: [] };
-    const created = await post("/submissions", "start", { type: "acp-prompt", input });
+    const prompt = { type: "acp-prompt", input };
+    const lookup = (body = prompt) => post("/submissions/receipt", "start", body);
+    expect((await lookup()).status).toBe(404);
+    const created = await post("/submissions", "start", prompt);
     const { taskId } = (await created.json()) as { taskId: string };
+    expect((await lookup({ ...prompt, input: { ...input, text: "改过的内容" } })).status).toBe(409);
     const steer = (key: string, turn = "turn", text = "hello", base = origin) =>
       post(
         "/tasks/" + taskId + "/turns/" + turn + "/steer",
@@ -1924,6 +1928,11 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
     await app.close();
     app = start();
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    expect(await (await lookup()).json()).toMatchObject({
+      taskId,
+      createdTask: { id: taskId },
+      turn: { id: "turn" },
+    });
     expect(await (await steer("safe")).json()).toEqual(receipt);
     expect(await (await steer("unknown")).json()).toMatchObject({
       code: "SUBMISSION_OUTCOME_UNKNOWN",

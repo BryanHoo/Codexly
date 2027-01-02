@@ -233,6 +233,10 @@ fn router(state: App, control: Option<web_access::Control>) -> Router {
                 post(submissions::preview),
             )
             .route(
+                &format!("{prefix}/submissions/receipt"),
+                post(submissions::receipt),
+            )
+            .route(
                 &format!("{prefix}/submissions/{{key}}/stop"),
                 post(submissions::stop),
             );

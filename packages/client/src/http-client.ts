@@ -9,6 +9,9 @@ import {
   AgentMutationErrorSchema,
   WebAccessStatusSchema,
   ServerConnectionsSchema,
+  SubmitTaskResponseSchema,
+  type SubmitTaskRequest,
+  type SubmitTaskResponse,
   type ServerConnections,
   type ServerConnectionChange,
   type WebAccessStatus,
@@ -21,7 +24,9 @@ import {
   type SaveDiagnosticsRequest,
   type SaveDiagnosticsResponse,
 } from "@codexly/protocol";
-import type { ReadOptions } from "./http-client-options.js";
+import type { MutationOptions, ReadOptions } from "./http-client-options.js";
+import { CodexlyHttpError, CodexlyMutationError } from "./http-client-errors.js";
+import { projectPath } from "./http-client-transport.js";
 export { buildProjectPdfFileUrl } from "./project-pdf-url.js";
 export {
   CodexlyHttpError,
@@ -46,6 +51,13 @@ export { ProjectHttpClient, type ListFilesystemEntriesOptions } from "./http-cli
 export { TaskHttpClient } from "./http-client-tasks.js";
 
 import { ApplicationPreferencesHttpClient } from "./http-client-application-preferences.js";
+
+function lostResponse(error: unknown) {
+  return (
+    !(error instanceof CodexlyHttpError) ||
+    (error instanceof CodexlyMutationError && error.code === "CONNECTION_UNAVAILABLE")
+  );
+}
 
 export class CodexlyClient extends ApplicationPreferencesHttpClient {
   #connectionId: string | undefined;
@@ -76,6 +88,42 @@ export class CodexlyClient extends ApplicationPreferencesHttpClient {
 
   public getServerConnections(options: ReadOptions = {}): Promise<ServerConnections> {
     return this.read("/v1/connections", ServerConnectionsSchema, options, AgentMutationErrorSchema);
+  }
+
+  public override async submitTask(
+    projectId: string,
+    input: SubmitTaskRequest,
+    options: MutationOptions = {},
+  ): Promise<SubmitTaskResponse> {
+    if (!this.connectionId || input.type !== "acp-prompt")
+      return super.submitTask(projectId, input, options);
+    const attempt = { ...options, idempotencyKey: options.idempotencyKey ?? createUuid() };
+    try {
+      return await super.submitTask(projectId, input, attempt);
+    } catch (error) {
+      if (attempt.signal?.aborted || !lostResponse(error)) throw error;
+      // 远端可能已经消费了附件并开始执行。只读核对原提交，绝不重新发起投递。
+      const lookup = () =>
+        this.mutation(
+          `${projectPath(projectId)}/submissions/receipt`,
+          input,
+          SubmitTaskResponseSchema,
+          attempt,
+          "POST",
+          this.requestTimeouts.readMs,
+        );
+      try {
+        return await lookup();
+      } catch (lookupError) {
+        attempt.signal?.throwIfAborted();
+        if (lostResponse(lookupError) && (await this.waitForWorkbenchReconnect(attempt.signal)))
+          return lookup();
+        attempt.signal?.throwIfAborted();
+        if (lookupError instanceof CodexlyMutationError && lookupError.status === 409)
+          throw lookupError;
+        throw error;
+      }
+    }
   }
 
   public updateServerConnections(
