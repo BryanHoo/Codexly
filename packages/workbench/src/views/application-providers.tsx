@@ -17,6 +17,7 @@ import { productNamePreference } from "../product-name-preference.js";
 import type { ProjectRuntimeOptions } from "../use-project-runtime.js";
 import { ProjectProvider } from "./project-provider.js";
 import { ProjectTodoProvider } from "./project-todo-provider.js";
+import { ServerConnectionsProvider } from "./server-connections.js";
 
 // 每个应用入口建立一个查询缓存。提示词同步与任务订阅必须使用同一个已配置的 SDK。
 export function createAppQueryClient(client: CodexlyClient) {
@@ -114,7 +115,9 @@ export function WorkbenchSession({
       language={getCurrentLanguage()}
     >
       <ProjectProvider client={client} {...runtime}>
-        <ProjectTodoProvider>{children}</ProjectTodoProvider>
+        <ProjectTodoProvider>
+          <ServerConnectionsProvider>{children}</ServerConnectionsProvider>
+        </ProjectTodoProvider>
       </ProjectProvider>
     </AgentRuntimeSetupGate>
   );

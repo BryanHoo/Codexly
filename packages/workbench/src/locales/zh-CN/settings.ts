@@ -1,5 +1,6 @@
 export const settings = {
   sectionKeywords: {
+    servers: "服务器 添加 远程 直连 局域网 主机 地址 配对 密钥 重连 断开 排序",
     access: "Web LAN 局域网 本机 浏览器 密钥 访问密码 配对 网址 端口 文件访问 工作区外",
     "global-instructions": "应用指令 提示词 个性化 AGENTS.md",
     acp: "ACP Agent Codex Antigravity CodeFree O 认证 供应商 模型 推理 模式 权限 默认配置",
@@ -87,6 +88,15 @@ export const settings = {
     updateProgress: "Codexly 更新进度",
     updateTo: "更新到 {{version}}",
     updating: "正在更新",
+  },
+  serverStatus: {
+    local: "本机",
+    online: "在线",
+    connecting: "连接中",
+    offline: "离线",
+    disabled: "已断开",
+    unauthorized: "需重新配对",
+    changed: "服务身份已变更",
   },
   access: {
     web: "Web 访问",
@@ -247,6 +257,7 @@ export const settings = {
     workspaceWrite: "工作区可写",
   },
   sections: {
+    servers: "服务器",
     acp: "ACP",
     "global-instructions": "全局指令",
     prompts: "常用提示词",

@@ -8,6 +8,7 @@ import { Button } from "@codexly/ui/core/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@codexly/ui/core/tooltip";
 import { settingsSections, type SettingsSectionId } from "./global-settings-fields.js";
 import type { SettingsAccessMode } from "../global-settings-page-contracts.js";
+import { useServerConnections } from "./server-connections.js";
 
 import {
   settingsSectionGroups as sectionGroups,
@@ -30,6 +31,7 @@ export function SettingsPageFrame({
   onSectionChange: (section: SettingsSectionId) => void;
 }>) {
   const { t } = useTranslation("settings");
+  const connections = useServerConnections();
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLElement>(null);
@@ -37,6 +39,7 @@ export function SettingsPageFrame({
   const label = (id: SettingsSectionId) =>
     id === "access" && accessMode !== "lan" ? t("access.web") : t(`sections.${id}`);
   const matches = settingsSections
+    .filter(({ id }) => id !== "servers" || connections?.available)
     .filter(({ id }) => id !== "global-instructions" || agentRuntime === "acp")
     .filter(({ id }) => id !== "access" || accessMode !== "proxy")
     .filter(({ id }) =>

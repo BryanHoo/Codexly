@@ -54,26 +54,35 @@ async function waitForServerUrl(serverProcess: ChildProcessWithoutNullStreams): 
   });
 }
 
+export async function startWorkbenchFixture(mode: "local" | "lan") {
+  const server = spawn(process.execPath, [fakeServerPath], {
+    env: {
+      ...process.env,
+      CODEXLY_E2E_PAIRING_CODE: mode === "lan" ? LAN_PAIRING_CODE : undefined,
+      CODEXLY_E2E_LOCAL_WORKBENCH: mode === "local" ? "1" : undefined,
+      CODEXLY_E2E_PORT: "0",
+    },
+    windowsHide: true,
+  });
+  try {
+    return { url: await waitForServerUrl(server), stop: () => stopServer(server) };
+  } catch (error) {
+    await stopServer(server);
+    throw error;
+  }
+}
+
 export const test = base.extend<Record<never, never>, LanWorkerFixtures>({
   lanServerUrl: [
     async ({ browserName }, use, workerInfo) => {
       // LAN Worker 独占 Server、Runtime、Session Store 与动态端口。
-      const serverProcess = spawn(process.execPath, [fakeServerPath], {
-        env: {
-          ...process.env,
-          CODEXLY_E2E_PAIRING_CODE: LAN_PAIRING_CODE,
-          CODEXLY_E2E_PORT: "0",
-        },
-        shell: false,
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-      });
+      const server = await startWorkbenchFixture("lan");
       try {
         void browserName;
         void workerInfo;
-        await use(await waitForServerUrl(serverProcess));
+        await use(server.url);
       } finally {
-        await stopServer(serverProcess);
+        await server.stop();
       }
     },
     { scope: "worker" },

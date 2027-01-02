@@ -32,6 +32,25 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
     };
     let parts = path.split('/').collect::<Vec<_>>();
     let main = label == "main";
+    // 连接前缀只允许出现一次。文件窗口进入同一套精确的文件权限检查，不能借前缀访问主窗口能力。
+    let (parts, remote) = match parts.as_slice() {
+        ["connections"] => return main && !asset && matches!(method, "GET" | "PATCH"),
+        ["connections", id, "v1", rest @ ..]
+            if uuid::Uuid::parse_str(id).is_ok() && !rest.is_empty() =>
+        {
+            (rest, true)
+        }
+        ["connections", ..] => return false,
+        parts => (parts, false),
+    };
+    if remote
+        && (matches!(
+            parts[0],
+            "connections" | "system" | "pets" | "web-access" | "workbench-background"
+        ) || parts.last() == Some(&"open"))
+    {
+        return false;
+    }
     let file = label
         .strip_prefix("project-file-")
         .is_some_and(|v| v.parse::<u64>().is_ok());
@@ -39,10 +58,10 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
         if method != "GET" {
             return false;
         }
-        if matches!(parts.as_slice(), ["pets", "assets", _]) {
+        if matches!(parts, ["pets", "assets", _]) {
             return main || label == DESKTOP_PET_LABEL;
         }
-        if let Some(rest) = file_route(&parts) {
+        if let Some(rest) = file_route(parts) {
             return match rest {
                 ["files", "image" | "pdf"] => main || file,
                 ["attachments", _] | ["tasks", _, "attachments" | "command-output", _] => main,
@@ -51,7 +70,7 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
         }
         return main
             && matches!(
-                parts.as_slice(),
+                parts,
                 ["system", "backgrounds", _]
                     | ["workbench-background", "bing"]
                     | ["workbench-background", "bing", "image"]
@@ -83,7 +102,7 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
         return false;
     }
     matches!(
-        (method, file_route(&parts)),
+        (method, file_route(parts)),
         (
             "GET",
             Some(["files", "source" | "text"] | ["files", "text", "revision"])

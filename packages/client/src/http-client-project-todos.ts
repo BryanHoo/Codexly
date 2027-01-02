@@ -34,14 +34,22 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
       {},
     );
   }
-  readonly #workbenchListeners = new Set<(change: WorkbenchChange) => void>();
+  readonly #workbenchListeners = new Map<
+    (change: WorkbenchChange) => void,
+    ((code: number) => void) | undefined
+  >();
+  #workbenchReady = false;
   #stopWorkbench: (() => void) | undefined;
-  subscribeWorkbenchChanges(onChange: (change: WorkbenchChange) => void): () => void {
-    const shared = this.#stopWorkbench !== undefined;
-    this.#workbenchListeners.add(onChange);
-    if (shared)
+  subscribeWorkbenchChanges(
+    onChange: (change: WorkbenchChange) => void,
+    onDisconnect?: (code: number) => void,
+  ): () => void {
+    this.#workbenchListeners.set(onChange, onDisconnect);
+    // 尚在握手或退避中的共享连接不能被当作在线。
+    if (this.#workbenchReady)
       queueMicrotask(() => {
-        if (this.#workbenchListeners.has(onChange)) onChange({ type: "workbench.ready" });
+        if (this.#workbenchReady && this.#workbenchListeners.has(onChange))
+          onChange({ type: "workbench.ready" });
       });
     this.#stopWorkbench ??= subscribeResourceChanges(
       this.baseUrl,
@@ -49,12 +57,18 @@ export class ProjectTodoHttpClient extends TaskHttpClient {
       "/v1/workbench/events",
       WorkbenchChangeSchema,
       (change) => {
-        for (const listener of this.#workbenchListeners) listener(change);
+        if (change.type === "workbench.ready") this.#workbenchReady = true;
+        for (const listener of this.#workbenchListeners.keys()) listener(change);
+      },
+      (code) => {
+        this.#workbenchReady = false;
+        for (const listener of this.#workbenchListeners.values()) listener?.(code);
       },
     );
     return () => {
       this.#workbenchListeners.delete(onChange);
       if (this.#workbenchListeners.size === 0) {
+        this.#workbenchReady = false;
         this.#stopWorkbench?.();
         this.#stopWorkbench = undefined;
       }

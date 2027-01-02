@@ -1,4 +1,4 @@
-import { v4 as createUuid } from "uuid";
+import { v4 as createUuid, validate as isUuid } from "uuid";
 import { OptimizePromptResponseSchema } from "@codexly/protocol";
 import {
   SavedPromptsSchema,
@@ -8,6 +8,9 @@ import {
 import {
   AgentMutationErrorSchema,
   WebAccessStatusSchema,
+  ServerConnectionsSchema,
+  type ServerConnections,
+  type ServerConnectionChange,
   type WebAccessStatus,
   type WebAccessChange,
   DiagnosticsResponseSchema,
@@ -45,6 +48,53 @@ export { TaskHttpClient } from "./http-client-tasks.js";
 import { ApplicationPreferencesHttpClient } from "./http-client-application-preferences.js";
 
 export class CodexlyClient extends ApplicationPreferencesHttpClient {
+  #connectionId: string | undefined;
+  public get connectionId() {
+    return this.#connectionId;
+  }
+
+  public forConnection(id: string): CodexlyClient {
+    if (this.connectionId || !isUuid(id)) throw new Error("Invalid server connection");
+    const prefix = `/v1/connections/${id}`;
+    // 每个来源独享鉴权、事件和订阅状态。WebSocket、桌面资源协议和普通请求始终走同一个连接。
+    const client = new CodexlyClient({
+      baseUrl: `${this.baseUrl || globalThis.location.origin}${prefix}`,
+      resourceBaseUrl: () => `${this.resourceBaseUrl()}${prefix}`,
+      fetch: this.fetchImplementation,
+      webSocketFactory: this.webSocketFactory,
+      requestTimeouts: {
+        queryMs: this.requestTimeouts.queryMs,
+        readMs: this.requestTimeouts.readMs,
+        ...(this.uploadTimeoutOverride === undefined
+          ? {}
+          : { mutationMs: this.uploadTimeoutOverride }),
+      },
+    });
+    client.#connectionId = id;
+    return client;
+  }
+
+  public getServerConnections(options: ReadOptions = {}): Promise<ServerConnections> {
+    return this.read("/v1/connections", ServerConnectionsSchema, options, AgentMutationErrorSchema);
+  }
+
+  public updateServerConnections(
+    revision: string,
+    change: ServerConnectionChange,
+  ): Promise<ServerConnections> {
+    return this.request(
+      "/v1/connections",
+      ServerConnectionsSchema,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ revision, change }),
+        headers: { "content-type": "application/json" },
+      },
+      AgentMutationErrorSchema,
+      { timeoutMs: this.requestTimeouts.mutationMs },
+    );
+  }
+
   public async getWebAccess(options: ReadOptions = {}): Promise<WebAccessStatus> {
     return this.read("/v1/web-access", WebAccessStatusSchema, options, AgentMutationErrorSchema);
   }

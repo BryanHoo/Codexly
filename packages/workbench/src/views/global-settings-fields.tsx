@@ -8,6 +8,7 @@ import {
   Info,
   FileText,
   Network,
+  Server,
   PawPrint,
   Settings,
   type LucideIcon,
@@ -31,6 +32,7 @@ export const settingsSections: readonly Readonly<{
   { icon: GitBranch, id: "git" },
   { icon: Bot, id: "acp" },
   { icon: FileText, id: "global-instructions" },
+  { icon: Server, id: "servers" },
   { icon: Network, id: "access" },
   { icon: Info, id: "about" },
 ];

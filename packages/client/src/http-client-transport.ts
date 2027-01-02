@@ -60,7 +60,8 @@ export {
   CodexlyResponseError,
 } from "./http-client-errors.js";
 
-type ClientAccessStatus = AccessStatusResponse & Readonly<{ remoteFiles?: true }>;
+type ClientAccessStatus = AccessStatusResponse &
+  Readonly<{ remoteFiles?: true; serverConnections?: true }>;
 
 const APP_UPDATE_REQUEST_TIMEOUT_MS = 150_000;
 
@@ -486,11 +487,11 @@ export class CodexlyTransport {
       throw new CodexlyResponseError("Codexly response does not match the protocol schema");
     }
     // 配对状态与文件访问范围相互独立。只在通过 v1 响应校验后合入入口提供的传输信息。
-    if (
-      Object.is(schema, AccessStatusResponseSchema) &&
-      response.headers.get("x-codexly-file-access") === "remote"
-    ) {
-      return Object.assign({}, body, { remoteFiles: true });
+    if (Object.is(schema, AccessStatusResponseSchema)) {
+      if (response.headers.get("x-codexly-file-access") === "remote")
+        return Object.assign({}, body, { remoteFiles: true });
+      if (response.headers.get("x-codexly-connections") === "1")
+        return Object.assign({}, body, { serverConnections: true });
     }
     return body;
   }

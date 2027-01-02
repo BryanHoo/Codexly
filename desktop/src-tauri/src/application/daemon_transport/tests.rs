@@ -1,4 +1,40 @@
 use super::*;
+
+#[test]
+fn direct_files_do_not_expand_window_permissions() {
+    let file = "project-file-4";
+    let prefix = format!("/v1/connections/{}/v1", uuid::Uuid::new_v4());
+    let request = |label, method, path: &str, asset| {
+        allowed(label, method, &format!("{prefix}/{path}"), asset)
+    };
+    assert!(allowed("main", "PATCH", "/v1/connections", false));
+    assert!(!allowed(file, "GET", "/v1/connections", false));
+    assert!(request(file, "GET", "temporary/files/image", true));
+    assert!(request(file, "POST", "projects/p/files/text", false));
+    assert!(!request(file, "POST", "projects/p/tasks", false));
+    assert!(!request(file, "POST", "projects/p/open", false));
+    assert!(!request(
+        DESKTOP_PET_LABEL,
+        "GET",
+        "temporary/files/pdf",
+        true
+    ));
+    for path in [
+        "connections",
+        "system/preferences",
+        "web-access",
+        "connections/other/v1/projects",
+    ] {
+        assert!(!request("main", "GET", path, false));
+    }
+    assert!(!allowed(
+        "main",
+        "GET",
+        "/v1/connections/bad/v1/projects",
+        false
+    ));
+}
+
 #[test]
 fn window_permissions_apply_to_business_and_resource_requests() {
     let file = "project-file-4";

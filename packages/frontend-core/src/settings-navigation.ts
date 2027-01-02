@@ -2,7 +2,7 @@
 export const settingsSectionGroups = [
   { id: "personal", sections: ["appearance", "prompts", "pets", "git"] },
   { id: "agents", sections: ["acp", "global-instructions"] },
-  { id: "app", sections: ["access", "about"] },
+  { id: "app", sections: ["servers", "access", "about"] },
 ] as const;
 /** 旧入口仅用于兼容已有跳转，实际导航统一落到 ACP。 */
 export type SettingsSectionId =
@@ -28,6 +28,7 @@ export const settingsSectionSearchKeys: Record<SettingsSectionId, readonly strin
   ],
   "global-instructions": [],
   access: [],
+  servers: [],
   prompts: ["sections.prompts", "sectionKeywords.prompts"],
   git: [
     "fields.defaultAgent",

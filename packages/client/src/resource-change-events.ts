@@ -9,6 +9,7 @@ export function subscribeResourceChanges<T extends TSchema>(
   path: string,
   schema: T,
   onChange: (change: Static<T>) => void,
+  onDisconnect?: (code: number) => void,
 ): () => void {
   const url = baseUrl ? new URL(`${baseUrl}${path}`) : new URL(path, globalThis.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -36,6 +37,7 @@ export function subscribeResourceChanges<T extends TSchema>(
     try {
       current = factory(url.toString());
     } catch {
+      onDisconnect?.(1006);
       retry();
       return;
     }
@@ -51,10 +53,12 @@ export function subscribeResourceChanges<T extends TSchema>(
         message = JSON.parse(String(event.data)) as unknown;
       } catch {
         stop("Invalid resource change frame");
+        onDisconnect?.(1002);
         return;
       }
       if (!Value.Check(schema, message)) {
         stop("Invalid resource change frame");
+        onDisconnect?.(1002);
         return;
       }
       onChange(message);
@@ -63,6 +67,7 @@ export function subscribeResourceChanges<T extends TSchema>(
       if (socket !== current) return;
       detach?.();
       socket = undefined;
+      onDisconnect?.(event.code);
       // 会话失效交给现有登录流程，不持续重试被拒绝的连接。
       if (shouldReconnectWebSocket(event.code)) retry();
     };

@@ -27,7 +27,9 @@ process.env.CODEXLY_COMPILED_ACP_HOST = join(
 const server = createRustWebServer(
   {
     staticRoot,
-    workspaceRoots: [workspace],
+    ...(process.env["CODEXLY_E2E_LOCAL_WORKBENCH"] === "1"
+      ? { standaloneCwd: workspace }
+      : { workspaceRoots: [workspace] }),
     ...(pairingCode === undefined
       ? {}
       : { access: { pairingCode, sessionTtlMs: 24 * 60 * 60 * 1000 } }),

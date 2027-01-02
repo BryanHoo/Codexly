@@ -1,5 +1,6 @@
 export const settings = {
   sectionKeywords: {
+    servers: "servers add remote LAN host address pair key reconnect disconnect order",
     access:
       "Web LAN local network browser key pairing password address port file access outside workspace",
     "global-instructions": "application instructions custom prompt personalization AGENTS.md",
@@ -90,6 +91,15 @@ export const settings = {
     updateProgress: "Codexly update progress",
     updateTo: "Update to {{version}}",
     updating: "Updating",
+  },
+  serverStatus: {
+    local: "This device",
+    online: "Online",
+    connecting: "Connecting",
+    offline: "Offline",
+    disabled: "Disconnected",
+    unauthorized: "Pair again",
+    changed: "Server identity changed",
   },
   access: {
     web: "Web access",
@@ -250,6 +260,7 @@ export const settings = {
     workspaceWrite: "Workspace write",
   },
   sections: {
+    servers: "Servers",
     acp: "ACP",
     "global-instructions": "Global instructions",
     prompts: "Saved prompts",

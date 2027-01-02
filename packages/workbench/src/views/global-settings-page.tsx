@@ -33,6 +33,7 @@ import { GeneralSettingsPanel } from "./general-settings-panel.js";
 import { GlobalSettingsAccess } from "./global-settings-access.js";
 
 const WebAccessSettings = lazy(() => import("./web-access-settings.js"));
+const ServerSettings = lazy(() => import("./server-settings.js"));
 const SavedPromptsSettings = lazy(() =>
   import("@codexly/ui/core/saved-prompts-settings").then((module) => ({
     default: module.SavedPromptsSettings,
@@ -234,6 +235,8 @@ export function GlobalSettingsPage<
               ? {}
               : { updateProgress: props.appUpdateProgress })}
           />
+        ) : activeSection === "servers" ? (
+          <ServerSettings />
         ) : activeSection === "access" && accessMode === "lan" ? (
           <GlobalSettingsAccess
             activeSection="access"
