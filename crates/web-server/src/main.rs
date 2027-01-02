@@ -62,6 +62,8 @@ use tower_http::{
 #[serde(rename_all = "camelCase")]
 struct Config {
     #[serde(default)]
+    desktop_web: bool,
+    #[serde(default)]
     idle_timeout_ms: Option<u64>,
     host: std::net::Ipv4Addr,
     port: u16,
@@ -445,6 +447,9 @@ async fn run() -> entry::Result<()> {
     if cmd == "--daemon" && args.len() == 0 {
         return daemon::run().await;
     }
+    if cmd == "--desktop-web" && args.len() == 0 {
+        return gateway::desktop().await;
+    }
     if cmd == "--cli" || cmd == "--autostart" || cmd == "autostart" {
         return entry::dispatch(cmd, args.collect()).await;
     }
@@ -489,5 +494,7 @@ fn read_config() -> Result<Config, Box<dyn std::error::Error>> {
     let mut line = String::new();
     io::stdin().read_line(&mut line)?;
     // stdin 仅供嵌入调用及就绪探测，不能借此注入托管状态或写入自选日志路径。
-    Ok(serde_json::from_str(&line)?)
+    let mut config: Config = serde_json::from_str(&line)?;
+    config.desktop_web = false;
+    Ok(config)
 }

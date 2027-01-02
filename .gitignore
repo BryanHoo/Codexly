@@ -106,6 +106,8 @@ $RECYCLE.BIN/
 .Trash-*
 
 desktop/src-tauri/resources/runtime/
+desktop/src-tauri/resources/web/
+desktop/src-tauri/resources/.web-*/
 desktop/src-tauri/resources/.acp-runtime-*/
 desktop/src-tauri/binaries/
 

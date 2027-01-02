@@ -370,3 +370,96 @@ async fn idle_wake_preserves_only_the_current_gateways_live_lan_sessions() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn desktop_gateway_shares_settings_without_exposing_its_private_control() {
+    use codexly_daemon_client as ipc;
+    async fn exchange(child: &mut Child, input: Value) -> Value {
+        ipc::write(child.stdin.as_mut().unwrap(), &input)
+            .await
+            .unwrap();
+        ipc::read(child.stdout.as_mut().unwrap()).await.unwrap()
+    }
+    let check = async {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let web_root = root.join("web");
+        std::fs::create_dir(&web_root).unwrap();
+        std::fs::create_dir(root.join("data")).unwrap();
+        std::fs::write(web_root.join("index.html"), "standalone browser").unwrap();
+        let mut child = Command::new(SERVER)
+            .arg("--desktop-web")
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let config = json!({"runtime":{"applicationDirectory":root.join("data"),
+            "legacyDirectories":[], "acpHost":root.join("unused"), "migrateInstructions":false, "idleTimeoutMs":300},
+            "staticRoot":web_root});
+        ipc::write(child.stdin.as_mut().unwrap(), &config)
+            .await
+            .unwrap();
+        let first = exchange(&mut child, Value::Null).await;
+        assert_eq!(first["status"], 200);
+        let status = &first["body"];
+        assert_eq!(status["persistent"], true);
+        assert_eq!(status["enabled"], true);
+        assert!(status["lanPort"].is_null());
+        let url = status["localUrl"].as_str().unwrap();
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .pool_max_idle_per_host(0)
+            .build()
+            .unwrap();
+        let get = |path: &str| http.get(format!("{url}{path}")).send();
+        assert_eq!(
+            get("/").await.unwrap().text().await.unwrap(),
+            "standalone browser"
+        );
+        assert_eq!(get("/v1/system/preferences").await.unwrap().status(), 404);
+        let update = http
+            .post(format!("{url}/v1/app-update"))
+            .header("content-type", "application/json")
+            .body(r#"{"version":"1.0.0"}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(update.status(), 403);
+        let current = exchange(
+            &mut child,
+            json!({"revision":status["revision"],"allowExternalFiles":true}),
+        )
+        .await;
+        assert_eq!(current["body"]["allowExternalFiles"], true);
+        let endpoint = root.join("data/.daemon-endpoint");
+        while endpoint.exists() {
+            sleep(Duration::from_millis(20)).await;
+        }
+        let visible: Value =
+            serde_json::from_str(&get("/v1/web-access").await.unwrap().text().await.unwrap())
+                .unwrap();
+        assert_eq!(visible, current["body"]);
+        let changes = json!({"revision":visible["revision"],"allowExternalFiles":false});
+        let updated = http
+            .patch(format!("{url}/v1/web-access"))
+            .header("content-type", "application/json")
+            .header("origin", url)
+            .body(changes.to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(updated.status(), 200);
+        assert_eq!(
+            exchange(&mut child, Value::Null).await["body"]["allowExternalFiles"],
+            false
+        );
+        drop(child.stdin.take());
+        assert!(child.wait().await.unwrap().success());
+        assert!(get("/v1/health").await.is_err());
+        while endpoint.exists() {
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    timeout(Duration::from_secs(30), check).await.unwrap();
+}

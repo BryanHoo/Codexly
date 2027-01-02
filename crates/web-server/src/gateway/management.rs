@@ -55,7 +55,14 @@ impl Network {
     ) -> entry::Result<Self> {
         // 显式 --lan、托管登录项和端口冲突后的临时实例不覆盖普通入口的持久授权。
         // 工作区隔离启动不能影响无范围限制的入口，反向代理不提供管理接口。
-        let path = if cli.is_some_and(|c| c.managed.is_none())
+        let path = if config.desktop_web {
+            // 桌面入口与独立 CLI 各自持有授权。即使默认端口被占用，桌面仍恢复自己的选择。
+            Some(
+                config
+                    .application_directory
+                    .join(".web-access-v1-desktop.json"),
+            )
+        } else if cli.is_some_and(|c| c.managed.is_none())
             && config.access.is_none()
             && config.allowed_hosts.is_empty()
             && config.port == local_port

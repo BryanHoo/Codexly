@@ -269,6 +269,13 @@ pub async fn guard(State(state): State<App>, mut req: Request, next: Next) -> Re
         && state.sessions.lock().await.session(req.headers()).is_none()
     {
         error(StatusCode::UNAUTHORIZED, "ACCESS_DENIED", "Access denied")
+    } else if state.config.desktop_web && path == "/v1/app-update" {
+        // 桌面安装包不能执行 npm 安装，也不复用独立 CLI 的升级回执。
+        error(
+            StatusCode::FORBIDDEN,
+            "ACCESS_DENIED",
+            "Use the desktop updater",
+        )
     } else {
         // 先认证并核查当前入口授予的目录，再读取回执、升级 WebSocket 或进入业务路由。
         match visibility::authorize(&state, &mut req).await {

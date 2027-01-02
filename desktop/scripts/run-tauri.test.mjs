@@ -163,6 +163,7 @@ void test("platform and local bundle configurations should preserve bundled runt
         throw error;
       });
     const resources = overlay.bundle?.resources ?? base.bundle.resources;
+    assert.equal(resources["resources/web/"], "web/");
     assert.equal(
       resources["resources/runtime/"],
       "runtime/",
@@ -188,6 +189,7 @@ void test("Windows releases should publish portable and updater NSIS artifacts",
   assert.ok(portablePackage, "portable releases must package the application and its runtimes");
   assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/target/release/codexly.exe $portableRoot"));
   assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/resources/runtime (Join-Path $portableRoot 'runtime') -Recurse"));
+  assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/resources/web (Join-Path $portableRoot 'web') -Recurse"));
   assert.ok(portablePackage.includes('Compress-Archive -Path "$portableRoot/*"'));
   assert.match(workflow, /- name: Preserve Windows portable archive\s+if: matrix\.portable[\s\S]*?name: windows-x64-portable[\s\S]*?path: \$\{\{ runner\.temp \}\}\/Codexly_\*_x64_portable\.zip/);
   assert.match(workflow, /- name: Download Windows portable archive[\s\S]*?name: windows-x64-portable/);

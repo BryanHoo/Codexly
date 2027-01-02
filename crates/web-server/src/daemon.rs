@@ -300,9 +300,10 @@ pub async fn run() -> entry::Result<()> {
     result
 }
 
-fn internal_config(bootstrap: &Bootstrap) -> Config {
+pub(super) fn internal_config(bootstrap: &Bootstrap) -> Config {
     let root = &bootstrap.application_directory;
     Config {
+        desktop_web: false,
         host: std::net::Ipv4Addr::LOCALHOST,
         port: 0,
         application_directory: root.clone(),

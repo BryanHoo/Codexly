@@ -5,7 +5,7 @@ use codexly_daemon_client as ipc;
 use serde::Serialize;
 use std::time::Duration;
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
     sync::{mpsc, oneshot},
     time::timeout,
 };
@@ -77,9 +77,13 @@ pub async fn receive(
     control: Control,
 ) -> io::Result<()> {
     loop {
-        let change = ipc::read(&mut read).await?;
-        let reply = submit(&control, change).await;
+        let input: Value = ipc::read(&mut read).await?;
+        let reply = match serde_json::from_value(input) {
+            Ok(change) => submit(&control, change).await,
+            Err(_) => Reply::error(400, "INVALID_REQUEST"),
+        };
         ipc::write(&mut write, &reply).await?;
+        write.flush().await?;
     }
 }
 

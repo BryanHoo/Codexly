@@ -7,6 +7,8 @@ use std::{
     net::IpAddr,
 };
 
+pub const DEFAULT_PORT: u16 = 3210;
+
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -189,7 +191,12 @@ fn parse(input: Input) -> Result<Parsed, String> {
                 .filter(|v| !v.is_empty())
         };
         if opts.port.is_none() {
-            opts.port = Some(env("CODEXLY_PORT").map(port).transpose()?.unwrap_or(3210));
+            opts.port = Some(
+                env("CODEXLY_PORT")
+                    .map(port)
+                    .transpose()?
+                    .unwrap_or(DEFAULT_PORT),
+            );
         }
         opts.lan_password = opts
             .lan_password

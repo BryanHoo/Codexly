@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { WebAccessChange, WebAccessStatus } from "@codexly/protocol";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { browser, expect } from "@wdio/globals";
@@ -62,6 +63,61 @@ describe("原生 WebView 与独立后台", () => {
       probe().then(done, (error: unknown) => done({ error: JSON.stringify(error) }));
     });
     expect(result).toEqual({ health: [200, "ok"], blocked: true, connected: true, status: 1000 });
+  });
+
+  it("桌面启停独立 Web 服务，本机浏览器可以同步管理配对入口", async () => {
+    const control = async (change?: WebAccessChange) => {
+      const result = await browser.executeAsync((body: string, done) => {
+        const { invoke } = (
+          window as unknown as { __TAURI__: { core: typeof import("@tauri-apps/api/core") } }
+        ).__TAURI__.core;
+        invoke<ArrayBuffer>("daemon_request", new TextEncoder().encode(body), {
+          headers: {
+            "x-request-id": crypto.randomUUID(),
+            "x-request-method": body ? "PATCH" : "GET",
+            "x-request-path": "/v1/web-access",
+            "x-request-content-type": "application/json",
+          },
+        }).then(
+          (frame) => done({
+            status: new DataView(frame).getUint16(0),
+            body: JSON.parse(new TextDecoder().decode(new Uint8Array(frame, 2))) as WebAccessStatus,
+          }),
+          () => done({ status: 0 }),
+        );
+      }, change ? JSON.stringify(change) : "") as { status: number; body: WebAccessStatus };
+      expect(result.status).toBe(200);
+      return result.body;
+    };
+    expect(await control()).toEqual({ enabled: false });
+    const active = await control({ enabled: true });
+    if (!active.enabled) throw new Error("Missing local gateway");
+    const local = active.localUrl;
+    try {
+      expect(await (await fetch(local + "/v1/access")).json()).toMatchObject({
+        mode: "local", authenticated: true,
+      });
+      expect(await (await fetch(local + "/v1/web-access")).json()).toEqual(active);
+      expect(await (await fetch(local)).text()).toContain("/assets/");
+      const reply = await fetch(local + "/v1/web-access", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", origin: local },
+        body: JSON.stringify({ revision: active.revision, lanEnabled: true, password: "Aa4" + randomUUID() }),
+      });
+      expect(reply.status).toBe(200);
+      const updated = await control();
+      expect(updated).toEqual(await reply.json());
+      if (!updated.enabled || !updated.lanPort) throw new Error("Missing pairing gateway");
+      const lan = "http://127.0.0.1:" + String(updated.lanPort);
+      expect((await fetch(lan + "/v1/projects")).status).toBe(401);
+      const closed = await control({ revision: updated.revision, lanEnabled: false });
+      expect(closed).toMatchObject({ lanPort: null, passwordSet: true });
+      expect(await fetch(lan + "/v1/health").then(() => true, () => false)).toBe(false);
+      expect(await (await fetch(local + "/v1/web-access")).json()).toEqual(closed);
+    } finally {
+      expect(await control({ enabled: false })).toEqual({ enabled: false });
+    }
+    expect(await fetch(local + "/v1/health").then(() => true, () => false)).toBe(false);
   });
 
   it("保存真实 PNG 并通过受限资源协议原样读取和删除", async () => {

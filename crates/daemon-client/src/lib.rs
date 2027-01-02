@@ -35,6 +35,13 @@ const MAX_CONTROL_BYTES: usize = 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DesktopWeb {
+    pub runtime: Bootstrap,
+    pub static_root: PathBuf,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
     pub application_directory: PathBuf,
     pub legacy_directories: Vec<PathBuf>,

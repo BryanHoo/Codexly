@@ -26,32 +26,39 @@ pub async fn connect(app: &AppHandle) -> io::Result<()> {
     if !file.is_file() || file.len() == 0 {
         return Err(io::Error::other("Invalid daemon sidecar"));
     }
+    let runtime = bundled_runtime::root(app).map_err(failed)?;
     let host = AcpRuntimeManager::default()
         .prepare_sidecar(
-            &bundled_runtime::root(app).map_err(failed)?,
+            &runtime,
             &bundled_runtime::sidecar("acp-host").map_err(failed)?,
         )
         .await
         .map_err(io::Error::other)?
         .host;
-    let client = Client::new(
-        binary,
-        Bootstrap {
-            application_directory: directory,
-            migrate_instructions: !legacy_directories.is_empty(),
-            legacy_directories,
-            acp_host: host,
-            acp_host_script: None,
-            managed_path: runtime_path::resolve_runtime_path().and_then(|p| p.into_string().ok()),
-            idle_timeout_ms: None,
-        },
-    );
+    let bootstrap = Bootstrap {
+        application_directory: directory,
+        migrate_instructions: !legacy_directories.is_empty(),
+        legacy_directories,
+        acp_host: host,
+        acp_host_script: None,
+        managed_path: runtime_path::resolve_runtime_path().and_then(|p| p.into_string().ok()),
+        idle_timeout_ms: None,
+    };
+    let client = Client::new(binary.clone(), bootstrap.clone());
     let daemon = Daemon(Arc::new(client));
     let health: Value = daemon.get("/v1/health").await.map_err(failed)?;
     if health["status"] != "ok" || health["version"] != 1 {
         return Err(io::Error::other("Unsupported Codexly daemon version"));
     }
     app.manage(daemon);
+    app.manage(super::web_access::WebAccess::new(
+        binary,
+        codexly_daemon_client::DesktopWeb {
+            runtime: bootstrap,
+            static_root: runtime.with_file_name("web"),
+        },
+    ));
+    super::web_access::restore(app.clone());
     Ok(())
 }
 

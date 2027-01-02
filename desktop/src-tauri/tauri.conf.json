@@ -53,7 +53,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/runtime/": "runtime/"
+      "resources/runtime/": "runtime/",
+      "resources/web/": "web/"
     },
     "externalBin": [
       "binaries/acp-host",

@@ -23,6 +23,14 @@ pub async fn info(
     query: Result<Query<Check>, axum::extract::rejection::QueryRejection>,
 ) -> Result<Json<Value>, Response> {
     let Query(query) = query.map_err(|_| invalid())?;
+    // 桌面随包网页跟随原生安装包更新。与命令行共用后台时也不能读写 npm 更新缓存。
+    if state.config.desktop_web {
+        let version = update_registry::app_version().map_err(|_| invalid())?;
+        return Ok(Json(
+            json!({"appVersion":version.to_string(),"status":"current",
+            "latestVersion":null,"releaseNotes":null,"updateAvailable":false}),
+        ));
+    }
     read(
         state.updates.last.clone(),
         query.refresh.unwrap_or(false),
@@ -86,6 +94,9 @@ pub(super) async fn read(
 }
 
 pub async fn progress(State(state): State<App>) -> Json<Value> {
+    if state.config.desktop_web {
+        return Json(json!({"progress":null}));
+    }
     Json(json!({"progress":*state.updates.progress.lock().await}))
 }
 pub async fn install(State(state): State<App>, body: Input) -> Result<Json<Value>, Response> {

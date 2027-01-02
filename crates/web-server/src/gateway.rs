@@ -204,7 +204,8 @@ impl Listener {
             acp_host: config.acp_host.clone(),
             acp_host_script: config.acp_host_script.clone(),
             managed_path: config.managed_path.clone(),
-            migrate_instructions: cli.is_some(),
+            migrate_instructions: cli.is_some()
+                || (config.desktop_web && !config.legacy_directories.is_empty()),
             idle_timeout_ms: config.idle_timeout_ms,
         };
         let gateway = Arc::new(Gateway {
@@ -277,12 +278,51 @@ impl Listener {
     }
 }
 
+// 桌面只通过继承的管道交接启动信息，监听地址、认证和权限都由入口设置决定。
+// 必须定位到随包的独立 Web 构建，不能把 WebView、应用数据或进程工作目录当成站点。
+pub async fn desktop() -> entry::Result<()> {
+    let ipc::DesktopWeb {
+        runtime,
+        static_root,
+    } = ipc::read(&mut tokio::io::stdin()).await?;
+    if !runtime.application_directory.is_absolute()
+        || !static_root.is_absolute()
+        || !tokio::fs::symlink_metadata(&static_root).await?.is_dir()
+        || !tokio::fs::symlink_metadata(static_root.join("index.html"))
+            .await?
+            .is_file()
+    {
+        return Err("浏览器资源不可用".into());
+    }
+    let static_root = tokio::fs::canonicalize(static_root).await?;
+    let data = tokio::fs::canonicalize(&runtime.application_directory).await?;
+    if data.starts_with(&static_root) || static_root.starts_with(&data) {
+        return Err("浏览器资源不能与用户数据共用目录".into());
+    }
+    // 同一用户重复打开桌面程序时，禁止另一个入口继续使用已被前一个入口撤销的授权。
+    let owner = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(data.join(".desktop-web.lock"))?;
+    owner.try_lock()?;
+    let mut config = daemon::internal_config(&runtime);
+    config.desktop_web = true;
+    config.port = start_options::DEFAULT_PORT;
+    config.static_root = static_root;
+    config.managed_path = runtime.managed_path;
+    config.legacy_directories = runtime.legacy_directories;
+    config.idle_timeout_ms = runtime.idle_timeout_ms;
+    serve(config, &mut None).await
+}
+
 pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<()> {
     if !config.host.is_loopback() && config.access.is_none() {
         return Err("LAN requires authentication".into());
     }
-    let socket = match bind(config.host, config.port, cli.is_some()).await {
-        Err(e) if cli.is_none() && e.kind() == io::ErrorKind::AddrInUse => {
+    let standalone = cli.is_some() || config.desktop_web;
+    let socket = match bind(config.host, config.port, standalone).await {
+        Err(e) if !standalone && e.kind() == io::ErrorKind::AddrInUse => {
             println!("EADDRINUSE");
             return Ok(());
         }
@@ -307,13 +347,13 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
     };
     let local_port = local_socket.local_addr()?.port();
     let (control, requests) = web_access::channel();
-    let manage = cli.is_some() && !local_config.remote_files();
+    let manage = standalone && !local_config.remote_files();
     let mut local = Listener::new(
         local_socket,
         local_config,
         cli.as_ref(),
         cli.is_some(),
-        manage.then_some(control),
+        manage.then(|| control.clone()),
     )
     .await?;
     let mut lan = management::Network::new(&config, cli.as_ref(), local_port, network).await?;
@@ -323,6 +363,8 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         let signal = cli::signal()?;
         cli.ready(&config, port, local_port, lan.lan()).await?;
         Some(signal)
+    } else if config.desktop_web {
+        None
     } else {
         let closed = stop.clone();
         std::thread::spawn(move || {
@@ -345,6 +387,8 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
     tokio::pin!(signal);
     let reason = tokio::select! {
         _ = stop.cancelled() => None,
+        // 主进程退出或崩溃时标准输入关闭，只释放本入口拥有的监听与连接。
+        _ = web_access::receive(tokio::io::stdin(),tokio::io::stdout(),control), if config.desktop_web => None,
         reason = &mut signal => Some(reason),
         result = local.run() => return Ok(result?),
         result = lan.run(cli,requests) => return Ok(result?),
@@ -353,7 +397,7 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
         cli.stopping(reason);
     }
     lan.stop().await;
-    local.stop(cli.is_none() && closing.await.is_ok()).await;
+    local.stop(!standalone && closing.await.is_ok()).await;
     Ok(())
 }
 

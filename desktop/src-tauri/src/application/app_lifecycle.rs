@@ -205,6 +205,10 @@ pub(super) fn request_storage_exit(app: &AppHandle, code: i32, save: bool) {
             super::app_close::request_storage_exit_recovery(&app, code);
             return;
         }
+        // 确认退出后才释放本应用的 Web 监听。先等待子进程退出，避免更新安装器替换运行中的入口。
+        if let Some(web) = app.try_state::<super::web_access::WebAccess>() {
+            web.shutdown().await;
+        }
         // Windows 安装器可能直接结束进程，因此等本地终端和界面偏好写入完成后再交给安装器。
         let restart = save && super::app_update_runtime::install_on_exit(&app, code).await;
         app.state::<MainWindowLifecycle>()

@@ -37,3 +37,4 @@ pub(crate) mod tray_commands;
 #[cfg(test)]
 mod tray_commands_tests;
 pub(crate) mod tray_visibility_commands;
+pub(crate) mod web_access;

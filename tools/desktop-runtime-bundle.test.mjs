@@ -36,3 +36,14 @@ void test("桌面随包签名后台和共享宿主，资源目录只保留清单
     assert.match(result.stdout, /codexly-acp-host/u);
   }
 });
+
+void test("桌面发布独立浏览器站点，只交付可直接使用的前端资源", async () => {
+  const config = JSON.parse(await readFile(join(tauri, "tauri.conf.json"), "utf8"));
+  assert.equal(config.bundle.resources["resources/web/"], "web/");
+  const web = join(tauri, "resources/web");
+  const index = await readFile(join(web, "index.html"), "utf8");
+  const entry = /src="(\/assets\/[^"]+\.js)"/u.exec(index)?.[1];
+  assert.ok(entry);
+  for (const ext of ["", ".br", ".gz"]) assert.ok((await stat(join(web, entry + ext))).size > 0);
+  assert.ok((await readdir(web)).every((name) => !name.startsWith(".")));
+});

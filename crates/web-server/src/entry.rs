@@ -217,6 +217,7 @@ impl Runtime {
             ..Default::default()
         };
         let config = Config {
+            desktop_web: false,
             idle_timeout_ms: None,
             application_directory: self.home.join(".codexly"),
             legacy_directories: self.legacy(),

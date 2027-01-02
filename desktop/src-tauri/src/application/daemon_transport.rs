@@ -58,6 +58,9 @@ fn allowed(label: &str, method: &str, path: &str, asset: bool) -> bool {
             );
     }
     if main {
+        if path == "web-access" {
+            return matches!(method, "GET" | "PATCH");
+        }
         // 原生壁纸只走精确匹配的私有接口。首次导入由后台检查存储是否已经初始化。
         if path == "system/backgrounds" {
             return matches!(method, "GET" | "POST");
@@ -120,6 +123,17 @@ pub async fn daemon_request(
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(AppError::FilesystemRequestFailed);
     };
+    if uri.path() == "/v1/web-access" {
+        use tauri::Manager;
+        if uri.scheme().is_some() || uri.authority().is_some() || uri.query().is_some() {
+            return Err(AppError::FilesystemRequestFailed);
+        }
+        // 设置事务必须完整消费管道回包，窗口销毁仅丢弃前端结果。
+        return window
+            .state::<super::web_access::WebAccess>()
+            .request(method, bytes)
+            .await;
+    }
     let mut builder = http::Request::builder().method(method).uri(uri);
     for name in ["content-type", "idempotency-key"] {
         if let Some(value) = request.headers().get(format!("x-request-{name}")) {
@@ -135,10 +149,13 @@ pub async fn daemon_request(
         .await
         .ok_or(AppError::RequestCancelled)?
         .map_err(|_| AppError::DaemonUnavailable)?;
-    let mut frame = Vec::with_capacity(2 + result.body().len());
-    frame.extend_from_slice(&result.status().as_u16().to_be_bytes());
-    frame.extend_from_slice(result.body());
-    Ok(Response::new(frame))
+    Ok(response(result.status().as_u16(), result.body()))
+}
+pub(super) fn response(status: u16, body: &[u8]) -> Response {
+    let mut frame = Vec::with_capacity(2 + body.len());
+    frame.extend_from_slice(&status.to_be_bytes());
+    frame.extend_from_slice(body);
+    Response::new(frame)
 }
 
 #[tauri::command]
@@ -424,75 +441,4 @@ pub async fn respond(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn window_permissions_apply_to_business_and_resource_requests() {
-        let file = "project-file-4";
-        let pet = DESKTOP_PET_LABEL;
-        for label in ["main", file, pet, "unknown"] {
-            assert!(!allowed(label, "POST", "/v1/system/prepare-update", false));
-            for resource in [
-                "/v1/system/preferences",
-                "/v1/%73ystem/events",
-                "/v1/system/terminal-root",
-            ] {
-                assert!(!allowed(label, "GET", resource, false));
-                assert!(!allowed(label, "GET", resource, true));
-            }
-            for (method, path, asset) in [
-                ("POST", "/v1/temporary/tasks", false),
-                ("GET", "/v1/projects/p/tasks/t/attachments/a", true),
-                ("POST", "/v1/projects/p/git/push", false),
-                ("POST", "/v1/project-directories", false),
-                ("GET", "/v1/system/backgrounds/a", true),
-                ("GET", "/v1/metrics/events", false),
-            ] {
-                assert_eq!(
-                    allowed(label, method, path, asset),
-                    label == "main",
-                    "{path}"
-                );
-            }
-            assert!(!allowed(label, "GET", "/v1/projects/p/tasks", true));
-            assert!(!allowed(label, "POST", "/v1/projects/p/files/pdf", true));
-            for (method, path) in [
-                ("GET", "/v1/system/backgrounds"),
-                ("POST", "/v1/system/backgrounds"),
-                ("POST", "/v1/system/preferences"),
-            ] {
-                assert_eq!(allowed(label, method, path, false), label == "main");
-                assert!(!allowed(label, method, path, true));
-            }
-            assert!(!allowed(label, "PUT", "/v1/system/preferences", false));
-            assert!(!allowed(label, "POST", "/v1/system/terminal-root", false));
-            assert!(!allowed(label, "POST", "/v1/system/backgrounds/a", false));
-        }
-        assert!(allowed(file, "GET", "/v1/projects/p/files/pdf", true));
-        assert!(allowed(file, "POST", "/v1/temporary/files/text", false));
-        assert!(!allowed(
-            file,
-            "POST",
-            "/v1/projects/p/files/text/revision",
-            false
-        ));
-        assert!(allowed(pet, "GET", "/v1/pets/assets/p", true));
-        assert!(!allowed(pet, "GET", "/v1/temporary/files/text", false));
-        assert!(allowed(pet, "GET", "/v1/pets", false));
-    }
-    #[test]
-    fn attachment_preview_cors_only_accepts_the_configured_origin() {
-        let mut headers = http::HeaderMap::new();
-        let app = "tauri://localhost";
-        assert_eq!(allowed_origin(&headers, app), Some(None));
-        headers.insert(http::header::ORIGIN, http::HeaderValue::from_static(app));
-        assert_eq!(
-            allowed_origin(&headers, app),
-            Some(headers.get(http::header::ORIGIN))
-        );
-        for origin in ["null", "https://example.test", "http://localhost:1420"] {
-            headers.insert(http::header::ORIGIN, http::HeaderValue::from_static(origin));
-            assert_eq!(allowed_origin(&headers, app), None);
-        }
-    }
-}
+mod tests;
