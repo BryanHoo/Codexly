@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_WORKBENCH_BACKGROUND,
   isSupportedCustomBackgroundImage,
+  normalizeCustomBackgroundFile,
   removeCustomBackgroundFromDraft,
   readWorkbenchBackgroundPreference,
   saveWorkbenchBackgroundPreference,
@@ -66,6 +67,20 @@ describe("workbench background preference", () => {
     expect(isSupportedCustomBackgroundImage({ size: 1024, type: "image/jpeg" })).toBe(true);
     expect(isSupportedCustomBackgroundImage({ size: 1024, type: "image/svg+xml" })).toBe(false);
     expect(isSupportedCustomBackgroundImage({ size: 21 * 1024 * 1024, type: "image/png" })).toBe(
+      false,
+    );
+  });
+
+  it("recovers a missing image type from the header and preserves file metadata", async () => {
+    const file = new File(["RIFF1234WEBPVP8 "], "wall.webp", { lastModified: 1234 });
+    const image = await normalizeCustomBackgroundFile(file);
+    expect(image.type).toBe("image/webp");
+    expect(image.name).toBe(file.name);
+    expect(image.lastModified).toBe(file.lastModified);
+    expect(await image.arrayBuffer()).toEqual(await file.arrayBuffer());
+    expect(await normalizeCustomBackgroundFile(image)).toBe(image);
+    const disguised = new File(["<svg/>"], "wall.webp");
+    expect(isSupportedCustomBackgroundImage(await normalizeCustomBackgroundFile(disguised))).toBe(
       false,
     );
   });

@@ -1286,7 +1286,7 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     expect(first && readTask(store, first.taskId)).toMatchObject({
       cwd: await realpath(directory),
     });
-    await restricted.close();
+    await restricted.disconnect();
     for (const response of await Promise.all(
       [1, 2].map(() => send(plan + "/run", run, "POST", "run")),
     ))

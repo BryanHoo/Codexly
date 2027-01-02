@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { captureClipboardWrites } from "../../../../tests/browser/clipboard.js";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "@codexly/workbench/i18n";
@@ -226,37 +227,23 @@ describe("MessageResponse file reference menu", () => {
     ["docs/tenant-users-v1.html", "D:\\task\\docs\\tenant-users-v1.html"],
   ])("copies the absolute path from %s", async (href, expected) => {
     const onOpenFileReference = vi.fn();
-    let copiedText: string | undefined;
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (text) => {
-      copiedText = text;
-    });
-    const copySelection = vi.spyOn(document, "execCommand").mockImplementation((command) => {
-      const field = document.activeElement;
-      if (command !== "copy" || !(field instanceof HTMLTextAreaElement)) return false;
-      copiedText = field.value.slice(field.selectionStart, field.selectionEnd);
-      return true;
-    });
-    try {
-      await using screen = await render(
-        <TimelineResourceProvider projectId="project" taskId="task" rootPath="D:\task">
-          <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
-            {"[file](" + href + ")"}
-          </MessageResponse>
-        </TimelineResourceProvider>,
-      );
-      screen.container
-        .querySelector<HTMLElement>("[data-file-reference]")
-        ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    const copied = captureClipboardWrites();
+    await using screen = await render(
+      <TimelineResourceProvider projectId="project" taskId="task" rootPath="D:\task">
+        <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
+          {"[file](" + href + ")"}
+        </MessageResponse>
+      </TimelineResourceProvider>,
+    );
+    screen.container
+      .querySelector<HTMLElement>("[data-file-reference]")
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
 
-      const action = screen.getByText(i18n.t("openMenu.copyAbsolutePath", { ns: "workbench" }));
-      await expect.element(action).toBeVisible();
-      await action.click();
+    const action = screen.getByText(i18n.t("openMenu.copyAbsolutePath", { ns: "workbench" }));
+    await expect.element(action).toBeVisible();
+    await action.click();
 
-      await expect.poll(() => copiedText).toBe(expected);
-      expect(onOpenFileReference).not.toHaveBeenCalled();
-    } finally {
-      copySelection.mockRestore();
-      writeText.mockRestore();
-    }
+    await expect.poll(() => copied.mock.calls).toEqual([[expected]]);
+    expect(onOpenFileReference).not.toHaveBeenCalled();
   });
 });

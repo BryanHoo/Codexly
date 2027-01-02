@@ -1,11 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createConnection } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import manifest from "../package.json" with { type: "json" };
+import { cliTestHome } from "./cli-test-home.js";
 import { binary } from "./rust-web-server.js";
 
 const cli = resolve("dist/cli.js");
@@ -59,9 +59,8 @@ async function control(state: State, token: string) {
 it.for([false, true])(
   "托管启动沿用 v1 配置，拒绝重复实例与未认证停止，旧格式=%s",
   { timeout: 30000 },
-  async (legacy, { onTestFinished }) => {
-    const home = await mkdtemp(join(tmpdir(), "codexly native "));
-    onTestFinished(() => rm(home, { recursive: true, force: true }));
+  async (legacy) => {
+    const { home } = await cliTestHome("codexly native ");
     const env = {
       ...process.env,
       HOME: home,

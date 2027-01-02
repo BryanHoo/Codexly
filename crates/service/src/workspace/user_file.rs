@@ -42,6 +42,25 @@ pub async fn resolve_user_path(
         return Err(WorkspaceError::InvalidPath);
     }
     let candidate = user_path(root, name)?;
+    // Windows 的规范化根路径带有扩展前缀，join 会直接消去“目录/..”。
+    // 从原始请求核对被消去的目录，避免缺失目录、普通文件或悬空链接被跳过。
+    #[cfg(windows)]
+    {
+        let mut parts = Path::new(name).components();
+        while let Some(part) = parts.next_back() {
+            if part == std::path::Component::ParentDir {
+                let prefix = parts
+                    .as_path()
+                    .to_str()
+                    .ok_or(WorkspaceError::InvalidPath)?;
+                match tokio::fs::metadata(user_path(root, prefix)?).await {
+                    Ok(meta) if meta.is_dir() => {}
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => return Err(WorkspaceError::InvalidPath),
+                }
+            }
+        }
+    }
     let mut current = candidate.as_path();
     loop {
         match tokio::fs::canonicalize(current).await {
@@ -69,6 +88,8 @@ pub async fn resolve_user_path(
 
 pub fn user_path(root: &Path, name: &str) -> Result<PathBuf, WorkspaceError> {
     let requested = Path::new(name);
+    #[cfg(windows)]
+    local_path(requested)?;
     let candidate = if let Ok(relative) = requested.strip_prefix("~") {
         std::env::home_dir()
             .ok_or(WorkspaceError::InvalidPath)?
@@ -167,7 +188,10 @@ mod tests {
         );
         assert!(resolve_user_path(&root, path, false).await.is_err());
         for forbidden in ["src/missing/../secret", "src/missing/.git/HEAD"] {
-            assert!(resolve_user_path(&root, forbidden, true).await.is_err());
+            assert!(matches!(
+                resolve_user_path(&root, forbidden, true).await,
+                Err(WorkspaceError::InvalidPath)
+            ));
         }
         #[cfg(unix)]
         {
@@ -177,6 +201,32 @@ mod tests {
                     .await
                     .is_err()
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn parent_steps_require_existing_directories_even_when_the_target_exists() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("report.md"), "ok").unwrap();
+        for reveal in [false, true] {
+            assert_eq!(
+                resolve_user_path(&root, "src/../report.md", reveal)
+                    .await
+                    .unwrap(),
+                root.join("report.md")
+            );
+            for path in [
+                "missing/../report.md",
+                "report.md/../report.md",
+                "src/missing/../../report.md",
+            ] {
+                assert!(
+                    resolve_user_path(&root, path, reveal).await.is_err(),
+                    "{path}"
+                );
+            }
         }
     }
 

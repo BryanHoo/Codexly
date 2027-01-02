@@ -4,6 +4,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use crate::local_catalog::matches_root;
 pub use codexly_shared::TemporaryWorkspaceSettings;
 use serde::Serialize;
 use tokio::{fs, sync::Mutex};
@@ -124,7 +125,7 @@ pub(crate) async fn check_managed(
         .ok_or(io::ErrorKind::PermissionDenied)?;
     // 分支可能共用父任务的目录。按目录名查创建时的精确路径，切换默认根不影响旧索引。
     if let Some(registered) = task_workspace(app_data, name).await? {
-        if registered == root && requested == root {
+        if matches_root(&registered, root) && matches_root(requested, root) {
             return Ok(());
         }
     } else if name.starts_with(WORKSPACE_PREFIX) {

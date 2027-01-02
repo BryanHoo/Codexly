@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@codexly/ui/core/button";
 import {
   isSupportedCustomBackgroundImage,
+  normalizeCustomBackgroundFile,
   type CustomBackgroundImage,
 } from "../workbench-background-preference.js";
 import {
@@ -159,11 +160,15 @@ export function CustomBackgroundGallery({
           const files = [...(event.currentTarget.files ?? [])];
           event.currentTarget.value = "";
           if (files.length === 0) return;
-          if (files.some((file) => !isSupportedCustomBackgroundImage(file))) {
-            toast.error(t("background.invalidImage"));
-            return;
-          }
-          onCustomFilesAdd(files);
+          void Promise.all(files.map(normalizeCustomBackgroundFile)).then(
+            (images) => {
+              if (images.every(isSupportedCustomBackgroundImage)) onCustomFilesAdd(images);
+              else toast.error(t("background.invalidImage"));
+            },
+            () => {
+              toast.error(t("background.invalidImage"));
+            },
+          );
         }}
       />
 

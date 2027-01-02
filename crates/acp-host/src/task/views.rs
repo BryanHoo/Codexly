@@ -597,9 +597,10 @@ impl Views {
         }
         let turn = matches!(method, "turn.start" | "prompt.start");
         // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
-        // 附件读取和视图增减都不是提交。允许一次发送等待这些短操作，不能把打开第二个窗口误判为重复提交。
+        // 首屏恢复结束后，读取仍可能在释放会话和缓存租约。允许一次发送等待读取和视图增减，
+        // 直到它们交还任务锁，不能把打开第二个窗口误判为重复提交。
         let wait_for_read = turn && self.before_turn.borrow_mut().remove(&key);
-        let mut guard = Some(if turn && !checking && !wait_for_read {
+        let mut guard = Some(if turn && !wait_for_read {
             entry.try_lock().map_err(|_| failure)?
         } else if wait_for_read {
             tokio::select! {
@@ -610,8 +611,10 @@ impl Views {
         } else {
             entry.lock().await
         });
-        let before_turn = matches!(method, "attachment.export" | "task.retain" | "task.release")
-            && guard.as_ref().is_some_and(|v| v.running.is_none());
+        let before_turn = matches!(
+            method,
+            "task.read" | "attachment.export" | "task.retain" | "task.release"
+        ) && guard.as_ref().is_some_and(|v| v.running.is_none());
         if before_turn {
             self.before_turn.borrow_mut().insert(key.clone());
         }
@@ -691,14 +694,14 @@ impl Views {
                 .release(host, method != "search.occurrences")
                 .await
                 .is_some();
-        if before_turn {
-            self.before_turn.borrow_mut().remove(&key);
-        }
         // 释放租约可能异步等待目录回执。移除任务映射前重新检查余量，避免下一回合抢在终态前入队。
         if (turn || delivery || (release && method == "task.read"))
             && result.as_ref().is_ok_and(|frame| !frame.is_null())
         {
             host.wait_output().await;
+        }
+        if before_turn {
+            self.before_turn.borrow_mut().remove(&key);
         }
         if release {
             if !released

@@ -86,6 +86,11 @@ pub fn project_path(path: &Path) -> String {
     }
 }
 
+// Windows 的 canonicalize 会添加扩展前缀，Web 路径和旧版索引可能只保留普通盘符或 UNC 路径。
+pub(crate) fn matches_root(path: &Path, canonical: &Path) -> bool {
+    path == canonical || path == Path::new(&project_path(canonical))
+}
+
 impl LocalCatalog {
     pub fn at(app_data: &Path) -> Result<Self, CatalogError> {
         let path = app_data.join(crate::app_data_migration::DATABASE);

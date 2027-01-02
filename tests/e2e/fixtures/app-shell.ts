@@ -1,6 +1,7 @@
 import { mockAcpDefaults } from "./acp-defaults.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { stopServer } from "./stop-server.js";
 import { expect, test as base, type Page, type Route } from "@playwright/test";
 import { createAppShellApiState } from "./app-shell-api-state.js";
 import { handleAppShellCoreRoute } from "./app-shell-api-core.js";
@@ -66,31 +67,6 @@ async function waitForServerUrl(
     serverProcess.once("exit", handleExit);
     serverProcess.stdout.on("data", handleStdout);
   });
-}
-
-async function stopServer(serverProcess: ChildProcessWithoutNullStreams): Promise<void> {
-  if (serverProcess.exitCode !== null || serverProcess.signalCode !== null) {
-    return;
-  }
-
-  const exited = new Promise<void>((resolve) =>
-    serverProcess.once("exit", () => {
-      resolve();
-    }),
-  );
-  serverProcess.kill("SIGTERM");
-  const exitedGracefully = await Promise.race([
-    exited.then(() => true),
-    new Promise<false>((resolve) =>
-      setTimeout(() => {
-        resolve(false);
-      }, 5_000),
-    ),
-  ]);
-  if (!exitedGracefully) {
-    serverProcess.kill("SIGKILL");
-    await exited;
-  }
 }
 
 const testFixture = base.extend<Record<never, never>, WorkerFixtures>({

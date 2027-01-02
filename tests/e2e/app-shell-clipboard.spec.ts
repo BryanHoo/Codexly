@@ -129,10 +129,17 @@ test("pastes copied user text, image and file into another task @cross-browser",
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "复制消息", exact: true }).click();
   await expect(page.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
+  // 切换任务时输入框会复用，等目标快照加载且旧消息退出后再粘贴。
+  const isTarget = taskSnapshotRoute("input-design");
+  const target = page.waitForResponse((response) => isTarget(new URL(response.url())));
   await page.getByRole("link", { name: "优化输入框交互" }).click();
+  await target;
+  await expect(page).toHaveURL(/\/p\/codexly\/t\/input-design$/u);
+  await expect(page.getByText("Clipboard regression", { exact: false })).toBeHidden();
   const input = page.getByRole("textbox", { name: "任务输入" });
   await input.click();
-  await page.keyboard.press("ControlOrMeta+v");
+  await expect(input).toBeFocused();
+  await input.press("ControlOrMeta+v");
   await expect(input).toHaveValue(originalText);
   await expect(input).toHaveAttribute("data-serialized-value", originalText);
   const composer = page.locator("[data-prompt-input]");
@@ -164,8 +171,8 @@ for (const clipboardMode of ["available", "unavailable"]) {
     await expect
       .poll(async () => {
         await input.fill("");
-        await page.keyboard.press("ControlOrMeta+v");
-        return input.textContent();
+        await input.press("ControlOrMeta+v");
+        return input.inputValue();
       })
       .toBe(sessionId);
   });
@@ -232,6 +239,8 @@ for (const mode of ["unavailable", "denied"] as const) {
       }),
     );
     await page.goto("/p/codexly/t/task-1");
+    // Markdown 替换首屏纯文本时会改变消息高度，避免按下和松开鼠标时命中不同元素。
+    await expect(page.getByRole("heading", { name: "Clipboard regression" })).toBeVisible();
     const copy = page.getByRole("button", { name: "复制消息", exact: true }).last();
     await expect(copy).toBeVisible();
     await copy.hover();

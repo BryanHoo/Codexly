@@ -97,6 +97,13 @@ export function createRustWebServer(
       });
       let closing = false;
       let ready = false;
+      // Windows 上共享后台可能继续持有启动器的输出管道。断开单个入口只等进程退出，
+      // 最终清场仍要等待管道关闭，避免测试提前删除后台正在使用的 SQLite 文件。
+      const exited = new Promise<void>((resolve) => {
+        child.once("exit", () => {
+          resolve();
+        });
+      });
       const closed = new Promise<void>((resolve) => {
         child.once("close", () => {
           if (ready && !closing) stopped.abort(new Error("Rust Web Server 意外退出"));
@@ -104,12 +111,14 @@ export function createRustWebServer(
         });
       });
       stop = async (teardown) => {
-        closing = true;
-        // 仅显式清场才停止最后一个隔离实例。普通 EOF 与生产客户端退出一致。
-        child.stdin.end(teardown ? "teardown\n" : "");
+        if (!closing) {
+          closing = true;
+          // 仅显式清场才停止最后一个隔离实例。普通 EOF 与生产客户端退出一致。
+          child.stdin.end(teardown ? "teardown\n" : "");
+        }
         // Rust 最多等待请求收尾 2 秒、宿主退出 3 秒，还要给 SQLite 恢复中断任务留出时间。
         const timer = setTimeout(() => child.kill("SIGKILL"), 11_000);
-        await closed;
+        await (teardown ? closed : Promise.race([exited, closed]));
         clearTimeout(timer);
       };
       try {

@@ -137,6 +137,25 @@ export function isSupportedCustomBackgroundImage(
   );
 }
 
+// Windows WebKit 可能没有为本地图片提供 MIME 类型。只读取文件头，不凭扩展名放行。
+export async function normalizeCustomBackgroundFile(file: File): Promise<File> {
+  if (file.type || !file.size || file.size > MAX_CUSTOM_BACKGROUND_BYTES) return file;
+  const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  let type: string;
+  if (header.startsWith("RIFF") && header.endsWith("WEBP") && header.length === 12) {
+    type = "image/webp";
+  } else if (header.startsWith("\x89PNG\r\n\x1a\n")) {
+    type = "image/png";
+  } else if (header.startsWith("\xff\xd8\xff")) {
+    type = "image/jpeg";
+  } else if (header.startsWith("GIF87a") || header.startsWith("GIF89a")) {
+    type = "image/gif";
+  } else {
+    return file;
+  }
+  return new File([file], file.name, { type, lastModified: file.lastModified });
+}
+
 export function createCustomBackgroundImage(file: File, id = uuid()): CustomBackgroundImage {
   return { blob: file, createdAt: Date.now(), id, name: file.name };
 }

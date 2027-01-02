@@ -1,4 +1,5 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { captureClipboardWrites } from "../../../../tests/browser/clipboard.js";
 import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "@codexly/workbench/i18n";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
@@ -10,29 +11,13 @@ const markdown = "前言\n\n" + table + "\n\n结尾";
 const label = (key: string) => i18n.t("agentComponents." + key, { ns: "conversation" });
 
 it.each(["static", "streaming", "quote"] as const)("复制 %s 表格时保留 Markdown 且不带相邻段落", async (mode) => {
-  const copied = vi.fn<(text: string) => void>();
-  const write = vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
-    copied(text);
-    return Promise.resolve();
-  });
-  // Windows WebKit 通过选区复制，读取实际选中的文本以覆盖共享剪贴板的兼容路径。
-  const copySelection = vi.spyOn(document, "execCommand").mockImplementation((command) => {
-    const field = document.activeElement;
-    if (command !== "copy" || !(field instanceof HTMLTextAreaElement)) return false;
-    copied(field.value.slice(field.selectionStart, field.selectionEnd));
-    return true;
-  });
-  try {
-    await using screen = await render(mode !== "streaming"
-      ? <MessageResponse mode="static">{mode === "quote" ? table.replace(/^/gm, "> ") : markdown}</MessageResponse>
-      : <MessageResponse mode="streaming" textSource={new AppendOnlyTextBuffer(markdown).getSnapshot()} />);
-    await screen.getByRole("button", { name: label("tableActions") }).click();
-    await screen.getByRole("menuitem", { name: label("copyTableAsMarkdown") }).click();
-    await expect.poll(() => copied.mock.calls).toEqual([[table]]);
-  } finally {
-    copySelection.mockRestore();
-    write.mockRestore();
-  }
+  const copied = captureClipboardWrites();
+  await using screen = await render(mode !== "streaming"
+    ? <MessageResponse mode="static">{mode === "quote" ? table.replace(/^/gm, "> ") : markdown}</MessageResponse>
+    : <MessageResponse mode="streaming" textSource={new AppendOnlyTextBuffer(markdown).getSnapshot()} />);
+  await screen.getByRole("button", { name: label("tableActions") }).click();
+  await screen.getByRole("menuitem", { name: label("copyTableAsMarkdown") }).click();
+  await expect.poll(() => copied.mock.calls).toEqual([[table]]);
 });
 
 it("仅展开表格，恢复后宽度与正文一致", async () => {

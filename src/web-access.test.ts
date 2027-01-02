@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import WebSocket from "ws";
+import { cliTestHome } from "./cli-test-home.js";
 import { binary } from "./rust-web-server.js";
 
 async function start(home: string, ...args: string[]) {
@@ -80,10 +80,7 @@ it(
   "在本机启停 LAN、更新密钥和切换文件访问，配对与持久设置独立",
   { timeout: 45000 },
   async ({ onTestFinished }) => {
-    const root = await mkdtemp(join(tmpdir(), "web-access-"));
-    onTestFinished(() => rm(root, { recursive: true, force: true }));
-    const home = join(root, "home");
-    await mkdir(home);
+    const { home, root } = await cliTestHome("web-access-");
     const outside = join(root, "file.txt");
     await writeFile(outside, "outside");
     const data = join(home, ".codexly");
@@ -208,8 +205,7 @@ it(
 );
 
 it("显式工作区与反向代理不能通过设置扩大授权", { timeout: 30000 }, async ({ onTestFinished }) => {
-  const home = await mkdtemp(join(tmpdir(), "web-limited-"));
-  onTestFinished(() => rm(home, { recursive: true, force: true }));
+  const { home } = await cliTestHome("web-limited-");
   const app = await start(home, "--port", "44181", "--workspace", home);
   onTestFinished(async () => {
     await app.close();
@@ -230,8 +226,7 @@ it(
   "本机和 LAN 端口双向避让，临时入口不覆盖已保存的授权",
   { timeout: 30000 },
   async ({ onTestFinished }) => {
-    const home = await mkdtemp(join(tmpdir(), "web-instances-"));
-    onTestFinished(() => rm(home, { recursive: true, force: true }));
+    const { home } = await cliTestHome("web-instances-");
     const open = async (...args: string[]) => {
       const instance = await start(home, "--port", "44191", ...args);
       onTestFinished(async () => {

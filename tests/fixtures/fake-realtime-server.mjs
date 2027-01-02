@@ -38,12 +38,19 @@ const server = createRustWebServer(
 
 const close = async () => {
   await server.close();
-  await rm(persistenceRoot, { recursive: true, force: true });
+  await rm(persistenceRoot, { recursive: true, force: true, maxRetries: 5 });
 };
-process.once("SIGINT", () => void close().finally(() => process.exit(0)));
-process.once("SIGTERM", () => void close().finally(() => process.exit(0)));
 
 const e2ePort = Number.parseInt(process.env["CODEXLY_E2E_PORT"] ?? "0", 10);
 const serverUrl = await server.listen({ host: "127.0.0.1", port: e2ePort });
+const shutdown = () => {
+  process.stdin.off("end", shutdown);
+  process.off("SIGINT", shutdown);
+  process.off("SIGTERM", shutdown);
+  void close().then(() => process.exit(0));
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+process.stdin.once("end", shutdown).resume();
 // port: 0 由操作系统原子分配空闲端口，避免并行 worker 之间的端口竞争。
 process.stdout.write(`Fake realtime server listening on ${serverUrl}\n`);

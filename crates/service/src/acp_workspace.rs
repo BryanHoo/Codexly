@@ -1,7 +1,7 @@
 //! 两端共用的 ACP 任务目录解析。调用方提供本机授予的访问范围，宿主在执行前再次复核。
 use crate::{
     acp_records,
-    local_catalog::{LocalCatalog, project_path, sidebar::task_project_id},
+    local_catalog::{LocalCatalog, matches_root, project_path, sidebar::task_project_id},
     project_root::{self, RootError},
     temporary_workspace_settings as temporary, workspace,
 };
@@ -41,11 +41,6 @@ pub(crate) fn scope(id: &str, root: &Path) -> Value {
     };
     let root = project_path(root);
     json!({"id":id,"kind":kind,"rootPath":root,"runtimeWorkspaceRoots":[root]})
-}
-
-// Windows 的 canonicalize 会添加扩展前缀，Web 路径和旧版索引可能只保留普通盘符或 UNC 路径。
-fn matches_root(path: &Path, canonical: &Path) -> bool {
-    path == canonical || path == Path::new(&project_path(canonical))
 }
 
 async fn project(catalog: &LocalCatalog, id: &str) -> Result<Value, RootError> {

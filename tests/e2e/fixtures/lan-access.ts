@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { stopServer } from "./stop-server.js";
 
 import { expect, test as base } from "@playwright/test";
 
@@ -51,28 +52,6 @@ async function waitForServerUrl(serverProcess: ChildProcessWithoutNullStreams): 
     serverProcess.once("exit", onExit);
     serverProcess.stdout.on("data", onData);
   });
-}
-
-async function stopServer(serverProcess: ChildProcessWithoutNullStreams): Promise<void> {
-  if (serverProcess.exitCode !== null || serverProcess.signalCode !== null) return;
-  const exited = new Promise<void>((resolve) => {
-    serverProcess.once("exit", () => {
-      resolve();
-    });
-  });
-  serverProcess.kill("SIGTERM");
-  const graceful = await Promise.race([
-    exited.then(() => true),
-    new Promise<false>((resolve) => {
-      setTimeout(() => {
-        resolve(false);
-      }, 5_000);
-    }),
-  ]);
-  if (!graceful) {
-    serverProcess.kill("SIGKILL");
-    await exited;
-  }
 }
 
 export const test = base.extend<Record<never, never>, LanWorkerFixtures>({

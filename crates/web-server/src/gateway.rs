@@ -152,6 +152,18 @@ impl Gateway {
             return Ok(());
         }
         let mut local = self.open(peer).await?;
+        // Windows 命名管道的 shutdown 只刷新写缓冲，不会向后台发送 EOF。
+        // 浏览器断开时必须释放整条管道，否则后台会一直把它计为活跃连接。
+        #[cfg(windows)]
+        {
+            let (mut request, mut response) = tcp.split();
+            let (mut read, mut write) = tokio::io::split(&mut local);
+            tokio::select! {
+                result = tokio::io::copy(&mut request, &mut write) => result?,
+                result = tokio::io::copy(&mut read, &mut response) => result?,
+            };
+        }
+        #[cfg(not(windows))]
         tokio::io::copy_bidirectional(&mut tcp, &mut local).await?;
         Ok(())
     }
@@ -179,7 +191,7 @@ struct Listener {
 struct BoundPort {
     port: u16,
     primary: TcpListener,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     loopback: Option<TcpListener>,
 }
 
@@ -187,12 +199,13 @@ impl BoundPort {
     async fn listen(host: std::net::Ipv4Addr, port: u16) -> io::Result<Self> {
         let primary = TcpListener::bind((host, port)).await?;
         let port = primary.local_addr()?.port();
-        // macOS 允许开启 SO_REUSEADDR 的通配地址和回环地址共用端口，回环流量优先匹配
-        // 后者。LAN 必须同时持有两个监听，避免后启动的本机服务接走配对请求。
-        #[cfg(target_os = "macos")]
+        // Windows 默认允许通配地址和回环地址共用端口，macOS 开启 SO_REUSEADDR 后也允许。
+        // LAN 必须同时持有两个监听，避免后启动的本机服务接走配对请求。
+        #[cfg(any(windows, target_os = "macos"))]
         let loopback = if host.is_loopback() {
             // 兼容只绑定通配地址的旧服务。仅探测端口占用，本机入口绝不监听外部地址。
             let probe = tokio::net::TcpSocket::new_v4()?;
+            #[cfg(target_os = "macos")]
             probe.set_reuseaddr(true)?;
             probe.bind((std::net::Ipv4Addr::UNSPECIFIED, port).into())?;
             None
@@ -202,13 +215,13 @@ impl BoundPort {
         Ok(Self {
             port,
             primary,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(windows, target_os = "macos"))]
             loopback,
         })
     }
 
     async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(windows, target_os = "macos"))]
         if let Some(loopback) = &self.loopback {
             return tokio::select! {
                 result = self.primary.accept() => result,
@@ -442,6 +455,19 @@ pub async fn serve(config: Config, cli: &mut Option<cli::Cli>) -> entry::Result<
     lan.stop().await;
     local.stop(!standalone && closing.await.is_ok()).await;
     Ok(())
+}
+
+#[tokio::test]
+async fn local_and_paired_listeners_reject_an_existing_port_in_either_order() {
+    use std::net::Ipv4Addr;
+    let (local, lan) = (Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED);
+    for (first, next) in [(local, lan), (lan, local)] {
+        let existing = TcpListener::bind((first, 0)).await.unwrap();
+        let port = existing.local_addr().unwrap().port();
+        assert!(
+            matches!(bind(next, port, false).await, Err(e) if e.kind() == io::ErrorKind::AddrInUse)
+        );
+    }
 }
 
 #[tokio::test]
