@@ -1,3 +1,4 @@
+import { useServerScope } from "@codexly/ui/core/server-scope";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { ReconnectingNotice } from "@codexly/ui/core/reconnecting-notice";
 import type { PendingRequest, Project } from "@codexly/protocol";
@@ -81,8 +82,11 @@ const ignoreFileChanges = () => undefined;
 const ignorePendingRequest = () => Promise.resolve();
 export function TaskTimeline(props: TaskTimelineProps) {
   useTranslation("conversation");
+  const connectionId = useServerScope()?.id;
   const location = useHistoryLocation((state) =>
-    state.location?.projectId === props.projectId && state.location.taskId === props.taskId
+    state.location?.projectId === props.projectId &&
+    state.location.taskId === props.taskId &&
+    state.location.connectionId === connectionId
       ? state.location
       : null,
   );

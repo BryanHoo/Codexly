@@ -56,6 +56,7 @@ export default defineConfig({
       "@codexly/ui > cmdk",
       "radix-ui/tabs",
       "zustand/react/shallow",
+      "zustand/shallow",
       "@xterm/xterm",
       "@xterm/addon-fit",
       "@xterm/addon-webgl",

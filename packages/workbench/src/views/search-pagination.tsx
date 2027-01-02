@@ -4,16 +4,16 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@codexly/ui/core/button";
 
-export function SearchPagination({
+export function SearchPagination<Cursor>({
   cursors,
   kind,
   nextCursor,
   setCursors,
 }: Readonly<{
-  cursors: (string | undefined)[];
+  cursors: (Cursor | undefined)[];
   kind: "tasks" | "history" | "files";
-  nextCursor: string | null | undefined;
-  setCursors: Dispatch<SetStateAction<(string | undefined)[]>>;
+  nextCursor: Cursor | null | undefined;
+  setCursors: Dispatch<SetStateAction<(Cursor | undefined)[]>>;
 }>) {
   const { t } = useTranslation("workbench");
   if (cursors.length === 1 && !nextCursor) return null;

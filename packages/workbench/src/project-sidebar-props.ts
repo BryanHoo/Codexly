@@ -14,6 +14,7 @@ export type ProjectSidebarProps = Readonly<{
   connectionState: AgentEventConnectionState;
   onClose: () => void;
   onOpenSettings: (section: SidebarSettingsSection) => void;
+  // 搜索结果进入侧栏时使用带服务器信息的项目路由 ID。
   onOpenFile: (file: SearchFile, kind: "image" | "source" | "pdf") => void;
   projectId?: string;
   taskId?: string;

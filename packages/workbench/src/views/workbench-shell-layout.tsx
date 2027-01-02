@@ -1,3 +1,5 @@
+import { parseProjectRouteId } from "@codexly/frontend-core/split-task-navigation";
+import { openProjectFileInNewWindow } from "../project-file-popup.js";
 import { WorkbenchTaskScope } from "./task-interaction.js";
 import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
@@ -183,11 +185,26 @@ export function WorkbenchShellLayout({
               })}
               onClose={closeSidebar}
               onOpenFile={(file, kind) => {
+                const target = parseProjectRouteId(file.projectId);
                 if (window.matchMedia(sidebarOverlayQuery).matches) closeSidebar();
+                // 右栏使用当前聊天的客户端。同名跨机文件必须在来源服务器的独立窗口中查看和编辑。
+                if (
+                  target.connectionId !==
+                    parseProjectRouteId(activePane?.projectId ?? projectId).connectionId ||
+                  (utilityView && target.connectionId)
+                ) {
+                  openProjectFileInNewWindow({
+                    projectId: file.projectId,
+                    reference: { lineNumber: null, path: file.path },
+                    rootPath: file.rootPath,
+                    onOpenSystemDefault: () => undefined,
+                  });
+                  return;
+                }
                 openSidebarDocument({
-                  id: fileDocumentId(kind, `${file.projectId}:${file.rootPath}:${file.path}`),
+                  id: fileDocumentId(kind, `${target.projectId}:${file.rootPath}:${file.path}`),
                   kind,
-                  projectId: file.projectId,
+                  projectId: target.projectId,
                   rootPath: file.rootPath,
                   reference: { lineNumber: null, path: file.path },
                 });

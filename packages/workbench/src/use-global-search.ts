@@ -1,13 +1,21 @@
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import type { Project } from "@codexly/protocol";
 
 import type { CodexlyClient } from "./project-query-contracts.js";
 import { searchFiles } from "./search-files.js";
 
 export type SearchCategory = "all" | "tasks" | "history" | "files";
+
+// 只发布查询实际改变的字段。React Query 的完整返回对象每次渲染都会变化。
+function useSearchPage<T>({ data, isFetching, isError, refetch }: UseQueryResult<T>) {
+  return useMemo(
+    () => ({ data, isFetching, isError, refetch }),
+    [data, isFetching, isError, refetch],
+  );
+}
 
 export function useGlobalSearch(
   client: CodexlyClient,
@@ -22,6 +30,10 @@ export function useGlobalSearch(
   fileCursor?: string,
 ) {
   const engines = searchEngineFilter(useSelectedEngines());
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!active) void cache.cancelQueries({ queryKey: ["global-search"] });
+  }, [active, cache]);
   const [settled, setSettled] = useState("");
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -82,5 +94,10 @@ export function useGlobalSearch(
       projects.map(({ id, roots }) => [id, roots]),
     ],
   });
-  return { files, history, tasks, waiting: query.length > 0 && !enabled };
+  return {
+    files: useSearchPage(files),
+    history: useSearchPage(history),
+    tasks: useSearchPage(tasks),
+    waiting: query.length > 0 && !enabled,
+  };
 }

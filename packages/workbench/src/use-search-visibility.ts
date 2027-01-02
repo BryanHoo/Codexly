@@ -1,5 +1,4 @@
 import { restoreSplitPaneFocus } from "@codexly/ui/core/split-pane-focus";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type RefObject, type UIEvent } from "react";
 
 export function useSearchVisibility(
@@ -8,15 +7,13 @@ export function useSearchVisibility(
   listRef: RefObject<HTMLDivElement | null>,
   actionAbortRef: RefObject<AbortController | null>,
 ) {
-  const cache = useQueryClient();
   const returnFocus = useRef<HTMLElement | null>(null);
   const scrollTop = useRef(0);
   useEffect(() => {
     if (!open) {
       actionAbortRef.current?.abort();
-      void cache.cancelQueries({ queryKey: ["global-search"] });
     }
-  }, [actionAbortRef, cache, open]);
+  }, [actionAbortRef, open]);
   useEffect(() => () => actionAbortRef.current?.abort(), [actionAbortRef]);
   return {
     onCloseAutoFocus: (event: Event) => {

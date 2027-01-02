@@ -1,5 +1,7 @@
 export const serverStatus = {
   unavailable: "Server unavailable",
+  all: "All servers",
+  filter: "Filter by server",
   local: "This device",
   online: "Online",
   connecting: "Connecting",

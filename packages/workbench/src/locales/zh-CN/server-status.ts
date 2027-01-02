@@ -1,5 +1,7 @@
 export const serverStatus = {
   unavailable: "服务器不可用",
+  all: "全部服务器",
+  filter: "筛选服务器",
   local: "本机",
   online: "在线",
   connecting: "连接中",

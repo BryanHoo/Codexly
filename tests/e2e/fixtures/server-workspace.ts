@@ -1,4 +1,4 @@
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type APIRequestContext } from "@playwright/test";
 import { LAN_PAIRING_CODE, startWorkbenchFixture } from "./lan-access.js";
 
 export { expect };
@@ -46,3 +46,27 @@ export const test = base.extend<{
     }
   },
 });
+
+export async function createCheckFile(request: APIRequestContext, local: string, origin: string) {
+  const files = "/v1/projects/codexly/files/";
+
+  const projects = await request.get(origin + "/v1/projects");
+  const {
+    data: [
+      {
+        roots: [{ path: rootPath }],
+      },
+    ],
+  } = (await projects.json()) as { data: [{ roots: [{ path: string }] }] };
+  const base = origin + files;
+  const result = await request.post(base + "create", {
+    headers: { origin: local, "idempotency-key": crypto.randomUUID() },
+    params: { rootPath },
+    data: { parentPath: null, type: "file", name: "check.txt" },
+  });
+  expect(result.ok(), await result.text()).toBe(true);
+  return async () =>
+    (await (
+      await request.get(base + "text", { params: { rootPath, path: "check.txt" } })
+    ).json()) as { content: string };
+}

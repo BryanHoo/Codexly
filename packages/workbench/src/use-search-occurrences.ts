@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { AgentTask } from "@codexly/protocol";
 
 import type { CodexlyGlobalSearchClient } from "./project-query-contracts.js";
+
+const initialPage = [undefined];
 
 export function useSearchOccurrences(
   client: CodexlyGlobalSearchClient,
@@ -15,9 +17,9 @@ export function useSearchOccurrences(
     key: string;
   }>({ cursors: [undefined], key: "" });
   const key = JSON.stringify([task?.projectId, task?.id, query]);
-  const cursors = pagination.key === key ? pagination.cursors : [undefined];
+  const cursors = pagination.key === key ? pagination.cursors : initialPage;
   const targetTask = task;
-  const results = useQuery({
+  const { data, isError, isPending, isFetching, refetch } = useQuery({
     enabled: open && task !== null && query.length > 0,
     gcTime: 30_000,
     queryFn: ({ signal }) => {
@@ -35,14 +37,17 @@ export function useSearchOccurrences(
     retry: false,
     staleTime: Infinity,
   });
-  return {
-    hasPrevious: cursors.length > 1,
-    next: () => {
-      setPagination({ cursors: [...cursors, results.data?.nextCursor ?? undefined], key });
-    },
-    previous: () => {
-      setPagination({ cursors: cursors.slice(0, -1), key });
-    },
-    results,
-  };
+  return useMemo(
+    () => ({
+      hasPrevious: cursors.length > 1,
+      next: () => {
+        setPagination({ cursors: [...cursors, data?.nextCursor ?? undefined], key });
+      },
+      previous: () => {
+        setPagination({ cursors: cursors.slice(0, -1), key });
+      },
+      results: { data, isError, isPending, isFetching, refetch },
+    }),
+    [key, cursors, data, isError, isPending, isFetching, refetch],
+  );
 }

@@ -1,6 +1,6 @@
 import { LAN_PAIRING_CODE } from "./fixtures/lan-access.js";
 import { chooseBrowserAttachment } from "./fixtures/app-shell-request.js";
-import { expect, test } from "./fixtures/server-workspace.js";
+import { createCheckFile, expect, test } from "./fixtures/server-workspace.js";
 
 const historyPath = "/v1/projects/codexly/tasks/task-realtime";
 
@@ -130,28 +130,7 @@ test("远端审批通过原服务处理，拒绝后可继续在本机查看历�
 });
 
 test("同名远端文件保存前拦截跨服务器导航，保存只修改原服务", async ({ page, pair }) => {
-  const files = "/v1/projects/codexly/files/";
-  const create = async (origin: string) => {
-    const projects = await page.request.get(origin + "/v1/projects");
-    const {
-      data: [
-        {
-          roots: [{ path: rootPath }],
-        },
-      ],
-    } = (await projects.json()) as { data: [{ roots: [{ path: string }] }] };
-    const base = origin + files;
-    const result = await page.request.post(base + "create", {
-      headers: { origin: pair.origin, "idempotency-key": crypto.randomUUID() },
-      params: { rootPath },
-      data: { parentPath: null, type: "file", name: "check.txt" },
-    });
-    expect(result.ok(), await result.text()).toBe(true);
-    return async () =>
-      (await (
-        await page.request.get(base + "text", { params: { rootPath, path: "check.txt" } })
-      ).json()) as { content: string };
-  };
+  const create = (origin: string) => createCheckFile(page.request, pair.origin, origin);
   const [local, remote] = await Promise.all([create(pair.origin), create(pair.prefix)]);
   await page.goto(pair.route + "codexly/t/task-realtime");
   await page.getByRole("button", { name: "展开上下文面板" }).click();

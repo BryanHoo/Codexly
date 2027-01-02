@@ -6,6 +6,7 @@ import { SearchHighlight } from "./search-highlight.js";
 import type { SearchFile } from "../search-files.js";
 
 export type SearchResult = Readonly<{
+  sourceId: string;
   file?: SearchFile;
   id: string;
   kind: "tasks" | "history" | "files";
